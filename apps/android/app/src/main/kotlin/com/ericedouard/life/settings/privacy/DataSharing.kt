@@ -39,6 +39,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.ericedouard.life.settings.inset
+import com.ericedouard.life.ui.Pill
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -373,11 +376,16 @@ data object OtherServicesPage : SettingsPlace {
 @Composable
 internal fun RecentAIActivity(activity: AiOverview.Activity?, retry: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    SettingsRow("Recent AI activity", "Direct requests Life tried to send") { expanded = !expanded }
+    PlainRow(
+        "Recent AI activity", "Direct requests Life tried to send",
+        Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+            .clickable(role = Role.Button) { expanded = !expanded },
+        trailing = { BasicText(if (expanded) "⌃" else "⌄", Modifier.clearAndSetSemantics {}, style = small(Brand.current.muted)) },
+    )
     if (!expanded) return
     if (activity == null) {
         PlainRow("Life can’t read this right now", "Check the connection to your computer.")
-        SettingsRow("Try again", open = retry)
+        Pill("Try again", primary = false, Modifier.inset.padding(vertical = 8.dp), onClick = retry)
         return
     }
     val since = activity.since
@@ -409,7 +417,7 @@ internal fun RecentAIActivity(activity: AiOverview.Activity?, retry: () -> Unit)
                 },
             )
         }
-        if (!all && activity.events.size > 6) SettingsRow("Show earlier") { all = true }
+        if (!all && activity.events.size > 6) Pill("Show earlier", primary = false, Modifier.inset.padding(vertical = 8.dp)) { all = true }
         Said("A partial list of up to 50 direct requests since ${clock.moment(since)}. Request contents aren’t shown. This list starts again whenever Life restarts on your computer.")
     }
     Said("Agents, speech and AI subscriptions aren’t included.")

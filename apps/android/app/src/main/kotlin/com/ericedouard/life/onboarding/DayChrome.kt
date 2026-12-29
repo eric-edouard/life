@@ -361,15 +361,15 @@ private fun CommunityInvitation(api: () -> LifeAPI?, pairing: String?, finish: (
     var errors by rememberSaveable(pairing) { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by rememberSaveable(pairing) { mutableStateOf(false) }
     DayPage(
         heading = "Help make Life better for everyone",
         lead = "Life is open source. A problem you share can be fixed for everyone.",
         picture = { CommunityMark(usage, errors) },
         middle = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SwitchRow("Share feature usage", "Which features you use, and how setup and sync go", usage, !saving) { usage = it }
-                SwitchRow("Share error reports", "What kind of crash or error happened", errors, !saving) { errors = it }
+                SwitchRow("Share feature usage", "Which features you use, and how setup and sync go", usage, !saving, isInset = false) { usage = it }
+                SwitchRow("Share error reports", "What kind of crash or error happened", errors, !saving, isInset = false) { errors = it }
                 BasicText("Reports go to Life’s developer through PostHog EU, which sees your IP address. They never include your words, messages or recordings.", style = small(brand.muted))
                 BasicText(
                     if (expanded) "What’s in a report  ⌃" else "What’s in a report  ⌄",

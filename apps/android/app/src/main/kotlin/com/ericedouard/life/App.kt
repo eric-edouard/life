@@ -910,6 +910,7 @@ class App(application: Application) : AndroidViewModel(application) {
     fun finishSetup() {
         pages.closeAll()
         setup.close()
+        viewModelScope.launch { store.settingsModel.refresh() }
         refresh()
     }
 

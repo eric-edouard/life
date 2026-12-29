@@ -101,7 +101,22 @@ private struct RecentAIActivity: View {
     @State private var all = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
+        Button {
+            expanded.toggle()
+            if !expanded { all = false }
+        } label: {
+            HStack {
+                SettingsRowWords(
+                    title: "Recent AI activity", detail: "Direct requests Life tried to send", isFlagged: false)
+                Spacer()
+                Image(systemName: expanded ? "chevron.down" : "chevron.right").foregroundStyle(Palette.muted)
+            }
+            .frame(minHeight: Metrics.Settings.row)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        if expanded {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let activity {
                     if activity.coverage == "partial", let since = activity.since, !activity.events.isEmpty {
@@ -113,30 +128,27 @@ private struct RecentAIActivity: View {
                                 "Life can’t tell whether any were made. This list starts again whenever Life restarts on your computer."
                         )
                     }
-                    SettingsAside(text: "Agents, speech and AI subscriptions aren’t included.")
+                    note("Agents, speech and AI subscriptions aren’t included.")
                 } else {
                     SettingsFactRow(
                         title: "Life can’t read this right now", detail: "Check the connection to your computer.")
-                    Button("Try again", action: retry)
+                    QuietChip("Try again", action: retry)
                 }
             }
+            .padding(Metrics.Spacing.m)
+            .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block))
             .padding(.bottom, Metrics.Spacing.m)
-        } label: {
-            SettingsRowWords(
-                title: "Recent AI activity", detail: "Direct requests Life tried to send", isFlagged: false
-            )
-            .frame(maxWidth: .infinity, minHeight: Metrics.Settings.row, alignment: .leading)
-            .contentShape(.rect)
-            .onTapGesture { expanded.toggle() }
-            .accessibilityAddTraits(.isButton)
         }
-        .onChange(of: expanded) { if !expanded { all = false } }
+    }
+
+    private func note(_ text: LocalizedStringKey) -> some View {
+        Text(text).font(.line).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private func attempts(_ events: [AIAccountsOverview.Activity.Attempt], since: Date) -> some View {
-        SettingsAside(
-            text:
-                "Attempted means Life tried to send. It doesn’t prove anything arrived. Blocked means Life stopped before sending."
+        note(
+            "Attempted means Life tried to send. It doesn’t prove anything arrived. Blocked means Life stopped before sending."
         )
         ForEach(events.prefix(all ? 50 : 6).indices, id: \.self) { i in
             let event = events[i]
@@ -158,10 +170,9 @@ private struct RecentAIActivity: View {
                 }
             }
         }
-        if events.count > 6 && !all { Button("Show earlier") { all = true } }
-        SettingsAside(
-            text:
-                "A partial list of up to 50 direct requests since \(since.formatted(date: .abbreviated, time: .shortened)). Request contents aren’t shown. This list starts again whenever Life restarts on your computer."
+        if events.count > 6 && !all { QuietChip("Show earlier") { all = true } }
+        note(
+            "A partial list of up to 50 direct requests since \(since.formatted(date: .abbreviated, time: .shortened)). Request contents aren’t shown. This list starts again whenever Life restarts on your computer."
         )
     }
 }

@@ -239,13 +239,13 @@ private struct CommunityInvitation: View {
     }
 
     private var choices: some View {
-        VStack(spacing: Metrics.Spacing.s) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             choice("Share feature usage", "Which features you use, and how setup and sync go", $usage)
             choice("Share error reports", "What kind of crash or error happened", $errors)
             Text(
                 "Reports go to Life’s developer through PostHog EU, which sees your IP address. They never include your words, messages or recordings."
             )
-            DisclosureGroup("What’s in a report", isExpanded: $expanded) {
+            DisclosureGroup(isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text(
                         "Feature usage, like “Asked a question”. Counts and time spent. How setup, pairing, voice training, sync and updates went. Network, permission and settings changes, and the pendant’s version. Once a day, the computer’s type, memory size and system, and whether a phone, pendant, backup, agents and voice are on."
@@ -256,8 +256,11 @@ private struct CommunityInvitation: View {
                     Text("Both carry the app version, the system and a random ID, a different one for each switch.")
                     Text("Never names, accounts, searches, answers or error text.")
                 }
+            } label: {
+                Text("What’s in a report").font(.bodyStrong).foregroundStyle(Palette.fg)
+                    .frame(minHeight: Metrics.tapTarget)
             }
-            VStack(spacing: Metrics.Spacing.xs) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text("One choice for your phones and computer.")
                 if failed {
                     Text("Check your saved choices in Settings → Privacy.")
@@ -299,6 +302,7 @@ private struct CommunityInvitation: View {
                 Text(detail)
             }
         }
+        .tint(Palette.switchOn)
         .padding(.trailing, Metrics.Spacing.xs)
     }
 }
