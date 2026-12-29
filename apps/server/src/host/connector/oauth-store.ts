@@ -1,3 +1,4 @@
+import { randomBytes, randomInt } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -5,6 +6,7 @@ import { z } from "zod";
 
 import { forgetRingingPhone } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY, MIN } from "../../core/clock";
+import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
 import { notDone } from "../../core/refused";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
@@ -81,6 +83,59 @@ export type Stored = z.infer<typeof Stored>;
 /** How long a refresh token lives unused: each use makes a new one, so an app stays paired while it is used. */
 export const SCOPE = "life:read";
 export const REFRESH_MS = 90 * DAY;
+export const PAIRING_MS = 5 * MIN;
+
+/** What a pairing code is made of: no 0/O or 1/I to misread. */
+const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const hashPairing = (s: string) => digest("sha256", s, 64);
+
+/**
+ * A new pairing code (6 letters and digits, 5 minutes, a few tries), for the owner to type on the approval page. Paired
+ * with an agent's name, the app's tokens carry it (the `agent` claim). A --link QR also holds a separate phone proof;
+ * its hash is kept here. The displayed code alone approves an ordinary app, never new phone authority.
+ */
+export function pair(
+  agent?: string,
+  now = clock().getTime(),
+  phoneProof?: string,
+  satelliteProof?: string,
+  macAppProof?: string
+) {
+  if (!hasSingleKind(agent, phoneProof, satelliteProof, macAppProof))
+    throw new Error("pairing kinds cannot be combined");
+  const code = Array.from(
+    { length: 6 },
+    () => ALPHABET[randomInt(ALPHABET.length)]
+  ).join("");
+  updateOAuthState((s) => ({
+    ...s,
+    pairing: {
+      agent,
+      expires: now + PAIRING_MS,
+      hash: hashPairing(code),
+      id: randomBytes(24).toString("base64url"),
+      phoneProofHash:
+        phoneProof !== undefined ? hashPairing(phoneProof) : undefined,
+      satelliteProofHash:
+        satelliteProof !== undefined ? hashPairing(satelliteProof) : undefined,
+      macAppProofHash:
+        macAppProof !== undefined ? hashPairing(macAppProof) : undefined,
+      tries: 0,
+    },
+  }));
+  return code;
+}
+
+/**
+ * Mints a fresh ordinary-app pairing code (6 letters and digits, 5 minutes, one use, never phone authority) with its
+ * expiry instant, for the owner's phone (`mint_pairing_code`).
+ */
+export const mintPairingCode = (
+  now: number = clock().getTime()
+): { code: string; expiresAt: string } => {
+  const code = pair(undefined, now);
+  return { code, expiresAt: new Date(now + PAIRING_MS).toISOString() };
+};
 /** How many wrong codes end the one waiting. */
 export const PAIRING_TRIES = 5;
 export const linkChecks = new Set<(state: Stored) => void>();

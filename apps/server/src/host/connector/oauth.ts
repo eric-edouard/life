@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomInt } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { Hono } from "hono";
@@ -28,6 +28,8 @@ import {
   kindCountOf,
   matchesGrant,
   MAX_PENDING_CLIENTS,
+  mintPairingCode,
+  pair,
   PAIRING_TRIES,
   PENDING_OAUTH_PATH,
   REFRESH_MS,
@@ -40,7 +42,7 @@ import {
   withOAuthState as withState,
 } from "./oauth-store";
 
-export { SCOPE };
+export { mintPairingCode, pair, SCOPE };
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
 // `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):
@@ -55,7 +57,6 @@ const SUB = "owner";
 
 const ACCESS_S = 3600;
 const CODE_MS = MIN;
-const PAIRING_MS = 5 * MIN;
 /** How many endpoint ids one proof may bind: the phone's processes, and a few to spare. */
 const BOUND_PHONE_IDS = 4;
 /** How long a used refresh token still works, once more: for an app that missed the answer. */
@@ -99,45 +100,6 @@ const returnsTo = (redirects: string[], uri: string) =>
   redirects.includes(uri) ||
   redirects.includes(uri.replace(LOOPBACK_PORT, "$1/"));
 
-/** What a pairing code is made of: no 0/O or 1/I to misread. */
-const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-/**
- * A new pairing code (6 letters and digits, 5 minutes, a few tries), for the owner to type on the approval page. Paired
- * with an agent's name, the app's tokens carry it (the `agent` claim). A --link QR also holds a separate phone proof;
- * its hash is kept here. The displayed code alone approves an ordinary app, never new phone authority.
- */
-export function pair(
-  agent?: string,
-  now = clock().getTime(),
-  phoneProof?: string,
-  satelliteProof?: string,
-  macAppProof?: string
-) {
-  if (!hasSingleKind(agent, phoneProof, satelliteProof, macAppProof))
-    throw new Error("pairing kinds cannot be combined");
-  const code = Array.from(
-    { length: 6 },
-    () => ALPHABET[randomInt(ALPHABET.length)]
-  ).join("");
-  update((s) => ({
-    ...s,
-    pairing: {
-      agent,
-      expires: now + PAIRING_MS,
-      hash: hash(code),
-      id: randomBytes(24).toString("base64url"),
-      phoneProofHash: phoneProof !== undefined ? hash(phoneProof) : undefined,
-      satelliteProofHash:
-        satelliteProof !== undefined ? hash(satelliteProof) : undefined,
-      macAppProofHash:
-        macAppProof !== undefined ? hash(macAppProof) : undefined,
-      tries: 0,
-    },
-  }));
-  return code;
-}
-
 /** Internal only. The shared voice device token cannot be revoked with this app. */
 export function mintMacAppLink(
   life: string,
@@ -161,17 +123,6 @@ function conflicts(s: Stored, ids: string[], mac: boolean) {
       : Object.values(s.clients).some((c) => c.macAppIds?.includes(id) === true)
   );
 }
-
-/**
- * Mints a fresh ordinary-app pairing code (6 letters and digits, 5 minutes, one use, never phone authority) with its
- * expiry instant, for the owner's phone (`mint_pairing_code`).
- */
-export const mintPairingCode = (
-  now: number = clock().getTime()
-): { code: string; expiresAt: string } => {
-  const code = pair(undefined, now);
-  return { code, expiresAt: new Date(now + PAIRING_MS).toISOString() };
-};
 
 /**
  * Checks `code` against `s.pairing`: returns `pairing` when live and matching, or `next` with `tries` incremented on a

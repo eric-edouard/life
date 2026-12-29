@@ -4,10 +4,10 @@ import { reportToDeveloper } from "../../../core/developer-reporting";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
 import { clearRevokedPhonePush } from "../../../phone-push/voice-server-push";
-import { mintPairingCode } from "../../connector/oauth";
 import {
   hasPairedPhone,
   isPairedPhoneClient,
+  mintPairingCode,
   revokePairedApp,
 } from "../../connector/oauth-store";
 import { recordOwnerChange } from "../../health/owner-changes";
