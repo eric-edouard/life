@@ -18,10 +18,14 @@ private val drawn = LruCache<String, ImageBitmap>(40)
 
 /** The small picture of `file`, for a tile; null until it is read, and for what this phone cannot draw. `id` names its bytes. */
 @Composable
-internal fun smallPicture(id: String, file: suspend () -> File?): ImageBitmap? {
+internal fun smallPicture(id: String, cache: Boolean = true, file: suspend () -> File?): ImageBitmap? {
     // Another file starts over: a tile never keeps the last one's photo.
-    val picture by key(id) {
-        produceState(drawn[id]) { if (value == null) value = file()?.let { small(it) }?.also { drawn.put(id, it) } }
+    val picture by key(id, cache) {
+        produceState(if (cache) drawn[id] else null) {
+            if (value == null) {
+                value = file()?.let { small(it) }?.also { if (cache) drawn.put(id, it) }
+            }
+        }
     }
     return picture
 }

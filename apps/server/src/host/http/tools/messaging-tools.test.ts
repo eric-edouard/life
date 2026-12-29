@@ -1067,3 +1067,44 @@ test("read_chat_notification: phone/Mac reads compact rich context by pushId or 
     afterHide.messages.some((m) => m.text.includes("Hidden secret text"))
   ).toBe(false);
 });
+
+test("read_chat_notification keeps the newest message when what he read before it fills the room", async () => {
+  const add = (n: number, fromMe: boolean, text: string) =>
+    wa.add(BEN, {
+      at: `2026-12-09T11:0${n}:00.000Z`,
+      fromMe,
+      id: id(`room-${n}`),
+      sender: fromMe ? "me" : "+33600000001",
+      senderName: fromMe ? "" : "Ben",
+      text,
+    });
+  add(0, false, "Read before");
+  add(1, true, "His answer");
+  for (const n of [2, 3, 4, 5, 6]) {
+    add(n, false, `New ${n}`);
+  }
+  wa.through(BEN, {
+    mine: { at: "2026-12-09T11:01:00.000Z", id: id("room-1") },
+    unread: 5,
+  });
+  const reply = z
+    .object({ content: z.tuple([z.object({ text: z.string() })]) })
+    .parse(
+      await callTool(
+        "read_chat_notification",
+        { chat: chatRefOf("whatsapp", BEN) },
+        { ...HIS_APP, extra: { phone: true } }
+      )
+    );
+  const { messages } = z
+    .object({ messages: z.array(z.object({ text: z.string() })) })
+    .parse(JSON.parse(reply.content[0].text));
+  expect(messages.map((m) => m.text)).toEqual([
+    "His answer",
+    "New 2",
+    "New 3",
+    "New 4",
+    "New 5",
+    "New 6",
+  ]);
+});

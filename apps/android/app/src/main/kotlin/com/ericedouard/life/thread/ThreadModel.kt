@@ -632,8 +632,8 @@ class ThreadModel(
     /** Follow-up messages queued behind an active turn, persisted in `PhoneSide`. */
     val queuedAsks: List<QueuedAsk> get() = phone?.queuedAsks.orEmpty()
 
-    /** True while an ask is actively running or waiting offline ahead of queued follow-ups. */
-    /** One he stopped that has no call out is never sent again, so nothing waits for it. */
+    /** True while an ask is actively running or waiting offline ahead of queued follow-ups. One he stopped that has no
+     * call out is never sent again, so nothing waits for it. */
     private val hasBlockingAsk: Boolean get() = entries.any { it.isUnsettled && !isLeftStopping(it) }
     private fun isLeftStopping(ask: ThreadEntry) = isStopping(ask.id) && ask.id !in flying && asks.any { it.id == ask.id }
 
@@ -1040,6 +1040,8 @@ class ThreadModel(
     private fun stop(row: String, key: String) {
         val api = current() ?: return
         if (asks.any { it.id == row && !it.mayHaveGone } && row !in flying) return endStopped(row)
+        // A try that waited to go is off; left here, it would hold the ask back if Life says it had ended already.
+        pausing -= row
         change { it.copy(owedStops = it.owedStops + (row to OwedStop(key, now().truncatedTo(ChronoUnit.MILLIS)))) }
         save()
         sendStops(api)

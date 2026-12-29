@@ -1,5 +1,6 @@
 package com.ericedouard.life.pluginchat
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,11 +32,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -44,8 +43,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,18 +55,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,45 +78,69 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.R
+import com.ericedouard.life.dictation.ComposerOwner
+import com.ericedouard.life.dictation.DictationHost
+import com.ericedouard.life.dictation.consumeDictationLanded
+import com.ericedouard.life.files.AttachKey
+import com.ericedouard.life.files.AttachmentTrayItems
+import com.ericedouard.life.files.FileIntake
+import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.files.TrayAttachment
+import com.ericedouard.life.messaging.ComposerNoticeBanner
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.AnswerRoomTracker
+import com.ericedouard.life.thread.ComposerField
 import com.ericedouard.life.thread.Jump
+import com.ericedouard.life.thread.ModelNameDetailRow
+import com.ericedouard.life.thread.OwnerMessageBubble
+import com.ericedouard.life.thread.ThreadAnswerRow
 import com.ericedouard.life.thread.ThreadAnswerRoom
 import com.ericedouard.life.thread.ThreadScrollState
+import com.ericedouard.life.thread.WorkingStepLine
 import com.ericedouard.life.thread.isAtBottom
 import com.ericedouard.life.thread.rememberKeepBottom
 import com.ericedouard.life.thread.reportHeight
-import kotlinx.coroutines.flow.filterNotNull
+import com.ericedouard.life.thread.stepLineText
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.MarkdownWords
-import com.ericedouard.life.ui.Pill
-import com.ericedouard.life.ui.QuietNote
-import com.ericedouard.life.ui.ShimmerText
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
-import com.ericedouard.life.ui.sized
+import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.flow.filterNotNull
+import java.io.File
 
 /**
  * Minimalist plugin chat route: connects to `GET /plugin-chat/stream` while in front,
  * reconnects on foreground resume or network change, and asks "Delete this chat?" only on Back with messages.
  */
 @Composable
-internal fun PluginChatRoute(model: PluginChatModel, isPaired: Boolean, network: Any?, onGone: () -> Unit, onLeave: () -> Unit) {
+internal fun PluginChatRoute(
+    model: PluginChatModel,
+    dictationHost: DictationHost? = null,
+    isPaired: Boolean,
+    network: Any?,
+    onAttach: ((subject: String, uris: List<Uri>, from: FileIntake.From, copied: () -> Unit) -> Unit)? = null,
+    onToast: (String) -> Unit = {},
+    onOpenFile: (ThreadFile) -> Unit = {},
+    onGone: () -> Unit,
+    onLeave: () -> Unit,
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(lifecycleOwner, isPaired, network) {
@@ -130,13 +154,24 @@ internal fun PluginChatRoute(model: PluginChatModel, isPaired: Boolean, network:
         if (model.isGone) onGone()
     }
 
-    PluginChatScreen(model = model, onLeave = onLeave)
+    PluginChatScreen(
+        model = model,
+        dictationHost = dictationHost,
+        onAttach = onAttach,
+        onToast = onToast,
+        onOpenFile = onOpenFile,
+        onLeave = onLeave,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PluginChatScreen(
     model: PluginChatModel,
+    dictationHost: DictationHost? = null,
+    onAttach: ((subject: String, uris: List<Uri>, from: FileIntake.From, copied: () -> Unit) -> Unit)? = null,
+    onToast: (String) -> Unit = {},
+    onOpenFile: (ThreadFile) -> Unit = {},
     onLeave: () -> Unit,
 ) {
     val brand = Brand.current
@@ -145,6 +180,44 @@ internal fun PluginChatScreen(
     // Plain remember (never rememberSaveable) so nothing of the chat enters saved instance state.
     var showDeletePrompt by remember { mutableStateOf(false) }
     var showModelPicker by remember { mutableStateOf(false) }
+
+    val dictation = dictationHost?.dictation
+    val dictationState = dictation?.state?.collectAsState()?.value
+
+    LaunchedEffect(model) {
+        model.onPageOpened()
+    }
+    LaunchedEffect(dictationHost) {
+        dictationHost?.focus(
+            ComposerOwner.PluginChat,
+            recoveryTarget = PLUGIN_CHAT_DICTATION_TARGET,
+            destination = PLUGIN_CHAT_DICTATION_TARGET,
+        )
+    }
+    DisposableEffect(dictationHost) {
+        onDispose { dictationHost?.leave(ComposerOwner.PluginChat) }
+    }
+
+    fun sendNow() {
+        if (model.isSendBlocked) return
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (model.send()) focus.clearFocus()
+    }
+
+    val landedWords = rememberLandedWords(model.draft.text.toString())
+    val fadesWords = !isReducedMotion
+    LaunchedEffect(dictationState?.landed?.id) {
+        val engine = dictation ?: return@LaunchedEffect
+        val landed = dictationState?.landed ?: return@LaunchedEffect
+        consumeDictationLanded(
+            dictation = engine,
+            landed = landed,
+            draft = model.draft,
+            expectedTarget = PLUGIN_CHAT_DICTATION_TARGET,
+            onInserted = { landedWords.land(it, model.draft.text.toString(), fadesWords) },
+            onAutoSend = ::sendNow,
+        )
+    }
 
     val requestBack = {
         focus.clearFocus()
@@ -162,6 +235,8 @@ internal fun PluginChatScreen(
     val state = model.state
     val currentModel = model.effectiveModel
     val modelTitle = currentModel.name.ifBlank { state?.name.orEmpty().ifBlank { "Chat" } }
+    val modelDetail = currentModel.pillDetail
+    val spokenModel = if (currentModel.name.isNotBlank()) currentModel.spokenLabel else modelTitle
     val showComposer = state != null && !model.isDeleting && state.unavailable == null
 
     Scaffold(
@@ -169,6 +244,8 @@ internal fun PluginChatScreen(
         topBar = {
             PluginChatTopBar(
                 modelName = modelTitle,
+                modelDetail = modelDetail,
+                spokenModel = spokenModel,
                 canChangeModel = model.canChangeModel,
                 onBack = requestBack,
                 onPickModel = { showModelPicker = true },
@@ -190,14 +267,20 @@ internal fun PluginChatScreen(
                             .padding(horizontal = LocalDesign.current[DesignBasic.Gutter].dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val notice = model.error ?: model.streamError
-                        if (notice != null && !model.isDeleting) {
-                            BasicText(
-                                notice,
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                style = small(brand.flag),
-                            )
+                        val conflict = model.pictureConflictReason
+                        val notice = conflict ?: model.error ?: model.streamError
+                        val noticeBanner: (@Composable () -> Unit)? = if (notice == null || model.isDeleting) null else {
+                            {
+                                ComposerNoticeBanner(
+                                    title = notice,
+                                    subtitle = if (conflict != null) "Remove the picture or pick another model." else null,
+                                    isWarning = true,
+                                    // What still holds stays: only a refusal can be put away.
+                                    onDismiss = if (conflict == null && model.error != null) model::dismissError else null,
+                                )
+                            }
                         }
+                        if (!showComposer) noticeBanner?.invoke()
                         val unavailable = state?.unavailable
                         if (unavailable != null && !model.isDeleting && model.hasMessages) {
                             UnavailableBanner(
@@ -207,21 +290,45 @@ internal fun PluginChatScreen(
                             )
                         }
                         if (showComposer) {
-                            PluginChatComposer(
-                                text = model.draftText,
-                                onTextChange = { model.draftText = it },
-                                placeholder = pluginChatPlaceholder(currentModel.name),
-                                isReplying = state.isReplying,
-                                isStopping = model.isStopping,
-                                canSend = model.draftText.isNotBlank() && !state.isReplying && model.pendingSend == null,
-                                onSend = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    if (model.send()) focus.clearFocus()
-                                },
-                                onStop = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    model.stop()
-                                },
+                            val trayItems = model.pendingFiles.map { pending ->
+                                TrayAttachment(
+                                    id = pending.id,
+                                    name = pending.name,
+                                    type = pending.type,
+                                    size = pending.size,
+                                    bytes = pending.file,
+                                    isReady = true,
+                                    cachePicture = false,
+                                    onRemove = { model.removeFile(pending.id) },
+                                )
+                            }
+                            ComposerField(
+                                draft = model.draft,
+                                landedWords = landedWords,
+                                // Stop takes room beside Send: the whole phrase would be cut.
+                                placeholder = if (model.canStop) "Message" else PLUGIN_CHAT_PLACEHOLDER,
+                                dictation = dictation,
+                                dictationDestination = PLUGIN_CHAT_DICTATION_TARGET,
+                                hasFiles = trayItems.isNotEmpty(),
+                                allFilesReady = true,
+                                canStop = model.canStop,
+                                isStopEnabled = !model.isStopping,
+                                isSendBlocked = model.isSendBlocked,
+                                allowQueue = false,
+                                header = noticeBanner?.let { banner -> { Box(Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp)) { banner() } } },
+                                tray = { AttachmentTrayItems(items = trayItems) },
+                                attachKey = if (onAttach != null) {
+                                    {
+                                        AttachKey(
+                                            subject = PLUGIN_CHAT_DICTATION_TARGET,
+                                            canCaptureScreen = false,
+                                            onAttach = onAttach,
+                                            onToast = onToast,
+                                        )
+                                    }
+                                } else null,
+                                onSend = ::sendNow,
+                                onStop = { model.stop() },
                             )
                         }
                     }
@@ -254,8 +361,11 @@ internal fun PluginChatScreen(
                     pendingSend = model.pendingSend,
                     isReplying = state.isReplying,
                     streamingReply = model.streamingReply,
+                    step = state.step,
                     canRetry = !state.isReplying && !model.isDeleting && state.unavailable == null && model.pendingSend == null,
                     padding = padding,
+                    loadSentFile = model::loadSentFilePreview,
+                    onOpenFile = onOpenFile,
                     onTryAgain = {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                         model.tryAgain()
@@ -320,6 +430,8 @@ internal fun PluginChatScreen(
 @Composable
 private fun PluginChatTopBar(
     modelName: String,
+    modelDetail: String?,
+    spokenModel: String,
     canChangeModel: Boolean,
     onBack: () -> Unit,
     onPickModel: () -> Unit,
@@ -357,23 +469,24 @@ private fun PluginChatTopBar(
             .then(
                 if (canChangeModel) {
                     Modifier.clickable(onClick = onPickModel).clearAndSetSemantics {
-                        contentDescription = "Model: $modelName. Change model"
+                        contentDescription = "Model: $spokenModel. Change model"
                         role = Role.Button
                     }
                 } else {
                     Modifier.clearAndSetSemantics {
-                        contentDescription = "Model: $modelName"
+                        contentDescription = "Model: $spokenModel"
                     }
                 },
             )
             .padding(horizontal = 16.dp, vertical = 8.dp)
 
         Box(pillModifier, contentAlignment = Alignment.Center) {
-            BasicText(
-                modelName,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
+            ModelNameDetailRow(
+                name = modelName,
+                // The name matters more than its build: at large text only the name stays.
+                detail = if (isLargeText) null else modelDetail,
+                nameStyle = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
+                detailStyle = small(brand.muted),
             )
         }
     }
@@ -575,6 +688,9 @@ internal fun MessagesBody(
     canRetry: Boolean,
     padding: PaddingValues,
     onTryAgain: () -> Unit,
+    step: PluginChatStep? = null,
+    loadSentFile: (suspend (ThreadFile) -> File?)? = null,
+    onOpenFile: ((ThreadFile) -> Unit)? = null,
 ) {
     val design = LocalDesign.current
     val density = LocalDensity.current
@@ -699,15 +815,21 @@ internal fun MessagesBody(
                 anchorTrailing(rowKey)
                 Box(roomModifier(rowKey)) {
                     if (message.isOwner) {
-                        OwnerBubble(
-                            message.text,
-                            Modifier.reportHeight(if (rowKey == lastOwnerKey) { h -> answerRoom.recordOwnerBubbleHeight(rowKey, h) } else null),
+                        OwnerMessageBubble(
+                            text = message.text,
+                            modifier = Modifier.reportHeight(if (rowKey == lastOwnerKey) { h -> answerRoom.recordOwnerBubbleHeight(rowKey, h) } else null),
+                            files = message.files.map { it.asThreadFile() },
+                            loadFile = loadSentFile,
+                            onOpenFile = onOpenFile,
+                            cacheFilePictures = false,
                         )
                     } else {
-                        ModelReplyRow(
-                            message = message,
-                            isLatest = index == messages.lastIndex,
-                            canRetry = canRetry,
+                        ThreadAnswerRow(
+                            text = message.text,
+                            isStopped = message.isStopped,
+                            isFailed = message.isFailed,
+                            failureReason = message.why,
+                            canRetry = index == messages.lastIndex && canRetry,
                             onTryAgain = onTryAgain,
                         )
                     }
@@ -719,9 +841,13 @@ internal fun MessagesBody(
                 item(key = pendingKey) {
                     anchorTrailing(pendingKey)
                     Box(roomModifier(pendingKey)) {
-                        OwnerBubble(
-                            pendingSend.text,
-                            Modifier.reportHeight(if (pendingKey == lastOwnerKey) { h -> answerRoom.recordOwnerBubbleHeight(pendingKey, h) } else null),
+                        OwnerMessageBubble(
+                            text = pendingSend.text,
+                            modifier = Modifier.reportHeight(if (pendingKey == lastOwnerKey) { h -> answerRoom.recordOwnerBubbleHeight(pendingKey, h) } else null),
+                            files = pendingSend.files.map { it.asThreadFile() },
+                            loadFile = if (pendingSend.again != null) loadSentFile else ({ tf -> pendingSend.localFiles[tf.id] }),
+                            onOpenFile = if (pendingSend.again != null) onOpenFile else null,
+                            cacheFilePictures = false,
                         )
                     }
                 }
@@ -734,74 +860,9 @@ internal fun MessagesBody(
                         if (streamingReply.isNotEmpty()) {
                             MarkdownWords(streamingReply, isAnswer = true, isLive = true)
                         } else {
-                            ShimmerText(
-                                text = "Thinking…",
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            )
+                            WorkingStepLine(text = stepLineText(step?.verb, step?.what))
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OwnerBubble(text: String, modifier: Modifier = Modifier) {
-    val brand = Brand.current
-    val design = LocalDesign.current
-    Box(
-        modifier
-            .fillMaxWidth()
-            .padding(start = design[DesignBasic.OwnerInset].dp),
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        BasicText(
-            text,
-            Modifier
-                .clip(RoundedCornerShape(Brand.block))
-                .background(brand.tint)
-                .padding(
-                    horizontal = design[DesignBasic.OwnerHorizontalPadding].dp,
-                    vertical = design[DesignBasic.OwnerVerticalPadding].dp,
-                ),
-            style = body(brand.ink).sized(
-                design[DesignBasic.OwnerSize],
-                design[DesignBasic.OwnerLineSpacing],
-                design[DesignBasic.OwnerWeight],
-            ),
-        )
-    }
-}
-
-@Composable
-private fun ModelReplyRow(
-    message: PluginChatMessage,
-    isLatest: Boolean,
-    canRetry: Boolean,
-    onTryAgain: () -> Unit,
-) {
-    val brand = Brand.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (message.text.isNotBlank()) {
-            MarkdownWords(message.text, isAnswer = true, isLive = false)
-        }
-        when {
-            message.isStopped -> {
-                QuietNote("Stopped")
-                if (isLatest && canRetry) {
-                    Pill("Try again", primary = false, onClick = onTryAgain)
-                }
-            }
-            message.isFailed -> {
-                val reason = message.why?.trim()?.ifEmpty { null } ?: "Couldn't get a reply."
-                BasicText(
-                    reason,
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = body(brand.flag),
-                )
-                if (isLatest && canRetry) {
-                    Pill("Try again", primary = false, onClick = onTryAgain)
                 }
             }
         }
@@ -839,71 +900,6 @@ private fun UnavailableBanner(
                     "Delete",
                     style = heading(brand.flag).copy(textAlign = TextAlign.Center),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PluginChatComposer(
-    text: String,
-    onTextChange: (String) -> Unit,
-    placeholder: String,
-    isReplying: Boolean,
-    isStopping: Boolean,
-    canSend: Boolean,
-    onSend: () -> Unit,
-    onStop: () -> Unit,
-) {
-    val brand = Brand.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(brand.tint, RoundedCornerShape(Brand.panel))
-            .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Box(
-            Modifier
-                .weight(1f)
-                .padding(vertical = 14.dp),
-        ) {
-            if (text.isEmpty()) {
-                BasicText(
-                    placeholder,
-                    style = body(brand.muted),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicTextField(
-                value = text,
-                onValueChange = onTextChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = placeholder },
-                textStyle = body(brand.ink),
-                maxLines = 8,
-                cursorBrush = SolidColor(brand.ink),
-            )
-        }
-
-        if (isReplying) {
-            FilledIconButton(
-                onClick = onStop,
-                enabled = !isStopping,
-                modifier = Modifier.padding(vertical = 2.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
-            }
-        } else {
-            FilledIconButton(
-                onClick = onSend,
-                enabled = canSend,
-                modifier = Modifier.padding(vertical = 2.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_send), contentDescription = "Send")
             }
         }
     }
@@ -964,6 +960,13 @@ private fun ModelPickerSheet(
     onSelect: (PluginChatModelChoice) -> Unit,
 ) {
     val brand = Brand.current
+    val families = remember(models) { groupModelFamilies(models) }
+    val selectedFamilyId = remember(models, selectedId) {
+        models.firstOrNull { it.id == selectedId }?.effectiveFamily ?: families.firstOrNull()?.family.orEmpty()
+    }
+    var chosenFamilyId by remember(selectedFamilyId) { mutableStateOf(selectedFamilyId) }
+    val chosenFamily = families.firstOrNull { it.family == chosenFamilyId }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -979,35 +982,100 @@ private fun ModelPickerSheet(
                 .semantics { heading() },
             style = heading(brand.ink),
         )
-        models.forEach { choice ->
-            val isSelected = choice.id == selectedId
+        families.forEach { family ->
+            val isChosen = family.family == chosenFamilyId
+            val subtitle = listOfNotNull(
+                family.detail,
+                if (!family.takesPictures) "No pictures" else null,
+            ).joinToString(" · ").ifEmpty { null }
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
                     .clip(RoundedCornerShape(Brand.control))
-                    .background(if (isSelected) brand.card else Color.Transparent)
+                    .background(if (isChosen) brand.card else Color.Transparent)
                     .selectable(
-                        selected = isSelected,
+                        selected = isChosen,
                         role = Role.RadioButton,
-                        onClick = { onSelect(choice) },
+                        onClick = {
+                            if (family.hasVariants) {
+                                chosenFamilyId = family.family
+                            } else {
+                                onSelect(family.defaultChoice)
+                            }
+                        },
                     )
+                    .clearAndSetSemantics {
+                        role = Role.RadioButton
+                        selected = isChosen
+                        contentDescription = family.spokenLabel
+                    }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(
-                    choice.name.ifBlank { choice.id },
+                Column(
                     modifier = Modifier.weight(1f).padding(end = 12.dp),
-                    style = body(brand.ink),
-                )
-                if (isSelected) {
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    BasicText(family.name, style = body(brand.ink))
+                    if (subtitle != null) {
+                        BasicText(subtitle, style = small(brand.muted))
+                    }
+                }
+                if (isChosen) {
                     Icon(
                         painterResource(R.drawable.ic_tick),
                         contentDescription = null,
                         tint = brand.ok,
                         modifier = Modifier.size(18.dp),
                     )
+                }
+            }
+        }
+        if (chosenFamily != null && chosenFamily.hasVariants) {
+            Spacer(Modifier.size(20.dp))
+            chosenFamily.choices.forEach { choice ->
+                val label = choice.cleanVariant ?: "Standard"
+                val isSelected = choice.id == selectedId
+                val spokenVariant = if (!choice.takesPictures) "$label, No pictures" else label
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                        .clip(RoundedCornerShape(Brand.control))
+                        .background(if (isSelected) brand.card else Color.Transparent)
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(choice) },
+                        )
+                        .clearAndSetSemantics {
+                            role = Role.RadioButton
+                            selected = isSelected
+                            contentDescription = spokenVariant
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        BasicText(label, style = body(brand.ink))
+                        if (!choice.takesPictures) {
+                            BasicText("No pictures", style = small(brand.muted))
+                        }
+                    }
+                    if (isSelected) {
+                        Icon(
+                            painterResource(R.drawable.ic_tick),
+                            contentDescription = null,
+                            tint = brand.ok,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }

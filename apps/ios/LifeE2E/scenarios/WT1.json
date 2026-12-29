@@ -1,0 +1,24 @@
+{
+  "name": "Words written offline",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/mail_draft.json"
+      }
+    },
+    {
+      "up": [],
+      "offline": true
+    },
+    {
+      "up": [
+        "a"
+      ]
+    }
+  ],
+  "answers": [],
+  "items": []
+}

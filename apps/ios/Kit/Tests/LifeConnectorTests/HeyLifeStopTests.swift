@@ -2,6 +2,7 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
+import LifeCache
 import Synchronization
 import Testing
 import Wire
@@ -225,7 +226,9 @@ private func owedStopCache() -> ReadCache {
         asked.withLock {
             $0 += 1
             return $0
-        } == 1 ? #"{"done":false,"ended":true,"why":"Life is not answering anything now."}"# : reply
+        } == 1
+            ? #"{"done":false,"ended":true,"why":"Life is not answering anything now."}"#
+            : #"{"kind":"reply","entry":4,"text":"At 9.","refs":[]}"#
     }
     await thread.stop(id)
     try await until { thread.entries.first?.phase == .answered }

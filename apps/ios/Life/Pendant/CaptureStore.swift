@@ -133,9 +133,9 @@ final class CaptureStore {
     }
 
     private static func loadSavedRecordingMode(for peripheral: UUID?) -> Observed<Bool>? {
-        guard let peripheral, let data = UserDefaults.standard.data(forKey: savedRecordingModeKey) else { return nil }
+        guard let peripheral, let stored = UserDefaults.standard.data(forKey: savedRecordingModeKey) else { return nil }
         do {
-            let saved = try JSONDecoder().decode(SavedRecordingMode.self, from: data)
+            let saved = try JSONDecoder().decode(SavedRecordingMode.self, from: stored)
             return saved.peripheral == peripheral ? saved.mode : nil
         } catch {
             _ = report(error)

@@ -286,7 +286,9 @@ struct ThreadView: View, Equatable {
                     ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                     .modifier(SentBubbleArrival(isNew: isNew))
                     if isLastOwnerBubble {
-                        SentBubbleEndAnchor(hasReplyHeader: entry.about != nil, hasPressLine: isPress)
+                        SentBubbleEndAnchor(
+                            hasReplyHeader: entry.about != nil, hasPressLine: isPress,
+                            isWaiting: entry.phase == .waiting)
                     }
                 }
             } else if isPress {

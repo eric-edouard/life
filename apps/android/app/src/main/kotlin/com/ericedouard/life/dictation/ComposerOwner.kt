@@ -13,6 +13,11 @@ sealed interface ComposerOwner {
     data class Profile(val id: String, val resolved: Boolean) : ComposerOwner
     data class Naming(val target: String) : ComposerOwner
     data class Chat(val key: String) : ComposerOwner
+    data object PluginChat : ComposerOwner
+
+    /** Whether dictation audio may be saved on disk for crash/retry recovery. False for the ephemeral side chat. */
+    val keepsDictationRecovery: Boolean
+        get() = this !is PluginChat
 
     /** False while an Ask, Matter, or Profile page is still loading or unresolved. */
     val canSend: Boolean
