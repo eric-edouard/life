@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { except } from "hono/combine";
 import { z } from "zod";
 
 import { off } from "../../core/outputs";
@@ -156,6 +158,9 @@ const isOwnLoopbackHost = (host: string | undefined, port: number) => {
 const isOwnLoopbackOrigin = (origin: string | null, port: number) =>
   origin === `http://127.0.0.1:${port}` ||
   origin === `http://localhost:${port}`;
+
+/** Life's own bodies on either port. */
+export const BODY = 256 * 1024;
 
 const isOverviewStatusPath = (path: string) =>
   path === "/status/overview" ||
@@ -607,7 +612,16 @@ export function createStatusReads(
     }
     return await next();
   });
+  // The listener takes any size, for an assistant's export, which is streamed to disk and counted there
+  // (`export-upload.ts`). Everything else is held here, known route or not.
   return new Hono()
+    .use(
+      "*",
+      except(
+        (c) => c.req.method === "POST" && c.req.path === "/overview/export",
+        bodyLimit({ maxSize: BODY })
+      )
+    )
     .route("/", sharedOverview)
     .route("/paired-phones", pairedPhones)
     .route("/", localRoutes);
