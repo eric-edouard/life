@@ -8,53 +8,55 @@ Exposure: Strict (which signed build a Mac installs by itself).
 
 The owner, 29 Dec 2026: "the update thing should be systemic. I wanted to make sure that whenever the main host gets an
 update it should look after its slave for them to update as well." So: once the host runs a new version, every awake
-helper reaches it with nothing set, opened or clicked on that helper. This replaces decisions 2 and 6 of
-`2026-12-29-satellite-matches-host.md` (each Mac chooses its own feed, set by hand once per helper).
+helper reaches it with nobody opening or clicking anything there, and one that can't says so on his phone.
 
 ## What happened (29 Dec, 1.7.3)
 
-- The host updated at 15:24. The MacBook, awake with a live collector, stayed on 1.7.0 until Life was quit and opened
-  again there at 16:15. It then updated in 2.5 minutes, with no click.
-- Its app had no feed for a promoted version: `SUFeedURL` was never set there, and the app reads it once, at launch.
-- Its app also never tried: between 15:20 and 16:15 the system log has no Sparkle line and `update-state.json` was not
-  written, though a missing feed entry should have ended in a report. The collector knew the host's version. Why the
-  app's one-minute loop did not act is unknown: that process is gone and its own error line is masked as private.
+- The host updated at 15:24. The MacBook, with a live collector, stayed on 1.7.0 until Life was quit and opened again
+  there at 16:15. It then updated in 2.5 minutes, with no click.
+- Life there had been relaunched at 15:20 and had restarted its collector by 15:20:26. Its system log then has no Sparkle
+  line until 16:15, and `update-state.json` was not written: `follow` never got as far as starting the updater.
+- Cause not proven. A concrete path exists: satellite commands have no timeout and the one-minute loop awaits each one,
+  so one hung command ends every later attempt. The app of 16:17 still ticked each minute after 54 minutes idle, so
+  idleness alone does not stop it.
 - Nothing noticed: the phone only showed the helper's version.
 
 ## Decisions
 
-1. **The host says where its version comes from.** The heartbeat's answer gains an optional `feed`: the host app's own
-   `SUFeedURL` default, passed to the gateway by Life.app, absent on the public feed (every other user). The helper keeps
-   it in `host-version.json` with the version it came with, under the same pairing and 15-minute rules, and
-   `satellite status` hands both to the app at each step. The app's own default is no longer read on a helper.
-2. **What a host can choose does not grow.** The helper still accepts only `https`, a host name and exactly
-   `/mac/appcast.xml`, mapped to the target's own entry. Sparkle still checks Life's EdDSA signature and Apple team, and
-   refuses an older version. A compromised host could already name any newer version Life signed; it now also learns
-   that the helper fetches one address it names. Any other address counts as none.
-3. **The collector looks after the app.** launchd keeps the collector running, and it hears the host's version every 5
-   minutes. When an update has been due for 10 minutes and the app has said nothing about that version since, the
-   collector opens Life, quitting it normally first if it runs. At most once per 30 minutes, three times per version,
-   then the helper reports `needsClick`. Never while Life is the front app, while the app reported `updating` in the
-   last 30 minutes, or once the pairing is paused or gone. This holds for any cause of a silent app.
-4. **The masked error becomes readable:** the helper's failure line logs its kind (exit code, step) publicly, never
-   content, so the next stall names its cause.
+1. **No step can hold the loop.** Every satellite command Life.app runs is bounded (60 s, its process group ended), so
+   the next tick always comes. A failed step logs its name and exit code publicly, never output.
+2. **The collector notices a silent app.** launchd keeps the collector running and it hears the host's version every 5
+   minutes. An update is overdue when it has been due for 30 minutes and the app has reported nothing about that version
+   in the last 30 (a live app reports at least every 15). Then:
+   - Life is not running: open it in the background with the existing `--by-machine` argument, no window. At most once
+     per 30 minutes, three times per version; then `needsClick`.
+   - Life is running: never quit or signal it (he may be using it, or it may be installing). Report `needsClick`.
+   Nothing while paused, unpaired or without a fresh host version. A Life he quit himself is opened again only for a due
+   update: the collector he left running says this Mac is still a helper, and Disconnect or Pause stops it.
+3. **It survives restarts.** Every app launch reinstalls the collector, so due time and openings are kept in one file by
+   pairing and target. Another pairing or target starts over. A report counts only while recent, so an old `available`
+   can't hide a dead app.
+4. **The host never names an address.** The first draft let the heartbeat carry the feed; the review refused it, since
+   SECURITY.md rules it out and it would let a host point a helper at any server. Each Mac keeps its own feed: GitHub's
+   releases for everyone, a maintainer's private one set once per Mac (done on his one helper). A helper without it
+   ends in `needsClick`, not in silence.
 
-Not in scope: any new screen or words (the phone's "Needs a click there" already exists), Windows helpers (there are
-none), waking a sleeping Mac (it catches up when it wakes).
+Not in scope: new screens or words (the phone's "Needs a click there" exists), Windows helpers (there are none), waking
+a sleeping Mac (it catches up when it wakes).
 
 ## Proof
 
-- Server: the answer carries the feed only when the host has one; a helper refuses http, other paths, queries and
-  another pairing's word; an old helper ignores the field, an old host sends none and the public feed is used.
-- Collector: due and silent for 10 minutes opens Life once; reported, updating, front, paused, asleep or current never
-  does; the third failure reports `needsClick`; a new target starts over. Time is injected.
-- Swift: the feed of the target from the host's word, the public one without it.
-- Live: delete the MacBook's `SUFeedURL` default once both Macs run this build. The next promoted version must reach it
-  with no hand on it. Then, with the app stopped before an update, the collector must bring it back.
+- Swift: a satellite command that hangs is ended and the next tick follows the version; one that works is unchanged.
+- Collector, time and app presence injected: absent and overdue opens once; recent report, not yet due, paused,
+  unpaired, asleep or current never does; running and silent reports `needsClick` and opens nothing; the third failure
+  reports `needsClick`; a collector restart keeps the count; a stale report, a new target and a re-pairing each behave as
+  above; an interrupted installation (a stale `updating`) becomes overdue.
+- Live: the next promoted version reaches the MacBook with no hand on it. Then, with Life quit there before an update,
+  the collector opens it and it updates.
 
 ## Milestones
 
 - [ ] H1 Independent plan review clear
 - [ ] H2 Built, strict review clear, landed
-- [ ] H3 Both Macs run it, the MacBook's own setting deleted
-- [ ] H4 The next version reaches the MacBook by itself
+- [ ] H3 Both Macs run it
+- [ ] H4 The next version reaches the MacBook by itself, then once more with Life quit there
