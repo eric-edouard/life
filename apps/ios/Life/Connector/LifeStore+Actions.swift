@@ -450,7 +450,8 @@ extension LifeStore {
             {
                 let words =
                     cards.editedWords(
-                        of: parent.ref, cardVersion: parent.requestForOwner?.cardVersion, in: nil) ?? draft.bubbleWords
+                        of: parent.ref, cardVersion: parent.requestForOwner?.cardVersion, in: nil)?.map(\.text)
+                    ?? draft.bubbleWords
                 cards.recordStoppedRemainder(
                     parent: parent, stopped: stopped, request: request, words: words, at: now())
             }

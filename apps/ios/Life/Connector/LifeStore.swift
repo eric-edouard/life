@@ -390,9 +390,6 @@ final class LifeStore {
     /// Forgets an action's result once the screen has shown it.
     func forget(_ key: ActionKey) {
         if case .answer(let ref) = key {
-            if let activeRef = runs.cardAnswer(on: ref)?.activeRef, activeRef != ref {
-                runs.forget(.answer(ref: activeRef))
-            }
             runs.forget(key)
             runs.forgetAnswer(on: ref)
             return

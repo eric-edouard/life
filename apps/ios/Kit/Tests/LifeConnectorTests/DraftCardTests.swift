@@ -379,6 +379,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         """
         {"ref":"dec_root","state":"settled","isOpen":false,"requestForOwner":{
           "ref":"dec_root","cardVersion":"v1","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],
           "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
           "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]},
           "stopped":{"sent":2,"of":4,"why":"Lena wrote since"}
@@ -388,7 +389,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         """
         {"ref":"dec_rem1","state":"settled","isOpen":false,"requestForOwner":{
           "ref":"dec_rem1","cardVersion":"v2","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
-          "remainderOf":"dec_root",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_root",
           "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
           "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B3","B4"]},
           "stopped":{"sent":1,"of":2,"why":"Lena wrote again"}
@@ -398,7 +399,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         """
         {"ref":"dec_rem2","state":"needs_you","isOpen":true,"requestForOwner":{
           "ref":"dec_rem2","cardVersion":"v3","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
-          "remainderOf":"dec_rem1",
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_rem1",
           "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
           "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B4"]}
         }}
@@ -439,7 +440,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         """
         {"ref":"dec_a","state":"settled","isOpen":false,"requestForOwner":{
           "ref":"dec_a","cardVersion":"v1","group":"agent question","title":"R","question":"Q","asker":"planner",
-          "remainderOf":"dec_b","options":[],"draft":{"channel":"whatsapp","to":"Lena","bubbles":["A1"]},
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_b","options":[],"draft":{"channel":"whatsapp","to":"Lena","bubbles":["A1"]},
           "stopped":{"sent":1,"of":2,"why":"Stop A"}
         }}
         """)
@@ -447,7 +448,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         """
         {"ref":"dec_b","state":"needs_you","isOpen":true,"requestForOwner":{
           "ref":"dec_b","cardVersion":"v2","group":"agent question","title":"R","question":"Q","asker":"planner",
-          "remainderOf":"dec_a","options":[],"draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1"]}
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_a","options":[],"draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1"]}
         }}
         """)
     let cycMap = ["dec_a": cycA, "dec_b": cycB]
@@ -459,7 +460,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         """
         {"ref":"dec_root","state":"needs_you","isOpen":true,"requestForOwner":{
           "ref":"dec_root","cardVersion":"v1","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
-          "options":[{"id":"send","label":"Send","outgoing":true}],
+          "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"send","label":"Send","outgoing":true}],
           "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]}
         }}
         """)
@@ -484,6 +485,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         {"earlier":null,"version":"v1","items":[
           {"ref":"dec_root","at":"2026-11-18T09:59:00.000Z","state":"settled","isOpen":false,"kind":"ask","requestForOwner":{
             "ref":"dec_root","cardVersion":"v1","group":"agent question","isWaitingOnOwner":false,"title":"Reply","question":"Send?","asker":"planner",
+            "clips":[],"likelyPeople":[],"links":[],"needs":[],
             "options":[{"id":"send","label":"Send","outgoing":true}],
             "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]},
             "answer":{"at":"2026-11-18T10:00:00.000Z","note":null,"options":["send"]},
@@ -491,7 +493,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
           }},
           {"ref":"dec_rem1","at":"2026-11-18T10:00:00.000Z","state":"needs_you","isOpen":true,"kind":"ask","requestForOwner":{
             "ref":"dec_rem1","cardVersion":"v2","group":"agent question","isWaitingOnOwner":true,"title":"Reply","question":"Send?","asker":"planner",
-            "remainderOf":"dec_root",
+            "clips":[],"likelyPeople":[],"links":[],"needs":[],"remainderOf":"dec_root",
             "options":[{"id":"send","label":"Send","outgoing":true}],
             "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B3","B4"]}
           }}
