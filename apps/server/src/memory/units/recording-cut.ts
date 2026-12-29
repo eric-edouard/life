@@ -70,17 +70,30 @@ export function pageTranscript(
   lead: VoiceTurn[],
   hasOlder: boolean
 ) {
-  const full = [...lead, ...shown].map((t) => {
+  const prompts = new Map<number, string>();
+  const full = [...lead, ...shown].map((t, i) => {
     const turn = jobs.get(t.jobId)?.[t.turnIndex];
     const ref = turnRef(t.jobId, t.turnIndex, t.at);
     if (!turn || isGone(ref, deletions)) return "";
     if (!span) return deletedWordsOf(ref, turn.text, deletions);
     const timing = turn.captureTiming;
-    return !isCut(ref, deletions) && timing?.at && timing.words.length
-      ? timing.text
-      : "";
+    if (timing?.text === "") return "";
+    if (!isCut(ref, deletions) && timing?.at && timing.words.length)
+      return timing.text;
+    const visible = deletedWordsOf(ref, turn.text, deletions);
+    if (visible.trim()) prompts.set(i, visible);
+    return "";
   });
   const safe = redactVoiceMemoryTurns(full);
+  // Omitted turns can supply prompts but must never absorb a pending mask or supply output.
+  if (prompts.size) {
+    const extra = redactVoiceMemoryTurns(
+      full.map((text, i) => prompts.get(i) ?? text)
+    );
+    for (const [i, text] of full.entries()) {
+      if (text && safe[i] === text) safe[i] = extra[i] ?? SECRET_LINE_REMOVED;
+    }
+  }
   // A prompt could precede the entire silent lead. Never fetch unbounded history.
   const first = hasOlder ? full.findIndex((text) => text.trim() !== "") : -1;
   if (first >= lead.length) safe[first] = SECRET_LINE_REMOVED;

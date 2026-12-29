@@ -418,8 +418,9 @@ function lookupScene(texts: string[], during?: (i: number) => void) {
               {
                 speakerId: null,
                 text,
-                captureTiming:
-                  text === "untimed" ? null : { at: instant(i), text, words },
+                captureTiming: text.startsWith("untimed")
+                  ? null
+                  : { at: instant(i), text, words },
               },
             ],
           };
@@ -552,6 +553,52 @@ test("fetch rechecks visibility and cuts after loading earlier context", async (
   } finally {
     s.close();
     setSettings({ sources });
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("timed fetch protects values after untimed and partially cut prompts", async () => {
+  const prompt = "Aside Password:";
+  const s = lookupScene([
+    "untimed login code",
+    "836201. Meet at noon",
+    prompt,
+    "syntheticviolet",
+    "Meet tomorrow",
+  ]);
+  try {
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({
+        at: instant(0),
+        cuts: [cutOf("proof-2:0", prompt, 0, 5)],
+        kind: "deleted",
+        refs: [],
+        said: "that goes",
+        schemaVersion: 1,
+        withSources: false,
+      })}\n`,
+      { flag: "a" }
+    );
+    const code = await readFetch("c-proof", 0, 1, s.read, { at: instant(1) });
+    const password = await readFetch("c-proof", 0, 2, s.read, {
+      at: instant(3),
+    });
+    const together = await readFetch("c-proof", 0, 5, s.read, {
+      at: instant(0),
+    });
+    for (const result of [password, together]) {
+      expect(result).not.toContain("syntheticviolet");
+      expect(result).not.toContain("Aside");
+      expect(result).toContain("Meet tomorrow");
+    }
+    for (const result of [code, together]) {
+      expect(result).not.toContain("836201");
+      expect(result).not.toContain("untimed login");
+      expect(result).toContain("Meet at noon");
+    }
+  } finally {
+    s.close();
     rmSync(CORRECTIONS, { force: true });
   }
 });
