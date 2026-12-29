@@ -269,7 +269,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         }
     }
     LaunchedEffect(model.isWorking) {
-        if (!model.isWorking) scroll = scroll.settled()
+        if (!model.isWorking) {
+            withFrameNanos {}
+            if (!model.isWorking) {
+                scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = false, isWorking = false).settled()
+            }
+        }
     }
     LaunchedEffect(list) {
         // Before its first layout the list knows nothing of where it stands.
