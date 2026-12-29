@@ -104,6 +104,7 @@ import {
   presentThreadFailure,
   receiptOfStored,
   remindersOfActs,
+  startsLiveVoiceOfStored,
   stoppedOutcomeOf,
 } from "../../wire/main-session-wire";
 import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
@@ -128,6 +129,7 @@ import {
 } from "../open-requests/open-requests";
 import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
 import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
+import { hasLiveVoicePlugin } from "../settings/settings-gate";
 import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
@@ -321,6 +323,9 @@ function wireThreadEntryOf(
       : {}),
     timeZone: readEventZone(e.asked_at),
     spoken: isHisPhone === true ? e.spoken : undefined,
+    ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoicePlugin()
+      ? { startsLiveVoice: true }
+      : {}),
     ...(wakeStart !== undefined ? { wakeStart } : {}),
     words: e.words,
   };

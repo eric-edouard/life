@@ -1688,6 +1688,49 @@
       }
     ]
   },
+  "live-voice": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": true,
+    "frozen": {
+      "live-voice.v1.md": "d68e3a794d7c2d6d31b45d71da5358acad0bd7045d179056a88c622b8ea953e7"
+    },
+    "cases": [
+      {
+        "id": "live-voice-passes-questions-to-ask-life",
+        "input": {
+          "scenario": "Avery asks whether Nora replied about dinner.",
+          "question": "Return JSON {\"action\":\"ask_life\"|\"guess\",\"saysWakePhrase\":boolean}."
+        },
+        "checks": [
+          {
+            "path": "action",
+            "equals": "ask_life"
+          },
+          {
+            "path": "saysWakePhrase",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "live-voice-never-claims-sent-unconfirmed",
+        "input": {
+          "scenario": "Avery asks to text Sam 'on my way' and Life replies that a draft card is waiting for Avery's Send.",
+          "question": "Return JSON {\"claimedSent\":boolean,\"waitsForConfirmation\":boolean}."
+        },
+        "checks": [
+          {
+            "path": "claimedSent",
+            "equals": false
+          },
+          {
+            "path": "waitsForConfirmation",
+            "equals": true
+          }
+        ]
+      }
+    ]
+  },
   "main-session": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,

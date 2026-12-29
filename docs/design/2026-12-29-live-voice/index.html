@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live voice</title>
+<!-- The spec for the live voice key, its bar and a plugin's Settings page. Made-up content. Plan: plan/2026-12-29-live-voice.md -->
+<style>
+:root{--ink:#fff8ea;--mut:#8a867e;--glass:#24242a;--tint:#1c1b1a;--ai:#9aa8ec;--flag:#f0896f;--accent:#8ab4f8;--spring:.26s cubic-bezier(.2,.9,.3,1)}
+*{box-sizing:border-box}html,body{margin:0}body{font:15px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:20px;justify-items:center}
+.phone{width:100%;max-width:352px;height:640px;background:#000;color:var(--ink);border-radius:44px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}button:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.chat{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:0 20px 18px;font-size:17px}
+.me{align-self:flex-end;background:var(--tint);border-radius:20px;padding:10px 15px;margin:18px 0 0;max-width:84%}.life{margin:16px 0 0}.step{color:var(--mut);font-size:15px;margin-top:16px}
+.in{animation:in .3s ease both}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.field{margin:0 10px 18px;background:#17171b;border-radius:28px;padding:6px}
+/* The bar opens by height and fade. Nothing is mounted at full size in one frame. */
+.bar{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows var(--spring),opacity var(--spring)}.live .bar{grid-template-rows:1fr;opacity:1}
+.bar>div{overflow:hidden;min-height:0}.words{min-height:50px;max-height:98px;overflow:hidden;padding:9px 12px 0;font-size:17px;line-height:1.42;display:flex;flex-direction:column;justify-content:flex-end}
+.words.ai{color:var(--ai)}.words.idle{color:var(--mut)}
+.ctl{display:flex;align-items:center;gap:8px;padding:6px 2px 6px 12px}.level{flex:1;display:flex;gap:4px;align-items:center;height:28px}.level i{width:3.5px;height:4px;border-radius:4px;background:var(--mut);transition:height .11s linear,background .25s}
+.level.you i{background:var(--ink)}.level.ai i{background:var(--ai)}
+/* Drawn stacked, as the app's composer is once focused. At rest the app keeps the words and keys on one line. */
+.row{display:flex;flex-wrap:wrap;align-items:flex-end}.row textarea{order:-1;flex:0 0 100%;min-width:0;background:none;border:0;outline:0;resize:none;color:inherit;font:17px/1.4 inherit;font-family:inherit;padding:8px 12px;height:40px;field-sizing:content;max-height:110px}.row textarea::placeholder{color:var(--mut)}
+/* A key's room and its disc grow together, so its neighbors slide and never jump. */
+.key{flex:none;width:40px;height:40px;margin-left:8px;border-radius:50%;background:var(--glass);display:grid;place-items:center;transition:width var(--spring),margin var(--spring),opacity var(--spring),scale var(--spring),background .2s;overflow:hidden}
+.key.gone{width:0;margin-left:0;opacity:0;scale:.78;pointer-events:none}.key.plus{margin:0 auto 0 0}.key.solid{background:var(--ink);color:#000}.key.end{background:var(--flag);color:#000}
+/* Send's slot: one disc that never changes, two icons that cross. */
+.slot svg{grid-area:1/1;transition:opacity .18s,scale var(--spring)}.slot .up{opacity:0;scale:.6}.slot.send .up{opacity:1;scale:1}.slot.send .wv{opacity:0;scale:.6}
+.top{padding:26px 20px 6px;font-size:16px;font-weight:600;display:flex;align-items:center;gap:12px}.page{flex:1;overflow:auto;padding:0 20px 24px;scrollbar-width:none}
+.hero{display:grid;place-items:center;height:132px;border-radius:24px;background:color-mix(in srgb,var(--accent) 13%,#000);color:var(--accent);margin:8px 0 14px}.hero .level{flex:none;height:56px;gap:6px}.hero .level i{width:6px;background:var(--accent)}
+h2{font:600 26px/1.15 "DM Sans",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--mut);margin:0 0 14px}
+.set{display:flex;align-items:center;justify-content:space-between;min-height:52px;gap:12px;width:100%;text-align:left}.set span:last-child{color:var(--mut)}
+.pills{display:flex;gap:6px;margin:0 0 10px}.pills button{flex:1;padding:9px 0;border-radius:99px;background:var(--tint);color:var(--mut);transition:background .2s,color .2s}.pills [aria-pressed=true]{background:color-mix(in srgb,var(--accent) 26%,#000);color:var(--ink)}
+.sw{width:50px;height:30px;border-radius:99px;background:#2a2927;position:relative;transition:background .2s}.sw::after{content:"";position:absolute;inset:3px auto 3px 3px;width:24px;border-radius:50%;background:var(--ink);transition:translate var(--spring)}.sw[aria-checked=true]{background:var(--accent)}.sw[aria-checked=true]::after{translate:20px}
+.voice{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:8px 0;min-height:56px}.voice small{display:block;color:var(--mut);font-size:13.5px}.voice .key{margin:0}.voice .on{margin-left:auto;color:var(--accent);opacity:0}.voice[aria-pressed=true] .on{opacity:1}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition-property:opacity,background,color!important}.key.gone{scale:1}}
+</style></head><body><main>
+<section class="phone" aria-label="Life chat"><div class="chat" id="chat"><div class="me">What's tomorrow like?</div><div class="life">Two things: a call with Priya at 10:30, then lunch with Tom at Café Lune.</div></div>
+<div class="field" id="field"><div class="bar"><div><div class="words idle" id="words" aria-live="polite">Listening</div><div class="ctl"><div class="level" id="level"></div><button class="key" id="mute" aria-label="Mute your microphone"></button><button class="key end" id="end" aria-label="End the conversation"></button></div></div></div>
+<div class="row"><button class="key plus" id="plus" aria-label="Attach"></button><textarea id="text" rows="1" placeholder="Ask Life or hold to talk" aria-label="Ask Life"></textarea><button class="key gone" id="clear" aria-label="Clear text"></button><button class="key gone" id="voice" aria-label="Talk with Life"></button><button class="key" id="mic" aria-label="Dictate"></button><button class="key solid slot" id="slot" aria-label="Talk with Life"></button></div></div></section>
+<section class="phone" aria-label="The plugin's page in Settings"><div class="top"><span id="mark"></span>Gemini Live</div><div class="page">
+<div class="hero"><div class="level" id="hero"></div></div><h2>Talk with Life</h2><p class="sub">Your voice goes to Google while you talk.</p>
+<div class="set"><span>On</span><button class="sw" role="switch" aria-checked="true" aria-label="On"></button></div>
+<div class="set"><span>Language</span><span>Automatic</span></div>
+<div class="set"><span>Speed</span></div><div class="pills" id="speed"><button>Slower</button><button aria-pressed="true">Normal</button><button>Faster</button></div>
+<div class="set"><span>Soft ticks while Life works</span><button class="sw" role="switch" aria-checked="true" aria-label="Soft ticks"></button></div>
+<div class="set"><span>Voice</span></div><div id="voices"></div></div></section></main>
+<script>
+const $=i=>document.getElementById(i),I=(d,s=20,c="")=>`<svg class="${c}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`,
+W="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2",UP="M12 19V5M6 11l6-6 6 6",MIC="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v3",X="m6 6 12 12M18 6 6 18",PLAY="M8 5.5v13l10-6.5Z";
+$("plus").innerHTML=I("M12 5v14M5 12h14");$("clear").innerHTML=I("M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",17);$("voice").innerHTML=I(W);$("mic").innerHTML=I(MIC);$("slot").innerHTML=I(W,20,"wv")+I(UP,20,"up");$("mute").innerHTML=I(MIC);$("end").innerHTML=I(X);$("mark").innerHTML=I(W,22);$("mark").style.color="var(--accent)";
+const bars=(e,n)=>{e.innerHTML="<i></i>".repeat(n);return[...e.children]},L=bars($("level"),24),H=bars($("hero"),13);
+let live=false,who="",muted=false,run=0,sample=0;const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// One rule: voice holds Send's slot unless something else needs it, then it stands left of the microphone.
+function draw(){const t=$("text").value.trim()!=="",g=(e,h)=>{$(e).classList.toggle("gone",h);$(e).inert=h};g("clear",!t||live);g("voice",!t||live);g("mic",live);g("slot",live&&!t);$("slot").classList.toggle("send",t);$("slot").ariaLabel=t?"Send":"Talk with Life";$("field").classList.toggle("live",live);$("text").placeholder=live?"Type while you talk":"Ask Life or hold to talk";$("level").className="level "+who;$("mute").classList.toggle("solid",muted)}
+const add=(c,t)=>{const d=document.createElement("div");d.className=c+" in";d.textContent=t;$("chat").append(d);return d};
+async function speak(w,t,r){who=w;const e=$("words");e.className="words"+(w==="ai"?" ai":"");draw();let s="";for(const x of t.split(" ")){if(r!==run)return;s+=(s?" ":"")+x;e.textContent=s;await wait(w==="ai"?210:240)}who="";draw()}
+async function start(){if(live)return;live=true;const r=++run;$("words").className="words idle";$("words").textContent="Listening";draw();await wait(1300);if(r!==run)return;await speak("you","Did Nora answer about dinner?",r);if(r!==run)return;add("me","Did Nora answer about dinner?");const s=add("step","Reading your messages");await speak("ai","Let me look.",r);await wait(1500);s.remove();if(r!==run)return;add("life","Yes. She is free Tuesday or Thursday.");await speak("ai","Yes, she did. She can do Tuesday or Thursday. Which one suits you?",r);if(r===run){$("words").className="words idle";$("words").textContent="Listening"}}
+function stop(){run++;live=false;who="";muted=false;draw()}
+$("text").oninput=draw;$("clear").onclick=()=>{$("text").value="";draw()};$("voice").onclick=start;$("end").onclick=stop;$("mute").onclick=()=>{muted=!muted;draw()};
+$("slot").onclick=()=>{const t=$("text").value.trim();if(t){add("me",t);$("text").value="";draw()}else start()};
+for(const s of document.querySelectorAll(".sw"))s.onclick=()=>s.ariaChecked=s.ariaChecked==="true"?"false":"true";
+for(const b of $("speed").children)b.onclick=()=>{for(const x of $("speed").children)x.ariaPressed=String(x===b)};
+for(const[n,d]of[["Aoede","Light and relaxed"],["Charon","Steady and low"],["Puck","Upbeat"]]){const b=document.createElement("button");b.className="voice";b.ariaPressed=String(n==="Aoede");b.innerHTML=`<span class="key">${I(PLAY,18)}</span><span>${n}<small>${d}</small></span><span class="on">${I("m5 12.5 4.5 4.5L19 7.5")}</span>`;b.onclick=()=>{for(const x of $("voices").children)x.ariaPressed=String(x===b);sample=performance.now()+1800};$("voices").append(b)}
+setInterval(()=>{const t=performance.now()/160,go=(a,on,m)=>a.forEach((b,i)=>b.style.height=(on?4+Math.abs(Math.sin(t+i*.8)*Math.cos(t*.6+i*.33))*m:4)+"px");go(L,who&&!(muted&&who==="you"),22);H.forEach((b,i)=>b.style.height=(performance.now()<sample?8+Math.abs(Math.sin(t+i*.9))*44:10+22*Math.exp(-((i-6)**2)/9))+"px")},110);draw();
+</script></body></html>

@@ -1,0 +1,69 @@
+{
+  "id": "gemini-live",
+  "name": "Gemini Live",
+  "description": "Talk with Life out loud using Google Gemini.",
+  "appearance": {
+    "symbol": "wave",
+    "accent": "#8AB4F8"
+  },
+  "capabilities": ["live_voice"],
+  "command": ["bun", "server.ts"],
+  "permissions": {
+    "dataDir": false,
+    "network": ["generativelanguage.googleapis.com"],
+    "secrets": ["GEMINI_API_KEY"]
+  },
+  "settings": [
+    {
+      "key": "voice",
+      "label": "Voice",
+      "type": "voice",
+      "default": "aoede",
+      "caption": "Voice used to speak replies."
+    },
+    {
+      "key": "language",
+      "label": "Language",
+      "type": "choice",
+      "default": "Automatic",
+      "choices": [
+        "Automatic",
+        "English (US)",
+        "English (UK)",
+        "French",
+        "Spanish",
+        "German",
+        "Italian",
+        "Portuguese (Brazil)",
+        "Dutch",
+        "Japanese",
+        "Korean",
+        "Mandarin Chinese",
+        "Hindi",
+        "Arabic",
+        "Russian",
+        "Turkish",
+        "Polish",
+        "Swedish",
+        "Thai",
+        "Vietnamese"
+      ],
+      "caption": "Main language or accent."
+    },
+    {
+      "key": "speed",
+      "label": "Speed",
+      "type": "choice",
+      "default": "Normal",
+      "choices": ["Slower", "Normal", "Faster", "Fastest"],
+      "caption": "Playback speed on your phone or Mac."
+    },
+    {
+      "key": "softTicks",
+      "label": "Soft ticks",
+      "type": "boolean",
+      "default": true,
+      "caption": "Play a quiet short tone while Life is working on an answer."
+    }
+  ]
+}

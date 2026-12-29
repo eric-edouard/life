@@ -791,8 +791,8 @@ export const MainSessionAskFields = z
     fromNotification: z.literal(true).optional(),
     /** Only with `stop: true`: stops the handed work named by entry and kind (his Undo on an under-way row). */
     handed: HandedStop.optional(),
-    /** How he entered his words in Ask Life's composer: typed on keyboard or dictated via speech-to-text (omitted when unknown or from another surface). */
-    input: z.enum(["typed", "dictated"]).optional(),
+    /** How he entered his words: typed on keyboard, dictated via speech-to-text, or heard live through a voice plugin (omitted when unknown or from another surface). */
+    input: z.enum(["typed", "dictated", "live"]).optional(),
     /** Only with a "Hey Life" wake's words: some kept words after his confirmed greeting were not in a turn confirmed as his voice, so its message card waits for his Send. */
     isPartlyUnconfirmed: z.literal(true).optional(),
     key: z.string().min(1).max(200).optional(),
@@ -946,6 +946,7 @@ export type MainSessionAct =
       what?: string;
     }
   | { kind: "setting" }
+  | { kind: "liveVoice" }
   | { agent: string; kind: "agent"; told: string }
   | { kind: "requestForOwner"; requestForOwner: string }
   | { kind: "fix" };
@@ -976,6 +977,7 @@ const ACTS: Record<MainSessionAct["kind"], true> = {
   agent: true,
   done: true,
   fix: true,
+  liveVoice: true,
   requestForOwner: true,
   setting: true,
 };
@@ -1022,6 +1024,10 @@ export const remindersOfActs = (acts: string) =>
   storedActsOf(acts).flatMap((a) =>
     a.kind === "done" && a.reminder !== undefined ? [a.reminder] : []
   );
+
+/** Whether a thread entry's stored `acts` (JSON) requests starting a live voice conversation. */
+export const startsLiveVoiceOfStored = (acts: string): boolean =>
+  storedActsOf(acts).some((a) => a.kind === "liveVoice");
 
 /** `receiptOf` a thread entry's stored `acts` (JSON), as his phone shows it: a reminder's row says it instead of its line. */
 export const receiptOfStored = (acts: string) =>
