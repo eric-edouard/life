@@ -127,9 +127,12 @@
                 if demoThread == nil {
                     let thread = LifeThread(
                         api: MCPLifeAPI(client: MCPClient(session: LifeStore.sharedSession)))
-                    if let read = try? JSONDecoder.wire.decode(ThreadRead.self, from: Data(Self.voiceExchangeJSON.utf8))
-                    {
+                    do {
+                        let read = try JSONDecoder.wire.decode(
+                            ThreadRead.self, from: Data(Self.voiceExchangeJSON.utf8))
                         thread.adoptCachedExchange(entries: read.entries, matchedEntryId: nil)
+                    } catch {
+                        assertionFailure("Demo thread did not decode: \(error)")
                     }
                     demoThread = thread
                 }
