@@ -168,11 +168,12 @@ class AnswerRoomLayoutTest {
                 val lastKey = "card-1"
                 val trackedKeys = remember { listOf(ownerKey) }
                 tracker.syncActive(ownerKey, trackedKeys)
-                val listState = rememberLazyListState(initialFirstVisibleItemIndex = 1, initialFirstVisibleItemScrollOffset = 1_000_000)
+                val listState = rememberLazyListState(initialFirstVisibleItemIndex = 2, initialFirstVisibleItemScrollOffset = 1_000_000)
                 SideEffect {
-                    if (!listState.isScrollInProgress) listState.requestScrollToItem(1, 1_000_000)
+                    if (!listState.isScrollInProgress) listState.requestScrollToItem(2, 1_000_000)
                 }
                 LazyColumn(Modifier.width(360.dp).height(600.dp), state = listState) {
+                    item(key = "old-0") { Box(Modifier.fillMaxWidth().height(200.dp)) }
                     item(key = ownerKey) {
                         Column(
                             Modifier.fillMaxWidth()
@@ -211,12 +212,13 @@ class AnswerRoomLayoutTest {
                 val ownerKey = "turn-1"
                 val trackedKeys = emptyList<String>()
                 tracker.syncActive(ownerKey, trackedKeys)
-                val listState = rememberLazyListState(initialFirstVisibleItemIndex = 0, initialFirstVisibleItemScrollOffset = 1_000_000)
+                val listState = rememberLazyListState(initialFirstVisibleItemIndex = 1, initialFirstVisibleItemScrollOffset = 1_000_000)
                 // Settled answer returns to Mode.Bottom so viewport shrink (keyboard) anchors to the bottom.
                 SideEffect {
-                    if (!listState.isScrollInProgress) listState.requestScrollToItem(0, 1_000_000)
+                    if (!listState.isScrollInProgress) listState.requestScrollToItem(1, 1_000_000)
                 }
                 LazyColumn(Modifier.width(360.dp).height(viewportHeightPx.dp), state = listState) {
+                    item(key = "old-0") { Box(Modifier.fillMaxWidth().height(200.dp)) }
                     item(key = ownerKey) {
                         Column(
                             Modifier.fillMaxWidth()

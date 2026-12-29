@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -931,14 +932,18 @@ internal class AnswerRoomTracker {
         if (ownerBubbleKey != key || ownerBubbleHeightPx != height) {
             ownerBubbleKey = key
             ownerBubbleHeightPx = height
-            if (key == activeOwnerKey && activeTrackedKeys.isNotEmpty()) version++
+            if (key == activeOwnerKey && activeTrackedKeys.isNotEmpty()) {
+                Snapshot.withMutableSnapshot { version++ }
+            }
         }
     }
 
     fun recordRowHeight(key: String, height: Int) {
         if (rowHeights[key] != height) {
             rowHeights[key] = height
-            if (key in activeTrackedKeys) version++
+            if (key in activeTrackedKeys) {
+                Snapshot.withMutableSnapshot { version++ }
+            }
         }
     }
 
