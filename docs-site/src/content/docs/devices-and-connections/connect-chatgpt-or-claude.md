@@ -2,7 +2,7 @@
 title: Connect ChatGPT or Claude
 description: Connect ChatGPT, Claude or another compatible assistant to Life and revoke access.
 code:
-  - apps/server/src/host/connector/assistant-powers.ts
+  - apps/server/src/host/http/assistant-powers.ts
   - apps/server/src/host/connector/oauth.ts
   - apps/server/src/host/connector/oauth-store.ts
   - apps/server/src/host/http/auth.ts

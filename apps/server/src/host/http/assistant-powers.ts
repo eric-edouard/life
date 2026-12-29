@@ -3,8 +3,8 @@ import {
   registeredPluginTools,
 } from "../../plugins/loader";
 import { listInstalledPlugins } from "../../plugins/plugin-state";
-import { CONNECTOR_TOOLS } from "../http/mcp";
-import type { ConnectorTool } from "../http/mcp-tool";
+import { CONNECTOR_TOOLS } from "./mcp";
+import type { ConnectorTool } from "./mcp-tool";
 
 export type AssistantPowerGroupId = "read" | "update" | "act" | "plugins";
 

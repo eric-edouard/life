@@ -15,6 +15,7 @@ import {
   isUpdateChecksAllowed,
   readConnectorOriginPolicy,
 } from "../health/update-checks-policy";
+import { readAssistantPowers } from "./assistant-powers";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { hostUpdateRoutes } from "./host-update-routes";
@@ -106,7 +107,10 @@ export function minimalGatewayRoutes(
     return new Hono().all("*", () => text("connector is off", 503));
   }
   const resource = `${origin}/mcp`;
-  const life = createIssuer(origin, resource, { state: options.issuerState });
+  const life = createIssuer(origin, resource, {
+    readPowers: readAssistantPowers,
+    state: options.issuerState,
+  });
   const verify = ownerTokens({
     isPaired: options.isPaired ?? isPairedToken,
     issuer: life.issuer,

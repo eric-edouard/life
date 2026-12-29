@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { CONNECTOR_TOOLS } from "../http/mcp";
 import {
   EXTERNAL_TOOL_GROUPS,
   OWNER_APP_ONLY_LIMITS,
   readAssistantPowers,
 } from "./assistant-powers";
+import { CONNECTOR_TOOLS } from "./mcp";
 
 describe("readAssistantPowers", () => {
   test("classifies every connector tool in CONNECTOR_TOOLS with zero drift", () => {

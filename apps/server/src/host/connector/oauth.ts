@@ -16,7 +16,6 @@ import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" 
 import { clock, MIN } from "../../core/clock";
 import { digest, sha256Hasher } from "../../core/hash";
 import { same } from "../../core/secret";
-import { readAssistantPowers } from "./assistant-powers";
 import { HEADERS, TOKENS, text } from "./connector-http";
 import type { Stored } from "./oauth-store";
 import {
@@ -382,10 +381,37 @@ const page = (body: string) =>
     { headers: { ...HEADERS, "content-type": "text/html; charset=utf-8" } }
   );
 
+/** Summary of what a connected assistant can do and what stays in the Life app, rendered on `/auth/oauth2/authorize`. */
+export interface AssistantPowersSummary {
+  groups: readonly { detail: string; title: string }[];
+  onlyYou: string;
+}
+
+const DEFAULT_ASSISTANT_POWERS: AssistantPowersSummary = {
+  groups: [
+    {
+      detail: "Chats, mail, recordings, notes, people, places and payments.",
+      title: "Read your memory",
+    },
+    {
+      detail: "Facts, to-dos, calendar events Life added, and settings.",
+      title: "Change things",
+    },
+    {
+      detail:
+        "Run your agents and answer Life’s cards. Answering a card can send its message.",
+      title: "Act for you",
+    },
+  ],
+  onlyYou:
+    "Delete memories, turn plugins on, approve plugins, widen plugin chats, control your screen, or unlock your computer.",
+};
+
 function approvalPage(
   client: Client,
   data: z.infer<typeof Authorize>,
-  isRetry: boolean
+  isRetry: boolean,
+  powers: AssistantPowersSummary
 ) {
   const hidden = Object.entries(data)
     .map(
@@ -395,7 +421,6 @@ function approvalPage(
     .join("");
   const back = new URL(data.redirect_uri).host;
   const appName = Bun.escapeHTML(client.name);
-  const powers = readAssistantPowers();
   const canItems = powers.groups
     .map(
       (g) =>
@@ -443,12 +468,14 @@ export function createIssuer(
     now = () => clock().getTime(),
     onPhonePaired,
     pendingPath = PENDING_OAUTH_PATH,
+    readPowers = () => DEFAULT_ASSISTANT_POWERS,
     state,
   }: {
     fetchDoc?: typeof fetch;
     now?: () => number;
     onPhonePaired?: () => void;
     pendingPath?: string;
+    readPowers?: () => AssistantPowersSummary;
     state?: IssuerState;
   } = {}
 ) {
@@ -633,7 +660,7 @@ export function createIssuer(
           )
         : undefined;
     if (!pairing) {
-      return approvalPage(client, a.data, req.method === "POST");
+      return approvalPage(client, a.data, req.method === "POST", readPowers());
     }
     // Paired: a registered client was persisted atomically with spending the pairing.
     if (registered) {

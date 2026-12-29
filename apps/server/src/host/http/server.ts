@@ -35,6 +35,7 @@ import { syncEmbedderModel } from "../watcher/watch-jobs";
 import { adminRoutes } from "./admin-routes";
 import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
+import { readAssistantPowers } from "./assistant-powers";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { backupRoutes } from "./backup-routes";
@@ -489,6 +490,7 @@ export function publicPortRoutes(
   const { origin, resource } = connector();
   const life = createIssuer(origin, resource, {
     onPhonePaired,
+    readPowers: readAssistantPowers,
     state: issuerState,
   });
   const verify = ownerTokens({
