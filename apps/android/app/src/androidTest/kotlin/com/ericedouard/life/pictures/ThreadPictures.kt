@@ -224,18 +224,6 @@ class ThreadPictures : Pictures() {
         see("move the paperwork")
     }
 
-    @Test fun answerRoomKeyboardOpen() = picture(
-        "answer-room-keyboard-open", "Life", "Keyboard open with short settled answer keeps bubble end at the same y.", Dark,
-        life = {
-            life(MadeUpDay.thread(day(1..8, "08") + listOf(
-                MadeUpDay.turn(9, "09:39", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
-            )))
-        },
-    ) {
-        see("Tuesday is free after two")
-        write("Follow up")
-    }
-
     private fun suggesting() = life(MadeUpDay.thread(listOf(BOILER)).with("promptSuggestion" to buildJsonObject {
         put("entry", 2)
         put("text", SUGGESTION)

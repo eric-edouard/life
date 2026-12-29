@@ -65,13 +65,29 @@ class ThreadRulesTest {
         // Sending holds position so streaming never auto-follows, even if he scrolls up and back while still short.
         state = state.jumped(Jump.Target.Sent)
         assertFalse(state.keepsBottom)
-        state = state.dragged().seen(isAtBottom = false).rested()
-        state = state.seen(isAtBottom = true, holdsAnswerRoom = true)
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = true, isWorking = true)
+        assertFalse(state.keepsBottom)
+        state = state.dragged().seen(isAtBottom = false, isWorking = true).rested()
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = true, isWorking = true)
         assertFalse(state.keepsBottom)
         assertFalse(state.jumped(Jump.Target.Bottom, holdsAnswerRoom = true).keepsBottom)
         // Once the answer fills the screen (no room left), going to the real bottom follows the end again.
-        state = state.seen(isAtBottom = true, holdsAnswerRoom = false)
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = false, isWorking = true)
         assertTrue(state.keepsBottom)
+        // Fix #2: .sent -> settle with NO drag and NO geometry change returns to Bottom when at bottom (#2/#7).
+        var settledAtBottom = ThreadScrollState().jumped(Jump.Target.Sent)
+        assertFalse(settledAtBottom.keepsBottom)
+        settledAtBottom = settledAtBottom.settled()
+        assertTrue(settledAtBottom.keepsBottom)
+        // Still working with no drag stays Reading.
+        var stillWorking = ThreadScrollState().jumped(Jump.Target.Sent)
+        stillWorking = stillWorking.seen(isAtBottom = true, holdsAnswerRoom = false, isWorking = true)
+        assertFalse(stillWorking.keepsBottom)
+        // Long settled answer (not at bottom) stays Reading even after settling.
+        var longSettled = ThreadScrollState().jumped(Jump.Target.Sent)
+            .seen(isAtBottom = false, holdsAnswerRoom = false, isWorking = true)
+            .settled()
+        assertFalse(longSettled.keepsBottom)
         assertEquals(ThreadScrollState.Mode.Reading, state.jumped(Jump.Target.Row("a")).mode)
     }
 
@@ -102,32 +118,35 @@ class ThreadRulesTest {
         assertEquals(bubbleH + 400, ThreadAnswerRoom.itemHeight(bubbleH + 400, 400, 0, vKey, p, edge))
         // Viewport <= 0: no room.
         assertEquals(420, ThreadAnswerRoom.itemHeight(420, 420, 0, 0, p, edge))
-        // Tracker with 2+ rows between owner bubble (index 2) and last row (index 5): exact height, no layoutInfo reads.
+        // Keyed tracker with 2+ rows between owner bubble and last row: exact height, null if any tracked row is unmeasured.
         val tracker = AnswerRoomTracker().apply {
-            ownerBubbleHeightPx = 50
-            recordRowHeight(2, 130) // 80 px below bubble in row 2
-            recordRowHeight(3, 90)  // middle row 3
-            recordRowHeight(4, 110) // middle row 4
+            recordOwnerBubbleHeight("t2", 50)
+            recordRowHeight("t2", 130) // 80 px below bubble in row t2
+            recordRowHeight("t3", 90)  // middle row t3
+            recordRowHeight("t4", 110) // middle row t4
         }
-        assertEquals(280, tracker.belowBubbleBeforeLast(2, 5))
+        val tracked = listOf("t2", "t3", "t4")
+        assertEquals(280, tracker.belowBubbleBeforeLast("t2", tracked))
+        // Unmeasured middle row returns null (no phantom room).
+        assertNull(tracker.belowBubbleBeforeLast("t2", listOf("t2", "t3", "missing")))
         // Remaining room = 600 - 12 - 68 - 280 - 80 = 160 -> last row height = 80 + 160 = 240.
-        assertEquals(240, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast(2, 5), v, p, edge))
+        assertEquals(240, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast("t2", tracked)!!, v, p, edge))
         // Once middle rows + last row fill the screen, room is 0.
-        tracker.recordRowHeight(4, 350)
-        assertEquals(80, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast(2, 5), v, p, edge))
-        // Queued asks after `lines` share the contiguous row space: owner at lines[1], trailing card/notice at lines[2],
-        // queued ask 0 at row 3, queued ask 1 at row 4 (holds room). Bubble end stays at P (no extra height).
+        tracker.recordRowHeight("t4", 350)
+        assertEquals(80, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast("t2", tracked)!!, v, p, edge))
+        // Queued asks after `lines` share the contiguous keyed space: owner at t1, trailing card at c2,
+        // queued ask 0 at q0, queued ask 1 at q1 (holds room). Bubble end stays at P (no extra height).
         val queuedTracker = AnswerRoomTracker().apply {
-            ownerBubbleHeightPx = 48
-            recordRowHeight(1, 128) // 80 px below bubble in owner turn
-            recordRowHeight(2, 90)  // trailing card/notice line
-            recordRowHeight(3, 110) // queued ask 0 (including top gap)
+            recordOwnerBubbleHeight("t1", 48)
+            recordRowHeight("t1", 128) // 80 px below bubble in owner turn
+            recordRowHeight("c2", 90)  // trailing card/notice line
+            recordRowHeight("q0", 110) // queued ask 0 (including top gap)
         }
         val queued1Natural = 110
         val queued1Final = ThreadAnswerRoom.itemHeight(
             queued1Natural,
             queued1Natural,
-            queuedTracker.belowBubbleBeforeLast(1, 4),
+            queuedTracker.belowBubbleBeforeLast("t1", listOf("t1", "c2", "q0"))!!,
             v,
             p,
             edge,
@@ -135,11 +154,11 @@ class ThreadRulesTest {
         // Total height below owner bubble = 80 + 90 + 110 + queued1Final = v - edge - p = 520.
         assertEquals(520, 80 + 90 + 110 + queued1Final)
         assertEquals(240, queued1Final)
-        // Once queued asks are cancelled, lastRowIndex falls back to lines[2] without reading stale queued heights.
+        // Once queued asks are cancelled, trackedKeys shrinks to ["t1"] without reading stale queued heights.
         val afterCancelFinal = ThreadAnswerRoom.itemHeight(
             90,
             90,
-            queuedTracker.belowBubbleBeforeLast(1, 2),
+            queuedTracker.belowBubbleBeforeLast("t1", listOf("t1"))!!,
             v,
             p,
             edge,

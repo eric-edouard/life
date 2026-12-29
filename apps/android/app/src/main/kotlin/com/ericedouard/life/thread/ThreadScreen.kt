@@ -262,16 +262,20 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 val holds = model.isWorking && answerRoom.hasRoom
-                scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = holds).let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
+                scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = holds, isWorking = model.isWorking)
+                    .let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
                 return Offset.Zero
             }
         }
+    }
+    LaunchedEffect(model.isWorking) {
+        if (!model.isWorking) scroll = scroll.settled()
     }
     LaunchedEffect(list) {
         // Before its first layout the list knows nothing of where it stands.
         snapshotFlow { if (list.layoutInfo.visibleItemsInfo.isEmpty()) null else list.isScrollInProgress to list.isAtBottom }.filterNotNull().collect { (isMoving, isAtBottom) ->
             val holds = model.isWorking && answerRoom.hasRoom
-            scroll = scroll.seen(isAtBottom, holdsAnswerRoom = holds).let { if (isMoving) it else it.rested() }
+            scroll = scroll.seen(isAtBottom, holdsAnswerRoom = holds, isWorking = model.isWorking).let { if (isMoving) it else it.rested() }
             model.isAtRest = isAtBottom && !isMoving
         }
     }
@@ -425,20 +429,20 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 space = requestSpace,
             )
         }
-        val lastRowIndex = lines.size + queuedAsks.size - 1
-        fun rowRoomModifier(rowIndex: Int): Modifier = when {
-            lastOwnerIndex < 0 -> Modifier
-            rowIndex == lastRowIndex -> Modifier.answerRoom(
-                ownerIndex = lastOwnerIndex,
-                lastIndex = rowIndex,
-                tracker = answerRoom,
-                viewportHeight = { room.intValue - viewportBarsPx },
-                sentEndInset = { sentEndInsetPx },
-                bottomEdge = edgePx,
-            )
-            rowIndex in lastOwnerIndex..<lastRowIndex -> Modifier.reportHeight { h -> answerRoom.recordRowHeight(rowIndex, h) }
-            else -> Modifier
+        val lastOwnerKey = remember(lines, lastOwnerIndex) { lines.getOrNull(lastOwnerIndex)?.key }
+        val lastRowKey = remember(lines, queuedAsks) {
+            queuedAsks.lastOrNull()?.let { "queued:${it.id}" } ?: lines.lastOrNull()?.key
         }
+        val trackedKeys = remember(lines, queuedAsks, lastOwnerIndex) {
+            if (lastOwnerIndex < 0) emptyList()
+            else buildList {
+                val total = lines.size + queuedAsks.size
+                for (i in lastOwnerIndex until (total - 1)) {
+                    add(if (i < lines.size) lines[i].key else "queued:${queuedAsks[i - lines.size].id}")
+                }
+            }
+        }
+        answerRoom.syncActive(lastOwnerKey, trackedKeys)
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
@@ -468,7 +472,17 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 Column(
                     Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth()
                         .animateItem()
-                        .then(rowRoomModifier(index)),
+                        .then(
+                            answerRoom.rowModifier(
+                                key = line.key,
+                                ownerKey = lastOwnerKey,
+                                lastKey = lastRowKey,
+                                trackedKeys = trackedKeys,
+                                viewportHeight = { room.intValue - viewportBarsPx },
+                                sentEndInset = { sentEndInsetPx },
+                                bottomEdge = edgePx,
+                            ),
+                        ),
                 ) {
                     when (line) {
                         is Line.Turn -> {
@@ -490,7 +504,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                             val isFirstUnread = unread?.index == index
                             val onQuestionHeight: ((Int) -> Unit)? = if (isLastOwner || isFirstUnread) {
                                 { h ->
-                                    if (isLastOwner) answerRoom.ownerBubbleHeightPx = h
+                                    if (isLastOwner) answerRoom.recordOwnerBubbleHeight(line.key, h)
                                     if (isFirstUnread) unreadQuestionHeightPx.intValue = h
                                 }
                             } else null
@@ -568,8 +582,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                     }
                 }
             }
-            itemsIndexed(queuedAsks, key = { _, it -> "queued:${it.id}" }) { queuedIndex, queuedAsk ->
-                val rowIndex = lines.size + queuedIndex
+            itemsIndexed(queuedAsks, key = { _, it -> "queued:${it.id}" }) { _, queuedAsk ->
+                val rowKey = "queued:${queuedAsk.id}"
                 QueuedAskRow(
                     queued = queuedAsk,
                     sendNow = { model.sendQueuedAskNow(queuedAsk.id) },
@@ -583,7 +597,17 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         .widthIn(max = READING_WIDTH - gutter * 2)
                         .fillMaxWidth()
                         .animateItem()
-                        .then(rowRoomModifier(rowIndex))
+                        .then(
+                            answerRoom.rowModifier(
+                                key = rowKey,
+                                ownerKey = lastOwnerKey,
+                                lastKey = lastRowKey,
+                                trackedKeys = trackedKeys,
+                                viewportHeight = { room.intValue - viewportBarsPx },
+                                sentEndInset = { sentEndInsetPx },
+                                bottomEdge = edgePx,
+                            ),
+                        )
                         .padding(top = turnGap),
                 )
             }
@@ -881,24 +905,76 @@ private val LazyListLayoutInfo.belowPx: Int
 private val LazyListState.isAtBottom: Boolean
     get() = layoutInfo.run { (visibleItemsInfo.isEmpty() || visibleItemsInfo.last().index == totalItemsCount - 1) && belowPx <= NEAR_PX }
 
-/** Non-state holder updated during measure so answer room runs with zero recompositions and zero `layoutInfo` reads. */
+/** Keyed height tracker for answer room: unmeasured rows between owner and last yield zero room, and the last row
+ * remeasures only when a tracked row in that range changes height (never on scroll). */
 internal class AnswerRoomTracker {
-    var ownerBubbleHeightPx: Int = 0
+    private var ownerBubbleKey: String? = null
+    private var ownerBubbleHeightPx: Int = 0
+    private var activeOwnerKey: String? = null
+    private var activeTrackedKeys: Set<String> = emptySet()
+    private val rowHeights = HashMap<String, Int>()
+    var version by mutableIntStateOf(0)
+        private set
     var hasRoom: Boolean = false
-    private val rowHeights = HashMap<Int, Int>()
 
-    fun recordRowHeight(index: Int, height: Int) {
-        rowHeights[index] = height
+    fun syncActive(ownerKey: String?, trackedKeys: List<String>) {
+        activeOwnerKey = ownerKey
+        activeTrackedKeys = if (trackedKeys.isEmpty()) emptySet() else trackedKeys.toHashSet()
     }
 
-    /** Total measured height between the bottom of the owner bubble at [ownerIndex] and the top of [lastIndex]. */
-    fun belowBubbleBeforeLast(ownerIndex: Int, lastIndex: Int): Int {
-        if (ownerIndex >= lastIndex) return 0
-        var total = ((rowHeights[ownerIndex] ?: 0) - ownerBubbleHeightPx).coerceAtLeast(0)
-        for (i in (ownerIndex + 1) until lastIndex) {
-            total += rowHeights[i] ?: 0
+    fun recordOwnerBubbleHeight(key: String, height: Int) {
+        if (ownerBubbleKey != key || ownerBubbleHeightPx != height) {
+            ownerBubbleKey = key
+            ownerBubbleHeightPx = height
+            if (key == activeOwnerKey && activeTrackedKeys.isNotEmpty()) version++
+        }
+    }
+
+    fun recordRowHeight(key: String, height: Int) {
+        if (rowHeights[key] != height) {
+            rowHeights[key] = height
+            if (key in activeTrackedKeys) version++
+        }
+    }
+
+    fun ownerBubbleHeight(ownerKey: String): Int? =
+        if (ownerBubbleKey == ownerKey && ownerBubbleHeightPx > 0) ownerBubbleHeightPx else null
+
+    /** Total measured height between the bottom of the owner bubble at [ownerKey] and the top of the last row.
+     * Returns `null` if the owner bubble or any row in [trackedKeys] is unmeasured (no phantom room). */
+    fun belowBubbleBeforeLast(ownerKey: String, trackedKeys: List<String>): Int? {
+        val bubbleH = ownerBubbleHeight(ownerKey) ?: return null
+        if (trackedKeys.isEmpty()) return 0
+        var total = 0
+        for (key in trackedKeys) {
+            val h = rowHeights[key] ?: return null
+            total += if (key == ownerKey) (h - bubbleH).coerceAtLeast(0) else h
         }
         return total
+    }
+
+    /** Shared modifier for both `ThreadScreen` and `PluginChatScreen`. */
+    fun rowModifier(
+        key: String,
+        ownerKey: String?,
+        lastKey: String?,
+        trackedKeys: List<String>,
+        viewportHeight: () -> Int,
+        sentEndInset: () -> Int,
+        bottomEdge: Int,
+        gapAfter: Int = 0,
+    ): Modifier = when {
+        ownerKey == null || lastKey == null -> Modifier
+        key == lastKey -> Modifier.answerRoom(
+            ownerKey = ownerKey,
+            trackedKeys = trackedKeys,
+            tracker = this,
+            viewportHeight = viewportHeight,
+            sentEndInset = sentEndInset,
+            bottomEdge = bottomEdge,
+        )
+        key in trackedKeys -> Modifier.reportHeight { h -> recordRowHeight(key, h + gapAfter) }
+        else -> Modifier
     }
 }
 
@@ -911,28 +987,31 @@ internal fun Modifier.reportHeight(onHeight: ((Int) -> Unit)?): Modifier =
 
 /** Extends the trailing row in the layout phase using tracker-recorded row heights (no `layoutInfo` snapshot reads). */
 internal fun Modifier.answerRoom(
-    ownerIndex: Int,
-    lastIndex: Int,
+    ownerKey: String,
+    trackedKeys: List<String>,
     tracker: AnswerRoomTracker,
     viewportHeight: () -> Int,
     sentEndInset: () -> Int,
     bottomEdge: Int,
 ): Modifier = layout { measurable, constraints ->
+    if (trackedKeys.isNotEmpty()) tracker.version
     val placeable = measurable.measure(constraints)
     val v = viewportHeight()
-    val finalHeight = if (v <= 0) {
+    val before = if (v > 0) tracker.belowBubbleBeforeLast(ownerKey, trackedKeys) else null
+    val finalHeight = if (before == null) {
         tracker.hasRoom = false
         placeable.height
     } else {
-        val belowInLast = if (ownerIndex == lastIndex) {
-            (placeable.height - tracker.ownerBubbleHeightPx).coerceAtLeast(0)
+        val bubbleH = tracker.ownerBubbleHeight(ownerKey) ?: 0
+        val belowInLast = if (trackedKeys.isEmpty()) {
+            (placeable.height - bubbleH).coerceAtLeast(0)
         } else {
             placeable.height
         }
         val h = ThreadAnswerRoom.itemHeight(
             naturalItemHeight = placeable.height,
             belowBubbleInLastItem = belowInLast,
-            belowBubbleBeforeLast = tracker.belowBubbleBeforeLast(ownerIndex, lastIndex),
+            belowBubbleBeforeLast = before,
             viewportHeight = v,
             sentEndInset = sentEndInset(),
             bottomEdge = bottomEdge,

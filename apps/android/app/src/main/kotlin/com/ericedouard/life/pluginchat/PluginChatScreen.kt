@@ -83,7 +83,6 @@ import com.ericedouard.life.R
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.AnswerRoomTracker
 import com.ericedouard.life.thread.ThreadAnswerRoom
-import com.ericedouard.life.thread.answerRoom
 import com.ericedouard.life.thread.reportHeight
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -590,20 +589,21 @@ private fun MessagesBody(
         }
     }
 
-    val speakerGapPx = with(density) { design[DesignBasic.SpeakerGap].dp.roundToPx() }
-    fun rowRoomModifier(itemIndex: Int): Modifier = when {
-        lastOwnerIndex < 0 -> Modifier
-        itemIndex == lastIndex -> Modifier.answerRoom(
-            ownerIndex = lastOwnerIndex,
-            lastIndex = itemIndex,
-            tracker = answerRoom,
-            viewportHeight = { room.intValue - viewportBarsPx },
-            sentEndInset = { sentEndInsetPx },
-            bottomEdge = bottomEdgePx,
-        )
-        itemIndex in lastOwnerIndex..<lastIndex -> Modifier.reportHeight { h -> answerRoom.recordRowHeight(itemIndex, h + speakerGapPx) }
-        else -> Modifier
+    val allKeys = remember(messages, hasPendingBubble, pendingSend, showLiveRow) {
+        buildList {
+            messages.forEachIndexed { index, msg -> add(msg.id.ifBlank { "msg-$index" }) }
+            if (hasPendingBubble && pendingSend != null) add("pending-${pendingSend.id}")
+            if (showLiveRow) add("live-reply")
+        }
     }
+    val lastOwnerKey = allKeys.getOrNull(lastOwnerIndex)
+    val lastRowKey = allKeys.lastOrNull()
+    val trackedKeys = remember(allKeys, lastOwnerIndex) {
+        if (lastOwnerIndex < 0 || lastOwnerIndex >= allKeys.lastIndex) emptyList()
+        else allKeys.subList(lastOwnerIndex, allKeys.lastIndex)
+    }
+    answerRoom.syncActive(lastOwnerKey, trackedKeys)
+    val speakerGapPx = with(density) { design[DesignBasic.SpeakerGap].dp.roundToPx() }
 
     Box(Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }, contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -621,12 +621,24 @@ private fun MessagesBody(
                 items = messages,
                 key = { index, msg -> msg.id.ifBlank { "msg-$index" } },
             ) { index, message ->
-                val isLastOwner = index == lastOwnerIndex
-                Box(rowRoomModifier(index)) {
+                val rowKey = message.id.ifBlank { "msg-$index" }
+                val isLastOwner = rowKey == lastOwnerKey
+                Box(
+                    answerRoom.rowModifier(
+                        key = rowKey,
+                        ownerKey = lastOwnerKey,
+                        lastKey = lastRowKey,
+                        trackedKeys = trackedKeys,
+                        viewportHeight = { room.intValue - viewportBarsPx },
+                        sentEndInset = { sentEndInsetPx },
+                        bottomEdge = bottomEdgePx,
+                        gapAfter = speakerGapPx,
+                    ),
+                ) {
                     if (message.isOwner) {
                         OwnerBubble(
                             message.text,
-                            Modifier.reportHeight(if (isLastOwner) { h -> answerRoom.ownerBubbleHeightPx = h } else null),
+                            Modifier.reportHeight(if (isLastOwner) { h -> answerRoom.recordOwnerBubbleHeight(rowKey, h) } else null),
                         )
                     } else {
                         ModelReplyRow(
@@ -640,12 +652,23 @@ private fun MessagesBody(
             }
 
             if (hasPendingBubble && pendingSend != null) {
-                val pendingIndex = messages.size
-                item(key = "pending-${pendingSend.id}") {
-                    Box(rowRoomModifier(pendingIndex)) {
+                val pendingKey = "pending-${pendingSend.id}"
+                item(key = pendingKey) {
+                    Box(
+                        answerRoom.rowModifier(
+                            key = pendingKey,
+                            ownerKey = lastOwnerKey,
+                            lastKey = lastRowKey,
+                            trackedKeys = trackedKeys,
+                            viewportHeight = { room.intValue - viewportBarsPx },
+                            sentEndInset = { sentEndInsetPx },
+                            bottomEdge = bottomEdgePx,
+                            gapAfter = speakerGapPx,
+                        ),
+                    ) {
                         OwnerBubble(
                             pendingSend.text,
-                            Modifier.reportHeight(if (pendingIndex == lastOwnerIndex) { h -> answerRoom.ownerBubbleHeightPx = h } else null),
+                            Modifier.reportHeight(if (pendingKey == lastOwnerKey) { h -> answerRoom.recordOwnerBubbleHeight(pendingKey, h) } else null),
                         )
                     }
                 }
@@ -653,7 +676,18 @@ private fun MessagesBody(
 
             if (showLiveRow) {
                 item(key = "live-reply") {
-                    Box(rowRoomModifier(lastIndex)) {
+                    Box(
+                        answerRoom.rowModifier(
+                            key = "live-reply",
+                            ownerKey = lastOwnerKey,
+                            lastKey = lastRowKey,
+                            trackedKeys = trackedKeys,
+                            viewportHeight = { room.intValue - viewportBarsPx },
+                            sentEndInset = { sentEndInsetPx },
+                            bottomEdge = bottomEdgePx,
+                            gapAfter = speakerGapPx,
+                        ),
+                    ) {
                         if (streamingReply.isNotEmpty()) {
                             MarkdownWords(streamingReply, isAnswer = true, isLive = true)
                         } else {
