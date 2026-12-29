@@ -182,6 +182,8 @@ public protocol LifeAPI: Sendable {
     func actInChat(_ act: ChatAct) async throws -> String
     /// Restart or advance one messaging bridge sign-in step from this phone (`reconnect_messaging_network`).
     func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply
+    func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply
+    func estimateHistory(from: String) async throws -> HistoryEstimate
     /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
     /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), with what it says back.
@@ -734,6 +736,16 @@ public struct MCPLifeAPI: LifeAPI {
         let text = try await client.call(
             "reconnect_messaging_network", request, timeout: 40, requiresMacLink: true, onProgress: { _ in })
         return try NetworkReconnectReply.parsed(text)
+    }
+
+    public func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply {
+        try await decodeWire(
+            try await client.call("remove_messaging_network", request, timeout: 60), as: NetworkRemoveReply.self)
+    }
+
+    public func estimateHistory(from: String) async throws -> HistoryEstimate {
+        try await decodeWire(
+            try await client.call("estimate_history", HistoryEstimateRequest(from: from)), as: HistoryEstimate.self)
     }
 
     public func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords {

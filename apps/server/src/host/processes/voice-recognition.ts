@@ -91,22 +91,28 @@ export async function voiceRecognitionOf(
     v.recognizes &&
     !v.capable &&
     usesLocalSpeech(v.transcriber);
-  const mode = voiceSpeechModeOf({ ...v, speakers: true });
+  const activeMode = voiceSpeechModeOf(v);
+  const mode = activeMode ?? voiceSpeechModeOf({ ...v, speakers: true });
   const isUsed =
     isInstallingLocal || (canTranscribeOf(v) && mode !== undefined);
   if (!isUsed) {
     return null;
   }
-  if (!v.speakers) {
-    return { state: "off" };
-  }
-  if (!v.windows && mode !== undefined && !isSpeechModelAllowed(v, mode)) {
+  if (
+    !v.windows &&
+    activeMode !== undefined &&
+    !isSpeechModelAllowed(v, activeMode)
+  ) {
     return {
-      downloadBytes: mode === "full" ? FULL_BYTES : SPEAKER_BYTES,
-      mode,
-      requiredFreeGb: mode === "full" ? FREE_GB.full : FREE_GB.recognition,
+      downloadBytes: activeMode === "full" ? FULL_BYTES : SPEAKER_BYTES,
+      mode: activeMode,
+      requiredFreeGb:
+        activeMode === "full" ? FREE_GB.full : FREE_GB.recognition,
       state: "needs_consent",
     };
+  }
+  if (!v.speakers && activeMode !== "full") {
+    return { state: "off" };
   }
   // Nothing starts before local speech is installed: a start on record is recognition's, from before he chose it.
   if (

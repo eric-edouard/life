@@ -19,8 +19,7 @@ By default, Life reads the last 7 days of your enabled sources into memory. You 
 ## History start date
 
 - Default: the last 7 days until you pick a start date.
-- Open **Settings**, **Privacy**, **Data sources** and open **History** to choose a date.
-- During setup, each range shows how long reading it takes and, with a provider billed per use, what it costs.
+- Open **Settings**, **Privacy**, **Data sources** and open **History** to choose a date. Each range shows how long reading it takes and, with a provider billed per use, what it costs before you tap **Start reading**.
 - Life reads the newest month first.
 - Moving the date earlier backfills older messages, emails and notes. Moving it forward skips older items not yet read.
 

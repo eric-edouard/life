@@ -49,3 +49,68 @@ private suspend fun LifeAPI.signIn(network: String, flow: String?, step: SignInS
         else -> throw LifeError.Failed("Life’s sign-in answer can’t be read.")
     }
 }
+
+@Serializable
+data class NetworkRemoveReply(
+    val network: String,
+    val label: String,
+    val removed: Boolean,
+    val logoutWarning: String? = null,
+)
+
+/** Removes a bridged messaging network (`remove_messaging_network`); archived messages stay. */
+suspend fun LifeAPI.removeMessagingNetwork(network: String): NetworkRemoveReply {
+    val text = call(
+        "remove_messaging_network",
+        buildJsonObject {
+            put("network", network)
+            put("confirmed", true)
+        },
+        silenceSeconds = 60L,
+    )
+    return failingAsLifeError { LifeAPI.json.decodeFromString<NetworkRemoveReply>(text) }
+}
+
+@Serializable
+data class HistoryEstimate(
+    val from: String,
+    val hours: Double,
+    val tokens: Long,
+    val usd: Double? = null,
+    val engine: String,
+    val engineLabel: String,
+    val isBilled: Boolean,
+    val earliest: String? = null,
+    val countingSources: List<String> = emptyList(),
+    val readySources: Int = 0,
+) {
+    /** Formatted duration matching `ui-proposals.html` (never "0 hours" when tokens > 0). */
+    fun durationDisplay(): Pair<String, String> {
+        if (hours < 1.0) return "Takes under" to "1 hour"
+        val rounded = kotlin.math.max(1, kotlin.math.round(hours).toInt())
+        return "Takes about" to if (rounded == 1) "1 hour" else "$rounded hours"
+    }
+
+    /** Formatted cost matching `ui-proposals.html` (never "$0" or "$0.00" when tokens > 0). */
+    fun costDisplay(): Triple<String, String, String> {
+        val amount = usd
+        if (!isBilled || amount == null) {
+            return Triple("Costs", "No extra", "In your $engineLabel plan")
+        }
+        val figure = when {
+            amount < 0.01 -> "< $0.01"
+            amount >= 10.0 -> "$${kotlin.math.round(amount).toInt()}"
+            else -> String.format(java.util.Locale.US, "$%.2f", amount)
+        }
+        return Triple("Costs about", figure, "On $engineLabel")
+    }
+}
+
+/** Estimates time and AI cost for reading older history from `from` (`YYYY-MM-DD`). */
+suspend fun LifeAPI.estimateHistory(from: String): HistoryEstimate {
+    val text = call(
+        "estimate_history",
+        buildJsonObject { put("from", from) },
+    )
+    return failingAsLifeError { LifeAPI.json.decodeFromString<HistoryEstimate>(text) }
+}

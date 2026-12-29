@@ -130,6 +130,7 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     val bridgeLinked: Boolean? = null, val isHiddenInSetup: Boolean? = null,
     /** A messaging app the computer can add on his tap here, nothing being there yet. */
     val canAddFromPhone: Boolean? = null,
+    val canRemove: Boolean? = null,
     /** History range choices offered during setup for `ai`. */
     val howFarBack: HowFarBack? = null,
     /** Optional visual metadata for built-in or plugin sources. */

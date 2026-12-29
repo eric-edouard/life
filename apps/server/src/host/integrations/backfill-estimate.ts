@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
-import { clock, daysBefore, iso } from "../../core/clock";
+import { cached } from "../../core/cached";
+import { clock, daysBefore, iso, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { readJson } from "../../core/files";
 import { listUsdOf } from "../../core/prices";
@@ -244,7 +245,9 @@ export async function estimateHistoryForDate(
         | null
         | Promise<Holding | null | undefined>
         | undefined;
+      label?: string;
       name: string;
+      store?: { hasFirstCopy?: () => boolean };
     }[];
     timeoutMs?: number;
     today?: string;
@@ -253,6 +256,7 @@ export async function estimateHistoryForDate(
   const engine = deps.engine ?? settings().backfillEngine ?? readEngine();
   const today = deps.today ?? dayOf(iso(clock().getTime()));
   const timeoutMs = deps.timeoutMs ?? HOLDING_TIMEOUT_MS;
+  const useCache = deps.sources === undefined;
   const descriptors = deps.sources ?? readySources();
   const countingSources: string[] = [];
   const holdingSources: HoldingSource[] = await Promise.all(
@@ -260,12 +264,20 @@ export async function estimateHistoryForDate(
       if (!d.holding) {
         return { holding: null, name: d.name };
       }
-      const { holding, pending } = await readHoldingBounded(
-        d.holding,
-        timeoutMs
-      );
+      const read = useCache
+        ? () => {
+            const firstDone =
+              d.store === undefined || (d.store.hasFirstCopy?.() ?? true);
+            const key = firstDone
+              ? `holding:${d.name}`
+              : `holding:${d.name}:first`;
+            const ms = firstDone ? 60 * MIN : 10_000;
+            return cached(key, ms, () => Promise.resolve(d.holding?.()));
+          }
+        : d.holding;
+      const { holding, pending } = await readHoldingBounded(read, timeoutMs);
       if (pending) {
-        countingSources.push(d.name);
+        countingSources.push(d.label ?? d.name);
       }
       return { holding, name: d.name };
     })

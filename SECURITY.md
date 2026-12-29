@@ -969,8 +969,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`huggingface.co`, once, when `describePhotos` is on); `imessage-cli` from beeper/platform-imessage's GitHub release (`github.com`,
   once, when he turns iMessage automation on); Life.app's update check, Sparkle reading the latest release's
   `appcast.xml` on `github.com`, on an explicit menu check or hourly while `updateChecks` is on (a maintainer's own Macs
-  can read their feed from their own tailnet server instead, `scripts/release/mac-feed.ts`); and speaker recognition's model files from Hugging Face and its
-  pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256. The
+  can read their feed from their own tailnet server instead, `scripts/release/mac-feed.ts`); and local speech and speaker recognition's model files from Hugging Face and its
+  pinned code from GitHub, once, only after the owner agrees to download them (`voice.speechModelsConsent`, or already present on disk). Each pinned file is checked against its sha256. The
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/bridges/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),
   falling back to its GitHub release (`github.com`) only when the mirror fails, and the ready-built packages Synapse

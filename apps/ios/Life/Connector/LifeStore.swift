@@ -1176,6 +1176,16 @@ final class LifeStore {
         try await api.reconnectMessagingNetwork(request)
     }
 
+    internal func removeMessagingNetwork(_ network: String) async throws -> NetworkRemoveReply {
+        let reply = try await api.removeMessagingNetwork(NetworkRemoveRequest(network: network, confirmed: true))
+        await refreshNetworks()
+        return reply
+    }
+
+    internal func estimateHistory(from: String) async throws -> HistoryEstimate {
+        try await api.estimateHistory(from: from)
+    }
+
     func signInCard(for source: String) -> RequestForOwner? {
         let ask = cards.ask("fix:signed-out/\(source)")
         return ask?.isAnswerable == true ? ask?.requestForOwner : nil

@@ -58,6 +58,7 @@ import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.agents.AgentsModel
 import com.ericedouard.life.settings.privacy.BACKUP
 import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.privacy.HistoryPage
 import com.ericedouard.life.settings.phone.ComputerAlertsPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
 import com.ericedouard.life.settings.phone.computerState
@@ -286,7 +287,9 @@ fun App.openSettings(opening: SettingsOpening) {
                 SettingsPath.Phone(PhonePage.Pair) -> PairPage
                 SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
                 SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
-                is SettingsPath.Value -> SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
+                is SettingsPath.Value ->
+                    if (it.key == "backfillFrom") HistoryPage
+                    else SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
                 else -> SettingsPathPage(it)
             },
         )

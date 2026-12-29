@@ -689,6 +689,33 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let isLocked: Bool?
     }
 
+    /// Mac local speech model consent & download status; nil on Windows or when not applicable.
+    public let speechModels: SpeechModelsState?
+
+    /// `read_settings`' `speechModels` (`readVoiceRecognition`, `host/processes/voice-recognition.ts`).
+    public struct SpeechModelsState: Decodable, Sendable, Equatable {
+        public let state: String
+        public let mode: String?
+        public let downloadBytes: Int?
+        public let requiredFreeGb: Int?
+        public let line: String?
+        public let percent: Int?
+        public let reason: String?
+
+        public init(
+            state: String, mode: String? = nil, downloadBytes: Int? = nil, requiredFreeGb: Int? = nil,
+            line: String? = nil, percent: Int? = nil, reason: String? = nil
+        ) {
+            self.state = state
+            self.mode = mode
+            self.downloadBytes = downloadBytes
+            self.requiredFreeGb = requiredFreeGb
+            self.line = line
+            self.percent = percent
+            self.reason = reason
+        }
+    }
+
     /// What Computer alerts draws; nil from a read without it.
     public let nightlyReport: NightlyReport?
 
@@ -957,10 +984,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     private enum CodingKeys: String, CodingKey {
         case version, aiOverview, openRouterModels, openRouterPauses, sections, settings, macSteps, macStepWords,
-            pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation,
-            yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt, lockedPairingExpiresAt,
-            usedPairingExpiresAt,
-            hiddenInLife, nightlyReport, plugins
+            pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, speechModels,
+            automation, yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt,
+            lockedPairingExpiresAt, usedPairingExpiresAt, hiddenInLife, nightlyReport, plugins
     }
 
     public init(from decoder: any Decoder) throws {
@@ -990,6 +1016,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
         hostScreen = try c.decodeIfPresent(HostScreen.self, forKey: .hostScreen)
         hostUnlock = try c.decodeIfPresent(HostUnlock.self, forKey: .hostUnlock)
+        speechModels = try c.decodeIfPresent(SpeechModelsState.self, forKey: .speechModels)
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {
             $0.key != PhoneSettingValues.Key.androidSyncOn

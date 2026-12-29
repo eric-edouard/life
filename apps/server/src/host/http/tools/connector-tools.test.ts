@@ -240,6 +240,8 @@ const PHONE_KEYS: Record<string, string[]> = {
   read_people_and_organization_pictures: ["ids"],
   read_registered_agents: [],
   read_settings: [],
+  estimate_history: ["from"],
+  remove_messaging_network: ["confirmed", "network"],
   read_life_conversation: ["before", "ifNot", "includeHidden", "pushId"],
   read_voice_note_transcript: ["message"],
   ...Object.fromEntries([

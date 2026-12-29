@@ -15,7 +15,8 @@ test("estimateHistoryForDate awaits holdings directly, prices billed engines, om
     },
     {
       holding: () => Promise.reject(new Error("store busy")),
-      name: "gmail",
+      label: "Apple Mail",
+      name: "apple_mail",
     },
   ];
 
@@ -29,7 +30,7 @@ test("estimateHistoryForDate awaits holdings directly, prices billed engines, om
   expect(billed.tokens).toBeGreaterThan(0);
   expect(billed.hours).toBeGreaterThan(0);
   expect(billed.earliest).toBe("2025-01-01");
-  expect(billed.countingSources).toEqual(["gmail"]);
+  expect(billed.countingSources).toEqual(["Apple Mail"]);
   expect(billed.readySources).toBe(2);
 
   const sub = await estimateHistoryForDate("2026-01-01", {

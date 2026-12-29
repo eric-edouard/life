@@ -288,6 +288,24 @@ test("speech-models-consent: fresh Mac requires consent, existing installed Mac 
       requiredFreeGb: FREE_GB.full,
       state: "needs_consent",
     });
+    // Capable Mac with speaker recognition off still needs consent for local transcription, and surfaces ready after consent.
+    expect(
+      await voiceRecognitionOf(
+        { ...base, speakers: false },
+        { isAnswering: () => Promise.resolve(false) }
+      )
+    ).toEqual({
+      downloadBytes: FULL_BYTES,
+      mode: "full",
+      requiredFreeGb: FREE_GB.full,
+      state: "needs_consent",
+    });
+    expect(
+      await voiceRecognitionOf(
+        { ...base, speakers: false, speechModelsConsent: true },
+        { isAnswering: () => Promise.resolve(true) }
+      )
+    ).toEqual({ state: "ready" });
 
     const consented = { ...base, speechModelsConsent: true };
     expect(isSpeechModelAllowed(consented, "full")).toBe(true);

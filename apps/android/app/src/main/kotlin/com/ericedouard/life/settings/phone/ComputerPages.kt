@@ -285,6 +285,7 @@ internal fun ComputerArea(app: App) {
                 )
             }
         }
+        view.speechModels?.let { SpeechModelsRow(app, it) }
         AreaRows(app, view, SettingsArea.Computer)
     }
 }

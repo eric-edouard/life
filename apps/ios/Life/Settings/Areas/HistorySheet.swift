@@ -4,7 +4,7 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// How far back Life reads, over Data sources.
+/// How far back Life reads, with live time and cost estimate (`ui-proposals.html` screen 3, Gap 124).
 struct HistorySheet: View {
     let close: () -> Void
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -14,7 +14,7 @@ struct HistorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let setting = settings.value?.setting(SettingsMap.history) {
-                HistoryPicker(setting: setting)
+                HistoryPicker(setting: setting, close: close)
                 let askSource = zoomID(zoomScope, "askPrivacy")
                 Button {
                     door.open(.settingsAsk(.privacy), zoom: .from(askSource))
@@ -33,55 +33,187 @@ struct HistorySheet: View {
     }
 }
 
-/// The bar he drags, the ranges one tap away, any date, and the default. Nothing changes before he says yes.
+/// The bar he drags, preset ranges, any date, live time/cost estimate, and Start reading.
 struct HistoryPicker: View {
+    private enum EstimateState: Equatable {
+        case idle
+        case loading
+        case loaded(HistoryEstimate)
+        case failed
+    }
+
     let setting: Setting
+    var close: () -> Void = {}
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// Under his finger: gone with the touch, however it ends.
     @GestureState private var dragged: Int?
-    /// Waiting for his yes.
-    @State private var asked: Int?
+    /// Picked range waiting for "Start reading".
+    @State private var pickedMonths: Int?
     @State private var date = Date.now
+    @State private var estimate: EstimateState = .idle
+    @State private var estimateGeneration = 0
     @State private var isSaving = false
+    @State private var startedLabel: String?
     @State private var failure: String?
 
     /// The day Life holds; nil when he never chose one, and Life reads its usual days.
     private var day: Date? { HistoryReach.day(stored: setting.value.text) }
 
+    /// The candidate date currently shown on screen.
+    private var selectedDate: Date {
+        if let pickedMonths {
+            return HistoryReach.day(monthsBack: pickedMonths, from: reachability.now())
+        }
+        return date
+    }
+
+    private var hasChangedDate: Bool {
+        if let day {
+            return !Calendar.current.isDate(selectedDate, inSameDayAs: day)
+        }
+        return pickedMonths != nil || !Calendar.current.isDate(date, inSameDayAs: reachability.now())
+    }
+
+    /// True when the picked date goes further back than what Life already reads.
+    private var isGoingOlder: Bool {
+        guard hasChangedDate else { return false }
+        guard let day else { return true }
+        return selectedDate < day
+    }
+
     var body: some View {
-        let months = dragged ?? asked ?? day.map { HistoryReach.months(since: $0, now: reachability.now()) }
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+        if let startedLabel {
+            VStack(spacing: Metrics.Spacing.l) {
+                Text("Reading \(startedLabel)")
+                    .font(.settingsFigure).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Life carries on by itself. New memories show up as it goes.")
+                    .font(.titleLight).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Done", action: close).buttonStyle(.pill(.filled))
+            }
+            .padding(.top, Metrics.Spacing.m)
+        } else {
+            pickerBody
+        }
+    }
+
+    private var pickerBody: some View {
+        let months = dragged ?? pickedMonths ?? day.map { HistoryReach.months(since: $0, now: reachability.now()) }
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if setting.isUnavailable {
                 Text("Unknown").font(.settingsFigure).foregroundStyle(Palette.fg).frame(maxWidth: .infinity)
             } else {
                 Text(months.map(HistoryReach.words(months:)) ?? HistoryReach.usual)
                     .font(.settingsFigure).foregroundStyle(Palette.fg).monospacedDigit()
                     .contentTransition(.numericText()).multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity).haptic(.selection, trigger: dragged ?? asked)
+                    .frame(maxWidth: .infinity).haptic(.selection, trigger: dragged ?? pickedMonths)
                 bar(months)
-            }
-            Text(
-                "How far back Life reads messages, mail and notes. Going further back uses more AI, so Life asks before it starts."
-            )
-            .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            if !setting.isUnavailable {
                 ChoiceSelector(
                     label: "How far back", choices: HistoryReach.choices.map { ($0.months, $0.title) },
                     selection: months
                 ) { picked in
-                    asked = picked
-                    ask(picked)
+                    select(months: picked)
+                }
+                if isGoingOlder {
+                    estimateBlock
+                } else if hasChangedDate {
+                    Text("Life skips older things it hasn’t read yet. What it already knows stays.")
+                        .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+                    Button(isSaving ? "Saving…" : "Start from here") {
+                        Task { await save(selectedDate) }
+                    }
+                    .buttonStyle(.pill(.filled))
+                    .disabled(reachability.isOutOfReach || isSaving)
+                } else {
+                    Text("How far back Life reads messages, mail and notes. Pick a range to see time and cost.")
+                        .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 anyDate
-                DefaultLine(word: HistoryReach.usual, differs: day != nil) { askDefault() }
+                DefaultLine(word: HistoryReach.usual, differs: day != nil) {
+                    Task { await saveDefault() }
+                }
             }
             SettingsFailure(text: failure)
         }
         .disabled(reachability.isOutOfReach || isSaving)
         .onAppear { date = day ?? reachability.now() }
         .onChange(of: setting.value) { date = day ?? reachability.now() }
+    }
+
+    @ViewBuilder private var estimateBlock: some View {
+        switch estimate {
+        case .idle, .loading:
+            VStack(spacing: Metrics.Spacing.m) {
+                Spinner()
+                    .frame(maxWidth: .infinity, minHeight: 84)
+                Button("Start reading") {}
+                    .buttonStyle(.pill(.filled))
+                    .disabled(true)
+                    .opacity(0.35)
+            }
+        case .failed:
+            VStack(spacing: Metrics.Spacing.m) {
+                Text("Life couldn’t work out the time and cost.")
+                    .font(.body).foregroundStyle(Palette.fg)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Metrics.Spacing.m)
+                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.card, style: .continuous))
+                Button("Try again") {
+                    loadEstimate(for: selectedDate)
+                }
+                .buttonStyle(.pill(.filled))
+            }
+        case .loaded(let est):
+            if est.tokens == 0 && est.countingSources.isEmpty {
+                VStack(spacing: Metrics.Spacing.m) {
+                    Text("Nothing older found in your sources.")
+                        .font(.body).foregroundStyle(Palette.fg)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Metrics.Spacing.m)
+                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.card, style: .continuous))
+                    Button("Done", action: close).buttonStyle(.pill(.filled))
+                }
+            } else {
+                let dur = est.durationDisplay
+                let cost = est.costDisplay
+                VStack(spacing: Metrics.Spacing.m) {
+                    if est.tokens > 0 {
+                        HStack(spacing: Metrics.Spacing.s) {
+                            estimateCard(top: dur.prefix, figure: dur.figure, bottom: "On its own")
+                            estimateCard(top: cost.prefix, figure: cost.figure, bottom: cost.note)
+                        }
+                    }
+                    if !est.countingSources.isEmpty {
+                        let list = est.countingSources.joined(separator: ", ")
+                        let verb = est.countingSources.count == 1 ? "is" : "are"
+                        Text("\(list) \(verb) still being counted, so it can take longer.")
+                            .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button(isSaving ? "Starting…" : "Start reading") {
+                        Task { await save(selectedDate) }
+                    }
+                    .buttonStyle(.pill(.filled))
+                    .disabled(isSaving || reachability.isOutOfReach)
+                    .accessibilityIdentifier("settings.history.startReading")
+                }
+            }
+        }
+    }
+
+    private func estimateCard(top: String, figure: String, bottom: String) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            Text(top).font(.line).foregroundStyle(Palette.muted)
+            Text(figure).font(.settingsFigure).foregroundStyle(Palette.fg).monospacedDigit()
+            Text(bottom).font(.line).foregroundStyle(Palette.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Metrics.Spacing.m)
+        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.card, style: .continuous))
     }
 
     private func bar(_ months: Int?) -> some View {
@@ -111,7 +243,6 @@ struct HistoryPicker: View {
             }
             .font(.line).foregroundStyle(Palette.muted)
         }
-        // The ranges and the date under it say and change the same thing.
         .accessibilityHidden(true)
     }
 
@@ -120,8 +251,7 @@ struct HistoryPicker: View {
             .updating($dragged) { finger, dragged, _ in dragged = months(under: finger, across: width) }
             .onEnded { finger in
                 guard let months = months(under: finger, across: width) else { return }
-                asked = months
-                ask(months)
+                select(months: months)
             }
     }
 
@@ -130,57 +260,73 @@ struct HistoryPicker: View {
     }
 
     private var anyDate: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            DatePicker("Any date", selection: $date, in: ...reachability.now(), displayedComponents: .date)
-                .font(.rowTitle).foregroundStyle(Palette.fg).tint(Palette.fg)
-                .frame(minHeight: Metrics.tapTarget)
-            if !Calendar.current.isDate(date, inSameDayAs: day ?? reachability.now()) {
-                Button("Read from this date") { ask(date) }.buttonStyle(.pill(.quiet))
+        DatePicker("Any date", selection: $date, in: ...reachability.now(), displayedComponents: .date)
+            .font(.rowTitle).foregroundStyle(Palette.fg).tint(Palette.fg)
+            .frame(minHeight: Metrics.tapTarget)
+            .onChange(of: date) { _, newDate in
+                pickedMonths = nil
+                if isGoingOlder {
+                    loadEstimate(for: newDate)
+                } else {
+                    estimate = .idle
+                }
+            }
+    }
+
+    private func select(months: Int) {
+        pickedMonths = months
+        date = HistoryReach.day(monthsBack: months, from: reachability.now())
+        if isGoingOlder {
+            loadEstimate(for: date)
+        } else {
+            estimate = .idle
+        }
+    }
+
+    private func loadEstimate(for target: Date) {
+        estimateGeneration += 1
+        let gen = estimateGeneration
+        estimate = .loading
+        let isoDay = target.formatted(SettingValuePage.dayStyle)
+        Task {
+            do {
+                let result = try await settingsActions.estimateHistory(from: isoDay)
+                guard gen == estimateGeneration else { return }
+                estimate = .loaded(result)
+            } catch {
+                guard gen == estimateGeneration else { return }
+                estimate = .failed
             }
         }
     }
 
-    // MARK: Writing
-
-    private func ask(_ months: Int) { ask(HistoryReach.day(monthsBack: months, from: reachability.now())) }
-
-    private func ask(_ from: Date) {
-        let shown = from.formatted(date: .long, time: .omitted)
-        // Dragged or tapped back to where it was: nothing to ask.
-        if let day, Calendar.current.isDate(from, inSameDayAs: day) {
-            asked = nil
-            return
+    private func save(_ from: Date) async {
+        isSaving = true
+        failure = nil
+        let value = SettingValue.string(from.formatted(SettingValuePage.dayStyle))
+        let refusal = await settingsActions.changeSetting(setting, to: value, confirmed: true).refusal
+        isSaving = false
+        if let refusal {
+            failure = refusal
+        } else {
+            let label =
+                pickedMonths.map { HistoryReach.words(months: $0).replacingOccurrences(of: " back", with: "") }
+                ?? from.formatted(date: .long, time: .omitted)
+            startedLabel = label
         }
-        let isShorter = day.map { from > $0 } ?? false
-        confirm(
-            title: isShorter ? "Start from \(shown)?" : "Read back to \(shown)?",
-            message: isShorter
-                ? "Life skips older things it hasn’t read yet. What it already knows stays."
-                : "Life starts reading your older messages, mail and notes, and uses more AI until it is done.",
-            action: isShorter ? "Start from there" : "Start reading",
-            value: .string(from.formatted(SettingValuePage.dayStyle)))
     }
 
-    private func askDefault() {
-        confirm(
-            title: "Read only the last \(HistoryReach.usualDays) days?",
-            message: "Life stops reading older things. What it already knows stays.", action: "Use default",
-            value: .null)
-    }
-
-    /// His no puts the bar back where Life holds it.
-    private func confirm(title: String, message: String, action: String, value: SettingValue) {
-        let back = { Motion.animate { asked = nil } }
-        door?.open(
-            .confirm(
-                .init(title: title, message: message, action: action, cancelled: back) {
-                    (isSaving, failure) = (true, nil)
-                    Task {
-                        failure = await settingsActions.changeSetting(setting, to: value, confirmed: true).refusal
-                        isSaving = false
-                        asked = nil
-                    }
-                }), zoom: .system)
+    private func saveDefault() async {
+        isSaving = true
+        failure = nil
+        let refusal = await settingsActions.changeSetting(setting, to: .null, confirmed: true).refusal
+        isSaving = false
+        if let refusal {
+            failure = refusal
+        } else {
+            pickedMonths = nil
+            estimate = .idle
+        }
     }
 }
 

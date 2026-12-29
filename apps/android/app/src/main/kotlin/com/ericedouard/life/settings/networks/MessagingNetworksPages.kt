@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings.networks
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -120,6 +121,16 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
             network.reach?.let {
                 NotificationsGroup(app, view, it)
                 Signals(app, view, it)
+            }
+            if (network.integration?.canRemove == true) {
+                Pill(
+                    "Remove ${network.label}",
+                    primary = false,
+                    Modifier.fillMaxWidth().inset.padding(top = 12.dp),
+                    enabled = app.isLifeReached != false,
+                ) {
+                    app.pages.open(RemoveNetworkPage(source, network.label))
+                }
             }
         }
     }

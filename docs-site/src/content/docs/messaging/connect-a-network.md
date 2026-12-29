@@ -39,7 +39,7 @@ Networks can sign out bridge sessions, request verification or restrict accounts
 - Stored: Bridge data and sessions stay on your computer, unencrypted by Life. LINE email and password are stored locally for automatic reconnect. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Traffic goes directly to each network. First setup downloads Python and server packages from Astral and PyPI.
 - Who approves: You, on your computer or paired phone app. Connected assistants cannot link networks.
-- Turn it off: Remove a network on your computer, or unlink the session in that network's app. Archived messages stay on your computer.
+- Turn it off: Open **Settings**, **Phone**, **Text and messaging**, **Messaging networks**, choose the network and tap **Remove**, or unlink the session in that network's app. Archived messages stay on your computer.
 - Limits: A linked session can send as you if malware runs as your computer user. Linking LINE signs out other LINE desktop apps.
 
 Next: [iMessage](imessage.md).

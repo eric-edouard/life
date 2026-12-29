@@ -51,7 +51,7 @@ import type {
 } from "../../wire/integration";
 import { takesOwnKeys } from "../bridges/app-keys";
 import { latestBridgeChecks } from "../bridges/bridge-check";
-import { isHomeserverInstalled } from "../bridges/bridges";
+import { hasBridgeFiles, isHomeserverInstalled } from "../bridges/bridges";
 import { readPairedApps } from "../connector/oauth-store";
 import { wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
@@ -141,7 +141,11 @@ export async function readNetworkIntegrationReads(now: Date) {
     cached("integration mac", 5000, () => {
       const fullDiskAccess = readFullDiskAccess();
       const on = new Set(enabledSources().map((d) => d.name));
+      const bridgeFiles = new Set(
+        NETWORKS.filter((n) => hasBridgeFiles(n)).map((n) => n.name)
+      );
       return {
+        bridgeFiles,
         fullDiskAccess,
         missing: new Map(SOURCES.map((d) => [d.name, missingOf(d)])),
         on,
@@ -434,6 +438,8 @@ export interface Integration {
   canAddFromPhone?: true;
   /** On a messaging integration: true when its added bridge needs signing in and can reconnect from his phone (`reconnect_messaging_network`). */
   canReconnectFromPhone?: true;
+  /** On a messaging integration: true when its bridge folder exists on disk and can be removed from the app (`remove_messaging_network`). */
+  canRemove?: true;
   group: "ai" | "voice" | "sources" | "messaging";
   /** What a source holds, as one line: "48,000 messages since 2014". */
   holds?: string;
@@ -485,6 +491,7 @@ export function integrationOf(
     ...(o.backfill ? { backfill: o.backfill } : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
     ...(o.canAddFromPhone ? { canAddFromPhone: true } : {}),
+    ...(o.canRemove ? { canRemove: true } : {}),
     ...(o.facts.kind === "source" && o.facts.canReconnectFromPhone
       ? { canReconnectFromPhone: true }
       : {}),
@@ -895,6 +902,7 @@ export const networkIntegrationsOf = (
         return integrationOf({
           ...lines,
           ...(setup === "offered" && { canAddFromPhone: true }),
+          ...(reads.bridgeFiles?.has(n.name) && { canRemove: true }),
           bridgeLinked: b?.signedIn === true,
           facts,
           group: "messaging",
