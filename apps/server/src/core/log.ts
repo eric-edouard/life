@@ -91,7 +91,6 @@ export type LogKind =
   | "plugins.stdin-write-error"
   | "quota.read"
   | "resource.sample"
-  | "satellite.life_opened"
   | "run.start"
   | "run.end"
   | "run.error"

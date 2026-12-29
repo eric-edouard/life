@@ -143,7 +143,6 @@ export async function lookAfterLifeApp({
   // Kept before it opens: a collector that ends here has still used one of its tries.
   writeHelperFollow(next, root);
   if (shouldOpen) {
-    log("satellite.life_opened", { opens: next.opens, target });
     await app.open();
   }
 }
