@@ -61,7 +61,7 @@ import { notificationsTestRoute } from "./prove-notifications-route";
 import { satelliteRoutes } from "./satellite-routes";
 import { secondMacRoutes } from "./second-mac-routes";
 import { signInRoutes } from "./sign-in-routes";
-import { createStatusReads } from "./status-reads";
+import { BODY, createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
 import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
@@ -76,8 +76,6 @@ import {
 // The gateway's one HTTP server, on loopback; a tunnel forwards the `connector` setting's origin to it, and the phone
 // link its streams.
 
-/** Life's own bodies; what goes to the voice server is its own to cap. */
-const BODY = 256 * 1024;
 /** First and longest wait before trying a taken `LOCAL_PORT` again. */
 const LOCAL_RETRY_START_MS = 500;
 /** The public port's idle limit: past a held poll's longest wait. */
@@ -110,7 +108,8 @@ export interface ServedGateway {
 }
 
 /**
- * Serves on loopback, bodies up to 256 KiB: the app's status reads on `LOCAL_PORT`, by its local key, always; and
+ * Serves on loopback, bodies up to 256 KiB but an export from Life's window (`createStatusReads` holds `LOCAL_PORT`'s,
+ * whose listener takes any size): the app's status reads on `LOCAL_PORT`, by its local key, always; and
  * unless the connector is off, on `PUBLIC_PORT` (where a tunnel forwards its origin, and the Mac link its streams)
  * boots immediately into the continuous authenticated minimal gateway (`/host-update` + OAuth), then promotes
  * atomically in-place to full connector routes (`publicPortRoutes()`) with zero port drop. If startup admission or
@@ -154,7 +153,7 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
     localPort,
     reads,
     // Disable Bun's 10 s default idle timeout: `/network/sign-in` holds display-and-wait polls (25 s) and first-time Synapse setup.
-    { idleTimeout: 0, maxRequestBodySize: BODY }
+    { idleTimeout: 0, maxRequestBodySize: Number.MAX_SAFE_INTEGER }
   );
   const safeOrigin =
     options.minimalOptions?.origin ?? connectorOriginSafe(stateDir, publicPort);
