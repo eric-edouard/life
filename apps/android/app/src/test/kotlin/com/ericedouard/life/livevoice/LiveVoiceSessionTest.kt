@@ -7,8 +7,12 @@ import com.ericedouard.life.settings.SettingControl
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.voiceDisplayName
 import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.MainSessionAct
+import com.ericedouard.life.thread.ThreadEntry
+import com.ericedouard.life.thread.VoiceExchange
 import com.ericedouard.life.thread.WireEntry
+import com.ericedouard.life.thread.parseThread
 import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
@@ -97,14 +101,17 @@ class LiveVoiceSessionTest {
     }
 
     private data class PostedInput(val conversation: String, val n: Int, val pcmSize: Int?, val text: String?)
+    private data class PostedScreen(val conversation: String, val screen: AskedFrom)
 
     private class ScriptedTransport : LiveVoiceTransport {
         var available: LiveVoiceInfo? = LiveVoiceInfo("gemini-live", "Gemini Live")
         var checkError: Throwable? = null
         val posted = CopyOnWriteArrayList<PostedInput>()
+        val postedScreens = CopyOnWriteArrayList<PostedScreen>()
         val endedConversations = CopyOnWriteArrayList<String>()
         var failNextInputOnce = false
         var return409OnInput = false
+        var screenResponse: (AskedFrom) -> LiveVoiceScreenResult = { LiveVoiceScreenResult.Accepted }
         var lastGreets: Boolean? = null
 
         private val streamOpen = CompletableDeferred<Unit>()
@@ -130,6 +137,11 @@ class LiveVoiceSessionTest {
                 throw IOException("lost reply")
             }
             return !return409OnInput
+        }
+
+        override suspend fun sendScreen(conversation: String, screen: AskedFrom): LiveVoiceScreenResult {
+            postedScreens += PostedScreen(conversation, screen)
+            return screenResponse(screen)
         }
 
         override suspend fun endConversation(conversation: String) {
@@ -945,5 +957,251 @@ class LiveVoiceSessionTest {
         assertEquals("Listening", liveVoiceDisplayWords(afterRestart.words, afterRestart.isMuted))
         assertEquals(LiveVoiceState.Speaker.None, afterRestart.speaker)
         assertFalse(afterRestart.isMuted)
+    }
+
+    @Test fun screenSentOnReadyOnlyOnChangeAndRetriesSilentlyAfter500() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val audio = FakeAudio()
+            var currentScreen: AskedFrom? = AskedFrom(tab = "thread", visible = listOf("entry_1"))
+            val nextScreenTick = java.util.concurrent.atomic.AtomicReference<CompletableDeferred<Unit>?>(null)
+
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                readScreenInFront = { currentScreen },
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+                screenSleepMs = {
+                    val gate = CompletableDeferred<Unit>()
+                    nextScreenTick.set(gate)
+                    gate.await()
+                },
+            )
+
+            suspend fun tickScreen() {
+                nextScreenTick.getAndSet(null)?.complete(Unit)
+                yield()
+            }
+
+            session.start()
+            transport.awaitOpen()
+            assertEquals("Nothing sent before ready", 0, transport.postedScreens.size)
+
+            // Sent once when `ready` arrives.
+            transport.emit(LiveVoiceEvent.Ready("lv_scr", 1.0))
+            yield()
+            assertEquals(1, transport.postedScreens.size)
+            assertEquals(PostedScreen("lv_scr", AskedFrom(tab = "thread", visible = listOf("entry_1"))), transport.postedScreens[0])
+
+            // Unchanged screen on the next 1 s look sends nothing.
+            tickScreen()
+            assertEquals(1, transport.postedScreens.size)
+
+            // Changed screen with 500 (`Failed`) is silent, does not disturb the session, and retries next tick.
+            val cardScreen = AskedFrom(open = "dec_1", visible = listOf("dec_1"))
+            currentScreen = cardScreen
+            transport.screenResponse = { LiveVoiceScreenResult.Failed }
+            tickScreen()
+            assertEquals(2, transport.postedScreens.size)
+            assertEquals(cardScreen, transport.postedScreens[1].screen)
+            assertTrue("500 must never end the conversation", session.state.value.isLive)
+            assertNull("500 must stay silent", session.state.value.notice)
+
+            // Next tick retries the same unaccepted screen and succeeds.
+            transport.screenResponse = { LiveVoiceScreenResult.Accepted }
+            tickScreen()
+            assertEquals(3, transport.postedScreens.size)
+            assertEquals(cardScreen, transport.postedScreens[2].screen)
+
+            // Once accepted, unchanged screen does not send again.
+            tickScreen()
+            assertEquals(3, transport.postedScreens.size)
+
+            // Moving off a screen (`null`) sends empty `AskedFrom()` so the server clears the previous screen.
+            currentScreen = null
+            tickScreen()
+            assertEquals(4, transport.postedScreens.size)
+            assertEquals(AskedFrom(), transport.postedScreens[3].screen)
+
+            session.end()
+            transport.closeStream()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun screenStopsForConversationOn404WithoutDisturbingSession() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport().apply {
+                screenResponse = { LiveVoiceScreenResult.Stop }
+            }
+            val audio = FakeAudio()
+            var currentScreen: AskedFrom? = AskedFrom(tab = "thread")
+            var screenSleeps = 0
+
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                readScreenInFront = { currentScreen },
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+                screenSleepMs = {
+                    screenSleeps++
+                    CompletableDeferred<Unit>().await()
+                },
+            )
+
+            session.start()
+            transport.awaitOpen()
+            transport.emit(LiveVoiceEvent.Ready("lv_old", 1.0))
+            yield()
+
+            assertEquals(1, transport.postedScreens.size)
+            assertEquals("Loop must exit immediately on 404 without scheduling another look", 0, screenSleeps)
+            assertTrue("404 must never end the conversation", session.state.value.isLive)
+            assertNull("404 must stay silent", session.state.value.notice)
+
+            // Changing the screen afterwards never sends again.
+            currentScreen = AskedFrom(open = "matter_1")
+            yield()
+            assertEquals(1, transport.postedScreens.size)
+
+            session.end()
+            transport.closeStream()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun screenStoppedAtTeardownAndNeverRunsTwoAtOnce() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val audio = FakeAudio()
+            var currentScreen: AskedFrom? = AskedFrom(tab = "thread")
+            val nextScreenTick = java.util.concurrent.atomic.AtomicReference<CompletableDeferred<Unit>?>(null)
+
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                readScreenInFront = { currentScreen },
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+                screenSleepMs = {
+                    val gate = CompletableDeferred<Unit>()
+                    nextScreenTick.set(gate)
+                    gate.await()
+                },
+            )
+
+            session.start()
+            transport.awaitOpen()
+            transport.emit(LiveVoiceEvent.Ready("lv_end", 1.0))
+            yield()
+            assertEquals(1, transport.postedScreens.size)
+
+            // End cancels the screen loop: changing screen and completing any pending tick sends nothing.
+            session.end()
+            currentScreen = AskedFrom(open = "person_1")
+            nextScreenTick.getAndSet(null)?.complete(Unit)
+            yield()
+            assertEquals(1, transport.postedScreens.size)
+            transport.closeStream()
+
+            // Also verify goodbye drain cancels the screen loop before playback finishes.
+            val transport2 = ScriptedTransport()
+            val drainGate = CompletableDeferred<Unit>()
+            val audio2 = FakeAudio().apply { drainGate = drainGate }
+            val session2 = LiveVoiceSession(
+                scope = scope,
+                transport = transport2,
+                audio = audio2,
+                readScreenInFront = { currentScreen },
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+                screenSleepMs = {
+                    val gate = CompletableDeferred<Unit>()
+                    nextScreenTick.set(gate)
+                    gate.await()
+                },
+            )
+            session2.start()
+            transport2.awaitOpen()
+            transport2.emit(LiveVoiceEvent.Ready("lv_bye_scr", 1.0))
+            yield()
+            assertEquals(1, transport2.postedScreens.size)
+
+            transport2.emit(LiveVoiceEvent.Ended("goodbye", "Goodbye."))
+            currentScreen = AskedFrom(open = "card_2")
+            nextScreenTick.getAndSet(null)?.complete(Unit)
+            yield()
+            assertEquals("Screen loop must stop when goodbye drain begins", 1, transport2.postedScreens.size)
+            drainGate.complete(Unit)
+            yield()
+            transport2.closeStream()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun buildsLiveVoiceScreenBodyWithoutNulls() {
+        assertEquals(
+            """{"conversation":"lv_1","screen":{}}""",
+            buildLiveVoiceScreenBody("lv_1", AskedFrom()),
+        )
+        assertEquals(
+            """{"conversation":"lv_1","screen":{"open":"dec_1","tab":"thread","visible":["dec_1"]}}""",
+            buildLiveVoiceScreenBody("lv_1", AskedFrom(open = "dec_1", tab = "thread", visible = listOf("dec_1"))),
+        )
+    }
+
+    @Test fun decodesThreadEntriesWithAndWithoutVoiceExchange() {
+        val page = LifeAPI.parseThread(
+            """
+            {
+              "items": [
+                {
+                  "kind": "entry",
+                  "id": 10,
+                  "at": "2026-12-29T09:00:00Z",
+                  "words": "What is on today?",
+                  "answer": "Lunch with Ines at 13:00.",
+                  "answeredAt": "2026-12-29T09:00:02Z"
+                },
+                {
+                  "kind": "entry",
+                  "id": 11,
+                  "at": "2026-12-29T09:05:00Z",
+                  "words": null,
+                  "answer": "You're welcome! Have a good afternoon.",
+                  "answeredAt": "2026-12-29T09:05:01Z",
+                  "voiceExchange": { "heard": "Thanks, you too" }
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        assertEquals(2, page.entries.size)
+
+        val ordinary = ThreadEntry.of(page.entries[0], "e_10")
+        assertNull(page.entries[0].voiceExchange)
+        assertNull(ordinary.voiceExchange)
+        assertEquals("What is on today?", ordinary.words)
+        assertTrue(ordinary.isAsked)
+
+        val voiced = ThreadEntry.of(page.entries[1], "e_11")
+        assertEquals(VoiceExchange(heard = "Thanks, you too"), page.entries[1].voiceExchange)
+        assertEquals(VoiceExchange(heard = "Thanks, you too"), voiced.voiceExchange)
+        assertNull(page.entries[1].words)
+        assertEquals("", voiced.words)
+        assertFalse("Voice exchange must not count as an owner ask", voiced.isAsked)
+        assertEquals("You're welcome! Have a good afternoon.", voiced.answer)
+        assertEquals(ThreadEntry.Phase.Answered, voiced.phase)
     }
 }
