@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -292,37 +295,42 @@ internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: Ag
         !presentation.hasKnownModel -> brand.muted
         else -> brand.ok
     }
-    Column(
-        // Open, the list takes its place: it stays only to hold that place in the bar.
-        (if (isOpen) Modifier.alpha(0f) else Modifier)
-            .widthIn(max = if (working == null) 148.dp else 188.dp)
-            .heightIn(min = if (working == null) 32.dp else 44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(brand.card)
-            .clickable(enabled = !isOpen, onClick = onClick)
-            .clearAndSetSemantics {
-                if (isOpen) return@clearAndSetSemantics
-                contentDescription = listOfNotNull(presentation.talkBackLabel, working).joinToString(", ")
-                role = Role.Button
-            }
-            .animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion))
-            .padding(horizontal = if (working == null) 10.dp else 14.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(6.dp).background(dotColor, CircleShape))
-            ModelNameDetailRow(name = label, detail = if (presentation.isCompacting) null else presentation.effort)
-        }
-        if (work != null && working != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.alpha(0.7f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    work.running.take(3).forEach { turn -> key(turn.turn) { WorkRing(turn, diameter = 10.dp, hasMark = false) } }
+    // Two rows are as tall as the buttons beside them, whatever his text size; the open pill holds the same words at full size.
+    val density = LocalDensity.current
+    val scale = if (working == null) density.fontScale else density.fontScale.coerceAtMost(1.15f)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
+        Column(
+            // Open, the list takes its place: it stays only to hold that place in the bar.
+            (if (isOpen) Modifier.alpha(0f) else Modifier)
+                .widthIn(max = if (working == null) 148.dp else 188.dp)
+                .heightIn(min = if (working == null) 32.dp else 44.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(brand.card)
+                .clickable(enabled = !isOpen, onClick = onClick)
+                .clearAndSetSemantics {
+                    if (isOpen) return@clearAndSetSemantics
+                    contentDescription = listOfNotNull(presentation.talkBackLabel, working).joinToString(", ")
+                    role = Role.Button
                 }
-                BasicText(
-                    working, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = small(brand.muted).copy(fontSize = 11.5.sp, lineHeight = 14.sp),
-                )
+                .animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion))
+                .padding(horizontal = if (working == null) 10.dp else 14.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(dotColor, CircleShape))
+                ModelNameDetailRow(name = label, detail = if (presentation.isCompacting) null else presentation.effort)
+            }
+            if (work != null && working != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.alpha(0.7f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        work.running.take(3).forEach { turn -> key(turn.turn) { WorkRing(turn, diameter = 10.dp, hasMark = false) } }
+                    }
+                    BasicText(
+                        working, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = small(brand.muted).copy(fontSize = 11.5.sp, lineHeight = 14.sp),
+                    )
+                }
             }
         }
     }

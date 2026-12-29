@@ -102,4 +102,30 @@ class LandedWordsFieldTest {
         assertTrue(landed.scroll.maxValue > 0)
         assertEquals(landed.scroll.maxValue.toFloat(), landed.scroll.value.toFloat(), 2f)
     }
+
+    @Test fun aOneLineFieldGoesAlongToTheEndOfTheNewWords() {
+        val before = "the restaurant near the station"
+        val after = "$before where we had lunch with the neighbours last spring"
+        draft.setTextAndPlaceCursorAtEnd(before)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            landed = rememberLandedWords(draft.text.toString(), isOneLine = true)
+            BasicTextField(
+                draft, Modifier.width(120.dp).shows(landed), lineLimits = TextFieldLineLimits.SingleLine,
+                onTextLayout = { landed.layout = it }, scrollState = landed.scroll,
+            )
+        }
+        frames(3)
+        rule.runOnUiThread {
+            draft.setTextAndPlaceCursorAtEnd(after)
+            landed.land(TextRange(before.length, after.length), after, fades = true)
+        }
+        frames(4)
+        assertTrue(landed.isFading)
+        assertTrue("no word of before fades", landed.words.fresh.all { it.from >= before.length })
+        frames(120)
+        assertFalse(landed.isFading)
+        assertTrue(landed.scroll.maxValue > 0)
+        assertEquals(landed.scroll.maxValue.toFloat(), landed.scroll.value.toFloat(), 3f)
+    }
 }

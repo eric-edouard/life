@@ -32,6 +32,8 @@ struct DictationField: View {
     /// A private chat never enters dictation or its recovery store.
     var typingOnly = false
 
+    @FocusState private var ownFocus: Bool
+    private var focus: FocusState<Bool>.Binding { focused ?? $ownFocus }
     @State private var ownRun = FieldDictationRun()
     private var run: FieldDictationRun { heldRun ?? ownRun }
 
@@ -49,7 +51,7 @@ struct DictationField: View {
             if let problem = dictation.problem {
                 ProblemLine(
                     problem: problem,
-                    fix: { run.fix(problem, text: text, focused: focused) },
+                    fix: { run.fix(problem, text: text, isFocused: focus.wrappedValue) },
                     discard: { run.cancel() }
                 ).appears()
             }
@@ -72,7 +74,7 @@ struct DictationField: View {
                 DictationKeys(
                     dictation: dictation, hasWords: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                     send: send
-                ) { run.start(text: text, focused: focused) }
+                ) { run.start(text: text, isFocused: focus.wrappedValue) }
                 .zIndex(1)
             }
         }
@@ -83,10 +85,12 @@ struct DictationField: View {
             ) { _ in send?() })
     }
 
-    @ViewBuilder private var field: some View {
-        let field = TextField(prompt, text: $text, selection: run.selectionBinding, axis: axis).tint(Palette.fg)
+    private var field: some View {
+        TextField(prompt, text: $text, selection: run.selectionBinding, axis: axis).tint(Palette.fg)
             .accessibilityLabel(label ?? prompt)
-        if let focused { field.focused(focused) } else { field }
+            // As tall as its words: the page it stands on scrolls.
+            .shows(landed: run.landedWords, in: text, lines: .max)
+            .focused(focus)
     }
 }
 
@@ -136,14 +140,15 @@ struct DictationField: View {
     }
 
     /// A run from rest.
-    func start(text: String, focused: FocusState<Bool>.Binding?) {
-        keepCaret(text: text, focused: focused)
+    func start(text: String, isFocused: Bool) {
+        keepCaret(text: text, isFocused: isFocused)
         dictation.start()
     }
 
-    /// Keeps the caret for the words without toggling the keyboard: focused stays focused, unfocused stays at the bottom.
-    private func keepCaret(text: String, focused: FocusState<Bool>.Binding?) {
-        caret = (text, selection)
+    /// Keeps the caret for the words without toggling the keyboard. A field he is not in has no caret of his: SwiftUI
+    /// gives one after its first letter to a text he never touched, which cut that text in two. The words go at the end.
+    private func keepCaret(text: String, isFocused: Bool) {
+        caret = (text, isFocused ? selection : nil)
     }
 
     /// `words` at his caret, in place of what he selected; the caret goes after them.
@@ -235,8 +240,8 @@ struct DictationField: View {
         dictation.suspend(clearProblem: clearProblem)
     }
 
-    func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {
-        if problem == .notWritten { keepCaret(text: text, focused: focused) }  // Speak again starts a run
+    func fix(_ problem: Dictation.Problem, text: String, isFocused: Bool) {
+        if problem == .notWritten { keepCaret(text: text, isFocused: isFocused) }  // Speak again starts a run
         dictation.fix(openSettings: openAppSettings)
     }
 }
