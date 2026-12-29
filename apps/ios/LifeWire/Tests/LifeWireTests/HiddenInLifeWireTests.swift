@@ -359,8 +359,8 @@ struct HiddenInLifeWireTests {
 
     @Test func hiddenChatAndPersonHideChatMessageNotifications() {
         let hidden = SettingsView.HiddenInLife(
-            chats: [.init(ref: "chat:whatsapp|hidden", name: "Secret")],
-            people: [.init(ref: "person:birch", name: "Birch")]
+            people: [.init(ref: "person:birch", name: "Birch")],
+            chats: [.init(ref: "chat:whatsapp|hidden", name: "Secret", source: "whatsapp")]
         )
         let byChatRoute = NotificationRoute.chatMessage(
             pushId: "0123456789abcdef", chatRef: "chat:whatsapp|hidden", life: nil, client: nil)

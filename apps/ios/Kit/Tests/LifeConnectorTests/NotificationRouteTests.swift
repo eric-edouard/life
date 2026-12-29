@@ -332,6 +332,6 @@ import Wire
     let d2 = router.decide(second, context: context, now: now.addingTimeInterval(5))
     #expect(d1.toast != nil)
     #expect(d2.toast != nil)
-    #expect(d1.suppression == nil)
-    #expect(d2.suppression == nil)
+    #expect(!d1.isDuplicate)
+    #expect(!d2.isDuplicate)
 }

@@ -38,11 +38,15 @@ extension LifeStore {
             }
         }
         for (chatRef, level) in byChat {
-            guard
-                let raw = try? await api.readChatNotification(
-                    pushId: nil, chat: chatRef.description, for: paired.target, timeout: 10),
-                let payload = try? ChatMessageNotificationPayload.parsed(raw)
-            else { continue }
+            let raw: String
+            let payload: ChatMessageNotificationPayload
+            do {
+                raw = try await api.readChatNotification(
+                    pushId: nil, chat: chatRef.description, for: paired.target, timeout: 10)
+                payload = try ChatMessageNotificationPayload.parsed(raw)
+            } catch {
+                continue
+            }
             guard !payload.isAlreadyRead else { continue }
             let copy = ChatMessageNotification.formatted(payload)
             let content = UNMutableNotificationContent()
@@ -81,8 +85,12 @@ extension LifeStore {
             content.userInfo = info
             let faced = NotificationFace.adding(
                 ChatMessageNotification.face(of: payload), to: content, from: AppGroup.pictures)
-            try? await UNUserNotificationCenter.current().add(
-                UNNotificationRequest(identifier: payload.pushId, content: faced, trigger: nil))
+            do {
+                try await UNUserNotificationCenter.current().add(
+                    UNNotificationRequest(identifier: payload.pushId, content: faced, trigger: nil))
+            } catch {
+                continue
+            }
         }
     }
 
@@ -105,11 +113,14 @@ extension LifeStore {
 
         for chat in chats {
             guard let ids = deliveredByRef[chat.description], !ids.isEmpty else { continue }
-            guard
-                let raw = try? await api.readChatNotification(
-                    pushId: nil, chat: chat.description, for: paired.target, timeout: 10),
-                let payload = try? ChatMessageNotificationPayload.parsed(raw)
-            else { continue }
+            let payload: ChatMessageNotificationPayload
+            do {
+                let raw = try await api.readChatNotification(
+                    pushId: nil, chat: chat.description, for: paired.target, timeout: 10)
+                payload = try ChatMessageNotificationPayload.parsed(raw)
+            } catch {
+                continue
+            }
             if payload.isAlreadyRead {
                 center.removeDeliveredNotifications(withIdentifiers: ids)
             }
@@ -122,12 +133,14 @@ extension LifeStore {
             return nil
         }
         if let chatRef, let parsed = ChatRef(chatRef) { return parsed }
-        guard
-            let raw = try? await api.readChatNotification(
-                pushId: pushId, chat: nil, for: paired.target, timeout: 10),
-            let payload = try? ChatMessageNotificationPayload.parsed(raw)
-        else { return nil }
-        return ChatRef(payload.chatRef)
+        do {
+            let raw = try await api.readChatNotification(
+                pushId: pushId, chat: nil, for: paired.target, timeout: 10)
+            let payload = try ChatMessageNotificationPayload.parsed(raw)
+            return ChatRef(payload.chatRef)
+        } catch {
+            return nil
+        }
     }
 
     /// Handles `Reply`, `Mark as read`, `Mute for 1 hour`, and `Unmute` on an incoming chat notification.
@@ -193,32 +206,47 @@ extension LifeStore {
         case ChatMessageNotification.markReadActionID:
             let change = ChatMarksChange(
                 .chats([.init(chatRef, readInLifeThrough: newestRef)]), markedUnread: false)
-            _ = try? await api.changeLocalChatState(change)
+            do {
+                _ = try await api.changeLocalChatState(change)
+            } catch {
+                // Best-effort local read mark.
+            }
             if messaging.list.read.value == nil {
                 await messaging.list.refresh()
             }
             let reach = messaging.list.read.value?.networkReach.first { $0.source == chatRef.source }
             let receiptsOn = reach.map { messaging.list.isOn(.readReceipts, in: $0) }
             if let act = ChatAct.read(newestRef, in: chatRef, isOn: receiptsOn, isTaken: reach?.takes[.readReceipts]) {
-                _ = try? await api.actInChat(act)
+                do {
+                    _ = try await api.actInChat(act)
+                } catch {
+                    // Best-effort read receipt when enabled.
+                }
             }
             await Self.removeChatNotifications(named: [pushId])
 
         case ChatMessageNotification.muteActionID:
             let until = Date.now.addingTimeInterval(3600)
             let change = ChatMarksChange(.chats([.init(chatRef)]), mutedUntil: .set(.until(until)))
-            if (try? await api.changeLocalChatState(change)) != nil {
+            do {
+                _ = try await api.changeLocalChatState(change)
                 await Self.removeChatNotifications(named: [pushId])
                 let time = until.formatted(date: .omitted, time: .shortened)
                 await postChatActionResult(
                     pushId: pushId, chatRef: chatRef, title: "Muted until \(time)", subtitle: chatName,
                     body: "No notifications or reply drafts until then.", passive: true,
                     category: IncidentNotifier.mutedChatResultCategoryID, userInfo: userInfo)
+            } catch {
+                // Mute write failed; keep existing banner.
             }
 
         case ChatMessageNotification.unmuteActionID:
             let change = ChatMarksChange(.chats([.init(chatRef)]), mutedUntil: .clear)
-            _ = try? await api.changeLocalChatState(change)
+            do {
+                _ = try await api.changeLocalChatState(change)
+            } catch {
+                // Best-effort unmute.
+            }
             center.removeDeliveredNotifications(withIdentifiers: [ChatMessageNotification.resultIdentifier(for: pushId)]
             )
 
@@ -252,8 +280,12 @@ extension LifeStore {
             info[OwnerRequestNotification.pairingKey] = client
         }
         content.userInfo = info
-        try? await UNUserNotificationCenter.current().add(
-            UNNotificationRequest(
-                identifier: ChatMessageNotification.resultIdentifier(for: pushId), content: content, trigger: nil))
+        do {
+            try await UNUserNotificationCenter.current().add(
+                UNNotificationRequest(
+                    identifier: ChatMessageNotification.resultIdentifier(for: pushId), content: content, trigger: nil))
+        } catch {
+            // Best-effort result banner.
+        }
     }
 }

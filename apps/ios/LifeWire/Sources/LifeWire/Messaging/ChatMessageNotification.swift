@@ -102,7 +102,11 @@ public enum ChatMessageNotification {
 
     public static func payload(in userInfo: [AnyHashable: Any]) -> ChatMessageNotificationPayload? {
         guard let raw = userInfo[userInfoKey] as? String else { return nil }
-        return try? ChatMessageNotificationPayload.parsed(raw)
+        do {
+            return try ChatMessageNotificationPayload.parsed(raw)
+        } catch {
+            return nil
+        }
     }
 
     /// Face party for `NotificationFace.adding` (1:1 person/org picture or group picture if available).

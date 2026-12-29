@@ -82,7 +82,13 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                     if isRefused {
                         return original.silencedChatRefusal(life: paired, client: clientID)
                     }
-                    guard let read, let payload = try? ChatMessageNotificationPayload.parsed(read) else {
+                    guard let read else {
+                        return original.stamped(life: paired, client: clientID)
+                    }
+                    let payload: ChatMessageNotificationPayload
+                    do {
+                        payload = try ChatMessageNotificationPayload.parsed(read)
+                    } catch {
                         return original.stamped(life: paired, client: clientID)
                     }
                     let written = original.written(

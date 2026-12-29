@@ -67,7 +67,7 @@ struct NotificationChatMessageView: View {
                     Text(payload.name)
                         .font(.rowTitle)
                         .foregroundStyle(Palette.fg)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: Metrics.Spacing.xs) {
                         NetworkMark(network: payload.source)
                         Text(payload.networkLabel)
@@ -101,7 +101,7 @@ struct NotificationChatMessageView: View {
                         Text(reply)
                             .font(.caption)
                             .opacity(0.75)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .padding(.leading, Metrics.Spacing.s)
                             .overlay(alignment: .leading) {
                                 Rectangle().frame(width: 2).opacity(0.45)

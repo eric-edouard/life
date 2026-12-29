@@ -148,8 +148,8 @@ struct MessageNotificationsPage: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             SettingsFailure(text: groupFailure)
                             SettingsAside(text: "Getting a message twice? Turn off notifications in the other app.")
-                            if PhoneServices.usesLocalChatNotifications {
-                                SettingsAside(text: "On this Mac, Life notifies you while it’s open.")
+                            if let aside = PhoneServices.localChatNotificationsAside {
+                                SettingsAside(text: aside)
                             }
                         }
                         .transition(Motion.appears)

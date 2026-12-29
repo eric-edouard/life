@@ -11,6 +11,7 @@ nonisolated enum PhoneServices {
     static let usesBackgroundTasks = true
     static let canUnlockComputer = true
     static let usesLocalChatNotifications = false
+    static let localChatNotificationsAside: String? = nil
     static let permissions: [PhonePermission] = PhonePermission.allCases
     @MainActor static func registerForPush(_ application: UIApplication) {
         application.registerForRemoteNotifications()

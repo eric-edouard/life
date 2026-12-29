@@ -11,6 +11,7 @@ nonisolated enum PhoneServices {
     static let usesBackgroundTasks = false
     static let canUnlockComputer = false
     static let usesLocalChatNotifications = true
+    static let localChatNotificationsAside: String? = "On this Mac, Life notifies you while it’s open."
     static let permissions: [PhonePermission] = [.notifications, .microphone]
     @MainActor static func registerForPush(_ application: UIApplication) {}
     static let systemName = "macOS"
