@@ -143,7 +143,7 @@ test("an upload longer than the listener's idle limit lands over the link", asyn
     5 * 64 * 1024,
     { gapMs: 700 }
   );
-  await pipe(stream, gateway.port);
+  await pipe(stream, gateway.port, undefined, undefined, false);
   expect(answer()).toStartWith("HTTP/1.1 200 OK");
   expect(ends).toEqual(["finish", "stop"]);
 }, 20_000);
@@ -153,7 +153,7 @@ test("a refusal sent before the body is whole reaches the phone's side whole, an
     headOf("/files", 100 * MB, "Bearer expired"),
     100 * MB
   );
-  await pipe(stream, gateway.port);
+  await pipe(stream, gateway.port, undefined, undefined, false);
   expect(answer()).toStartWith("HTTP/1.1 401");
   expect(answer()).toEndWith("unauthorized");
   expect(ends).toEqual(["finish", "stop"]);
@@ -182,7 +182,7 @@ test("a chat that can't take the file says so before it is uploaded; one that ca
       `\r\nContent-Type: video/mp4\r\nX-Life-Chat: ${encodeURIComponent(chat)}\r\n\r\n`
     );
   const big = phoneOf(to(100 * MB), 100 * MB);
-  await pipe(big.stream, gateway.port);
+  await pipe(big.stream, gateway.port, undefined, undefined, false);
   expect(big.answer()).toStartWith("HTTP/1.1 422");
   expect(big.answer()).toEndWith("This chat takes files up to 1 MB.");
   expect(big.phone.sent).toBeLessThan(100 * MB);
@@ -192,7 +192,7 @@ test("a chat that can't take the file says so before it is uploaded; one that ca
     files: [{ mime: "video/mp4", size: 100 * MB }],
   });
   const small = phoneOf(to(64 * 1024), 64 * 1024);
-  await pipe(small.stream, gateway.port);
+  await pipe(small.stream, gateway.port, undefined, undefined, false);
   expect(small.answer()).toStartWith("HTTP/1.1 200 OK");
   // A chat Life can't tell never stops an upload: its Send says why.
   for (const head of [
@@ -200,7 +200,7 @@ test("a chat that can't take the file says so before it is uploaded; one that ca
     to(2 * MB).replace("chat%3A", "%"),
   ]) {
     const unknown = phoneOf(head, 2 * MB);
-    await pipe(unknown.stream, gateway.port);
+    await pipe(unknown.stream, gateway.port, undefined, undefined, false);
     expect(unknown.answer()).toStartWith("HTTP/1.1 200 OK");
   }
 }, 20_000);
@@ -213,7 +213,7 @@ test("a phone lost mid-body resets the stream and leaves no part", async () => {
       lostAt: MB,
     }
   );
-  await pipe(stream, gateway.port);
+  await pipe(stream, gateway.port, undefined, undefined, false);
   expect(answer()).toBe("");
   expect(ends.toSorted()).toEqual(["reset", "stop"]);
   for (let tries = 0; parts().length > 0 && tries < 100; tries += 1) {
