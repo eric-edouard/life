@@ -93,6 +93,9 @@ test.skipIf(process.platform !== "darwin")(
     await expect(previewVisual(card, inTemp(), ["#gone"])).rejects.toThrow(
       "nothing matches #gone"
     );
+    await expect(
+      previewVisual("<script>while(true){}</script>", inTemp(), [], 1000)
+    ).rejects.toThrow("never ends");
   },
   60_000
 );

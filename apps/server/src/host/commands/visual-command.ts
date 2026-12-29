@@ -22,6 +22,8 @@ const GAP = 24;
 const LABEL = 28;
 /** Lets a tap's own transition end before the picture. */
 const SETTLE_MS = 700;
+/** A drawing takes about two seconds; past this its script never ends. */
+const HUNG_MS = 20_000;
 
 const ERRORS = `<script>{
 const all=new Set();const say=(e)=>{all.add(String(e));document.documentElement.dataset.lifeErrors=[...all].join("; ")};
@@ -52,7 +54,8 @@ figure{margin:0}figcaption{height:${LABEL}px}iframe{border:0;display:block}
 export async function previewVisual(
   fragment: string,
   dir: string,
-  taps: readonly string[] = []
+  taps: readonly string[] = [],
+  hungMs = HUNG_MS
 ) {
   const pictures: string[] = [];
   /** Each finding once, with every size it shows at. */
@@ -71,11 +74,12 @@ export async function previewVisual(
       port: 0,
     });
     await using view = new Bun.WebView({ height: 800, width });
-    await view.navigate(page.url.href);
-    const { found, height } = await view.evaluate<{
-      found: string[][];
-      height: number;
-    }>(`(async () => {
+    const drawn = async () => {
+      await view.navigate(page.url.href);
+      return view.evaluate<{
+        found: string[][];
+        height: number;
+      }>(`(async () => {
       const findingsIn = ${findingsIn.toString()};
       const frames = [...document.querySelectorAll("iframe")];
       await Promise.all(frames.map((f) => f.contentDocument.fonts.ready));
@@ -93,6 +97,15 @@ export async function previewVisual(
       await new Promise((r) => setTimeout(r, ${SETTLE_MS}));
       return { found: frames.map((f) => findingsIn(f.contentDocument)), height: document.body.getBoundingClientRect().height };
     })()`);
+    };
+    const { found, height } = await Promise.race([
+      drawn(),
+      Bun.sleep(hungMs).then(() => {
+        throw new Error(
+          "its script never ends: the card would show its fallback words"
+        );
+      }),
+    ]);
     await view.resize(width, Math.min(Math.ceil(height), 4000));
     const picture = join(dir, `${name}.png`);
     await Bun.write(picture, await view.screenshot());
