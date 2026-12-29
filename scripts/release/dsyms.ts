@@ -1,18 +1,22 @@
 // The dSYM store: every build installed on the phone or the Watch keeps its dSYMs here, outside any
 // worktree, as <STORE>/<binary UUID>/<name>.dSYM beside build.json (commit, date and UUIDs).
-// The installers and OTA build fill it for symbolicate.ts.
+// The installers and OTA build fill it for symbolicate.ts. Kept one day (the owner, 29 Dec 2026: 5 GB a day filled the
+// disk); rebuilding a commit gives the same UUIDs, so an older build's come back (docs/voice/providers.md).
 
 import { existsSync } from "node:fs";
-import { cp, mkdir } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
 
-import { clock } from "@life/server/src/core/clock";
+import { clock, DAY } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
 import { Glob } from "bun";
+import { z } from "zod";
 
 const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;
+const KEPT_BUILD = z.object({ archivedAt: z.string().default("") });
+const BUILD_FILE = /^[0-9A-F-]{36}\/build\.json$/;
 const UUID_LINE = /^UUID: ([0-9A-F-]{36}) \((\w+)\) (.+)$/gm;
 
 interface Dwarf {
@@ -57,6 +61,23 @@ export const verifyAppSymbols = async (
   }
 };
 
+/** Deletes the binaries archived over a day ago. Anything not named by a UUID, or undated, stays. */
+export async function deleteOldSymbols(store = STORE) {
+  const builds = [...new Glob("*/build.json").scanSync(store)].filter((file) =>
+    BUILD_FILE.test(file)
+  );
+  await Promise.all(
+    builds.map(async (file) => {
+      const { archivedAt } = KEPT_BUILD.parse(
+        await Bun.file(`${store}/${file}`).json()
+      );
+      if (clock().getTime() - Date.parse(archivedAt) > DAY) {
+        await rm(`${store}/${dirname(file)}`, { force: true, recursive: true });
+      }
+    })
+  );
+}
+
 // Keep each binary's debug symbols by UUID.
 export async function archive(dir: string, pattern: string, commit: string) {
   const found = await dwarfsIn(dir, pattern);
@@ -74,13 +95,18 @@ export async function archive(dir: string, pattern: string, commit: string) {
     [...found].map(async ([uuid, { bundle }]) => {
       const into = `${STORE}/${uuid}`;
       await mkdir(into, { recursive: true });
-      await cp(bundle, `${into}/${basename(bundle)}`, { recursive: true });
+      // Dated first: another build's cleanup must not take a framework both share while it is copied here.
       await Bun.write(
         `${into}/build.json`,
         `${JSON.stringify(build, null, 2)}\n`
       );
+      await cp(bundle, `${into}/${basename(bundle)}`, { recursive: true });
     })
   );
+  // Housekeeping never fails a release.
+  await deleteOldSymbols().catch((error: unknown) => {
+    process.stderr.write(`old dSYMs stay: ${String(error)}\n`);
+  });
   return build;
 }
 
