@@ -292,6 +292,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   e2eFaceID: "debug end-to-end launch argument, not a production preference",
   e2eFixtures: "debug end-to-end launch argument, not a production preference",
   e2eHeyLife: "debug end-to-end launch argument, not a production preference",
+  e2eHostProtocol:
+    "debug end-to-end launch argument, not a production preference",
   e2eKeepAnimations:
     "debug end-to-end launch argument, not a production preference",
   e2eOpenURL: "debug end-to-end launch argument, not a production preference",
