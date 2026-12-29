@@ -504,16 +504,24 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   });
   // Reply targets aren't indexed. Only a message deletion needs to look through unsettled cards.
   const options = { includeOwnerComposedMessages: true };
+  const linked = readSubmittedRequestsForRefs(
+    [...asked, ...observations.map((o) => o.id)],
+    clock(),
+    options
+  );
   const cards = reached.some((r) => r.startsWith("msg:"))
-    ? readOpenSubmittedRequestsWithClosure(clock(), options).all
-    : readSubmittedRequestsForRefs(
-        [...asked, ...observations.map((o) => o.id)],
-        clock(),
-        options
-      );
+    ? [
+        ...new Map(
+          [
+            ...linked,
+            ...readOpenSubmittedRequestsWithClosure(clock(), options).all,
+          ].map((d) => [d.id, d])
+        ).values(),
+      ]
+    : linked;
   const prefix = backendPrefix();
   const layers: DeletionLayers = {
-    cards: cards.filter(isPendingOrHeld).map((d) => {
+    cards: cards.map((d) => {
       const refs = lifeRefsOf(d.context ?? "");
       const draft = d.draft;
       if (draft && !isOwnerComposedMessage(d)) {
@@ -616,6 +624,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     ...(saved ? [] : [...reaches.cards, ...reaches.matters]),
     ...resolved.flatMap((r) => r.holds ?? []),
   ];
+  // An answered card's copies go too, but only one still waiting is withdrawn and counted.
+  const waiting = new Set(cards.filter(isPendingOrHeld).map((d) => d.id));
+  reaches.cards = reaches.cards.filter((id) => waiting.has(id));
   const copiesOf = (match: HoldsDeleted): DeletionCopy[] => [
     ...thread.holding(match),
     ...instructionsHolding(match).map((id) => ({

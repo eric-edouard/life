@@ -446,6 +446,30 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
       "waiting",
       "answered",
     ]);
+    const answered = await submitOwnerRequest(
+      "agent-a",
+      {
+        context: "Decision [message](life:msg:whatsapp|m2).",
+        deadline,
+        onSilence: null,
+        options: [
+          { id: "yes", label: "Confirm" },
+          { id: "no", label: "Skip" },
+        ],
+        question: "Was the beacon delivered?",
+        title: "Beacon delivery",
+      },
+      now
+    );
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      {
+        ...line,
+        id: answered.id,
+        kind: "answered",
+        options: ["yes"],
+        via: "connector",
+      },
+    ]);
     const imCard = await submitOwnerRequest(
       "agent-a",
       {
@@ -474,7 +498,11 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
         reminderWords: () => undefined,
         saidAloud: () => false,
         holding: (holds: HoldsDeleted) =>
-          holds(["Paraphrased reply"], [waCard.id]) ? [linked] : [],
+          // An answered card's own copy is found too, though it is never counted as withdrawn.
+          holds(["Paraphrased reply"], [waCard.id]) &&
+          holds(["What he answered"], [answered.id])
+            ? [linked]
+            : [],
       },
     };
     const opening = appendMatterEvent({
