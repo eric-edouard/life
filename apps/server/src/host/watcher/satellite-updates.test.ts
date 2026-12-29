@@ -89,6 +89,7 @@ afterEach(() => {
   } else {
     process.env.LIFE_VERSION = versionBefore;
   }
+  delete process.env.LIFE_PUBLIC_MAC_VERSION;
 });
 
 test("satellite-rejected-capture-kept: a refusal that may be a version difference never deletes a capture", async () => {
@@ -350,7 +351,7 @@ test("a host back after a restart is asked its version at once, not at the next 
   expect(readHostVersion(root)?.version).toBe("1.7.0");
 }, 40_000);
 
-test("the host strips fields a newer helper adds, still refuses bad known ones, and announces its version", async () => {
+test("helper-follows-public-version: the host strips fields a newer helper adds, still refuses bad known ones, and names the public version", async () => {
   const app = new Hono<Admitted>()
     .use("*", async (c, next) => {
       c.set("auth", { clientId: "c1", scopes: [], token: "tok" });
@@ -369,18 +370,24 @@ test("the host strips fields a newer helper adds, still refuses bad known ones, 
       body: JSON.stringify(body),
       method: "POST",
     });
-  const beat = await post("heartbeat", {
-    collectors: { photos: true, screenWords: true },
-    missingPermissions: [],
-    name: "Laptop",
-    paused: false,
-    state: "awake",
-  });
-  expect(await beat.json()).toEqual({
-    ok: true,
-    updates: false,
-    version: "1.6.0",
-  });
+  const named = async () => {
+    const beat = await post("heartbeat", {
+      collectors: { photos: true, screenWords: true },
+      missingPermissions: [],
+      name: "Laptop",
+      paused: false,
+      state: "awake",
+    });
+    const said: unknown = await beat.json();
+    return said;
+  };
+  process.env.LIFE_VERSION = "1.7.0";
+  expect(await named()).toEqual({ ok: true, updates: false, version: "1.7.0" });
+  // regression case: helper-follows-public-version
+  // A promoted version the host alone takes, after a public 1.7.0 that still carried the Mac app 1.6.0.
+  process.env.LIFE_VERSION = "1.7.1";
+  process.env.LIFE_PUBLIC_MAC_VERSION = "1.6.0";
+  expect(await named()).toEqual({ ok: true, updates: false, version: "1.6.0" });
   expect((await post("collect", { later: 1 })).status).toBe(200);
   expect((await post("collect", { paused: "yes" })).status).toBe(400);
 });

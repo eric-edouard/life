@@ -26,7 +26,7 @@ function steady(value: unknown) {
   const seenVersions = new Map<string, string>();
   const versions = (s: string) =>
     s.replaceAll(
-      /"(cardVersion|remainderCardVersion)":"([0-9a-f]{16})"/g,
+      /"(cardVersion|remainderCardVersion|pushId)":"([0-9a-f]{16})"/g,
       (_, k, v) => {
         if (!seenVersions.has(v)) {
           seenVersions.set(v, String(seenVersions.size + 1).padStart(16, "0"));

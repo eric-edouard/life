@@ -22,16 +22,18 @@ export { isSignedBy } from "./sparkle-signature";
 /** An appcast enclosure's EdDSA signature. */
 const ED_SIGNATURE = /sparkle:edSignature="([^"]+)"/;
 
-const run = (cmd: string[]) => execOk(cmd, { timeout: 10 * MIN });
+/** Runs one command and gives its output, or throws. */
+export type Run = (cmd: string[]) => Promise<string>;
+const runReal: Run = (cmd) => execOk(cmd, { timeout: 10 * MIN });
 
 /** `zip` unpacked into `dir`, and its one `Life.app`. */
-async function unpack(zip: string, dir: string) {
+export async function unpack(zip: string, dir: string, run = runReal) {
   await run(["ditto", "-x", "-k", zip, dir]);
   return join(dir, "Life.app");
 }
 
 /** One key of `app`'s Info.plist. */
-const readInfo = async (app: string, key: string) =>
+export const readInfo = async (app: string, key: string, run = runReal) =>
   (
     await run([
       "/usr/libexec/PlistBuddy",
@@ -42,7 +44,7 @@ const readInfo = async (app: string, key: string) =>
   ).trim();
 
 /** Gatekeeper's verdict on opening `app` as a download, its stapled ticket and its whole signature. */
-async function checkInstalls(app: string) {
+async function checkInstalls(app: string, run = runReal) {
   await run(["codesign", "--verify", "--deep", "--strict", app]);
   await run(["spctl", "--assess", "--type", "execute", "-vv", app]);
   await run(["xcrun", "stapler", "validate", app]);
@@ -60,49 +62,59 @@ export function edSignatureOf(appcast: string, zipName: string) {
   return signature;
 }
 
+/** Refuses unless the installed app `previous` would take `next`, unpacked from `newZip`, as its update. */
+export async function checkUpdate(
+  next: string,
+  newZip: string,
+  appcastFile: string,
+  previous: string,
+  run = runReal
+) {
+  const [nextVersion, previousVersion] = await Promise.all([
+    readInfo(next, "CFBundleVersion", run),
+    readInfo(previous, "CFBundleVersion", run),
+  ]);
+
+  await checkInstalls(next, run);
+  console.log(`install: ${nextVersion} passes Gatekeeper, stapled`);
+
+  if (!isNewerVersion(nextVersion, previousVersion)) {
+    throw new Error(`${nextVersion} is not above ${previousVersion}`);
+  }
+  const zipName = newZip.split("/").at(-1) ?? newZip;
+  const signature = edSignatureOf(
+    await readFile(appcastFile, "utf-8"),
+    zipName
+  );
+  const previousKey = await readInfo(previous, "SUPublicEDKey", run);
+  if (!(await isSignedBy(await readFile(newZip), signature, previousKey))) {
+    throw new Error(
+      `${zipName}'s EdDSA signature fails ${previousVersion}'s key`
+    );
+  }
+  const requirement = (
+    await run(["codesign", "--display", "--requirements", "-", previous])
+  )
+    .split("\n")
+    .find((line) => line.startsWith("designated => "))
+    ?.slice("designated => ".length);
+  if (!requirement) {
+    throw new Error(`${previousVersion} names no designated requirement`);
+  }
+  await run(["codesign", "--verify", `-R=${requirement}`, next]);
+  console.log(
+    `update: ${previousVersion} accepts ${nextVersion} (EdDSA, same signer, newer)`
+  );
+}
+
 async function check(newZip: string, appcastFile: string, oldZip: string) {
   await withScratchDir("life-update-check-", async (dir) => {
     const next = await unpack(newZip, join(dir, "new"));
     const previous = await unpack(oldZip, join(dir, "old"));
-    const [nextVersion, previousVersion] = await Promise.all([
-      readInfo(next, "CFBundleVersion"),
-      readInfo(previous, "CFBundleVersion"),
-    ]);
-
-    await checkInstalls(next);
-    console.log(`install: ${nextVersion} passes Gatekeeper, stapled`);
-
-    if (!isNewerVersion(nextVersion, previousVersion)) {
-      throw new Error(`${nextVersion} is not above ${previousVersion}`);
-    }
-    const zipName = newZip.split("/").at(-1) ?? newZip;
-    const signature = edSignatureOf(
-      await readFile(appcastFile, "utf-8"),
-      zipName
-    );
-    const previousKey = await readInfo(previous, "SUPublicEDKey");
-    if (!(await isSignedBy(await readFile(newZip), signature, previousKey))) {
-      throw new Error(
-        `${zipName}'s EdDSA signature fails ${previousVersion}'s key`
-      );
-    }
-    const requirement = (
-      await run(["codesign", "--display", "--requirements", "-", previous])
-    )
-      .split("\n")
-      .find((line) => line.startsWith("designated => "))
-      ?.slice("designated => ".length);
-    if (!requirement) {
-      throw new Error(`${previousVersion} names no designated requirement`);
-    }
-    await run(["codesign", "--verify", `-R=${requirement}`, next]);
-    console.log(
-      `update: ${previousVersion} accepts ${nextVersion} (EdDSA, same signer, newer)`
-    );
-
+    await checkUpdate(next, newZip, appcastFile, previous);
     await checkInstalls(previous);
     console.log(
-      `rollback: ${previousVersion} still installs and passes Gatekeeper`
+      "rollback: the previous release still installs and passes Gatekeeper"
     );
   });
 }
