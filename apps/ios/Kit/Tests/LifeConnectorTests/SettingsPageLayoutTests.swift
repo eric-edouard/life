@@ -71,4 +71,18 @@ struct SettingsPageLayoutTests {
         #expect(!a11y.isTwoColumns)
         #expect(a11y.contentWidth == SettingsPageLayout.singleColumnMaxWidth)
     }
+
+    @Test func namedPlaceTilesStandFourOrThreeAcrossWhileTheyFit() {
+        let across = { (count: Int, pane: Double, isLarge: Bool) in
+            SettingsPageLayout.tilesAcross(count: count, paneWidth: pane, spacing: 10, isAccessibilitySize: isLarge)
+        }
+        for pane in [828.0, 864, 992, 1300] {
+            #expect(across(3, pane, false) == 3)
+            #expect(across(5, pane, false) == 4)
+            #expect(across(2, pane, false) == 4)
+        }
+        // One column of page: two across, as on the phone.
+        #expect(across(5, 700, false) == 2)
+        #expect(across(5, 992, true) == 1)
+    }
 }

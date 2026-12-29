@@ -109,12 +109,19 @@ persisted step at a time, at most one batch every 30 minutes while main has unve
    else, or no answer within 60 minutes, and GitHub is asked again as above. A Swift job GitHub started, in any attempt
    of the run, always decides itself. It is never a GitHub runner: this repository is public,
    and a runner would run strangers' code. README's badge stays red for such a promotion, as GitHub's run is not green.
+
+   **A packaged Mac check that got no Mac is asked for again at once**, in a spare run of `mac-e2e` on the same branch
+   titled for the candidate's run, because GitHub reruns a job only once its whole run has ended
+   (`scripts/doors/promotion-spare.ts`). The promoter keeps the spare's id in `<candidate>-package.json` and accepts it
+   only if it passed within 75 minutes of asking. It counts for that run and commit alone, under the same conditions as
+   the own Mac's Swift answer, and both can count together. A spare that fails, starves or is late is withdrawn, and the
+   run itself is rerun as above.
 5. Runs `bun scripts/gates/check.ts --promotion` on C in a separate checkout without GitHub or Git credentials: every
    full step except those the hosted groups proved on C, its preflight included. Private and live steps always run.
 6. Fast-forwards production from P to C through `scripts/doors/publication.py promote`, under production's lock. C
    must descend from P and its first-parent line must reach main: a main snapshot, or a repaired batch's picks on one. The
    publisher and the pre-push hook both re-read the hosted run from GitHub (`scripts/doors/promotion-run.ts verify`,
-   which also reads the own Mac's Swift receipt),
+   which also reads the own Mac's Swift receipt and the accepted spare),
    and accept only an evidence file in the promoter's own directory. That catches mistakes, not a bypass: the owner never pushes code, and every
    agent pushes with his credentials, which GitHub's ruleset lets bypass any hook. A refused or lost
    push is reconciled against the remote. If production still sits at P, the push is retried (bounded). If an
@@ -578,7 +585,7 @@ and it does until the first Android release. Until Google Play, people install i
   (`release-manual`), and publishes nothing.
 - **What refuses a file** (`apps/android/release/check.sh`, run after signing and again before publishing): no signature, any signer but the fingerprint in
   `apps/android/release/signer.sha256`, a debuggable build, another version or app. The job that builds sees no secret; the job that
-  signs runs no build. `android.yml` proves each refusal with a throwaway key and starts the minified app on an emulator (`release/rehearse.sh`, `release/try.sh`).
+  signs runs no build. On main `android.yml` proves each refusal with a throwaway key and starts the minified app on an emulator (`release/rehearse.sh`, `release/try.sh`).
 - **On a phone's processor.** One file holds arm64 and 32-bit ARM. Without the second, phones that run a 32-bit Android 13 (the Galaxy A13) answer "App not installed".
 - **The offer in the app.** A paired phone asks its own computer (`GET /host-update?phone=android`), which looks for the newest release's `Life.apk` at most hourly while
   `updateChecks` is on, whatever version the computer runs. A release without its Android file offers nothing.

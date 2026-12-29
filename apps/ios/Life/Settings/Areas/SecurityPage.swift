@@ -151,7 +151,7 @@ struct SecurityPage: View {
             mark: .sparkle, id: AID.settingsSection("plugins"),
             zooming: { door.openSettings(.plugins, zoom: .from($0)) }
         )
-        ChangedByYouRow(area: .security)
+        changedByYouRow { ChangedByYouRow(area: .security) }
     }
 }
 

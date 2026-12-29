@@ -75,12 +75,10 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.settings.pluginSymbolDrawable
-import com.ericedouard.life.thread.askLife
 import com.ericedouard.life.files.ChatFileItem
 import com.ericedouard.life.files.ChatFilePage
 import com.ericedouard.life.shell.READING_WIDTH
@@ -185,14 +183,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
         val entry = activeEntry ?: return
         if (sends.draftAskID == null) sends.asked(entry.id)
         sends.endAsk(isStopped = true)
-        when (val action = DraftReply.stopAction(app.thread.entries, entry)) {
-            is DraftReply.StopAction.DropWaiting -> app.thread.drop(action.entryId)
-            DraftReply.StopAction.StopFirst -> app.thread.stop()
-            is DraftReply.StopAction.StopByKey -> app.store.scope.launch {
-                runCatching { app.store.api()?.askLife(AskRequest(stop = true), action.key) }
-            }
-            DraftReply.StopAction.Nothing -> {}
-        }
+        app.thread.stop(entry.id)
     }
 
     LaunchedEffect(state.interactionSource) {

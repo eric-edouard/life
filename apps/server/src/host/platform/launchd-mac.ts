@@ -11,8 +11,8 @@ import { SECOND } from "../../core/clock";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { LIFE_STATE_DIR, TEST } from "../../core/paths";
-import { HOME, isAppState, LOGS } from "../../core/platform";
+import { TEST } from "../../core/paths";
+import { HOME, LOGS } from "../../core/platform";
 import { exec, execOk, untilAnswers } from "../../core/proc";
 import { notDone } from "../../core/refused";
 
@@ -24,20 +24,16 @@ const AGENTS = join(HOME, "Library", "LaunchAgents");
 const labelOf = (job: string) => `com.ericedouard.life.${job}`;
 export const launchdDomain = () => `gui/${process.getuid?.()}`;
 /**
- * Whether this process may start, stop or replace this Mac's real jobs: Life.app's helper, or a command he points at the
- * app's own state (`LIFE_STATE_DIR`). Never a test, nor a checkout on its own state: launchd has one set of jobs, his.
+ * Whether this process may start, stop or replace this Mac's real jobs: Life.app's helper alone. Never a test nor a
+ * checkout's command, whatever state it is pointed at: launchd has one set of jobs, his.
  */
-export const mayChangeJobsOf = ({
-  isHelper = IS_COMPILED_HELPER,
-  isTest = TEST,
-  isLiveState = isAppState(LIFE_STATE_DIR),
-} = {}): boolean => isHelper || (!isTest && isLiveState);
+export const mayChangeJobs = (): boolean => IS_COMPILED_HELPER;
 
-/** Refuses, before anything is written or stopped, a process that may not change the real jobs (`mayChangeJobsOf`). */
-export const refuseJobChange = (mayChange = mayChangeJobsOf()): void => {
+/** Refuses, before anything is written or stopped, a process that may not change the real jobs (`mayChangeJobs`). */
+export const refuseJobChange = (mayChange = mayChangeJobs()): void => {
   if (!mayChange) {
     throw notDone(
-      "this would change the Life running on this Mac. Do it in Life.app, or set LIFE_STATE_DIR to the app's state."
+      "this would change the Life running on this Mac. Do it in Life.app."
     );
   }
 };
@@ -46,7 +42,7 @@ export const refuseJobChange = (mayChange = mayChangeJobsOf()): void => {
 export const onLiveJobs =
   <A extends unknown[]>(
     act: (...args: A) => Promise<void>,
-    mayChange = mayChangeJobsOf
+    mayChange = mayChangeJobs
   ) =>
   async (...args: A): Promise<void> => {
     refuseJobChange(mayChange());
@@ -208,7 +204,7 @@ export const MAC_JOBS = {
   keepRunning: onLiveJobs(keepRunning),
   launchdDomain,
   logOf,
-  mayChangeJobsOf,
+  mayChangeJobs,
   plistOf,
   readJobState,
   refuseJobChange,

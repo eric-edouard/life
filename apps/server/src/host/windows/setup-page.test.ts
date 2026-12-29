@@ -2951,11 +2951,18 @@ test.skipIf(!browser)(
       args[2] === "backfillFrom" ? saving.promise : Promise.resolve(undefined)
     );
     try {
+      // Without this, Retry can still be rising in while a poll redraws the step.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator("#go:enabled", { hasText: "Continue" }).click();
       await passMessaging(page);
       const again = page.getByRole("button", { name: "Retry", exact: true });
       await again.waitFor();
       await captureOf(page, "windows-p2-far-reading");
+      const recheck = page.waitForRequest((req) =>
+        req.url().includes("/integrations")
+      );
+      await again.click();
+      await recheck;
       ai.howFarBack = {
         choices: ["2026-12-01", "2026-06-01", "2025-01-01"].map((from, i) => ({
           from,
@@ -2964,7 +2971,6 @@ test.skipIf(!browser)(
           pick: i === 0,
         })),
       };
-      await again.click();
       await page.getByText("Sample range 2").click();
       await page.locator("#go:enabled").click();
       await page.locator(".opts[inert]").waitFor();
@@ -4134,6 +4140,8 @@ test.skipIf(!browser)(
     const webGate = Promise.withResolvers<void>();
     try {
       page.setDefaultTimeout(4000);
+      // Without this, `before` can be read while the step still rises in.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.route("**/app", (route) =>
         route.fulfill({ json: { phonePaired: true, started: true } })
       );

@@ -116,7 +116,8 @@ extension SettingsPath {
     /// What "Ask for any change" is about on this page.
     var ask: SettingsAsk {
         switch self {
-        case .area(let area), .defaults(let area): area.ask
+        case .area(let area): area.ask
+        case .defaults(let area): area?.ask ?? .home
         case .more(let area): area.ask
         case .ai: .aiUsage
         case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport), .messageNotifications:

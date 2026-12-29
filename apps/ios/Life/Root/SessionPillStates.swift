@@ -88,8 +88,7 @@
         var body: some View {
             GeometryReader { room in
                 MainSessionPill(
-                    isExpanded: $isOpen, collapsedMaxWidth: room.size.width - 136,
-                    expandedWidth: min(340, room.size.width - Metrics.Spacing.l * 2),
+                    isExpanded: $isOpen, roomWidth: room.size.width,
                     openRoom: max(Metrics.tapTarget * 6, room.size.height - Metrics.tapTarget * 3),
                     openModelSettings: {}
                 )

@@ -512,7 +512,7 @@ jobs:
   baseline:
     name: Base / ${{ matrix.label }}
     needs: [plan, failed]
-    if: always() && needs.failed.result == 'success' && needs.failed.outputs.matrix != '[]'
+    if: ${{ !cancelled() && needs.failed.result == 'success' && needs.failed.outputs.matrix != '[]' }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -525,7 +525,7 @@ jobs:
   compare:
     name: Compare failed checks
     needs: [plan, static, check, baseline]
-    if: always() && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != ''
+    if: ${{ !cancelled() && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != '' }}
     permissions:
       contents: read
       actions: read

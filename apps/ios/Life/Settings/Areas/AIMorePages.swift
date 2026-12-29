@@ -6,27 +6,47 @@ import SwiftUI
 
 /// AI usage's named place: his accounts, what takes over, how hard each thinks and what each may see, as pictures.
 struct AIMorePage: View {
-    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(ReadStore<InstructionsView>.self) private var instructions
 
     var body: some View {
         NamedPlacePage(area: .aiUsage) {
             if let view = settings.value { AIPlaceTiles(view: view) } else { ReadWait(state: settings[""]) }
         } rows: {
             if settings.value != nil {
-                // The spending limit is a row on AI usage itself: not drawn here, not listed again.
-                NamedPlaceRest(
-                    area: .aiUsage, drawn: AIPlaceTiles.drawn.union([SettingsMap.spendingLimit]), headed: "Memory")
-                AILimitsRow()
-                ChangedByYouRow(area: .aiUsage)
+                AIPlaceRest()
+                AIPlaceLimits()
             }
         }
-        .task { if instructions.value == nil { await settingsActions.refreshInstructions() } }
+        .modifier(AIMoreReads())
     }
 }
 
-private struct AIPlaceTiles: View {
+/// What Accounts and models reads, wherever it is drawn.
+struct AIMoreReads: ViewModifier {
+    @Environment(LifeSettingsActions.self) private var settingsActions
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
+
+    func body(content: Content) -> some View {
+        content.task { if instructions.value == nil { await settingsActions.refreshInstructions() } }
+    }
+}
+
+struct AIPlaceRest: View {
+    var body: some View {
+        // The spending limit is a row on AI usage itself: not drawn here, not listed again.
+        NamedPlaceRest(
+            area: .aiUsage, drawn: AIPlaceTiles.drawn.union([SettingsMap.spendingLimit]), headed: "Memory")
+    }
+}
+
+struct AIPlaceLimits: View {
+    var body: some View {
+        AILimitsRow()
+        changedByYouRow { ChangedByYouRow(area: .aiUsage) }
+    }
+}
+
+struct AIPlaceTiles: View {
     /// The settings a tile draws; any other is a row under them.
     static let drawn: Set<String> = [
         SettingsMap.accountDefaults, AgentScopes.key, historyAI, byMeaning,

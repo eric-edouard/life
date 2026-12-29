@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeUI
 import SwiftUI
 
@@ -13,25 +14,27 @@ struct PicturePage<Lead: View, Picture: View, Choices: View>: View {
     let subtitle: String?
     /// Area pages opt in to the two-column desktop layout; deeper pages stay one column (max 560 pt).
     let isWide: Bool
+    /// The area whose named place may stand under the columns (`namedPlaceBelow`).
+    private let place: SettingsArea?
     private let lead: Lead
     private let picture: Picture
     private let choices: Choices
     @Environment(\.settingsAsk) private var ask
 
     init(
-        title: String, subtitle: String? = nil, isWide: Bool = false, @ViewBuilder lead: () -> Lead,
-        @ViewBuilder picture: () -> Picture, @ViewBuilder choices: () -> Choices
+        title: String, subtitle: String? = nil, isWide: Bool = false, place: SettingsArea? = nil,
+        @ViewBuilder lead: () -> Lead, @ViewBuilder picture: () -> Picture, @ViewBuilder choices: () -> Choices
     ) {
-        (self.title, self.subtitle, self.isWide) = (title, subtitle, isWide)
+        (self.title, self.subtitle, self.isWide, self.place) = (title, subtitle, isWide, place)
         (self.lead, self.picture, self.choices) = (lead(), picture(), choices())
     }
 
     init(
-        title: String, subtitle: String? = nil, isWide: Bool = false, @ViewBuilder picture: () -> Picture,
-        @ViewBuilder choices: () -> Choices
+        title: String, subtitle: String? = nil, isWide: Bool = false, place: SettingsArea? = nil,
+        @ViewBuilder picture: () -> Picture, @ViewBuilder choices: () -> Choices
     ) where Lead == EmptyView {
         self.init(
-            title: title, subtitle: subtitle, isWide: isWide, lead: { EmptyView() }, picture: picture,
+            title: title, subtitle: subtitle, isWide: isWide, place: place, lead: { EmptyView() }, picture: picture,
             choices: choices)
     }
 
@@ -44,6 +47,7 @@ struct PicturePage<Lead: View, Picture: View, Choices: View>: View {
                 } second: {
                     choices
                 }
+                if let place { namedPlaceBelow(place) }
             } else {
                 part(picture, gap: Metrics.Spacing.l)
                 choices

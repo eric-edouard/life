@@ -100,13 +100,24 @@ class FlowTest: XCTestCase {
         .firstMatch
     }
 
+    /// Types `words` until the field holds them: a busy simulator drops keys.
+    internal func write(_ words: String) {
+        for _ in 0..<4 {
+            field.typeText(words)
+            let held = field.value as? String ?? ""
+            if held == words { return }
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count + 8))
+        }
+        XCTFail("The simulator never typed: \(words)")
+    }
+
     /// His words to Life, typed and sent; the fake Life answers with the scenario's `items` (or `text`).
     func askLife(_ words: String = "What's waiting on me?") {
         appears(field, "the thread")
         field.tap()
         // A tap while a sheet over the thread still slides away doesn't reach the field.
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
-        field.typeText(words)
+        write(words)
         let send = app.buttons["Send"]
         appears(send, "Send")
         send.tap()

@@ -25,6 +25,7 @@ struct PrivacyPage: View {
                 } second: {
                     VStack(spacing: Metrics.Spacing.zero) { rows(view, sources) }
                 }
+                namedPlaceBelow(.privacy)
             } else {
                 ReadWait(state: settingsRead[""])
             }
@@ -60,7 +61,7 @@ struct PrivacyPage: View {
         row("About you", "Profile, language, people", .aboutYou)
         row("Connected Lives", "Whose Life can ask yours", .connectedLives)
         row("Hidden", "People, chats, and matters", .hidden)
-        NamedPlaceRow(area: .privacy)
+        namedPlaceRow { NamedPlaceRow(area: .privacy) }
         SettingsRowButton(title: "Privacy policy", detail: "What Life keeps and shares", id: AID.privacyPolicy) {
             if let policy = Self.policy { openURL(policy) }
         }

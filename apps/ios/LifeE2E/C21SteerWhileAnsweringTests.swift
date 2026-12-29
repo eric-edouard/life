@@ -50,17 +50,6 @@ import XCTest
         keep("both-in-order")
     }
 
-    /// Types `words` until the field holds them: a busy simulator drops keys.
-    private func write(_ words: String) {
-        for _ in 0..<4 {
-            field.typeText(words)
-            let held = field.value as? String ?? ""
-            if held == words { return }
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count + 8))
-        }
-        XCTFail("The simulator never typed: \(words)")
-    }
-
     private func asks() -> [String] {
         calls().filter { $0["tool"] as? String == "ask_life" }.compactMap { $0["words"] as? String }
     }

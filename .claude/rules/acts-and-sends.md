@@ -148,7 +148,9 @@ Models return JSON that zod validates; every quote is checked against its source
 - Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else
-  the next heal removes it, and with no network listed the registration leaves the homeserver. A `--fail` heals at once.
+  the next heal removes it, and with no network listed the registration leaves the homeserver. On a Mac the running
+  Life applies a change made by hand within seconds (`applyPortalJoins`, `watch.bridges`), a `--fail` after a heal that stopped partway included; on Windows the
+  command heals at once.
 
 ## Life sends only a card's draft
 

@@ -61,6 +61,9 @@ extension Setup {
             backupWhy = nil
             keyPendingState = .observedPending
             backupKey = key
+            // Read back, not made here: an earlier run left it, so it is a recovery even on the Backup page.
+            openKeyRecovery()
+            return
         }
         // Also a key read while another step showed: it is never left behind the end of setup.
         if closingState != nil || step == .voice || step != .backup { openKeyRecovery() }

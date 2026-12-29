@@ -303,7 +303,8 @@ internal struct AIAccountsRenderedUITests {
         let overview: [String: Any] = [
             "at": "2026-12-21T22:30:00Z",
             "memory": [
-                "provider": "OpenRouter"
+                "engine": "openrouter",
+                "provider": "OpenRouter",
             ],
             "askLife": [
                 "effective": "Codex · GPT-6.3-Astra",

@@ -25,6 +25,9 @@ object ThreadAnswerRoom {
     /** The same for "Pendant button pressed" above it: its line and the gap under it. */
     const val PRESS_LINE_ROOM_DP: Float = 28f
 
+    /** The same for "Waiting for a connection" and "Don’t send" under it, so the words they are about show too. */
+    const val WAITING_ROOM_DP: Float = 76f
+
     /** Trailing-item form for `LazyColumn`: returns `naturalItemHeight` plus any remaining room needed below the last
      * owner bubble so its bottom sits [sentEndInset] below the visible top when scrolled to the bottom. */
     fun itemHeight(

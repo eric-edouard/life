@@ -58,7 +58,7 @@ struct ComputerPage: View {
         PicturePage(
             title: SettingsArea.computer.title,
             subtitle: isLost ? (hostUpdates.isUpdatingComputer ? "Updating" : "Not connected") : state.words,
-            isWide: true
+            isWide: true, place: .computer
         ) {
             // Asleep by his own tap, nothing is wrong.
             if !isAsleep { OwnAlertCard(thing: .computer, except: .leftTyped) }
@@ -344,12 +344,14 @@ struct ComputerRows: View {
                 zooming: { door.openSettings(.speechToText, zoom: .from($0)) }
             )
         }
-        let setup = ComputerSetup(view, integrations: integrations.value)
-        SettingsRowButton(
-            title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
-            id: AID.connectionAndSetup,
-            zooming: { door.openSettings(.connectionAndSetup, zoom: .from($0)) }
-        )
+        namedPlaceRow {
+            let setup = ComputerSetup(view, integrations: integrations.value)
+            SettingsRowButton(
+                title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
+                id: AID.connectionAndSetup,
+                zooming: { door.openSettings(.connectionAndSetup, zoom: .from($0)) }
+            )
+        }
     }
 }
 

@@ -17,13 +17,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`. The gate (`bun run check`) never builds Android: the workflow does,
-on a push to main that touches the app or what it reads (its `paths`).
+on a push to main that touches the app or what it reads (its `paths`). On a branch run it once, when the change is finished
+(`gh workflow run android.yml --ref <branch>`), and not again after review fixes or a merge of main: main runs it anyway.
 
 Pictures of the screens, for a person to look at: `gh workflow run android-pictures.yml --ref <branch> -f screens=MatterPictures` (GitHub's emulator, never the Mac), artifact `android-pictures`. Name only the classes in `androidTest/…/pictures` your change touches, separated by commas; `all` holds five machines for half an hour, so once at most, at the end.
 Add one with a `picture(name, screen, shows) { the taps to it }` test in a class of `Pictures` (`app/src/androidTest`, as `ShellPictures`); what Life answers is `MadeUpLife(mapOf(tool to json))`, else its shared fixture.
 
 The release build is minified (`app/proguard-rules.pro`): a class reached by name, reflection or native code needs a keep rule there,
-and only `release/try.sh`, on the run's emulator, shows a missing one. `LIFE_FIREBASE_KEY` in the environment gives a build its pushes; without it there are none. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
+and only `release/try.sh`, on the run's emulator, shows a missing one: main does it, a branch with `-f release=true`. `LIFE_FIREBASE_KEY` in the environment gives a build its pushes; without it there are none. Its version is Life's (`LIFE_VERSION`), and only GitHub signs it
 (`docs/releasing.md`, "The Android app").
 
 ## Where things go
@@ -128,7 +129,8 @@ more case of `pageOf` (`App.kt`).
   the client cannot make.
 - An ask is on disk before it leaves (`PhoneSide`) and keeps one key through every repeat and restart; Life's word on it makes the
   next try a new ask. From before its call leaves until Life's own result it may have gone (`ThreadEntry.mayHaveGone`), whatever a
-  later try meets: it keeps its key, and is stopped, never let go. One that never reached Life waits. All go through one door, in the
+  later try meets: it keeps its key, and is stopped, never let go. Its Stop is owed (`PhoneSide.owedStops`) until Life confirms it, and the ask is
+  never sent again meanwhile. One that never reached Life waits. All go through one door, in the
   order he wrote them (`ThreadModel.sendWaiting`), each once the one before is Life's. Nothing is tried again while the app
   is behind: the read of his coming back sends it. Life's record takes an ask over in the same row, matched by its key, never by
   its words or its time.

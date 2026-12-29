@@ -11,9 +11,9 @@ import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { PairedPhone } from "./pair-fixture";
 import { pairPhone, proveCode, readGateway } from "./pair-fixture";
 
-// Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data: the 5-step first-run
-// flow (Welcome -> You -> AI -> Pair -> You're connected / Life is running) plus deferred progressive steps opened from
-// the closing screen's chips (under "More settings" when not featured): Sources -> inline How far back,
+// Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data: the first-run
+// flow (Welcome -> You -> AI -> Apps -> Backup -> Pair -> You're connected / Life is running) plus deferred progressive
+// steps opened from the closing screen's chips (under "More settings" when not featured): Sources -> Messaging,
 // Voice & languages, Backup, Web address, then Teach Life your voice.
 // Each step is screenshotted at 1280×800 and 2560×1440 once it settles, fails on layout/opacity/clipping defects, and
 // emits structured onboarding timing metrics. Usage: `bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
@@ -496,7 +496,14 @@ try {
     await later.waitFor({ state: "visible", timeout: STEP_MS });
     await settle(tab, "3-ai-later");
   }
-  // Watch before leaving AI so the auto-minted `pair --link` response on Pair entry can never race ahead of the listener.
+  await later.click();
+  metrics.userInterventions += 1;
+
+  // 4. Apps and backup come between AI and Pair. "Set up later" on Sources goes to Backup, which leaves by itself
+  // when this PC has no cloud folder.
+  await heading(tab, "What should Life read?");
+  await settle(tab, "4-apps");
+  // Watch before leaving Sources so the auto-minted `pair --link` response on Pair entry can never race ahead of the listener.
   const autoMinted =
     isPairing === true
       ? tab
@@ -505,11 +512,22 @@ try {
             error instanceof Error ? error : new Error(String(error))
           )
       : undefined;
-  const pairEnteredAt = clock().getTime();
-  await later.click();
+  let pairEnteredAt = clock().getTime();
+  await tab.click("[data-skip-sources]");
   metrics.userInterventions += 1;
+  const phoneStep = tab.locator("h2.q", { hasText: "Now your phone" });
+  await phoneStep
+    .or(tab.locator("[data-bk], [data-refresh-folders]"))
+    .first()
+    .waitFor({ state: "visible", timeout: STEP_MS });
+  if (!(await phoneStep.isVisible())) {
+    await settle(tab, "4-backup");
+    pairEnteredAt = clock().getTime();
+    await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
+    metrics.userInterventions += 1;
+  }
 
-  // 4. Connect your phone (first-run goes directly from AI to Pair).
+  // 5. Connect your phone.
   await heading(tab, "Now your phone");
   metrics.launchToPairStepMs = Math.max(0, clock().getTime() - launchAt);
   await settle(tab, "4-pair");
@@ -527,14 +545,15 @@ try {
   }
   metrics.userInterventions += 1;
 
-  // 5. Closing screen ("Connected — a few things still need you" when paired without AI set up, "Life is running" when pair-later).
+  // 6. Closing screen ("Connected — a few things still need you" when paired without AI set up, "Life is running" when pair-later).
   const closingHeading =
     isPairing === true ? PAIRED_CLOSING_HEADING : "Life is running";
   await heading(tab, closingHeading);
   await settle(tab, "5-done");
 
-  // 6. Deferred progressive setup: open each optional flow from the closing screen (or its "More settings" drawer).
-  // 6a. Sources (Google refused: this build has no client + planted Gmail source -> wait for poll -> inline How far back).
+  // 7. Deferred progressive setup: open each optional flow from the closing screen (or its "More settings" drawer).
+  // 7a. Sources (Google refused: this build has no client + planted Gmail source -> wait for poll -> Messaging). History
+  // needs a ready Memory AI, deferred here, so it is not asked.
   await openClosingStep(tab, '[data-open-step="sources"]');
   await heading(tab, "What should Life read?");
   await settle(tab, "6-sources");
@@ -553,7 +572,6 @@ try {
       .locator("#go:enabled", { hasText: "Connect Google" })
       .waitFor({ timeout: STEP_MS });
     await tab.click("[data-skip-sources]");
-    await passMessaging(tab);
     await heading(tab, closingHeading);
     await openClosingStep(tab, '[data-open-step="sources"]');
     await heading(tab, "What should Life read?");
@@ -575,7 +593,7 @@ try {
     throw new Error(`planting the Gmail source failed: ${planted}`);
   }
   // Wait for the page's 3 s poll to observe the planted Gmail source (footer flips from Skip/Connect to Continue
-  // or "Continue, finish 1 later") so `nextStep()` transitions into inline `How far back` instead of closing early.
+  // or "Continue, finish 1 later") so `nextStep()` transitions into Messaging instead of closing early.
   const continueSources = /^Continue(?:, finish \d+ later)?$/u;
   await tab
     .locator("#go", { hasText: continueSources })
@@ -583,20 +601,9 @@ try {
   await answer(tab, continueSources);
   await passMessaging(tab);
 
-  await heading(tab, "How far back should Life read?");
-  await tab.waitForFunction(
-    () =>
-      [...document.querySelectorAll("[data-far]")].filter(
-        (el) => el.textContent.trim() !== ""
-      ).length >= 2,
-    undefined,
-    { timeout: STEP_MS }
-  );
-  await settle(tab, "7-far");
-  await answer(tab, /^Read /u);
   await heading(tab, closingHeading);
 
-  // 6b. Voice & languages (works on both local-speech builds and cloud-only builds; skip back to closing screen).
+  // 7b. Voice & languages (works on both local-speech builds and cloud-only builds; skip back to closing screen).
   await openClosingStep(tab, '[data-open-step="langs"]');
   await heading(tab, "Which languages are spoken around you?");
   const cloudSpeechBtn = tab.locator('[data-speech="mai"]');
@@ -610,7 +617,7 @@ try {
   await tab.locator("[data-skip]").first().click();
   await heading(tab, closingHeading);
 
-  // 6c. Encrypted backup: no folder is picked for him, so the answer stays off and Skip in the foot leaves.
+  // 7c. Encrypted backup: no folder is picked for him, so the answer stays off and Skip in the foot leaves.
   await openClosingStep(tab, '[data-open-step="backup"]');
   await heading(tab, "Where should Life keep a copy?");
   await settle(tab, "9-backup");
@@ -625,7 +632,7 @@ try {
   await tab.locator("#skip:enabled").click({ timeout: STEP_MS });
   await heading(tab, closingHeading);
 
-  // 6d. Custom web address (Settings-only, reachable via Web address chip).
+  // 7d. Custom web address (Settings-only, reachable via Web address chip).
   await openClosingStep(tab, '[data-web="open"], [data-open-step="address"]');
   await heading(tab, "Your Life’s web address");
   await settle(tab, "10-address");
@@ -634,7 +641,7 @@ try {
   await answer(tab, "Done");
   await heading(tab, closingHeading);
 
-  // 6e. Teach Life your voice, as the tray opens it. Languages were skipped: it says what comes first, and he can leave.
+  // 7e. Teach Life your voice, as the tray opens it. Languages were skipped: it says what comes first, and he can leave.
   await tab.goto("about:blank");
   await tab.goto(setupPageUrlOf(address, "voice"));
   await heading(tab, "Set up voice transcription first");

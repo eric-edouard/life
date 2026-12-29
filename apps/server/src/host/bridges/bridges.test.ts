@@ -27,12 +27,15 @@ import { hostPlatformFor } from "../platform/host-platform";
 import { carriedAppKeys, pendingKeysOf } from "./app-keys";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
+  applyPortalJoins,
   BRIDGES_JOB,
   bridgeConfigOf,
   bringBackBridges,
+  doublePuppetGiven,
   doublePuppetTokenOf,
   ensureBridgeAdded,
   generateHardenedHomeserverConfig,
+  givingDoublePuppet,
   HOMESERVER_YAML,
   liftUploadLimit,
   homeserverInstallStepsOf,
@@ -43,7 +46,7 @@ import {
 } from "./bridges";
 import type { BridgeStage } from "./bridges";
 import type { PortalJoins } from "./portal-joins";
-import { readPortalJoins } from "./portal-joins";
+import { readPortalJoins, PORTAL_JOINS } from "./portal-joins";
 
 // `signInTimeout` in the Mac's Status.swift, in seconds.
 const SIGN_IN_TIMEOUT = /signInTimeout: TimeInterval = (?<seconds>[\d_]+)/u;
@@ -928,6 +931,206 @@ describe("bridges-never-brought-back", () => {
     } finally {
       if (!had) {
         rmSync(HOMESERVER_YAML, { force: true });
+      }
+    }
+  });
+});
+
+describe("double-puppet-stays-on-after-fail: the app gives the bridges a gate changed by hand", () => {
+  const OPEN: PortalJoins = {
+    doublePuppet: ["whatsapp", "linkedin"],
+    failedWhy: null,
+    passedAt: "2026-12-29T10:00:00.000Z",
+    proofRooms: [],
+  };
+  const FAILED: PortalJoins = {
+    ...OPEN,
+    doublePuppet: [],
+    failedWhy: "made up",
+    passedAt: null,
+  };
+  const pass = async (
+    given: unknown,
+    gate: PortalJoins,
+    { isHost = true, isWorking = true, now = 0 } = {}
+  ) => {
+    const heals: boolean[] = [];
+    const isHealed = await applyPortalJoins({
+      gate: () => gate,
+      given: () => given,
+      heal: (isWanted) => {
+        heals.push(isWanted());
+        return isWorking
+          ? Promise.resolve()
+          : Promise.reject(new Error("made-up restart failure"));
+      },
+      isHost: () => isHost,
+      isServed: () => true,
+      now: () => now,
+    }).catch(() => "failed");
+    return { heals, isHealed };
+  };
+  const healed = { heals: [true], isHealed: true };
+  const left = { heals: [], isHealed: false };
+
+  it("a --fail, or a network turned on, reaches them at once", async () => {
+    expect(await pass(["linkedin", "whatsapp"], FAILED)).toEqual(healed);
+    expect(await pass(["linkedin"], OPEN)).toEqual(healed);
+  });
+
+  it("nothing new, a first set up or a Mac that is not the host restarts nothing", async () => {
+    expect(await pass(["linkedin", "whatsapp"], OPEN)).toEqual(left);
+    expect(await pass([], FAILED)).toEqual(left);
+    expect(await pass(["linkedin"], FAILED, { isHost: false })).toEqual(left);
+  });
+
+  it("a restart that failed is tried again, five minutes later", async () => {
+    const at = (now: number, isWorking: boolean) =>
+      pass(["linkedin"], FAILED, { isWorking, now });
+    expect(await at(1000, false)).toEqual({
+      heals: [true],
+      isHealed: "failed",
+    });
+    expect(await at(11_000, true)).toEqual(left);
+    // Another change by hand never waits for it.
+    expect(await pass(["linkedin"], OPEN, { now: 12_000 })).toEqual(healed);
+    expect(await at(13_000, false)).toEqual({
+      heals: [true],
+      isHealed: "failed",
+    });
+    expect(await at(313_000, true)).toEqual(healed);
+  });
+
+  it("a --fail after a turn-on that stopped partway still turns it off", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "life-given-")), "given.json");
+    const given = (isListed = false) => doublePuppetGiven(path, () => isListed);
+    expect(given()).toEqual([]);
+    // An install from before the record, its registration listed: unknown, so it is given again.
+    expect(await pass(given(true), FAILED)).toEqual(healed);
+    await expect(
+      givingDoublePuppet(
+        ["linkedin"],
+        () => Promise.reject(new Error("made-up slow homeserver")),
+        path
+      )
+    ).rejects.toThrow("made-up slow homeserver");
+    expect(await pass(given(), FAILED)).toEqual(healed);
+    await givingDoublePuppet([], () => Promise.resolve(), path);
+    expect(await pass(given(), FAILED)).toEqual(left);
+  });
+
+  it("adding a bridge under a newly opened gate invalidates the applied record before --fail", async () => {
+    const appliedPath = join(BRIDGES, "double-puppet-applied.json");
+    const linkedin = networkNamed("linkedin");
+    const bridgeDir = join(BRIDGES, linkedin.name);
+    const savedHs = existsSync(HOMESERVER_YAML)
+      ? readFileSync(HOMESERVER_YAML)
+      : undefined;
+    const savedGate = existsSync(PORTAL_JOINS)
+      ? readFileSync(PORTAL_JOINS)
+      : undefined;
+    const savedApplied = existsSync(appliedPath)
+      ? readFileSync(appliedPath)
+      : undefined;
+    const savedSecret = existsSync(SECRETS.doublePuppet)
+      ? readFileSync(SECRETS.doublePuppet)
+      : undefined;
+    const dir = mkdtempSync(join(tmpdir(), "bridge-add-dp-"));
+    const fakeBridge = join(dir, "fake-li-bridge");
+    writeFileSync(
+      fakeBridge,
+      `#!/bin/sh
+mode=""
+cfg=""
+reg=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -e) mode="e"; shift ;;
+    -g) mode="g"; shift ;;
+    -c) cfg="$2"; shift 2 ;;
+    -r) reg="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ "$mode" = "e" ]; then
+  cat > "$cfg" <<'YAML'
+appservice:
+  port: 29319
+bridge: {}
+database: {}
+homeserver: {}
+YAML
+  exit 0
+fi
+if [ "$mode" = "g" ]; then
+  printf 'id: linkedin\\nas_token: test-token\\n' > "$reg"
+  exit 0
+fi
+exit 1
+`
+    );
+    chmodSync(fakeBridge, 0o755);
+    const addDeps = {
+      addHomeserver: () => Promise.resolve(),
+      bundledBridge: () => fakeBridge,
+      needsAppKeys: () => Promise.resolve(false),
+      readLogins: () => Promise.resolve([]),
+      restartBridges: () => Promise.resolve(),
+    };
+
+    try {
+      rmSync(bridgeDir, { force: true, recursive: true });
+      mkdirSync(dirname(HOMESERVER_YAML), { recursive: true });
+      writeFileSync(HOMESERVER_YAML, "app_service_config_files: []\n");
+      mkdirSync(dirname(SECRETS.doublePuppet), { recursive: true });
+
+      // Fresh install with empty gate leaves double-puppet-applied.json absent.
+      rmSync(appliedPath, { force: true });
+      writeFileSync(PORTAL_JOINS, JSON.stringify(FAILED));
+      await ensureBridgeAdded(linkedin, { deps: addDeps });
+      expect(existsSync(appliedPath)).toBe(false);
+      expect(doublePuppetGiven()).toEqual([]);
+
+      // Applied record is [], gate enables LinkedIn, add runs before reconciliation.
+      rmSync(bridgeDir, { force: true, recursive: true });
+      writeFileSync(appliedPath, "[]");
+      writeFileSync(
+        PORTAL_JOINS,
+        JSON.stringify({ ...OPEN, doublePuppet: ["linkedin"] })
+      );
+      await ensureBridgeAdded(linkedin, { deps: addDeps });
+
+      const config = readYaml(join(bridgeDir, "config.yaml")) as {
+        double_puppet?: { secrets?: Record<string, string> };
+      };
+      expect(config.double_puppet?.secrets).toBeDefined();
+      expect(JSON.parse(readFileSync(appliedPath, "utf8"))).toBeNull();
+
+      // --fail arrives before the watcher heals: watcher must still reconcile.
+      writeFileSync(PORTAL_JOINS, JSON.stringify(FAILED));
+      expect(await pass(doublePuppetGiven(), FAILED)).toEqual(healed);
+    } finally {
+      rmSync(bridgeDir, { force: true, recursive: true });
+      rmSync(dir, { force: true, recursive: true });
+      if (savedHs) {
+        writeFileSync(HOMESERVER_YAML, savedHs);
+      } else {
+        rmSync(HOMESERVER_YAML, { force: true });
+      }
+      if (savedGate) {
+        writeFileSync(PORTAL_JOINS, savedGate);
+      } else {
+        rmSync(PORTAL_JOINS, { force: true });
+      }
+      if (savedApplied) {
+        writeFileSync(appliedPath, savedApplied);
+      } else {
+        rmSync(appliedPath, { force: true });
+      }
+      if (savedSecret) {
+        writeFileSync(SECRETS.doublePuppet, savedSecret);
+      } else {
+        rmSync(SECRETS.doublePuppet, { force: true });
       }
     }
   });

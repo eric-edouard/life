@@ -23,7 +23,10 @@ struct InterruptionsPage: View {
     var body: some View {
         let view = settingsRead.value
         let level = pending ?? .now(in: view)
-        PicturePage(title: SettingsArea.interruptions.title, subtitle: "When can Life interrupt you?", isWide: true) {
+        PicturePage(
+            title: SettingsArea.interruptions.title, subtitle: "When can Life interrupt you?", isWide: true,
+            place: .interruptions
+        ) {
             if let onboarding { NotificationsOffRow(permissions: onboarding.permissions) }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 let choices = InterruptionLevel.all(in: view)
@@ -65,7 +68,7 @@ struct InterruptionsPage: View {
                 detail: MessageNotificationsState.summary(networks: life.messagingNetworks, in: view),
                 zooming: { door.openSettings(.messageNotifications, zoom: .from($0)) }
             )
-            NamedPlaceRow(area: .interruptions)
+            namedPlaceRow { NamedPlaceRow(area: .interruptions) }
         }
         .onChange(of: InterruptionLevel.now(in: view)) { _, now in if now == pending { pending = nil } }
         .task {
