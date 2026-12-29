@@ -31,92 +31,157 @@ function isAllowed(model: string, grant: Grant) {
 }
 
 // Pi reads this file independently on every retry and native summary.
-function publish(model: string, route?: Route) {
-  if (route)
-    routes.set(model, {
-      provider: route.provider,
-      until: route.until,
-      catalog: cachedOpenRouterCatalog(),
-    });
-  else routes.delete(model);
+let dirty = false;
+
+// Keep removals on a failed write, but never publish a failed admission later.
+function syncRoutes(model?: string, route?: Route) {
   const allowed = new Map<string, Pick<Route, "provider" | "until">>();
   for (const [id, grant] of routes) {
     if (isAllowed(id, grant))
       allowed.set(id, { provider: grant.provider, until: grant.until });
     else routes.delete(id);
   }
+  if (model && route)
+    allowed.set(model, { provider: route.provider, until: route.until });
+  dirty = true;
   writePrivate(
     join(memoryPiHome, "openrouter-routes.json"),
     JSON.stringify(Object.fromEntries(allowed))
   );
+  dirty = false;
+  if (model && route)
+    routes.set(model, {
+      provider: route.provider,
+      until: route.until,
+      catalog: cachedOpenRouterCatalog(),
+    });
 }
 
-export async function preparePiRoute(model: string, refresh = false) {
+const resolveRoute = (model: string, refresh = false) =>
+  readOpenRouterRoute(model, settings().openrouter?.speed ?? "balanced", {
+    refresh,
+  });
+
+export async function preparePiRoute(model: string) {
   const previous = routes.get(model);
-  const route = await readOpenRouterRoute(
-    model,
-    settings().openrouter?.speed ?? "balanced",
-    { refresh }
-  );
+  const route = await resolveRoute(model);
   if (route.pause || !route.hosts.length || !route.isCurrent()) {
-    if (
-      routes.get(model) === previous &&
-      (!refresh ||
-        route.pause !== "unchecked" ||
-        route.catalogUnavailable !== true)
-    )
-      publish(model);
+    if (routes.get(model) === previous) {
+      routes.delete(model);
+      syncRoutes();
+    }
     return route.pause ? route : { pause: "unchecked" as const, name: model };
   }
-  publish(model, route);
+  syncRoutes(model, route);
   return undefined;
 }
 
-/** Refresh before the evidence expires. An unreadable catalog cannot extend the previous grant. */
+const renewals = new Map<string, () => () => void>();
+
+/** One refresh per model, for as long as an authorized turn still needs it. */
 export function renewPiRoute(slug: string) {
   const model = slug.slice("openrouter/".length);
+  if (!slug.startsWith("openrouter/")) return () => undefined;
+  const subscribe = renewals.get(model);
+  if (subscribe) return subscribe();
   const initial = routes.get(model);
-  if (!slug.startsWith("openrouter/") || !initial) return () => undefined;
+  if (!initial) return () => undefined;
+  let users = 0;
   let busy = false;
-  let refreshed: Grant | undefined;
-  // Keep tracking an active turn even while its unsafe grant is absent from disk.
+  let revoked = false;
   let tracked = initial;
   let attempted = initial.catalog;
+  let retryAt = 0;
+  const active = () => renewals.get(model) === joinTurn;
+  const stop = () => {
+    clearInterval(timer);
+    if (active()) renewals.delete(model);
+  };
+  function joinTurn() {
+    users++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (--users === 0 && active()) {
+        stop();
+        if (dirty) {
+          try {
+            syncRoutes();
+          } catch {
+            // Pi also enforces expiry independently if the disk is unavailable.
+          }
+        }
+      }
+    };
+  }
+  const withdrawn = () =>
+    tracked.provider.zdr !== true &&
+    settings().openrouter?.mayKeepCopy?.includes(model) !== true;
   const tick = async () => {
+    if (!active()) return;
     const route = routes.get(model);
     if (route && route !== tracked) {
       tracked = route;
       attempted = route.catalog;
+      retryAt = 0;
     }
-    const allowed = route !== undefined && isAllowed(model, route);
-    if (route && !allowed) publish(model);
+    revoked ||= withdrawn();
+    if (dirty || (route && !isAllowed(model, route))) syncRoutes();
+    if (revoked) return stop();
     if (busy) return;
+    const now = clock().getTime();
     const newest = cachedOpenRouterCatalog();
-    const isSuperseded = newest !== undefined && newest !== attempted;
-    if (!isSuperseded) {
-      if (
-        !allowed ||
-        refreshed === route ||
-        route.until - clock().getTime() > MIN
-      )
-        return;
-      refreshed = route;
-    }
+    const superseded = newest !== undefined && newest !== attempted;
+    if (!superseded && (retryAt ? now < retryAt : tracked.until - now > MIN))
+      return;
+
     attempted = newest;
+    const previous = routes.get(model);
     busy = true;
+    retryAt = now + 15 * SECOND;
     try {
-      await preparePiRoute(model, !isSuperseded);
+      const result = await resolveRoute(model, !superseded);
+      if (!active() || revoked || routes.get(model) !== previous) return;
+      if (
+        withdrawn() ||
+        result.pause === "retention" ||
+        (result.pause === "unchecked" && result.catalogUnavailable === false)
+      ) {
+        revoked = true;
+        routes.delete(model);
+        syncRoutes();
+        return stop();
+      }
+      if (result.pause === "unchecked" && result.catalogUnavailable) return;
+      // A renewal always requires fresh evidence, even for the offline default.
+      const current = cachedOpenRouterCatalog();
+      if (
+        result.pause ||
+        !current ||
+        !result.isCurrent() ||
+        !result.hosts.length
+      ) {
+        if (!superseded || (!result.pause && result.isCurrent()))
+          attempted = current;
+        routes.delete(model);
+        syncRoutes();
+        return;
+      }
+      syncRoutes(model, result);
     } finally {
       busy = false;
     }
   };
   const check = () => {
     tick().catch(() => {
-      clearInterval(timer);
+      // Retry file sync on the next tick. Network attempts are rate limited.
     });
   };
   const timer = setInterval(check, SECOND);
   timer.unref();
+  renewals.set(model, joinTurn);
+  const release = joinTurn();
   check();
-  return () => clearInterval(timer);
+  return release;
 }

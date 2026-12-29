@@ -602,7 +602,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   spending-limited key ($20 by default). Choose another engine to stop using this route.
   A memory key grants no agent access. Embedded Pi checks a private, expiring route for the payload model on
   every model request at the provider transport, including native compaction and branch summaries (patch 0014).
-  Life checks active grants once a second and filters all grants whenever it rewrites the file. A withdrawn
+  Life checks active grants once a second and filters all grants whenever it rewrites the file. Active
+  turns using the same model share one renewal. A failed catalog refresh retries after 15 seconds without
+  extending the old grant. After expiry, renewal requires fresh evidence. A failed file update retries
+  locally. Renewal ends on observed withdrawal or when the last turn stops. A withdrawn
   permission or host can still be used before the next successful check and file update. The file is shared
   by model and cannot revoke an individual turn. If the route is missing, invalid or expired, Pi refuses locally
   without sending the request or its authorization header. When a full agent uses web search,
