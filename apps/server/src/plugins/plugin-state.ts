@@ -47,6 +47,7 @@ export interface InstalledPluginInfo {
   id?: string;
   installId?: string;
   name?: string;
+  needsApproval?: boolean;
   pendingApproval?: boolean;
   permissions?: PluginManifest["permissions"];
   requestId?: string;
@@ -184,12 +185,28 @@ export function setPluginEnabled(
         state.pendingApproval?.[key])
     )
       throw new Error("plugin changed during approval");
-    if (
-      (enabled || requestingApproval) &&
-      state.installs?.[key] === undefined &&
-      existsSync(join(dir, key))
-    ) {
-      state.installs = { ...state.installs, [key]: randomUUID() };
+    if (enabled || requestingApproval) {
+      const targetPath = join(dir, key);
+      const targetStat = lstatSync(targetPath, { throwIfNoEntry: false });
+      if (targetStat?.isSymbolicLink() === true) {
+        throw new Error("symlinked plugin folder is not allowed");
+      }
+      if (targetStat !== undefined && !targetStat.isDirectory()) {
+        throw new Error(`plugin "${key}" is not a directory`);
+      }
+      if (targetStat?.isDirectory() === true) {
+        const manifest = PluginManifest.parse(
+          JSON.parse(readFileSync(join(targetPath, "plugin.json"), "utf-8"))
+        );
+        if (manifest.id !== key) {
+          throw new Error(
+            `manifest id "${manifest.id}" does not match folder "${key}"`
+          );
+        }
+        if (state.installs?.[key] === undefined) {
+          state.installs = { ...state.installs, [key]: randomUUID() };
+        }
+      }
     }
     if (enabled || requestingApproval) checkExclusiveSlots(dir, key);
     changeEnabled(state, key, enabled);
@@ -277,7 +294,7 @@ function inspectPluginEntry(
   if (isSymlink) {
     return {
       dir: entryName,
-      enabled: !disabled.has(entryName) && pendingByDir === undefined,
+      enabled: false,
       error: "symlinked plugin folder is not allowed",
       ...pendingFields,
     };
@@ -293,6 +310,7 @@ function inspectPluginEntry(
       );
     }
     const pending = pendingApproval[manifest.id];
+    const needsApproval = installId === undefined && pending === undefined;
     return {
       ...(manifest.appearance ? { appearance: manifest.appearance } : {}),
       ...(manifest.capabilities ? { capabilities: manifest.capabilities } : {}),
@@ -301,11 +319,15 @@ function inspectPluginEntry(
         ? { description: manifest.description }
         : {}),
       dir: entryName,
-      enabled: !disabled.has(manifest.id) && pending === undefined,
+      enabled:
+        installId !== undefined &&
+        !disabled.has(manifest.id) &&
+        pending === undefined,
       ...(manifest.events ? { events: manifest.events } : {}),
       id: manifest.id,
       installId,
       name: manifest.name,
+      ...(needsApproval ? { needsApproval: true } : {}),
       ...(pending
         ? { pendingApproval: true, requestId: pending.requestId }
         : {}),
@@ -316,7 +338,7 @@ function inspectPluginEntry(
   } catch (error) {
     return {
       dir: entryName,
-      enabled: !disabled.has(entryName) && pendingByDir === undefined,
+      enabled: false,
       error: reasonOf(error),
       ...pendingFields,
     };

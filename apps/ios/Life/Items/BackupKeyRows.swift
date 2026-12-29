@@ -13,27 +13,29 @@ struct BackupKeyRows: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(kept) { backup in
-                if let shown, shown.id == backup.id {
-                    HStack(spacing: Metrics.Spacing.s) {
-                        Text(shown.key).font(.line).fontDesign(.monospaced).foregroundStyle(Palette.fg)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .privacySensitive()
-                        Spacer(minLength: 0)
-                        CopyButton(text: shown.key, label: "Copy backup key")
+        if PhoneServices.canKeepBackupKey {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(kept) { backup in
+                    if let shown, shown.id == backup.id {
+                        HStack(spacing: Metrics.Spacing.s) {
+                            Text(shown.key).font(.line).fontDesign(.monospaced).foregroundStyle(Palette.fg)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .privacySensitive()
+                            Spacer(minLength: 0)
+                            CopyButton(text: shown.key, label: "Copy backup key")
+                        }
+                        .padding(Metrics.Spacing.l)
+                        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
+                        .transition(Motion.fade)
+                    } else {
+                        SettingsRowButton(title: "Show backup key", detail: detail(backup)) { show(backup) }
                     }
-                    .padding(Metrics.Spacing.l)
-                    .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.block))
-                    .transition(Motion.fade)
-                } else {
-                    SettingsRowButton(title: "Show backup key", detail: detail(backup)) { show(backup) }
                 }
             }
+            .task { kept = BackupKeys().list() }
+            // Away from the app, or under the app switcher: asked again, never left showing.
+            .onChange(of: scenePhase) { _, phase in if phase != .active { shown = nil } }
         }
-        .task { kept = BackupKeys().list() }
-        // Away from the app, or under the app switcher: asked again, never left showing.
-        .onChange(of: scenePhase) { _, phase in if phase != .active { shown = nil } }
     }
 
     private func detail(_ backup: BackupKeys.Kept) -> String {

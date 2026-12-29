@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +21,7 @@ import { expectWire } from "../../test-data/connector/wire-fixture";
 import { saidKeySaved } from "../backups/backup";
 import * as macLink from "../connector/mac-link";
 import { OWNER_CHANGES } from "../health/owner-changes";
+import { readBackupStep } from "../setup/shared-setup-facts";
 import type { Admitted } from "./auth";
 import { backupRoutes } from "./backup-routes";
 
@@ -75,6 +78,7 @@ test("backup-routes-phone-only: no agent, other app or call outside the Mac link
   for (const extra of [{}, { agent: "coder" }, { agent: "coder", ...PHONE }]) {
     expect(await everyCall(extra)).toEqual([403, 403, 403]);
   }
+  expect(await everyCall({ macApp: true })).toEqual([200, 403, 403]);
   link.mockReturnValue(false);
   expect(await everyCall(PHONE)).toEqual([403, 403, 403]);
   expect(settings().backup?.repository).toBeUndefined();
@@ -86,6 +90,7 @@ test("backup-routes-key: a lost answer is told again, the same; once saved, neve
     .record(z.string(), z.unknown())
     .parse(await (await call(PHONE, "/backup")).json());
   expect(offered).toEqual({
+    isKeyUnsaved: false,
     folders: [{ free: "80 GB free", name: "iCloud Drive", path: folder }],
   });
   // The phone's `HostBackup` decodes this one.
@@ -101,9 +106,23 @@ test("backup-routes-key: a lost answer is told again, the same; once saved, neve
   expect(key).toBe(readFileSync(SECRETS.backupKey, "utf8").trim());
   expect(await (await call(PHONE, START, { folder })).json()).toEqual({ key });
   // Its key still waits: this folder alone is offered, for the same key again.
-  expect(await (await call(PHONE, "/backup")).json()).toEqual(offered);
-  expect((await call(PHONE, "/backup/key-saved", {})).status).toBe(200);
-  expect(await (await call(PHONE, "/backup")).json()).toEqual({ folders: [] });
+  expect((await readBackupStep(settings(), new Date())).state).toBe("needed");
+  const ack = "/backup/key-saved";
+  const keyId = createHash("sha256").update(key).digest("hex").slice(0, 16);
+  expect((await call(PHONE, ack, {})).status).toBe(400);
+  expect((await call(PHONE, ack, { keyId: "0000000000000000" })).status).toBe(
+    409
+  );
+  expect(await (await call(PHONE, "/backup")).json()).toEqual({
+    ...offered,
+    isKeyUnsaved: true,
+  });
+  expect((await call(PHONE, ack, { keyId })).status).toBe(200);
+  expect((await call(PHONE, ack, { keyId })).status).toBe(409);
+  expect(await (await call(PHONE, "/backup")).json()).toEqual({
+    folders: [],
+    isKeyUnsaved: false,
+  });
   const again = await call(PHONE, START, { folder });
   expect(again.status).toBe(409);
   expect(await again.text()).not.toContain(key);
@@ -113,9 +132,23 @@ test("backup-routes-key: a lost answer is told again, the same; once saved, neve
   expect(changes).not.toContain(key);
 });
 
+test("backup-routes refuses confirmation of an empty or missing key", async () => {
+  expect((await call(PHONE, START, { folder })).status).toBe(200);
+  const empty = {
+    keyId: createHash("sha256").update("").digest("hex").slice(0, 16),
+  };
+  writeFileSync(SECRETS.backupKey, "");
+  expect((await call(PHONE, "/backup/key-saved", empty)).status).toBe(409);
+  rmSync(SECRETS.backupKey);
+  expect((await call(PHONE, "/backup/key-saved", empty)).status).toBe(409);
+});
+
 test("backup-routes-old-backup: a folder that holds an older Life backup is never offered, nor started in", async () => {
   mkdirSync(join(folder, "Life backup", "restic"), { recursive: true });
-  expect(await (await call(PHONE, "/backup")).json()).toEqual({ folders: [] });
+  expect(await (await call(PHONE, "/backup")).json()).toEqual({
+    folders: [],
+    isKeyUnsaved: false,
+  });
   expect((await call(PHONE, START, { folder })).status).toBe(409);
   expect(settings().backup?.repository).toBeUndefined();
 });

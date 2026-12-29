@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,8 +44,10 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
@@ -333,7 +336,47 @@ internal fun MainSessionDetails(
     agents: @Composable ColumnScope.() -> Unit,
 ) {
     val brand = Brand.current
-    val panelColor = if (isSystemInDarkTheme()) brand.wash.compositeOver(brand.card) else brand.page
+    val panelColor = pillPanelColor()
+    PillDetailsPanel(isExpanded, modifier, PaddingValues(horizontal = 14.dp, vertical = 8.dp), spacing = 0.dp) {
+        LifeRow(presentation, onClose, onChangeModel)
+        presentation.pendingSwitchText?.let {
+            BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
+        }
+        val scroll = rememberScrollState()
+        Box(Modifier.weight(1f, fill = false)) {
+            Column(Modifier.verticalScroll(scroll).animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion)), content = agents)
+            // What leaves softens out at both edges.
+            val clear = panelColor.copy(alpha = 0f)
+            if (scroll.canScrollBackward) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(panelColor, clear))))
+            }
+            if (scroll.canScrollForward) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(clear, panelColor))))
+            }
+        }
+        if (!pluginChatName.isNullOrBlank()) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Disc { Icon(painterResource(R.drawable.ic_chat), contentDescription = null, Modifier.size(16.dp), tint = brand.ink) }
+                BasicText(pluginChatName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
+            }
+        }
+    }
+}
+
+/** What a top pill opens to, under the bar (used by `MainSessionDetails` and the side chat's budget). */
+@Composable
+internal fun PillDetailsPanel(
+    isExpanded: Boolean,
+    modifier: Modifier = Modifier,
+    padding: PaddingValues = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
+    spacing: Dp = 8.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val brand = Brand.current
     AnimatedVisibility(visible = isExpanded, modifier = modifier) {
         Surface(
             modifier = Modifier
@@ -341,40 +384,63 @@ internal fun MainSessionDetails(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = RoundedCornerShape(Brand.panel),
-            color = panelColor,
+            color = pillPanelColor(),
             shadowElevation = 10.dp,
             border = BorderStroke(1.dp, brand.glass),
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                LifeRow(presentation, onClose, onChangeModel)
-                presentation.pendingSwitchText?.let {
-                    BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
-                }
-                val scroll = rememberScrollState()
-                Box(Modifier.weight(1f, fill = false)) {
-                    Column(Modifier.verticalScroll(scroll).animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion)), content = agents)
-                    // What leaves softens out at both edges.
-                    val clear = panelColor.copy(alpha = 0f)
-                    if (scroll.canScrollBackward) {
-                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(panelColor, clear))))
-                    }
-                    if (scroll.canScrollForward) {
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(clear, panelColor))))
-                    }
-                }
-                if (!pluginChatName.isNullOrBlank()) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Disc { Icon(painterResource(R.drawable.ic_chat), contentDescription = null, Modifier.size(16.dp), tint = brand.ink) }
-                        BasicText(pluginChatName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
-                    }
-                }
-            }
+            Column(
+                Modifier.fillMaxWidth().padding(padding),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                content = content,
+            )
         }
     }
+}
+
+/** One line over its bar: `value` stands at the right and is read with its label as one. */
+@Composable
+internal fun PillMeterRow(label: String, value: String, fraction: Float) {
+    val brand = Brand.current
+    Column(
+        Modifier.clearAndSetSemantics { contentDescription = "$label, $value" },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText(label, style = small(brand.muted))
+            BasicText(value, Modifier.weight(1f), style = small(brand.ink).copy(textAlign = TextAlign.End))
+        }
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(brand.tint)) {
+            Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(brand.ai))
+        }
+    }
+}
+
+@Composable
+internal fun PillActionRow(label: String, onClick: () -> Unit) {
+    val brand = Brand.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+            .clip(RoundedCornerShape(50))
+            .background(brand.tint)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
+        )
+    }
+}
+
+@Composable
+private fun pillPanelColor(): Color {
+    val brand = Brand.current
+    return if (isSystemInDarkTheme()) brand.wash.compositeOver(brand.card) else brand.page
 }
 
 @Composable

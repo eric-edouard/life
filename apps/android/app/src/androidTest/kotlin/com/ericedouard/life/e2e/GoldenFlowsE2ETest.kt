@@ -83,29 +83,29 @@ class GoldenFlowsE2ETest {
         see("Scan the code")
 
         withSetup("power" to "needed", "backup" to "needed").use { life ->
-            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor())
+            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor(laterPages = listOf(SetupPage.Health.id, SetupPage.Notifications.id)))
             see("Let’s switch on your day")
-            see("Start with the night")
+            see("Continue")
             waitUntil("settings and integrations loaded") {
                 val model = Store.of(context).settingsModel
                 model.view != null && model.integrations != null
             }
 
-            tap("Start with the night")
-            see("Keep your computer awake")
+            tap("Continue")
+            see("Allow location")
 
-            tap("Later")
-            see("Keep a spare copy")
+            tap("Not now")
+            see("Do you wear a pendant?")
 
             val persisted = Store.of(context).setup.cursor
-            assertTrue("deferred Awake step should be recorded", SetupPage.Awake.id in persisted.laterPages)
-            assertEquals("walk cursor should advance to Backup", SetupPage.Backup.id, persisted.page)
+            assertTrue("deferred location should be recorded", SetupPage.Place.id in persisted.laterPages)
+            assertEquals("walk cursor should advance to pendant", SetupPage.Pendant.id, persisted.page)
 
             // Relaunch without resetting pairing or SetupStore to verify resume skips intro and deferred step.
             relaunch()
-            see("Keep a spare copy")
+            see("Do you wear a pendant?")
             assertFalse("resumed walk must not return to intro", device.hasObject(By.textContains("Let’s switch on your day")))
-            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Keep your computer awake")))
+            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Allow location")))
         }
     }
 

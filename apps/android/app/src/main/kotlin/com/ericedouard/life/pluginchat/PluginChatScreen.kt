@@ -103,6 +103,9 @@ import com.ericedouard.life.thread.ComposerField
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.ModelNameDetailRow
 import com.ericedouard.life.thread.OwnerMessageBubble
+import com.ericedouard.life.thread.PillActionRow
+import com.ericedouard.life.thread.PillDetailsPanel
+import com.ericedouard.life.thread.PillMeterRow
 import com.ericedouard.life.thread.ThreadAnswerRow
 import com.ericedouard.life.thread.ThreadAnswerRoom
 import com.ericedouard.life.thread.ThreadScrollState
@@ -180,6 +183,10 @@ internal fun PluginChatScreen(
     // Plain remember (never rememberSaveable) so nothing of the chat enters saved instance state.
     var showDeletePrompt by remember { mutableStateOf(false) }
     var showModelPicker by remember { mutableStateOf(false) }
+    val state = model.state
+    val budget = state?.budget?.takeIf { !model.isDeleting }
+    // Starts closed again whenever the budget goes away, so it never opens by itself when one is back.
+    var showBudget by remember(budget == null) { mutableStateOf(false) }
 
     val dictation = dictationHost?.dictation
     val dictationState = dictation?.state?.collectAsState()?.value
@@ -221,6 +228,7 @@ internal fun PluginChatScreen(
 
     val requestBack = {
         focus.clearFocus()
+        showBudget = false
         if (model.canAskDeleteOnBack) {
             showDeletePrompt = true
         } else {
@@ -232,7 +240,6 @@ internal fun PluginChatScreen(
         requestBack()
     }
 
-    val state = model.state
     val currentModel = model.effectiveModel
     val modelTitle = currentModel.name.ifBlank { state?.name.orEmpty().ifBlank { "Chat" } }
     val modelDetail = currentModel.pillDetail
@@ -246,9 +253,13 @@ internal fun PluginChatScreen(
                 modelName = modelTitle,
                 modelDetail = modelDetail,
                 spokenModel = spokenModel,
-                canChangeModel = model.canChangeModel,
+                tapSays = when {
+                    budget != null -> if (showBudget) "Hide budget" else "Show budget"
+                    model.canChangeModel -> "Change model"
+                    else -> null
+                },
                 onBack = requestBack,
-                onPickModel = { showModelPicker = true },
+                onTap = { if (budget != null) showBudget = !showBudget else showModelPicker = true },
             )
         },
         bottomBar = {
@@ -384,6 +395,17 @@ internal fun PluginChatScreen(
                         .background(Brush.verticalGradient(listOf(brand.page, Color.Transparent))),
                 )
             }
+            if (budget != null) {
+                PillDetailsPanel(showBudget, Modifier.align(Alignment.TopCenter).padding(top = topInset)) {
+                    PillMeterRow("Budget", budget.text, budget.fraction.coerceIn(0f, 1f))
+                    if (model.canChangeModel) {
+                        PillActionRow("Change model") {
+                            showBudget = false
+                            showModelPicker = true
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -432,9 +454,10 @@ private fun PluginChatTopBar(
     modelName: String,
     modelDetail: String?,
     spokenModel: String,
-    canChangeModel: Boolean,
+    /** What a tap on the pill does, for TalkBack; null when it does nothing. */
+    tapSays: String?,
     onBack: () -> Unit,
-    onPickModel: () -> Unit,
+    onTap: () -> Unit,
 ) {
     val brand = Brand.current
     Box(
@@ -467,9 +490,9 @@ private fun PluginChatTopBar(
             .clip(RoundedCornerShape(50))
             .background(brand.card)
             .then(
-                if (canChangeModel) {
-                    Modifier.clickable(onClick = onPickModel).clearAndSetSemantics {
-                        contentDescription = "Model: $spokenModel. Change model"
+                if (tapSays != null) {
+                    Modifier.clickable(onClick = onTap).clearAndSetSemantics {
+                        contentDescription = "Model: $spokenModel. $tapSays"
                         role = Role.Button
                     }
                 } else {

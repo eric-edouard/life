@@ -99,14 +99,20 @@ extension Setup {
         guard step == .pair, !paired, !pairedAtEntry else { return }
         hideCode()
         pairCheckNote = nil
+        explicit = nil
+        inSourceFlow = false
         keep(.pair)
         end(.pairLater)
     }
 
-    /// A page opened by itself is done: the window closes.
+    /// A page opened by itself is done: the window closes without losing a first-run cursor on an explicit detour.
     public func finish() {
+        let wasExplicit = explicit != nil || inSourceFlow
         explicit = nil
-        forgetPlace()
+        inSourceFlow = false
+        host.defaults.removeObject(forKey: Self.keptTicked)
+        clearPermissionReturnRecord()
+        if !wasExplicit { forgetPlace() }
         host.closeWindow()
     }
 
@@ -114,7 +120,8 @@ extension Setup {
     func forgetPlace() {
         host.defaults.removeObject(forKey: Self.keptStep)
         host.defaults.removeObject(forKey: Self.keptTicked)
-        host.defaults.removeObject(forKey: Self.returningFromSettings)
+        host.defaults.removeObject(forKey: Self.aiDeferredInSetup)
+        clearPermissionReturnRecord()
         Task { await host.progress.finish() }
     }
 }

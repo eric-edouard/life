@@ -147,6 +147,13 @@ data class PluginChatMessage(
     val isFailed: Boolean get() = ended == "failed"
 }
 
+/** What is left with the plugin's host: `fraction` of the most it held, and the same in words. */
+@Serializable
+data class PluginChatBudget(
+    val fraction: Float,
+    val text: String,
+)
+
 /** Whole wire state of `/plugin-chat` and `{"chat": ...}` stream events (plan decision 7). */
 @Serializable
 data class PluginChatState(
@@ -157,6 +164,7 @@ data class PluginChatState(
     val messages: List<PluginChatMessage> = emptyList(),
     val isReplying: Boolean = false,
     val step: PluginChatStep? = null,
+    val budget: PluginChatBudget? = null,
     val deletion: String? = null,
     val unavailable: String? = null,
 ) {
@@ -236,6 +244,7 @@ internal fun buildPluginChatSendRequestBody(
 suspend fun LifeAPI.readPluginChat(): PluginChatState? = exchange(
     path = "/plugin-chat",
     ask = { get() },
+    cancelCallOnCancel = true,
 ) { response ->
     if (response.code == 204) null else readable<PluginChatState>(response.body.string())
 }

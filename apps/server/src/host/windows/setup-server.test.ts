@@ -1085,3 +1085,98 @@ test("POST /ui-failure enforces key, own origin, body limit and closed payload s
     ).status
   ).toBe(204);
 });
+
+test("GET and POST /setup-cursor persist allowlisted cursors in isolated MACHINE_DIR, enforce auth/origin, and clear cleanly", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-setup-cursor-server-"));
+  const isolated = serveSetup(
+    fakeRun,
+    undefined,
+    quietReporter(),
+    () => true,
+    undefined,
+    undefined,
+    undefined,
+    dir
+  );
+  const isolatedOrigin = isolated.url.slice(0, isolated.url.indexOf("#"));
+  const url = (path: string) => new URL(path, isolatedOrigin);
+  try {
+    expect((await fetch(url("/setup-cursor"))).status).toBe(401);
+    expect(
+      (
+        await fetch(url("/setup-cursor"), {
+          body: JSON.stringify({ step: "sources" }),
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+            origin: "http://evil.example",
+          },
+          method: "POST",
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      await (
+        await fetch(url("/setup-cursor"), {
+          headers: { authorization: `Bearer ${key}` },
+        })
+      ).json()
+    ).toEqual({ step: null });
+    expect(
+      (
+        await fetch(url("/setup-cursor"), {
+          body: JSON.stringify({ step: "agents" }),
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+            origin: isolatedOrigin,
+          },
+          method: "POST",
+        })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await fetch(url("/setup-cursor"), {
+          body: JSON.stringify({ step: "sources" }),
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+            origin: isolatedOrigin,
+          },
+          method: "POST",
+        })
+      ).status
+    ).toBe(204);
+    expect(
+      await (
+        await fetch(url("/setup-cursor"), {
+          headers: { authorization: `Bearer ${key}` },
+        })
+      ).json()
+    ).toEqual({ step: "sources" });
+    expect(
+      (
+        await fetch(url("/setup-cursor"), {
+          body: JSON.stringify({ step: null }),
+          headers: {
+            authorization: `Bearer ${key}`,
+            "content-type": "application/json",
+            origin: isolatedOrigin,
+          },
+          method: "POST",
+        })
+      ).status
+    ).toBe(204);
+    expect(
+      await (
+        await fetch(url("/setup-cursor"), {
+          headers: { authorization: `Bearer ${key}` },
+        })
+      ).json()
+    ).toEqual({ step: null });
+  } finally {
+    isolated.close();
+    await rm(dir, { force: true, recursive: true });
+  }
+});

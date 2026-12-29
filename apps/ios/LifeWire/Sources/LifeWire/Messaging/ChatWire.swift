@@ -743,6 +743,8 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     public let translation: Translation?
     /// Nil: all of it can be shown.
     public let unavailable: Unavailable?
+    /// The street addresses in `text`, as written (glossary "message address"); nil: none.
+    public let addresses: [String]?
     /// Quiet annotations attached to this message by enabled plugins; nil when none.
     public let annotations: [PluginAnnotation]?
     /// His hide in Life: shown only when "Show hidden messages" is on.

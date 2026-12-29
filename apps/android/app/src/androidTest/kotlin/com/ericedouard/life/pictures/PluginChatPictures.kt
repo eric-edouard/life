@@ -20,7 +20,7 @@ import okio.Buffer
 import org.junit.Test
 import java.io.File
 
-/** Plugin chat: empty, typing, picture & PDF waiting, refused file, thinking, named lookup, answer, failed, open picker, delete, deleting, unavailable. */
+/** Plugin chat: empty, typing, picture & PDF waiting, refused file, thinking, named lookup, answer, failed, budget, open picker, delete, deleting, unavailable. */
 class PluginChatPictures : Pictures() {
     @Test fun pillOpen() = picture(
         "plugin-chat-pill",
@@ -171,6 +171,47 @@ class PluginChatPictures : Pictures() {
         see("Try again")
     }
 
+    @Test fun budgetOpen() = picture(
+        "plugin-chat-budget",
+        "Plugin chat (budget open)",
+        "The top pill open: Budget with $7.50 left at the right, its bar three quarters full, and Change model.",
+        Light,
+        Dark,
+        LargeText,
+        life = { withPluginChat(finishedState(budget = """{"fraction": 0.75, "text": "$7.50 left"}""")) },
+    ) {
+        openPluginChat()
+        tapSpoken("Model: $MODEL_NAME")
+        seeSpoken("Budget, $7.50 left")
+        see("Change model")
+    }
+
+    @Test fun budgetNearlyEmpty() = picture(
+        "plugin-chat-budget-low",
+        "Plugin chat (budget nearly empty)",
+        "The top pill open with $0.30 left and a bar nearly empty.",
+        Light,
+        Dark,
+        life = { withPluginChat(finishedState(budget = """{"fraction": 0.03, "text": "$0.30 left"}""")) },
+    ) {
+        openPluginChat()
+        tapSpoken("Model: $MODEL_NAME")
+        seeSpoken("Budget, $0.30 left")
+    }
+
+    @Test fun pickerFromBudget() = picture(
+        "plugin-chat-picker-from-budget",
+        "Plugin chat (model picker opened under the budget)",
+        "Change model under the budget opens the same picker, and the budget is closed behind it.",
+        Light,
+        life = { withPluginChat(finishedState(budget = """{"fraction": 0.75, "text": "$7.50 left"}""")) },
+    ) {
+        openPluginChat()
+        tapSpoken("Model: $MODEL_NAME")
+        tap("Change model")
+        seeSpoken("Example Text")
+    }
+
     @Test fun pickerOpen() = picture(
         "plugin-chat-picker",
         "Plugin chat (model picker open)",
@@ -195,12 +236,15 @@ class PluginChatPictures : Pictures() {
         "Bottom sheet asking Delete this chat? with Delete and Keep actions.",
         Light,
         Dark,
-        life = { withPluginChat(finishedState()) },
+        life = { withPluginChat(finishedState(budget = """{"fraction": 0.75, "text": "$7.50 left"}""")) },
     ) {
         openPluginChat()
         see("four hours of work into a two hour gap")
+        tapSpoken("Model: $MODEL_NAME")
+        seeSpoken("Budget, $7.50 left")
         tapIcon("Back")
         see("Delete this chat?")
+        waitUntilGone("Budget, $7.50 left")
         see("Delete")
         see("Keep")
     }
@@ -341,7 +385,7 @@ class PluginChatPictures : Pictures() {
         }
     """.trimIndent()
 
-    private fun finishedState(): String = """
+    private fun finishedState(budget: String = "null"): String = """
         {
           "name": "$PLUGIN_NAME",
           "model": ${currentModelJson()},
@@ -372,6 +416,7 @@ class PluginChatPictures : Pictures() {
             }
           ],
           "isReplying": false,
+          "budget": $budget,
           "deletion": null,
           "unavailable": null
         }
