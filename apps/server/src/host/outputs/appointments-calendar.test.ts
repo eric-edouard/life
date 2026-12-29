@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
 
 import { appendJsonl } from "../../core/jsonl";
 import { recentEvents } from "../../core/log";
@@ -9,6 +9,7 @@ import { readAppointmentEvents } from "../../memory/appointments/appointments";
 import { meetingTimingOf } from "../../memory/appointments/arrival-appointments";
 import { plannedOf } from "../../memory/appointments/planned-appointments";
 import { readAppointmentSheet } from "../../memory/lookups/read-appointments";
+import { READS } from "../../memory/people/read-replies";
 import {
   APPOINTMENT_EVENTS,
   readReplyPath,
@@ -675,4 +676,62 @@ test("his `calendarReminderMinutes` sets the popup on Life's events, 0 none; the
   } finally {
     setSettings({ preferences: null });
   }
+});
+
+test("a plan cancelled later in a chat removes Life's calendar event, never a non-Life event, and respects owner Undo", async () => {
+  agreed("2031-03-12 19:00", ["whatsapp|m1"]);
+  await syncAppointments(NOW);
+  expect(events.size).toBe(1);
+  const [[evId, created] = []] = [...events];
+  const aptId = created?.props.lifeAppointment ?? "";
+  expect(aptId).toStartWith("apt_");
+
+  // Write a newer cancellation read for `aptId`.
+  const cancelAt = new Date(NOW.getTime() + 60_000).toISOString();
+  appendFileSync(
+    readReplyPath(NOW.toISOString()),
+    `${JSON.stringify({
+      at: cancelAt,
+      madeBy: {
+        model: "test",
+        prompt: READS.arrival_appointment.prompt,
+        run: "r-cancel",
+      },
+      messages: ["whatsapp|m2"],
+      promptDigest: "0123456789abcdef",
+      read: "arrival_appointment",
+      reply: {
+        agreed: false,
+        cancelled: [{ id: aptId, quote: "Friday dinner is off" }],
+      },
+      schemaVersion: 1,
+      starts: [0],
+      unit: "unit_000000000002",
+    })}\n`
+  );
+
+  // Sync removes Life's own event and records `removed` (not `refused`).
+  const res = await syncAppointments(new Date(NOW.getTime() + 120_000));
+  expect(res).toMatchObject({ removed: 1 });
+  expect(events.has(evId ?? "")).toBe(false);
+  expect(readAppointmentEvents().byAppointment.get(aptId)?.op).toBe("removed");
+
+  // If the owner later restores (Undo) after the cancellation, the event comes back and stays on the next sync.
+  const undoAt = new Date(NOW.getTime() + 180_000);
+  appendFileSync(
+    APPOINTMENT_EVENTS,
+    `${JSON.stringify({
+      appointment: aptId,
+      at: undoAt.toISOString(),
+      calendar: "primary",
+      event: evId ?? "ev1",
+      messages: ["whatsapp|m1"],
+      op: "restored",
+      schemaVersion: 1,
+    })}\n`
+  );
+  await syncAppointments(new Date(NOW.getTime() + 240_000));
+  expect(events.size).toBe(1);
+  await syncAppointments(new Date(NOW.getTime() + 300_000));
+  expect(events.size).toBe(1);
 });

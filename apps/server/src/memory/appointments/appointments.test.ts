@@ -8,6 +8,7 @@ import type { ObservationStatusInputs } from "../corrections/status-folds";
 import { READS } from "../people/read-replies";
 import {
   arrivalAppointmentsOf,
+  arrivalIdOf,
   checkedAppointmentReply,
   isSameMeeting,
   meetingKeyOf,
@@ -579,4 +580,149 @@ test("an appointment read's reply is kept only as the lines say it: quote found,
   expect(checkedAppointmentReply({ agreed: false }, read)).toEqual({
     agreed: false,
   });
+
+  // Cancellation validation: requires heldIds membership and a verbatim single-line quote.
+  const heldIds = new Set(["apt_000000000001"]);
+  const cancelRead = {
+    firstDay: "2026-12-01",
+    heldIds,
+    lines: [
+      "10:02 Sam: Sorry, Friday dinner is off",
+      "10:04 Avery: No worries, next time",
+    ],
+  };
+  expect(
+    checkedAppointmentReply(
+      {
+        agreed: false,
+        cancelled: [
+          { id: "apt_000000000001", quote: "Friday dinner is off" },
+          { id: "apt_000000000001", quote: "Friday dinner is off" },
+        ],
+      },
+      cancelRead
+    )
+  ).toEqual({
+    agreed: false,
+    cancelled: [{ id: "apt_000000000001", quote: "Friday dinner is off" }],
+  });
+  const unknownCancel = checkedAppointmentReply(
+    {
+      agreed: false,
+      cancelled: [{ id: "apt_999999999999", quote: "Friday dinner is off" }],
+    },
+    cancelRead
+  );
+  expect(unknownCancel.agreed).toBe(false);
+  expect(
+    !unknownCancel.agreed && typeof unknownCancel.refused === "string"
+  ).toBe(true);
+  const badQuoteCancel = checkedAppointmentReply(
+    {
+      agreed: false,
+      cancelled: [{ id: "apt_000000000001", quote: "invented quote" }],
+    },
+    cancelRead
+  );
+  expect(badQuoteCancel.agreed).toBe(false);
+  expect(
+    !badQuoteCancel.agreed && typeof badQuoteCancel.refused === "string"
+  ).toBe(true);
+  expect(
+    checkedAppointmentReply({ agreed: false, cancelled: [] }, cancelRead)
+  ).toEqual({ agreed: false });
+});
+
+test("arrivalAppointmentsOf folds cancellations order-independently and respects newer agreements and owner Undo", () => {
+  const baseLine = {
+    madeBy: {
+      model: "test",
+      prompt: READS.arrival_appointment.prompt,
+      run: "r1",
+    },
+    messages: ["whatsapp|m1"],
+    promptDigest: "0123456789abcdef",
+    read: "arrival_appointment" as const,
+    schemaVersion: 1 as const,
+    starts: [0],
+    unit: "u1",
+  };
+  const reply = {
+    agreed: true as const,
+    allDay: false,
+    end: "2027-04-23 20:00",
+    link: null,
+    people: ["Sam"],
+    place: "Bistro Nord",
+    quote: "Friday 19:00",
+    start: "2027-04-23 19:00",
+    title: "Dinner with Sam",
+    zone: null,
+  };
+  const id = arrivalIdOf(reply);
+  const agreedAtT1 = { ...baseLine, at: "2027-04-19T10:00:00.000Z", reply };
+  const cancelledAtT2 = {
+    ...baseLine,
+    at: "2027-04-20T10:00:00.000Z",
+    reply: {
+      agreed: false as const,
+      cancelled: [{ id, quote: "Friday dinner is off" }],
+    },
+  };
+  const reAgreedAtT3 = { ...baseLine, at: "2027-04-21T10:00:00.000Z", reply };
+
+  // Unsorted order: cancellation at T2 removes agreement at T1.
+  expect(arrivalAppointmentsOf([cancelledAtT2, agreedAtT1])).toEqual([]);
+  // Re-agreed at T3 brings it back.
+  expect(
+    arrivalAppointmentsOf([cancelledAtT2, agreedAtT1, reAgreedAtT3]).map(
+      (a) => a.id
+    )
+  ).toEqual([id]);
+  // Owner Undo (`restored`) newer than T2 overrides cancellation.
+  expect(
+    arrivalAppointmentsOf(
+      [cancelledAtT2, agreedAtT1],
+      new Map([[id, "2027-04-20T12:00:00.000Z"]])
+    ).map((a) => a.id)
+  ).toEqual([id]);
+
+  // Nightly `checkedAppointments` drops cancelled IDs from both kept and stays without counting as invalid.
+  const held = [
+    {
+      allDay: false,
+      end: "2027-04-23 20:00",
+      id,
+      observations: ["obs_000000000001"],
+      place: null,
+      start: "2027-04-23 19:00",
+      timeGuessed: false,
+      title: "Dinner with Sam",
+      zone: null,
+    },
+  ];
+  const checked = checkedAppointments(
+    {
+      appointments: [
+        {
+          allDay: false,
+          end: "2027-04-23 20:00",
+          facts: ["obs_000000000001"],
+          place: null,
+          start: "2027-04-23 19:00",
+          title: "Dinner with Sam",
+          zone: null,
+        },
+      ],
+    },
+    {
+      cancelled: new Set([id]),
+      held,
+      refused: [],
+      replacedBy: () => undefined,
+      shown: new Set(["obs_000000000001"]),
+      today: "2027-04-20",
+    }
+  );
+  expect(checked).toEqual({ appointments: [], invalid: 0 });
 });

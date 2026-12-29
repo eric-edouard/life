@@ -136,10 +136,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-appointments: appointment-infers-contextual-meal-time, appointment-keeps-evidenced-date, appointment-refuses-unknown-date; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
     "sha256": "43ca64cf0d28daec7420e3f6508d12382c051917e88f360bb42defc23d037345"
   },
-  "memory-arrival-appointment.v3.md": {
+  "memory-arrival-appointment.v4.md": {
     "receipt": "prompts/rechecks/memory-arrival-appointment.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-arrival-appointment: arrival-appointment-infers-imminent-lunch-time, arrival-appointment-keeps-zone, arrival-appointment-keeps-multiday-all-day, arrival-appointment-refuses-vague-span; 4/4 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
-    "sha256": "cb4d54505dc5e64f72aa22948f4079a0374e6d8e1ee492a9dc5d1a2179e07b57"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-arrival-appointment: arrival-appointment-infers-imminent-lunch-time, arrival-appointment-keeps-zone, arrival-appointment-keeps-multiday-all-day, arrival-appointment-refuses-vague-span, arrival-appointment-cancelled-by-owner, arrival-appointment-cancelled-by-other, arrival-appointment-cancelled-second-language, arrival-appointment-moved-not-cancelled, arrival-appointment-unsure-keeps-plan, arrival-appointment-group-one-dropout-keeps-plan, arrival-appointment-different-plan-same-person; 11/11 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "b1920b748683200d58948acfa86a5a3c1cff2edeeb24e56289e40749da23a981"
   },
   "memory-chat-style.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",

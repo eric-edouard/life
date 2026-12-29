@@ -154,5 +154,6 @@ export {
   messageOfKey,
   publishedMeetingOf,
   readArrivalAppointments,
+  readArrivalCancellations,
   readArrivalEvidence,
 } from "./arrival-appointments";

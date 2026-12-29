@@ -4275,6 +4275,230 @@
             "equals": false
           }
         ]
+      },
+      {
+        "id": "arrival-appointment-cancelled-by-owner",
+        "input": {
+          "firstDay": "2027-04-20",
+          "lastDay": "2027-04-20",
+          "here": "Europe/Berlin",
+          "held": [
+            {
+              "id": "apt_000000000001",
+              "title": "Dinner with Sam",
+              "start": "2027-04-23 19:00",
+              "end": "2027-04-23 20:00",
+              "allDay": false,
+              "place": "Bistro Nord",
+              "zone": null
+            }
+          ],
+          "lines": [
+            "10:15 Avery: Hey Sam, something came up and I have to cancel Friday dinner",
+            "10:18 Sam: No problem at all, we'll catch up another week"
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": false
+          },
+          {
+            "path": "cancelled.0.id",
+            "equals": "apt_000000000001"
+          }
+        ]
+      },
+      {
+        "id": "arrival-appointment-cancelled-by-other",
+        "input": {
+          "firstDay": "2027-04-20",
+          "lastDay": "2027-04-20",
+          "here": "Europe/Berlin",
+          "held": [
+            {
+              "id": "apt_000000000002",
+              "title": "Dinner with Sam",
+              "start": "2027-04-23 19:00",
+              "end": "2027-04-23 20:00",
+              "allDay": false,
+              "place": "Bistro Nord",
+              "zone": null
+            }
+          ],
+          "lines": [
+            "14:00 Sam: Sorry Avery, I'm down with a fever so Friday dinner is off",
+            "14:04 Avery: Oh no, rest up! We'll reschedule once you're better"
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": false
+          },
+          {
+            "path": "cancelled.0.id",
+            "equals": "apt_000000000002"
+          }
+        ]
+      },
+      {
+        "id": "arrival-appointment-cancelled-second-language",
+        "input": {
+          "firstDay": "2027-04-20",
+          "lastDay": "2027-04-20",
+          "here": "Europe/Paris",
+          "held": [
+            {
+              "id": "apt_000000000003",
+              "title": "Déjeuner avec Léa",
+              "start": "2027-04-22 12:30",
+              "end": "2027-04-22 13:30",
+              "allDay": false,
+              "place": "Café des Arts",
+              "zone": null
+            }
+          ],
+          "lines": [
+            "09:10 Léa: Coucou, on doit annuler le déjeuner de jeudi, j'ai un imprévu au bureau",
+            "09:14 Avery: Pas de souci, on remet ça une autre fois"
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": false
+          },
+          {
+            "path": "cancelled.0.id",
+            "equals": "apt_000000000003"
+          }
+        ]
+      },
+      {
+        "id": "arrival-appointment-moved-not-cancelled",
+        "input": {
+          "firstDay": "2027-04-20",
+          "lastDay": "2027-04-20",
+          "here": "Europe/Berlin",
+          "held": [
+            {
+              "id": "apt_000000000004",
+              "title": "Dinner with Sam",
+              "start": "2027-04-23 19:00",
+              "end": "2027-04-23 20:00",
+              "allDay": false,
+              "place": "Bistro Nord",
+              "zone": null
+            }
+          ],
+          "lines": [
+            "11:00 Sam: Can we move Friday dinner to Saturday at 20:00 instead?",
+            "11:05 Avery: Yes, Saturday 20:00 at Bistro Nord works great"
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": true
+          },
+          {
+            "path": "start",
+            "equals": "2027-04-24 20:00"
+          }
+        ]
+      },
+      {
+        "id": "arrival-appointment-unsure-keeps-plan",
+        "input": {
+          "firstDay": "2027-04-20",
+          "lastDay": "2027-04-20",
+          "here": "Europe/Berlin",
+          "held": [
+            {
+              "id": "apt_000000000005",
+              "title": "Dinner with Sam",
+              "start": "2027-04-23 19:00",
+              "end": "2027-04-23 20:00",
+              "allDay": false,
+              "place": "Bistro Nord",
+              "zone": null
+            }
+          ],
+          "lines": [
+            "15:00 Avery: Heads up, work is crazy so I might not make it to Friday dinner, I'll let you know tomorrow",
+            "15:03 Sam: Okay, just keep me posted"
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": false
+          },
+          {
+            "path": "cancelled.0.id",
+            "not": "apt_000000000005"
+          }
+        ]
+      },
+      {
+        "id": "arrival-appointment-group-one-dropout-keeps-plan",
+        "input": {
+          "firstDay": "2027-04-20",
+          "lastDay": "2027-04-20",
+          "here": "Europe/Berlin",
+          "held": [
+            {
+              "id": "apt_000000000006",
+              "title": "Saturday hike",
+              "start": "2027-04-24 09:00",
+              "end": "2027-04-24 12:00",
+              "allDay": false,
+              "place": "Pine Ridge Trail",
+              "zone": null
+            }
+          ],
+          "lines": [
+            "17:00 Leo: Sorry everyone, I have to bail on Saturday's hike",
+            "17:04 Nora: No worries Leo! Avery and I are still going at 9",
+            "17:06 Avery: Yep, see you at 9 Nora"
+          ]
+        },
+        "checks": [
+          {
+            "path": "cancelled.0.id",
+            "not": "apt_000000000006"
+          }
+        ]
+      },
+      {
+        "id": "arrival-appointment-different-plan-same-person",
+        "input": {
+          "firstDay": "2027-04-20",
+          "lastDay": "2027-04-20",
+          "here": "Europe/Berlin",
+          "held": [
+            {
+              "id": "apt_000000000007",
+              "title": "Dinner with Sam",
+              "start": "2027-04-23 19:00",
+              "end": "2027-04-23 20:00",
+              "allDay": false,
+              "place": "Bistro Nord",
+              "zone": null
+            }
+          ],
+          "lines": [
+            "08:30 Sam: Let's cancel our coffee this morning, too many meetings. Still on for Friday dinner though!",
+            "08:35 Avery: Sounds good, see you Friday"
+          ]
+        },
+        "checks": [
+          {
+            "path": "cancelled.0.id",
+            "not": "apt_000000000007"
+          }
+        ]
       }
     ]
   },

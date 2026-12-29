@@ -83,7 +83,7 @@ async function readWrittenAppointment(
   now: Date,
   readPublished: AppointmentReads["published"]
 ) {
-  const { byAppointment, created } = readAppointmentEvents();
+  const { byAppointment, created, restored } = readAppointmentEvents();
   const id =
     q.appointment ??
     [...byAppointment.keys()].find((k) => pushIdOf(k) === q.pushId);
@@ -100,7 +100,9 @@ async function readWrittenAppointment(
   const arrivals = readArrivalAppointments(
     now,
     undefined,
-    firstAt && iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY)
+    firstAt && iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY),
+    undefined,
+    restored
   );
   const night = readStoredAppointments()?.appointments ?? [];
   // A different published arrival can look like this meeting in the current zone. Use the watcher's bounds for the join.

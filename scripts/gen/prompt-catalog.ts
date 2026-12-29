@@ -236,7 +236,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "memory-arrival-appointment": {
     input:
-      "Input: the unit's new `lines`, their first and last day (`firstDay`, `lastDay`), the owner's zone (`here`).",
+      "Input: the unit's new `lines`, their first and last day (`firstDay`, `lastDay`), the owner's zone (`here`), and optional upcoming `held` appointments.",
     subgroup: "Arrivals",
     when: "By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/observer/matter-arrival.ts`).",
   },

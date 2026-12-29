@@ -60,7 +60,10 @@ Models return JSON that zod validates; every quote is checked against its source
   main session or a worker on his words), is never written again until his Undo. Its push carries an opaque id only.
   An event written from words he deletes is removed only when every message or fact it rests on went whole (never a
   cut), no other read of the meeting holds, and it reads exactly as Life would write it at the reading's own time
-  (`readDeletedEvents`; his decision of 24 Dec 2026): edited, moved, confirmed or unsure, it stays.
+  (`readDeletedEvents`; his decision of 24 Dec 2026): edited, moved, confirmed or unsure, it stays. A plan clearly
+  cancelled later in a chat (`memory-arrival-appointment.v4`, quote-checked against Life's upcoming `held` appointments;
+  his go of 29 Dec 2026) removes only the event Life itself wrote (`lifeOutput=appointments` and `lifeAppointment`
+  verified before writing `removed` and deleting), overridden by a newer owner Undo (`restored`).
 - His reminders are Life's own (23 Dec 2026): set, changed, stopped and answered by the main session on his words (`change_reminder`),
   answered by his tap in either owner app (Undo on phone only), rung by code (`agent-service.md`); one for an event or a good moment once a read-only turn judged it (a timed one may be skipped by one, on proof it is done) (`settle_reminder`, no other act). An item goes to Apple Reminders or Google Tasks
   only when he names that app or says "my list".

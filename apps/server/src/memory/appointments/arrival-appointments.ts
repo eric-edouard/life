@@ -5,6 +5,7 @@ import { digest } from "../../core/hash";
 import { isTimeZone } from "../../core/time-zone";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { Appointment } from "../../records/appointment";
+import { AppointmentId } from "../../records/appointment";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import {
   ARRIVAL_APPOINTMENT_READ,
@@ -265,8 +266,44 @@ export function matchingArrivalsOf(
   };
 }
 
-/** The one rule of what is an arrival appointment: an agreed line of the current prompt, the first one per meeting (`meetingKeyOf`: one meeting, one id). */
-export function arrivalAppointmentsOf(lines: ModelAnalysisResult[]) {
+/** Latest non-overridden cancellation instant per appointment id across `lines`, order-independent (`Date.parse`). */
+function latestCancellationsOf(
+  lines: readonly ModelAnalysisResult[],
+  restored?: ReadonlyMap<string, string>
+): Map<string, string> {
+  const cancelled = new Map<string, string>();
+  for (const l of lines) {
+    if (
+      !(
+        l.read === ARRIVAL_APPOINTMENT_READ &&
+        !l.reply.agreed &&
+        l.reply.cancelled &&
+        isPromptFamily(l.madeBy.prompt, READS.arrival_appointment.prompt)
+      )
+    ) {
+      continue;
+    }
+    const atMs = Date.parse(l.at);
+    for (const c of l.reply.cancelled) {
+      const restoredAt = restored?.get(c.id);
+      if (restoredAt !== undefined && Date.parse(restoredAt) > atMs) {
+        continue;
+      }
+      const prev = cancelled.get(c.id);
+      if (prev === undefined || atMs > Date.parse(prev)) {
+        cancelled.set(c.id, l.at);
+      }
+    }
+  }
+  return cancelled;
+}
+
+/** The one rule of what is an arrival appointment: an agreed line of the current prompt family, not superseded by a newer cancellation (unless overridden by a newer owner Undo), the first surviving one per meeting (`meetingKeyOf`: one meeting, one id). */
+export function arrivalAppointmentsOf(
+  lines: ModelAnalysisResult[],
+  restored?: ReadonlyMap<string, string>
+) {
+  const cancelled = latestCancellationsOf(lines, restored);
   const ids = new Set<string>();
   return lines.flatMap((l): ArrivalAppointment[] => {
     if (
@@ -279,6 +316,13 @@ export function arrivalAppointmentsOf(lines: ModelAnalysisResult[]) {
       return [];
     }
     const id = arrivalIdOf(l.reply);
+    const cancelledAt = cancelled.get(id);
+    if (
+      cancelledAt !== undefined &&
+      Date.parse(l.at) <= Date.parse(cancelledAt)
+    ) {
+      return [];
+    }
     if (ids.has(id)) {
       return [];
     }
@@ -294,6 +338,55 @@ export function arrivalAppointmentsOf(lines: ModelAnalysisResult[]) {
       },
     ];
   });
+}
+
+/** Appointment ids cancelled in non-deleted arrival reads and not superseded by a newer agreement or owner Undo (`restored`). */
+export function readArrivalCancellations(
+  now: Date,
+  where = READ_REPLIES,
+  from?: string,
+  d = deletionsNow(),
+  restored?: ReadonlyMap<string, string>
+): Map<string, string> {
+  const window = iso(now.getTime() - ARRIVAL_APPOINTMENT_DAYS * DAY);
+  const since =
+    from !== undefined && from !== "" && from < window ? from : window;
+  const lines = readRepliesSince(
+    iso(Date.parse(since) - 2 * DAY),
+    ARRIVAL_APPOINTMENT_READ,
+    where
+  ).filter((l) => l.at >= since && !isReadFromDeleted(l, d));
+  const cancelled = latestCancellationsOf(lines, restored);
+  if (cancelled.size === 0) {
+    return cancelled;
+  }
+  const latestAgreed = new Map<string, string>();
+  for (const l of lines) {
+    if (
+      !(
+        l.read === ARRIVAL_APPOINTMENT_READ &&
+        l.reply.agreed &&
+        isPromptFamily(l.madeBy.prompt, READS.arrival_appointment.prompt)
+      )
+    ) {
+      continue;
+    }
+    const id = arrivalIdOf(l.reply);
+    const prev = latestAgreed.get(id);
+    if (prev === undefined || Date.parse(l.at) > Date.parse(prev)) {
+      latestAgreed.set(id, l.at);
+    }
+  }
+  for (const [id, cancelledAt] of cancelled) {
+    const agreedAt = latestAgreed.get(id);
+    if (
+      agreedAt !== undefined &&
+      Date.parse(agreedAt) > Date.parse(cancelledAt)
+    ) {
+      cancelled.delete(id);
+    }
+  }
+  return cancelled;
 }
 
 /** A message's key (`eventKey`) as its source and id. */
@@ -351,22 +444,28 @@ export function readArrivalAppointments(
   /** Read back to here instead when it is earlier: the sheet of an event written before the window. */
   from?: string,
   /** What he deleted: a read from those words is left out. */
-  d = deletionsNow()
+  d = deletionsNow(),
+  /** Latest owner Undo (`restored`) instant per appointment id: overrides older cancellations. */
+  restored?: ReadonlyMap<string, string>
 ) {
   const window = iso(now.getTime() - ARRIVAL_APPOINTMENT_DAYS * DAY);
-  const since = from && from < window ? from : window;
+  const since =
+    from !== undefined && from !== "" && from < window ? from : window;
   const lines = readRepliesSince(
     iso(Date.parse(since) - 2 * DAY),
     ARRIVAL_APPOINTMENT_READ,
     where
   ).filter((l) => !isReadFromDeleted(l, d));
   // The sheet sees the same current reading as the watcher, with older replies only filling missing meetings.
-  return arrivalAppointmentsOf([
-    ...lines.filter((l) => l.at >= window),
-    ...(since < window
-      ? lines.filter((l) => l.at >= since && l.at < window)
-      : []),
-  ]);
+  return arrivalAppointmentsOf(
+    [
+      ...lines.filter((l) => l.at >= window),
+      ...(since < window
+        ? lines.filter((l) => l.at >= since && l.at < window)
+        : []),
+    ],
+    restored
+  );
 }
 
 /** The reply as the model gives it, before the checks: strict, a field it invents refuses it. */
@@ -385,7 +484,22 @@ const Said = z.union([
       zone: z.string().nullable(),
     })
     .strict(),
-  z.object({ agreed: z.literal(false) }).strict(),
+  z
+    .object({
+      agreed: z.literal(false),
+      cancelled: z
+        .array(
+          z
+            .object({
+              id: AppointmentId,
+              quote: z.string().min(1),
+            })
+            .strict()
+        )
+        .max(10)
+        .optional(),
+    })
+    .strict(),
 ]);
 const Stored = ArrivalAppointmentReply.shape.reply;
 
@@ -466,7 +580,7 @@ function problemOf(
  */
 export function checkedAppointmentReply(
   answer: unknown,
-  read: { firstDay: string; lines: string[] }
+  read: { firstDay: string; heldIds?: ReadonlySet<string>; lines: string[] }
 ): z.infer<typeof Stored> {
   const said = Said.safeParse(answer);
   if (!said.success) {
@@ -474,7 +588,33 @@ export function checkedAppointmentReply(
   }
   const a = said.data;
   if (!a.agreed) {
-    return a;
+    if (!a.cancelled || a.cancelled.length === 0) {
+      return { agreed: false };
+    }
+    const seen = new Set<string>();
+    const checked: { id: string; quote: string }[] = [];
+    for (const c of a.cancelled) {
+      if (read.heldIds?.has(c.id) !== true) {
+        return {
+          agreed: false,
+          refused: "a cancelled appointment is not one Life holds",
+        };
+      }
+      const at = locate(c.quote, read.lines);
+      if (at === null || at.line !== at.lastLine) {
+        return { agreed: false, refused: "its quote is not in one line" };
+      }
+      if (!seen.has(c.id)) {
+        seen.add(c.id);
+        checked.push({ id: c.id, quote: at.verbatim });
+      }
+    }
+    return (
+      Stored.safeParse({ agreed: false, cancelled: checked }).data ?? {
+        agreed: false,
+        refused: "a field out of bounds",
+      }
+    );
   }
   const why = problemOf(a, read);
   if (why) {

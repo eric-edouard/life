@@ -15,6 +15,13 @@ import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../voice-server/voice-turns";
 import { checkedAppointmentReply } from "../appointments/arrival-appointments";
+import {
+  isAhead,
+  plannedOf,
+  readAppointmentEvents,
+  readArrivalAppointments,
+  readStoredAppointments,
+} from "../appointments/calendar-events";
 import { deletionsNow } from "../corrections/corrections";
 import { sourceRefOf } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";
@@ -349,16 +356,51 @@ async function runAppointmentReads(
   if (candidates.length === 0 || !isOn("appointmentsCalendar")) {
     return { failed: [], stored: 0 };
   }
+  const events = readAppointmentEvents();
+  const night = readStoredAppointments()?.appointments ?? [];
+  const arrivals = readArrivalAppointments(
+    readAt,
+    where,
+    undefined,
+    undefined,
+    events.restored
+  );
+  const held = plannedOf(
+    night,
+    arrivals,
+    new Map(),
+    (id) => events.byAppointment.has(id),
+    readAt
+  )
+    .filter((a) => {
+      const op = events.byAppointment.get(a.id)?.op;
+      return op !== "refused" && op !== "removed" && isAhead(a, readAt);
+    })
+    .map((a) => ({
+      allDay: a.allDay,
+      end: a.end,
+      id: a.id,
+      place: a.place,
+      start: a.start,
+      title: a.title,
+      zone: a.zone,
+    }));
+  const heldIds = new Set(held.map((h) => h.id));
   const asked: Asked[] = candidates.map((c) => {
     const firstDay = localDate(c.firstAt);
     return {
       at: c.at,
       call: {
         checked: (answer) =>
-          checkedAppointmentReply(answer, { firstDay, lines: c.lines }),
+          checkedAppointmentReply(answer, {
+            firstDay,
+            heldIds,
+            lines: c.lines,
+          }),
         firstAt: c.firstAt,
         input: {
           firstDay,
+          ...(held.length > 0 ? { held } : {}),
           here: zoneNow() ?? null,
           lastDay: localDate(c.at),
           lines: c.lines,

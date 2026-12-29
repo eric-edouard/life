@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { Appointment } from "./appointment";
+import { Appointment, AppointmentId } from "./appointment";
 import { isoDate, isoDateTime, MadeBy, UnitId } from "./fields";
 
 // A stored read reply (memory/read-replies/<YYYY-MM>.jsonl, the month of its first message, docs/SCHEMA.md): what a model answered when it read
@@ -179,7 +179,22 @@ export const ArrivalAppointmentReply = z
         })
         .strict(),
       z
-        .object({ agreed: z.literal(false), refused: z.string().optional() })
+        .object({
+          agreed: z.literal(false),
+          cancelled: z
+            .array(
+              z
+                .object({
+                  id: AppointmentId,
+                  quote: z.string().min(1),
+                })
+                .strict()
+            )
+            .min(1)
+            .max(10)
+            .optional(),
+          refused: z.string().optional(),
+        })
         .strict(),
     ]),
     unit: UnitId,

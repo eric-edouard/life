@@ -1,42 +1,91 @@
 {
-  "codeSha256": "0317e2adf40976a5552ef89b31d0a11afe33779177ee0933f8e3f87f9a983fb1",
+  "codeSha256": "aeb47de0a6f56aadd85058bfb39bc173e14e5d01dae7df9ab229e922fd675fb7",
   "engine": "openrouter",
-  "file": "memory-arrival-appointment.v3.md",
+  "file": "memory-arrival-appointment.v4.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "arrival-appointment-infers-imminent-lunch-time",
       "inputSha256": "45be9854d66c98f3202ad3bc449231a07263bc703c14a56c250a14199f253371",
-      "outputSha256": "db2c18b25f2e3e703a8e673637101731522181661bd701004ba4e029bcb69939",
+      "outputSha256": "cc298f783c2940402ed90d4b0a1b902f08f7fc5005405b49203b1705ba58d667",
       "passed": true,
-      "systemSha256": "1d4a88653b86c53fd620f2121a4db9a0d7002846e427b6a1735fc0b13f698cda"
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
     },
     {
       "id": "arrival-appointment-keeps-zone",
       "inputSha256": "d53bb5f3c04913f68419b3779cdbc9f0f37cd353776695c6d16ae1b9213c7eb7",
       "outputSha256": "bcc54a4c955b9af310c8afbdf251ea055579fc140f6760ad4014441ca7b9c1fe",
       "passed": true,
-      "systemSha256": "1d4a88653b86c53fd620f2121a4db9a0d7002846e427b6a1735fc0b13f698cda"
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
     },
     {
       "id": "arrival-appointment-keeps-multiday-all-day",
       "inputSha256": "514c8e206fa4c9b922d2e046140f784d2f21dfaac13b544ac4a31a626a1a6724",
-      "outputSha256": "dc760c595c387f03f55ca31b8d9958e22627e1a852fa752e2182ca53ed45054d",
+      "outputSha256": "b39c0941d5a574abcd3771edab05fed8e8a1754966cbf6665a72e8ff98aab49b",
       "passed": true,
-      "systemSha256": "1d4a88653b86c53fd620f2121a4db9a0d7002846e427b6a1735fc0b13f698cda"
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
     },
     {
       "id": "arrival-appointment-refuses-vague-span",
       "inputSha256": "4a145ea0f6c01447793d1239779768e922eff6f87d2131d5e967ad0650bbf1a9",
       "outputSha256": "2ea7dfe58512a25be03843d1ed0384a6f31f803ada44a244e42c7bed6605d173",
       "passed": true,
-      "systemSha256": "1d4a88653b86c53fd620f2121a4db9a0d7002846e427b6a1735fc0b13f698cda"
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
+    },
+    {
+      "id": "arrival-appointment-cancelled-by-owner",
+      "inputSha256": "1e5372f65bda4c229f130f397ed25ce48400767ade448330e6c1ad1ec855a168",
+      "outputSha256": "5b374d293ed6f78831421e0873c7c6b2da3d377869701ed73c8fff0cecee3b41",
+      "passed": true,
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
+    },
+    {
+      "id": "arrival-appointment-cancelled-by-other",
+      "inputSha256": "5661157a1f3df72028713ae1cace33c9016cb7b06f34a84234e00fb5f460ada3",
+      "outputSha256": "5fad844c79516f3aa2565877cab4094519e921f57fcbd7204c70c669787bbafa",
+      "passed": true,
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
+    },
+    {
+      "id": "arrival-appointment-cancelled-second-language",
+      "inputSha256": "e490ce0289261ec2f7bcd2d877235cdaf072bcd783454847899908ebd4d4ca01",
+      "outputSha256": "4d7b78083661bb1219924de80a3b2b32a371ff05e47393e209ae9c1dea1a3fd5",
+      "passed": true,
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
+    },
+    {
+      "id": "arrival-appointment-moved-not-cancelled",
+      "inputSha256": "474dc50b5d50ae41c7fafc8443586d4f4578d3925d197239f62604d32e974237",
+      "outputSha256": "17107851c59987b9644dccb6e071837bef9ec16a08b6d1a018448721b5e4a2b6",
+      "passed": true,
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
+    },
+    {
+      "id": "arrival-appointment-unsure-keeps-plan",
+      "inputSha256": "4aed5f1750e745f3eedc049b5aa3c5752dd054cad784af5345bf72b91f6f02c3",
+      "outputSha256": "2ea7dfe58512a25be03843d1ed0384a6f31f803ada44a244e42c7bed6605d173",
+      "passed": true,
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
+    },
+    {
+      "id": "arrival-appointment-group-one-dropout-keeps-plan",
+      "inputSha256": "40518cc2f221010541a7d627c5c777d3f9fd896eb39224fcf70ed76fa538c681",
+      "outputSha256": "2ea7dfe58512a25be03843d1ed0384a6f31f803ada44a244e42c7bed6605d173",
+      "passed": true,
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
+    },
+    {
+      "id": "arrival-appointment-different-plan-same-person",
+      "inputSha256": "ab44d983fc12fa0894d33379def5681a2f3297341174ff2ec7386b5382f68bd3",
+      "outputSha256": "2ea7dfe58512a25be03843d1ed0384a6f31f803ada44a244e42c7bed6605d173",
+      "passed": true,
+      "systemSha256": "bc8c264aae7e242e4c1bdeaf9023364208e27fc55f4ddb8768b3d29c8ed95240"
     }
   ],
   "outputs": "prompts/rechecks/memory-arrival-appointment.calls.json",
-  "outputsSha256": "adab8b77e3adf7e184319b34edb93a5633d9fddb370a7eefaf1e081a2217ae83",
-  "promptSha256": "cb4d54505dc5e64f72aa22948f4079a0374e6d8e1ee492a9dc5d1a2179e07b57",
-  "realCalls": 4,
+  "outputsSha256": "72ab9101d30234b778cad325afdb9c64b1500d16cde0602d78e8f18cbfaf289b",
+  "promptSha256": "b1920b748683200d58948acfa86a5a3c1cff2edeeb24e56289e40749da23a981",
+  "realCalls": 11,
   "routes": ["openrouter:DeepInfra"]
 }

@@ -42,6 +42,7 @@ import {
   readAppointmentCalendar,
   readAppointmentEvents,
   readArrivalAppointments,
+  readArrivalCancellations,
   readArrivalEvidence,
   readCalendarArrivals,
   readDeletedFacts,
@@ -621,6 +622,13 @@ async function sync(now: Date) {
     ),
   ]);
   const events = readAppointmentEvents();
+  const cancelled = readArrivalCancellations(
+    now,
+    undefined,
+    undefined,
+    undefined,
+    events.restored
+  );
   const list = plannedOf(
     night,
     arrivals,
@@ -630,7 +638,7 @@ async function sync(now: Date) {
     published
   ).filter((a) => {
     const last = events.byAppointment.get(a.id);
-    if (blocked.has(a.id)) {
+    if (blocked.has(a.id) || cancelled.has(a.id)) {
       return false;
     }
     return (
@@ -640,16 +648,19 @@ async function sync(now: Date) {
         held.has(a.id))
     );
   });
-  // An arrival's event stays until it ends, past the window it is read in; with no night file yet (a new install),
-  // every event stays: none is removed for want of the night's reading. One he removed never stays.
+  // An arrival's event stays until it ends, past the window it is read in (unless cancelled in later messages); with no
+  // night file yet (a new install), every non-cancelled event stays: none is removed for want of the night's reading.
   const isKept = (of: string) => {
     const last = events.byAppointment.get(of);
+    if (!last || blocked.has(of) || deleted.held.has(of)) {
+      return true;
+    }
+    if (cancelled.has(of)) {
+      return false;
+    }
     return (
-      !last ||
-      blocked.has(of) ||
-      deleted.held.has(of) ||
-      (last.op !== "refused" &&
-        (!file || (last.op === "created" && last.messages !== undefined)))
+      last.op !== "refused" &&
+      (!file || (last.op === "created" && last.messages !== undefined))
     );
   };
   const recovered = new Map<AppointmentDraft, string>();
@@ -697,6 +708,39 @@ async function sync(now: Date) {
     // Recorded first: a crash before the delete leaves an event the next tick removes again, never a false refusal.
     // Only over `created`: his no (`refused`) is never written over.
     const last = readAppointmentEvents().byAppointment.get(e.of);
+    if (cancelled.has(e.of)) {
+      const live = await cal.read(e.id);
+      if (live === null) {
+        if (last?.event === e.id && last.op === "created") {
+          appendEvent(
+            "removed",
+            {
+              ...last,
+              occurrence:
+                last.occurrence ?? occurrenceFrom(published.get(e.of)),
+            },
+            now
+          );
+        }
+        continue;
+      }
+      const liveProps = live?.extendedProperties?.private ?? {};
+      if (
+        !(
+          live &&
+          liveProps.lifeOutput === OUTPUT.lifeOutput &&
+          liveProps.lifeAppointment === e.of
+        )
+      ) {
+        log("run.error", {
+          appointment: e.of,
+          error: "refusing to remove non-Life calendar event on cancellation",
+          event: e.id,
+          step: "appointmentsCalendar.cancel",
+        });
+        continue;
+      }
+    }
     if (last?.event === e.id && last.op === "created") {
       appendEvent(
         "removed",

@@ -35,7 +35,7 @@ Two constraints govern the design. The same plan is read more than once: when th
 
 The calendar is a Google calendar. Life has no calendar until one is chosen. Connecting a Google account in setup chooses its main calendar. Life changes only events that carry its own hidden mark, and invites nobody.
 
-Recordings do not create events: only new chat messages and emails do. A plan that is cancelled later in a chat does not take its event away. The owner removes it.
+Recordings do not create events: only new chat messages and emails do. When a plan Life added is clearly cancelled later in a chat, Life verifies the quoted message and removes only the event it wrote itself. A moved plan moves to its new time, and an unsure message or one person dropping out of a group plan leaves the event alone.
 
 ## Steps
 
