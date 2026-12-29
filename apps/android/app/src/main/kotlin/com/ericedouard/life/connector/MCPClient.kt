@@ -324,7 +324,13 @@ class MCPClient(
      * has no limit in all, only on how long no byte moves; asked once more after a 401, its body written again. Life's
      * reason for a no is `Failed`'s; a proxy's for a computer it cannot reach, `Unreachable`. Stopped, it is cut.
      */
-    suspend fun <T> exchange(pairingId: String, path: String, ask: Request.Builder.() -> Request.Builder, read: (Response) -> T): T = withContext(Dispatchers.IO) {
+    suspend fun <T> exchange(
+        pairingId: String,
+        path: String,
+        ask: Request.Builder.() -> Request.Builder,
+        cancelCallOnCancel: Boolean = false,
+        read: (Response) -> T,
+    ): T = withContext(Dispatchers.IO) {
         failingAsLifeError {
             val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
             var hasGone = false
@@ -343,18 +349,49 @@ class MCPClient(
                 val request = Request.Builder().url("${pairing.origin}$path").ask().header("authorization", "Bearer $bearer").build()
                 val canRetryDrop = request.method == "GET"
                 val answer = try {
-                    runInterruptible {
-                        val response = try {
-                            client.newCall(request).execute()
-                        } catch (e: IOException) {
-                            if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
-                            throw e
+                    if (cancelCallOnCancel) {
+                        val call = client.newCall(request)
+                        coroutineScope {
+                            val ending = launch(start = CoroutineStart.UNDISPATCHED) {
+                                try {
+                                    awaitCancellation()
+                                } finally {
+                                    call.cancel()
+                                }
+                            }
+                            try {
+                                val response = try {
+                                    call.execute()
+                                } catch (e: IOException) {
+                                    currentCoroutineContext().ensureActive()
+                                    if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
+                                    throw e
+                                }
+                                response.use {
+                                    when {
+                                        it.code == 401 -> null
+                                        it.code !in 200..299 -> throw refusal(it)
+                                        else -> Answered(read(it))
+                                    }
+                                }
+                            } finally {
+                                ending.cancel()
+                            }
                         }
-                        response.use {
-                            when {
-                                it.code == 401 -> null
-                                it.code !in 200..299 -> throw refusal(it)
-                                else -> Answered(read(it))
+                    } else {
+                        runInterruptible {
+                            val response = try {
+                                client.newCall(request).execute()
+                            } catch (e: IOException) {
+                                if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
+                                throw e
+                            }
+                            response.use {
+                                when {
+                                    it.code == 401 -> null
+                                    it.code !in 200..299 -> throw refusal(it)
+                                    else -> Answered(read(it))
+                                }
                             }
                         }
                     }

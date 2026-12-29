@@ -54,9 +54,10 @@ class DictationHost(
             }
         }
         dictation.recoveryTarget = recoveryTarget
+        dictation.keepsRecovery = next.keepsDictationRecovery
         dictation.liveDestination = { destination }
         dictation.pruneExpiredProblem()
-        if (dictation.state.value.phase == Dictation.Phase.Rest && dictation.state.value.problem == null) {
+        if (next.keepsDictationRecovery && dictation.state.value.phase == Dictation.Phase.Rest && dictation.state.value.problem == null) {
             dictation.recoveryStore?.let { scheduleRestore(it, recoveryTarget) }
         }
     }
@@ -72,8 +73,11 @@ class DictationHost(
         val restored = stack.lastOrNull() ?: defaultEntry
         _owner.value = restored.owner
         dictation.recoveryTarget = restored.recoveryTarget
+        dictation.keepsRecovery = restored.owner.keepsDictationRecovery
         dictation.liveDestination = { restored.destination }
-        dictation.recoveryStore?.let { scheduleRestore(it, restored.recoveryTarget) }
+        if (restored.owner.keepsDictationRecovery) {
+            dictation.recoveryStore?.let { scheduleRestore(it, restored.recoveryTarget) }
+        }
     }
 
     private fun scheduleRestore(recoveryStore: DictationRecoveryStore, target: String) {
@@ -113,6 +117,7 @@ class DictationHost(
         stack.clear()
         _owner.value = ComposerOwner.Thread
         dictation.recoveryTarget = defaultEntry.recoveryTarget
+        dictation.keepsRecovery = true
         dictation.liveDestination = { defaultEntry.destination }
         dictation.onPairingChanged()
         scope.launch { resetUpload() }

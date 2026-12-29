@@ -50,8 +50,12 @@ class LifeAPI(private val client: MCPClient, val pairingId: String, internal val
     internal suspend fun poll(event: String, cursor: String?, waitMillis: Long): String = client.poll(pairingId, event, cursor, waitMillis)
 
     /** One request outside the tools (`MCPClient.exchange`). */
-    internal suspend fun <T> exchange(path: String, ask: Request.Builder.() -> Request.Builder, read: (Response) -> T): T =
-        client.exchange(pairingId, path, ask, read)
+    internal suspend fun <T> exchange(
+        path: String,
+        ask: Request.Builder.() -> Request.Builder,
+        cancelCallOnCancel: Boolean = false,
+        read: (Response) -> T,
+    ): T = client.exchange(pairingId, path, ask, cancelCallOnCancel, read)
 
     companion object {
         /** A null where a default stands reads as the default: one never drops a whole card. */

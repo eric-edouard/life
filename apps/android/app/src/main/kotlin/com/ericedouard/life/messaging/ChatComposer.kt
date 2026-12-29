@@ -644,8 +644,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 }
 
+/** What the composer says about itself, in Messaging and the side chat. */
 @Composable
-private fun ComposerNoticeBanner(
+internal fun ComposerNoticeBanner(
     title: String,
     subtitle: String?,
     isWarning: Boolean,

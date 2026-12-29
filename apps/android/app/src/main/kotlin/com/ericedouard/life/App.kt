@@ -192,6 +192,9 @@ class App(application: Application) : AndroidViewModel(application) {
                 ),
             )
         },
+        onPageRemoved = { page ->
+            if (page == PluginChatPage) pluginChat.onPageClosed()
+        },
     )
     val toasts = Toasts().resetWith { clear() }
     /** Undo stays as long as he set Android to leave what can be tapped, as its toast does. */
@@ -437,6 +440,21 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Copies files he picked or photographed for the side chat into its ephemeral cache (never `files.waiting`). */
+    fun attachPluginChat(uris: List<Uri>, from: FileIntake.From, copied: () -> Unit = {}) {
+        val pairingId = store.api()?.pairingId ?: return copied()
+        viewModelScope.launch {
+            val home = File(getApplication<Application>().cacheDir, "$ADDING/${UUID.randomUUID()}")
+            try {
+                val items = intake.take(uris, home, from)
+                if (items.isNotEmpty() && pairingId == store.api()?.pairingId && !pluginChat.addFiles(items)) sayNotKept()
+            } finally {
+                home.deleteRecursively()
+                copied()
+            }
+        }
+    }
+
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
 
@@ -447,7 +465,7 @@ class App(application: Application) : AndroidViewModel(application) {
             begin = { ended ->
                 store.composerUpload()?.begin()
                 val target = dictationHost.dictation.recoveryTarget ?: "thread"
-                store.dictationCapture.begin(target, ended)
+                store.dictationCapture.begin(target, ended, keepRecovery = dictationHost.dictation.keepsRecovery)
             },
             transcribe = { audio ->
                 val local = dictationHost.dictation.localPcm(audio)?.let {
@@ -596,7 +614,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api).resetWith { forget() }
-    val pluginChat = PluginChatModel(store::api, viewModelScope).resetWith { forget() }
+    val pluginChat = PluginChatModel(store::api, viewModelScope, cacheRoot = application.cacheDir).resetWith { forget() }
     val people = People(
         store::api,
         cache = store.reads,
@@ -853,6 +871,7 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        pluginChat.forget()
         // Another one may have taken its place.
         if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
         if (store.showInFront === showInFront) store.showInFront = null

@@ -3,7 +3,10 @@ package com.ericedouard.life.pictures
 import android.app.NotificationManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.Store
+import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.messaging.ChatNotificationMessage
+import com.ericedouard.life.messaging.ChatNotificationPayload
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.thread.parseThread
@@ -43,6 +46,26 @@ class NotificationPictures : Pictures() {
     @Test fun reminderInTheThread() = picture("thread-reminder", "Life", "A reminder in the thread: its words, then Done and Later.", Look.Light, Look.Dark,
         life = { MadeUpLife(mapOf("read_life_conversation" to REMINDER)) },
     ) { see("Later") }
+
+    @Test fun chatPerson() = chat("notification-chat-person", "A message from one person: whose chat and which app, then the message.", isGroup = false,
+        ChatNotificationMessage(id = "m1", at = "2026-12-17T08:40:00Z", senderName = "Nora", text = "See you at 8")) { see("Nora on WhatsApp") }
+
+    @Test fun chatGroup() = chat("notification-chat-group", "A group’s message: the group and its app, then who wrote.", isGroup = true,
+        ChatNotificationMessage(id = "m1", at = "2026-12-17T08:30:00Z", senderName = "Ada", text = "Did anyone book the ferry?"),
+        ChatNotificationMessage(id = "m2", at = "2026-12-17T08:40:00Z", senderName = "Ben", text = "Can you call me?")) { see("Lake House on WhatsApp") }
+
+    private fun chat(name: String, shows: String, isGroup: Boolean, vararg messages: ChatNotificationMessage, walk: Walk.() -> Unit) {
+        shell("pm grant com.ericedouard.life android.permission.POST_NOTIFICATIONS")
+        at(name, "Notifications", shows, "", life = { MadeUpLife() }) {
+            see("Settings")
+            Store.of(InstrumentationRegistry.getInstrumentation().targetContext).chatNotices.post(
+                ChatNotificationPayload(canSend = true, chatRef = "chat:whatsapp|made-up", isGroup = isGroup, messages = messages.toList(),
+                    name = if (isGroup) "Lake House" else "Nora", networkLabel = "WhatsApp", pushId = "0123456789abcdef", source = "whatsapp", unreadNewCount = 1),
+                PushLevel.ACTIVE, silent = false)
+            openShade()
+            walk()
+        }
+    }
 
     @Test fun pressReceipt() {
         shell("pm grant com.ericedouard.life android.permission.POST_NOTIFICATIONS")
