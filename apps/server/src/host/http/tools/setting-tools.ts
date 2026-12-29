@@ -256,9 +256,8 @@ export const ESTIMATE_HISTORY = connectorTool({
   access: "read",
   input: z
     .object({
-      from: z
-        .string()
-        .regex(/^\d{4}-\d{2}-\d{2}$/u, "expected YYYY-MM-DD")
+      from: z.iso
+        .date()
         .describe("Start date (YYYY-MM-DD) to estimate older history from"),
     })
     .strict(),

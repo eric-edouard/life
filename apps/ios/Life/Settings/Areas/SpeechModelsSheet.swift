@@ -81,7 +81,7 @@ struct SpeechModelsSheet: View {
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
-        .task {
+        .task(id: "\(state?.state ?? ""):\(isStarting)") {
             while !Task.isCancelled {
                 await settingsActions.refreshSettings()
                 guard state?.state == "downloading" || isStarting else { break }

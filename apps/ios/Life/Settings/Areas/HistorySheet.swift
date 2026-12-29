@@ -101,7 +101,12 @@ struct HistoryPicker: View {
     }
 
     private var pickerBody: some View {
-        let months = dragged ?? pickedMonths ?? day.map { HistoryReach.months(since: $0, now: reachability.now()) }
+        let months =
+            dragged
+            ?? pickedMonths
+            ?? (hasChangedDate
+                ? HistoryReach.months(since: selectedDate, now: reachability.now())
+                : day.map { HistoryReach.months(since: $0, now: reachability.now()) })
         return VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if setting.isUnavailable {
                 Text("Unknown").font(.settingsFigure).foregroundStyle(Palette.fg).frame(maxWidth: .infinity)
@@ -264,6 +269,12 @@ struct HistoryPicker: View {
             .font(.rowTitle).foregroundStyle(Palette.fg).tint(Palette.fg)
             .frame(minHeight: Metrics.tapTarget)
             .onChange(of: date) { _, newDate in
+                if let pickedMonths,
+                    Calendar.current.isDate(
+                        newDate, inSameDayAs: HistoryReach.day(monthsBack: pickedMonths, from: reachability.now()))
+                {
+                    return
+                }
                 pickedMonths = nil
                 if isGoingOlder {
                     loadEstimate(for: newDate)

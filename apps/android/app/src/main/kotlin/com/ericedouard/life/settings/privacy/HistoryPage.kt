@@ -1,6 +1,8 @@
 package com.ericedouard.life.settings.privacy
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -31,7 +40,9 @@ import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsPlace
+import com.ericedouard.life.settings.dayOfMillis
 import com.ericedouard.life.settings.inset
+import com.ericedouard.life.settings.millisOfDay
 import com.ericedouard.life.settings.networks.HistoryEstimate
 import com.ericedouard.life.settings.networks.estimateHistory
 import com.ericedouard.life.settings.text
@@ -45,6 +56,7 @@ import com.ericedouard.life.ui.title
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -57,7 +69,20 @@ private val PRESETS = listOf(
     HistoryPreset(60, "5 years", "5 years back"),
 )
 
-/** History range picker with live time and cost estimate (`ui-proposals.html` screen 3, Gap 124). */
+internal fun historyRangeWords(months: Int): String {
+    PRESETS.firstOrNull { it.months == months }?.let { return it.words }
+    return if (months >= 12) {
+        val years = months / 12
+        if (years == 1) "1 year back" else "$years years back"
+    } else {
+        if (months == 1) "1 month back" else "$months months back"
+    }
+}
+
+private fun monthsForBarShare(share: Float): Int =
+    (share.coerceIn(0f, 1f) * 60f).roundToInt().coerceIn(1, 60)
+
+/** History range picker with drag bar, presets, custom date, and live time/cost estimate (`ui-proposals.html` screen 3, Gap 124). */
 internal data object HistoryPage : SettingsPlace {
     private sealed interface EstState {
         data object Idle : EstState
@@ -66,6 +91,7 @@ internal data object HistoryPage : SettingsPlace {
         data object Failed : EstState
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content(app: App) {
         val model = app.store.settingsModel
@@ -74,6 +100,9 @@ internal data object HistoryPage : SettingsPlace {
         val storedDate = setting?.value?.text?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val today = LocalDate.now()
         var pickedMonths by remember { mutableStateOf<Int?>(null) }
+        var draggedMonths by remember { mutableStateOf<Int?>(null) }
+        var customDate by remember { mutableStateOf<LocalDate?>(null) }
+        var isCustomDateOpen by remember { mutableStateOf(false) }
         var estState by remember { mutableStateOf<EstState>(EstState.Idle) }
         var generation by remember { mutableIntStateOf(0) }
         var isSaving by remember { mutableStateOf(false) }
@@ -81,7 +110,7 @@ internal data object HistoryPage : SettingsPlace {
         var failure by remember { mutableStateOf<String?>(null) }
         val isOffline = app.isLifeReached == false
 
-        val selectedDate = pickedMonths?.let { today.minusMonths(it.toLong()) } ?: storedDate
+        val selectedDate = customDate ?: pickedMonths?.let { today.minusMonths(it.toLong()) } ?: storedDate
         val isGoingOlder = selectedDate != null && (storedDate == null || selectedDate.isBefore(storedDate))
 
         fun fetchEstimate(target: LocalDate) {
@@ -100,11 +129,23 @@ internal data object HistoryPage : SettingsPlace {
             }
         }
 
-        fun pick(months: Int) {
+        fun pickMonths(months: Int) {
+            customDate = null
             pickedMonths = months
             val target = today.minusMonths(months.toLong())
             if (storedDate == null || target.isBefore(storedDate)) {
                 fetchEstimate(target)
+            } else {
+                estState = EstState.Idle
+            }
+        }
+
+        fun pickDate(target: LocalDate) {
+            val clamped = if (target.isAfter(today)) today else target
+            pickedMonths = null
+            customDate = clamped
+            if (storedDate == null || clamped.isBefore(storedDate)) {
+                fetchEstimate(clamped)
             } else {
                 estState = EstState.Idle
             }
@@ -124,9 +165,10 @@ internal data object HistoryPage : SettingsPlace {
                     SettingSave.Saved -> {
                         if (target == null) {
                             pickedMonths = null
+                            customDate = null
                             estState = EstState.Idle
                         } else {
-                            startedLabel = PRESETS.firstOrNull { it.months == pickedMonths }?.label
+                            startedLabel = pickedMonths?.let { historyRangeWords(it).removeSuffix(" back") }
                                 ?: target.format(DateTimeFormatter.ISO_LOCAL_DATE)
                         }
                     }
@@ -156,10 +198,10 @@ internal data object HistoryPage : SettingsPlace {
                     return@SettingsColumn
                 }
 
-                val shownMonths = pickedMonths ?: storedDate?.let { ChronoUnit.MONTHS.between(it, today).toInt().coerceAtLeast(1) }
-                val headline = PRESETS.firstOrNull { it.months == shownMonths }?.words
-                    ?: shownMonths?.let { if (it >= 12) "${it / 12} year back" else "$it months back" }
-                    ?: "The last 7 days"
+                val shownMonths = draggedMonths
+                    ?: pickedMonths
+                    ?: selectedDate?.let { ChronoUnit.MONTHS.between(it, today).toInt().coerceAtLeast(1) }
+                val headline = shownMonths?.let(::historyRangeWords) ?: "The last 7 days"
                 BasicText(
                     headline,
                     Modifier.fillMaxWidth().inset.padding(vertical = 8.dp).semantics { heading() },
@@ -167,14 +209,33 @@ internal data object HistoryPage : SettingsPlace {
                 )
                 val share = when (shownMonths) {
                     null -> 0.08f
-                    in 0..3 -> 0.22f
-                    in 4..12 -> 0.48f
-                    else -> 0.84f
+                    else -> (shownMonths.toFloat() / 60f).coerceIn(0.08f, 1f)
                 }
                 Box(
                     Modifier.fillMaxWidth().inset.height(44.dp)
                         .clip(RoundedCornerShape(99.dp))
-                        .background(Brand.current.card),
+                        .background(Brand.current.card)
+                        .pointerInput(isOffline, isSaving) {
+                            if (isOffline || isSaving) return@pointerInput
+                            detectTapGestures { offset ->
+                                val width = size.width.toFloat().coerceAtLeast(1f)
+                                pickMonths(monthsForBarShare(1f - offset.x / width))
+                            }
+                        }
+                        .pointerInput(isOffline, isSaving) {
+                            if (isOffline || isSaving) return@pointerInput
+                            detectHorizontalDragGestures(
+                                onHorizontalDrag = { change, _ ->
+                                    val width = size.width.toFloat().coerceAtLeast(1f)
+                                    draggedMonths = monthsForBarShare(1f - change.position.x / width)
+                                },
+                                onDragEnd = {
+                                    draggedMonths?.let(::pickMonths)
+                                    draggedMonths = null
+                                },
+                                onDragCancel = { draggedMonths = null },
+                            )
+                        },
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     Box(
@@ -193,9 +254,9 @@ internal data object HistoryPage : SettingsPlace {
                 ChoiceSelector(
                     label = "How far back",
                     choices = PRESETS.map { it.months to it.label },
-                    selection = shownMonths,
+                    selection = pickedMonths,
                     isEnabled = !isOffline && !isSaving,
-                ) { pick(it) }
+                ) { pickMonths(it) }
 
                 if (isGoingOlder && selectedDate != null) {
                     when (val current = estState) {
@@ -253,6 +314,29 @@ internal data object HistoryPage : SettingsPlace {
                     ) { save(selectedDate) }
                 } else {
                     Said("How far back Life reads messages, mail and notes. Pick a range to see time and cost.")
+                }
+
+                Pill(
+                    if (isCustomDateOpen) "Hide date picker" else "Any date",
+                    primary = false,
+                    Modifier.fillMaxWidth().inset.padding(top = 8.dp),
+                    enabled = !isOffline && !isSaving,
+                ) { isCustomDateOpen = !isCustomDateOpen }
+
+                if (isCustomDateOpen) {
+                    val pickerState = rememberDatePickerState(
+                        initialSelectedDateMillis = millisOfDay(selectedDate?.format(DateTimeFormatter.ISO_LOCAL_DATE)),
+                    )
+                    LaunchedEffect(pickerState.selectedDateMillis) {
+                        val millis = pickerState.selectedDateMillis ?: return@LaunchedEffect
+                        val picked = runCatching { LocalDate.parse(dayOfMillis(millis)) }.getOrNull() ?: return@LaunchedEffect
+                        if (picked != selectedDate) pickDate(picked)
+                    }
+                    DatePicker(
+                        state = pickerState,
+                        title = null,
+                        colors = DatePickerDefaults.colors(containerColor = Color.Transparent),
+                    )
                 }
 
                 if (storedDate != null) {

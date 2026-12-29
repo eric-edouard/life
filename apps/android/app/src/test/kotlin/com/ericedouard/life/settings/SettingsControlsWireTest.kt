@@ -4,6 +4,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.settings.networks.HistoryEstimate
 import com.ericedouard.life.settings.networks.NetworkRemoveReply
 import com.ericedouard.life.settings.phone.speechSizeLabel
+import com.ericedouard.life.settings.privacy.historyRangeWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +31,11 @@ class SettingsControlsWireTest {
         )
         assertEquals("Takes about" to "14 hours", sub.durationDisplay())
         assertEquals(Triple("Costs", "No extra", "In your Claude plan"), sub.costDisplay())
+
+        assertEquals("1 month back", historyRangeWords(1))
+        assertEquals("6 months back", historyRangeWords(6))
+        assertEquals("1 year back", historyRangeWords(12))
+        assertEquals("2 years back", historyRangeWords(24))
     }
 
     @Test fun speechModelsAndNetworkRemoveDecode() {
