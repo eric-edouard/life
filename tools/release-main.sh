@@ -323,7 +323,9 @@ what the product does), by mail, with the options; otherwise finish it yourself.
 mac_feed() {
   local out rc=0 HEAD
   [[ -s $ST/hold || -s "$PARKED" ]] && return 0
-  cd $REPO && timeout -k 5 60 git fetch -q origin 2>/dev/null || return 0
+  # The version tags by name: GitHub makes them after the push, and a plain fetch of this repo leaves tags out.
+  cd $REPO && timeout -k 5 60 git fetch -q origin \
+    +refs/heads/production:refs/remotes/origin/production '+refs/tags/v*:refs/tags/v*' 2>/dev/null || return 0
   HEAD=$(git rev-parse origin/production) || return 0
   # Shorter than the phone lane waits for this lock.
   out=$(child feed timeout -k 30 8m bun scripts/release/mac-feed.ts $HEAD 2>&1 | mask) || rc=$?
