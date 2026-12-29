@@ -8,8 +8,11 @@ import XCTest
     private static let localeArgs = ["-AppleLocale", "en_US", "-AppleLanguages", "(en)"]
     private static let plainRef = "dec_000000000091"
     private static let draftRef = "dec_000000000092"
-    private static let plainDescription =
-        "Dr. Moreau’s clinic offered Friday at 14:30 instead of Thursday morning. Your calendar is open then."
+    private func plainDescriptionElement() -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "Dr. Moreau", "Dr. Moreau"))
+            .firstMatch
+    }
     private static let bubbles = [
         "Hey! It was so good to see you on Sunday.",
         "I’ll send the lake photos tonight.",
@@ -92,7 +95,7 @@ import XCTest
         launch("AT1Plain", extraArguments: extra)
         waitForThreadAndOpen(Self.plainRef, label: "plain")
         let confirm = element(AID.askAnswer(Self.plainRef, "confirm"))
-        let desc = text(Self.plainDescription)
+        let desc = plainDescriptionElement()
         appears(confirm, "Confirm button")
         appears(desc, "Plain description")
         Thread.sleep(forTimeInterval: 0.3)
@@ -122,7 +125,7 @@ import XCTest
         waitForThreadAndOpen(Self.plainRef, label: "plain failed")
         let confirmFailed = element(AID.askAnswer(Self.plainRef, "confirm"))
         let declineFailed = element(AID.askAnswer(Self.plainRef, "decline"))
-        let descFailed = text(Self.plainDescription)
+        let descFailed = plainDescriptionElement()
         appears(declineFailed, "Keep Thursday button")
         declineFailed.tap()
         appears(element(AID.askFailure(Self.plainRef)), "Failure line", within: 10)

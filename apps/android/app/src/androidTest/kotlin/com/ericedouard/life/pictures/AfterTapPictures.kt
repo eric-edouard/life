@@ -3,11 +3,13 @@ package com.ericedouard.life.pictures
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.Light
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import okio.Buffer
 import okio.Source
 import okio.Timeout
+import okio.buffer
 import org.junit.Test
 
 /** A1 + A2 after-a-tap states on Android: still working, green, failed, 2 of 4 confirmed, and stopped after 2. */
@@ -119,7 +121,7 @@ class AfterTapPictures : Pictures() {
             "Dr. Moreau’s clinic offered Friday at 14:30 instead of Thursday morning. Your calendar is open then.",
             options = Json.parseToJsonElement(
                 """[{"id":"confirm","label":"Confirm Friday 14:30","doneLabel":"Confirmed"},{"id":"decline","label":"Keep Thursday"}]""",
-            ),
+            ).jsonArray.map { it.jsonObject },
             recommended = "confirm",
         )
         return MadeUpDay.thread(listOf(card))
@@ -160,7 +162,7 @@ class AfterTapPictures : Pictures() {
         }
         return MockResponse.Builder()
             .addHeader("content-type", "text/event-stream")
-            .body(okio.buffer(source))
+            .body(source.buffer())
             .build()
     }
 }
