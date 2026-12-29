@@ -333,13 +333,11 @@ class SystemChatNotices(
 
         val me = Person.Builder().setKey("me").setName("You").build()
         val style = NotificationCompat.MessagingStyle(me)
-        if (payload.isGroup) {
-            style.setGroupConversation(true).setConversationTitle(ChatNotificationCopy.title(payload))
-        }
+        style.setConversationTitle(ChatNotificationCopy.title(payload)).setGroupConversation(payload.isGroup)
         val shown = payload.messages.takeLast(MAX_MESSAGES)
         for (msg in shown) {
             val sender = if (msg.fromMe) null else personOf(
-                name = msg.senderName.ifBlank { ChatNotificationCopy.title(payload) },
+                name = msg.senderName.ifBlank { payload.name },
                 pictureId = msg.senderPicture ?: payload.chatPicture?.oneID.takeIf { !payload.isGroup },
                 isOrganization = !payload.isGroup && payload.partyKind == "organization",
             )
@@ -348,7 +346,7 @@ class SystemChatNotices(
         }
         payload.reaction?.let { reaction ->
             val sender = personOf(
-                name = reaction.senderName.ifBlank { ChatNotificationCopy.title(payload) },
+                name = reaction.senderName.ifBlank { payload.name },
                 pictureId = payload.chatPicture?.oneID.takeIf { !payload.isGroup },
                 isOrganization = !payload.isGroup && payload.partyKind == "organization",
             )
@@ -358,7 +356,7 @@ class SystemChatNotices(
 
         val shortcutId = "$CHAT_TAG${payload.pushId}"
         val primaryPerson = personOf(
-            name = ChatNotificationCopy.title(payload),
+            name = payload.name,
             pictureId = payload.chatPicture?.oneID,
             isOrganization = !payload.isGroup && payload.partyKind == "organization",
         )
@@ -373,7 +371,7 @@ class SystemChatNotices(
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_mark)
             .setStyle(style)
-            .setSubText((subTextOverride ?: ChatNotificationCopy.subtitle(payload)).ifEmpty { null })
+            .setSubText(subTextOverride)
             .setContentIntent(openPending)
             .setAutoCancel(true)
             .setLocalOnly(true)

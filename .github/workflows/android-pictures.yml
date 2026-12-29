@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       screens:
-        description: The picture classes to run, such as MatterPictures or MatterPictures,DraftPictures#name. "all" takes five machines for half an hour.
+        description: The picture classes to run, such as MatterPictures or MatterPictures,DraftPictures#name. NotificationPictures runs whole. "all" takes five machines for half an hour.
         required: true
         type: string
 
@@ -53,7 +53,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           pictures=com.ericedouard.life.pictures
-          if [ "$SCREENS" = all ]; then
+          if [ "${SCREENS,,}" = all ]; then
             chosen=(numShards=4 "shardIndex=$SHARD")
           elif [[ "$SCREENS" =~ ^[A-Za-z0-9_#]+(,[A-Za-z0-9_#]+)*$ ]]; then
             chosen=("class=$pictures.${SCREENS//,/,$pictures.}")
@@ -130,14 +130,16 @@ jobs:
       - name: Combine them
         run: |
           mkdir pictures
-          for dir in shards/android-pictures-*; do
+          # A run of one machine: its lone artifact is unpacked into `shards` itself.
+          for dir in shards shards/android-pictures-*; do
             [ -d "$dir" ] || continue
             find "$dir" -maxdepth 1 -type f ! -name 'pictures.jsonl' ! -name 'TEST-*.xml' -exec cp {} pictures/ \;
             # Every shard names its report alike: one file each.
             [ -f "$dir/TEST-pixel.xml" ] && cp "$dir/TEST-pixel.xml" "pictures/TEST-${dir##*/android-pictures-}.xml" || true
             [ -f "$dir/pictures.jsonl" ] && cat "$dir/pictures.jsonl" >> pictures/pictures.jsonl || true
           done
-          test -f pictures/pictures.jsonl && cat pictures/pictures.jsonl || true
+          # No picture at all is a failure, such as a misspelt test.
+          cat pictures/pictures.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
