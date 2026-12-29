@@ -32,7 +32,13 @@ export function protectionStatusOf(states: string[]) {
 
 /** No path, disk identifier or native tool output crosses the owner app boundary. */
 export async function readStorageProtection(staging: string) {
-  const repository = settings().backup?.repository;
+  const platform = WINDOWS ? "windows" : isMac ? "mac" : "unknown";
+  let repository: string | undefined;
+  try {
+    repository = settings().backup?.repository;
+  } catch {
+    return { locations: {}, platform, status: "unavailable" };
+  }
   const voice = join(APP_MACHINE_DIR, "voice");
   const roots = {
     agents: EMBEDDED_T3_BASE,
@@ -49,7 +55,6 @@ export async function readStorageProtection(staging: string) {
     temp: tmpdir(),
     voice,
   };
-  const platform = WINDOWS ? "windows" : isMac ? "mac" : "unknown";
   const paths = Object.values(roots);
   const unsupported = () => paths.map(() => "unavailable");
   const states = await (

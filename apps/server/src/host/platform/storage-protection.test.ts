@@ -142,6 +142,9 @@ test("unresolved locations prevent all-clear and results omit native details", a
   expect(protectionStatusOf(["unavailable"])).toBe("unavailable");
   expect(protectionStatusOf(["protected", "protected"])).toBe("protected");
   const result = await readStorageProtection("private-fixture");
-  expect(result.locations.staging).not.toBe("protected");
+  expect(result.locations).toHaveProperty(
+    "staging",
+    expect.stringMatching(/^(unknown|unavailable)$/u)
+  );
   expect(JSON.stringify(result)).not.toMatch(/private-fixture|[/\\]|disk\d/u);
 }, 15000);
