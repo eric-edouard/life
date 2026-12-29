@@ -389,9 +389,9 @@ private typealias Flag = Box<Bool>
 }
 
 /// Life's draft of `bubbles` for Ben's chat, as a chat page reads it (`drafts[]`, whole).
-private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited: Bool = false) throws
-    -> ChatPage.DraftCard
-{
+private func agentDraft(
+    _ bubbles: [String], ref: String = "dec_a", isHandEdited: Bool = false, remainderOf: String? = nil
+) throws -> ChatPage.DraftCard {
     let text: String = try wireText("life/read_messaging_chat_page_draft.json")
     var page: [String: Any] = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
     var drafts: [[String: Any]] = try #require(page["drafts"] as? [[String: Any]])
@@ -400,6 +400,7 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
     (draft["bubbles"], draft["text"]) = (bubbles, nil)
     (card["draft"], card["requestForOwner"]) = (draft, ref)
     if isHandEdited { card["handEditedAt"] = "2026-11-18T10:00:00Z" }
+    if let remainderOf { card["remainderOf"] = remainderOf }
     drafts[0] = card
     page["drafts"] = drafts
     let decoded: ChatPage = try JSONDecoder.wire.decode(
@@ -1078,4 +1079,75 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a", isHandEdited
     _ = try await api.submitOwnerComposedMessage(card("hi"), for: target)
     _ = try await api.submitOwnerComposedMessage(card("hi", files: [photo]), for: target)
     #expect(waits.withLock { $0 } == [MCPClient.readTimeoutSeconds, MCPClient.askWithFilesTimeoutSeconds])
+}
+
+/// The message `ref` sent, as the page shows it once landed.
+private func landed(by ref: String) throws -> ChatMessage {
+    let page = try wireText("life/read_messaging_chat_page_draft_sent.json")
+        .replacingOccurrences(of: "dec_000000000001", with: ref)
+    let decoded = try JSONDecoder.wire.decode(ChatPage.self, from: Data(page.utf8))
+    return try #require(decoded.messages.first { $0.sentByCard == ref })
+}
+
+/// Regression case `set-says-sent-once`: each message of a set that landed wore "Sent" while its siblings still stood
+/// under it, and pushed them apart as it moved down.
+@Test @MainActor func aSetSaysHowFarItWentOnlyUnderItsLast() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let shown = try agentDraft(["One", "Two", "Three", "Four"])
+    let answer = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: shown)
+    }
+    while entry.asked.isEmpty { await Task.yield() }
+    let mine = try landed(by: "dec_a")
+    for count in 1...3 {
+        sends.shown(byCards: ["dec_a": count])
+        #expect(sends.captioned(mine) == nil, "\(count) of 4 landed")
+    }
+    // Someone else's, or an older one of his, arriving mid-set keeps its own.
+    let other = try landed(by: "dec_z")
+    #expect(sends.captioned(other) == other.id)
+    sends.shown(byCards: ["dec_a": 4])
+    #expect(sends.captioned(mine) == mine.id)
+    await entry.end(.answered(ref: "dec_a", try sent()))
+    _ = await answer.value
+
+    // One bubble: as before, said as it lands.
+    let one = try agentDraft(["One"], ref: "dec_b")
+    let single = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_b", options: ["send"])), ref: "dec_b", shown: one)
+    }
+    while entry.asked.count < 2 { await Task.yield() }
+    #expect(sends.captioned(mine) == mine.id)
+    sends.shown(byCards: ["dec_b": 1])
+    let only = try landed(by: "dec_b")
+    #expect(sends.captioned(only) == only.id)
+    await entry.end(.answered(ref: "dec_b", try sent()))
+    _ = await single.value
+}
+
+/// Stopped midway, what went says so under its last; its rest sent again, the set is going once more.
+@Test @MainActor func aStoppedSetSaysWhatWentAndItsRestIsTheSameSet() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let shown = try agentDraft(["One", "Two", "Three"])
+    let first = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_a", options: ["send"])), ref: "dec_a", shown: shown)
+    }
+    while entry.asked.isEmpty { await Task.yield() }
+    let mine = try landed(by: "dec_a")
+    sends.shown(byCards: ["dec_a": 1])
+    var failure = ActionFailure(reason: "1 of 3 sent. Not sent: Mai wrote since", retry: .allowed)
+    failure.stopped = try result("answer_request_for_owner_stopped").stopped
+    await entry.end(.answered(ref: "dec_a", .failed(failure, steps: [])))
+    _ = await first.value
+    #expect(sends.captioned(mine) == mine.id)
+    let rest = try agentDraft(["Two", "Three"], ref: "dec_r", remainderOf: "dec_a")
+    let second = Task {
+        await sends.answerDraft(.card(AnswerRequest(ref: "dec_r", options: ["send"])), ref: "dec_r", shown: rest)
+    }
+    while entry.asked.count < 2 { await Task.yield() }
+    #expect(sends.captioned(mine) == nil)
+    await entry.end(.answered(ref: "dec_r", try sent()))
+    _ = await second.value
 }

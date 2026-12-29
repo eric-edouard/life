@@ -224,7 +224,7 @@ struct ChatPage: View {
         // What he is sending stands under it and says its own.
         let sends = messaging.sends(presentation.target)
         let last = page.shown.last?.message.id
-        let newest = sends.standing.isEmpty ? last : nil
+        let newest = sends.captioned(page.shown.last?.message)
         // The newest message under a date line of its own: the line opens its room, never all at once. Sent from here,
         // his bubble already had it.
         let dated = page.shown.last.flatMap { newest in

@@ -4,7 +4,8 @@ import XCTest
 /// reads replay the real sequence (the server tests' `read_messaging_chat_page_draft_*`): the page's next read drops the
 /// answered draft before anything landed, then each part lands naming its card as it is confirmed. Through it all the
 /// draft keeps its place, each bubble going pending then sent in place and leaving as its own message lands above, and
-/// no bubble's words are ever on screen twice, nor missing.
+/// no bubble's words are ever on screen twice, nor missing. No bubble moves against the others, and the set says it went
+/// once, under its last (the owner, 29 Dec 2026).
 @MainActor internal final class MS11DraftSendsInPlaceTests: FlowTest {
     internal static let bubbles = ["Perfect, see you there", "I'll bring the wine", "Table is at 8"]
 
@@ -29,6 +30,23 @@ import XCTest
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Sent: \(words)")).firstMatch
     }
 
+    /// How far each bubble's words stand under the first's.
+    private func offsets() -> [CGFloat] {
+        let tops = Self.bubbles.map { words in
+            app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch.frame.minY
+        }
+        return tops.map { $0 - tops[0] }
+    }
+
+    /// The bubbles where they stood (`before`), and `captions` "Sent" under them; a picture of the step is kept.
+    private func stands(_ before: [CGFloat], captions: Int, _ when: String) {
+        for (old, new) in zip(before, offsets()) { XCTAssertEqual(old, new, accuracy: 1, "a bubble moved, \(when)") }
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Sent")).count, captions, when)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        (shot.name, shot.lifetime) = (when, .keepAlways)
+        add(shot)
+    }
+
     internal func testADraftSendsInPlace() {
         launch("MS11")
         tap(AID.messagingTab)
@@ -48,18 +66,24 @@ import XCTest
         eachOnce("the draft gone from Life's read")
         appears(sent(Self.bubbles[0]), "its first bubble sent, in place")
         eachOnce("its first part confirmed")
+        let drawn = offsets()
+        stands(drawn, captions: 0, "0 landed")
         // Its first part lands: that bubble leaves the foot for its message.
         step(2)
         poll("the first part's message stands for it") { !self.sent(Self.bubbles[0]).exists }
         eachOnce("its first part landed")
+        stands(drawn, captions: 0, "1 landed")
         appears(sent(Self.bubbles[1]), "its second bubble sent, in place")
         step(3)
         poll("the second part's message stands for it") { !self.sent(Self.bubbles[1]).exists }
         eachOnce("its second part landed")
+        stands(drawn, captions: 0, "2 landed")
         appears(sent(Self.bubbles[2]), "its last bubble sent")
         step(4)
         poll("the last part's message stands for it") { !self.sent(Self.bubbles[2]).exists }
         eachOnce("every part landed")
+        appears(app.staticTexts["Sent"].firstMatch, "one status, under the last")
+        stands(drawn, captions: 1, "all landed")
         XCTAssertEqual(sends().count, 1, "one answer, sent once")
     }
 

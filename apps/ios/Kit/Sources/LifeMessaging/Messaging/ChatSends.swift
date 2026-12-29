@@ -510,6 +510,17 @@ public final class ChatSends {
     public var standing: [Outgoing] {
         outgoing.filter { $0.phase != .going || !left(of: $0).isEmpty }
     }
+    /// The message that says how far it went: the chat's `last`, unless what he sends still stands under it. A set of
+    /// messages says so once, under its last (the owner, 29 Dec 2026), also as the rest of one that stopped goes.
+    public func captioned(_ last: ChatMessage?) -> MessageRef? {
+        guard standing.isEmpty else { return nil }
+        if let ref = last?.sentByCard,
+            activeDrafts.values.contains(where: { $0.activeRef == ref || $0.draft.remainderOf == ref })
+        {
+            return nil
+        }
+        return last?.id
+    }
     /// When the Send standing before `id` went (nil: before what follows them all); one that failed never comes between.
     public func sentBefore(_ id: UUID?) -> Date? {
         standing.prefix { $0.id != id }.last { one in

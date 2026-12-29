@@ -172,6 +172,40 @@ class ChatDraftsTest {
         typed.await()
     }
 
+    /** Regression case `set-says-sent-once`: no message of a set says how far it went until the last one landed. */
+    @Test fun aSetSaysHowFarItWentOnlyUnderItsLast() = runBlocking {
+        val door = DraftDoor()
+        val sends = ChatSends(door)
+        val shown = draftCard(bubbles = listOf("One", "Two", "Three", "Four"))
+        val job = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_a", listOf("send"), "v1")), ref = "dec_a", shown = shown) }
+        while (door.draftAsked.isEmpty()) yield()
+        for (count in 1..3) {
+            sends.shown(mapOf("dec_a" to count))
+            assertFalse("$count of 4 landed", isNewestCaptioned(sends))
+        }
+        sends.shown(mapOf("dec_a" to 4))
+        assertTrue(isNewestCaptioned(sends))
+        door.endNext(ChatAnswerEnd.Answered("dec_a", sent()))
+        job.await()
+
+        // One bubble: said as it lands.
+        val single = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_b", listOf("send"), "v1")), ref = "dec_b", shown = draftCard(ref = "dec_b")) }
+        while (door.draftAsked.size < 2) yield()
+        sends.shown(mapOf("dec_b" to 1))
+        assertTrue(isNewestCaptioned(sends))
+        door.endNext(ChatAnswerEnd.Answered("dec_b", sent()))
+        single.await()
+
+        // Stopped midway: the answer ends the stand-in, and what went says so again.
+        val stopped = async { sends.answerDraft(ChatAnswer.Card(AnswerRequest("dec_c", listOf("send"), "v1")), ref = "dec_c", shown = draftCard(ref = "dec_c", bubbles = listOf("One", "Two"))) }
+        while (door.draftAsked.size < 3) yield()
+        sends.shown(mapOf("dec_c" to 1))
+        assertFalse(isNewestCaptioned(sends))
+        door.endNext(ChatAnswerEnd.Answered("dec_c", notSent("1 of 2 sent")))
+        stopped.await()
+        assertTrue(isNewestCaptioned(sends))
+    }
+
     @Test fun aSentDraftIsLetGoOnFailureOrWhenHeLeaves() = runBlocking {
         val door = DraftDoor()
         val sends = ChatSends(door)
