@@ -85,6 +85,8 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
    The new app must pass macOS' own security check with its Apple ticket. Its version must be higher, its update signature must match the key in the previous release, and it must have the same signer.
 
+   The new app must also contain the app window, built from the same commit and signed and notarized with it.
+
    The previous release must still install, because that is the way back after a bad update. The job also opens the DMG file and starts the app. A failure stops publication.
 
 8. **Provenance attestation** (GitHub): Records publicly which commit and workflow produced each new Mac and Windows file.

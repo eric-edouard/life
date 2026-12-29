@@ -96,7 +96,7 @@ import Sparkle
             _ = await Helper.runBoundedSatellite(["satellite", "update-state", $0, $1])
         },
         prepareToRelaunch: @escaping () -> Void = {
-            LaunchOrigin.markUpdate()
+            LaunchOrigin.markUpdate(hadWindow: AppLauncher().isRunning)
             MacUpdates.letDialogsQuit(NSApp.windows)
         },
         now: @escaping () -> Date = { Date() }
