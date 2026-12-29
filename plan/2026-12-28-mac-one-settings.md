@@ -143,8 +143,13 @@ Seen, not PR 4's: `SettingsMap.place(of:)` puts Speech to text under Pendant (ph
 
 ### Decisions
 
+<<<<<<< HEAD
 1. **Which pages fold in.** Phone, Computer, Interruptions, Automation, AI usage, Privacy. Pendant is phone-only on the Mac; Security has no named place. Each place draws below both columns in this order: its title as a `SettingsGroupTitle` ("Connection and setup"), its tiles, then its rows. The row that led there goes.
 2. **One content, two hosts.** Each place becomes a shared `NamedPlaceContent(area:)` made of three pieces that already exist: its tiles view, its rows view and its reads (`.task`s), moved together. The phone's pushed page is `NamedPlacePage` around those pieces and renders as before. `LastKnownLine` stays where the pushed page draws it today, outside the shared tiles; the Mac host draws one for the areas whose own page has none (all but Computer).
+=======
+1. **Which pages fold in.** Phone, Computer, Interruptions, Automation, AI usage, Privacy. Pendant is phone-only on the Mac; Security has no named place. Each place draws below both columns in this order: its title as a `SettingsGroupTitle` ("Connection and setup"), its tiles, then its rows in `settingsColumns` (one group a side; an empty side falls back to one column of at most 560). The row that led there goes.
+2. **One content, two hosts.** Each place is split into shared pieces that already exist: its tiles view, its rows views and its reads (`.task`s), attached to one container. The phone's pushed page is drawn around those pieces and renders as before. `LastKnownLine` and `ReadWait` stay in the pushed page, outside the shared pieces; the Mac host draws a `LastKnownLine` for the areas whose own page has none, and a `ReadWait` for Computer only, and only while the computer is in reach (out of reach the page's own card says so), so no spinner or error shows twice.
+>>>>>>> b92233eec9 (Mac Settings: the unreachable computer is said once)
 3. **Seams, same name in `Settings/Phone/` and `Settings/Mac/`** (new file `SettingsNamedPlace.swift` in each):
 
    | Seam | Phone | Mac |
