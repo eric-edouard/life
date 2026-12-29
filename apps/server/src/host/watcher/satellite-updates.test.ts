@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import type { Admitted } from "../http/auth";
-import { satelliteRoutes } from "../http/satellite-routes";
+import { publicVersionOf, satelliteRoutes } from "../http/satellite-routes";
 import {
   detectSatelliteMissingPermissions,
   flushScreenSpoolOnce,
@@ -421,3 +421,10 @@ echo '{"screen_recording":"${screen}"}'
     }
   }
 );
+
+test("helper-follows-public-version: a promoted version only the host takes is never named to a helper", () => {
+  // regression case: helper-follows-public-version
+  expect(publicVersionOf("1.6.3")).toBe("1.6.0");
+  expect(publicVersionOf("1.7.0")).toBe("1.7.0");
+  expect(publicVersionOf(undefined)).toBeUndefined();
+});

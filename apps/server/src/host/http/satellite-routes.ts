@@ -46,6 +46,10 @@ import type { Admitted } from "./auth";
 // status heartbeats (computer name, collector switches, paused/sleep state, missing permission names) from the owner's
 // own paired secondary computer; never raw screenshots or raw images. Heartbeat stops on Disconnect/Unpair.
 
+/** The public release a version holds: a promoted `x.y.z` that only the owner's own Mac takes has no public feed. */
+export const publicVersionOf = (version: string | undefined) =>
+  version?.replace(/^([1-9]\d*\.\d+)\.\d+$/u, "$1.0");
+
 const MAX_SCREEN_ITEMS = 50;
 const MAX_SCREEN_AGE_MS = 30 * DAY;
 const MAX_SCREEN_FUTURE_MS = 5 * MIN;
@@ -294,12 +298,12 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     }
     const clientId = c.get("auth").clientId;
     writeSatelliteHeartbeat(clientId, parsed.data, nowOf(), statusFile);
-    // The helper updates itself to this version, and only while this host's own update checks are on.
+    // The helper updates itself to this version, from its public feed, and only while this host's own update checks are on.
     return c.json(
       {
         ok: true,
         updates: (deps.updatesAllowed ?? isUpdateChecksAllowed)(),
-        version: process.env.LIFE_VERSION,
+        version: publicVersionOf(process.env.LIFE_VERSION),
       },
       200,
       HEADERS

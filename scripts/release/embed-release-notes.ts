@@ -155,9 +155,10 @@ const validateAppcastItem = (itemText: string, version: string): string => {
 
 const insertAppcastDescription = (
   itemText: string,
-  safeBody: string
+  safeBody: string,
+  storedShape: string
 ): string => {
-  const shape = `<sparkle:rollbackShape>${rollbackShape()}</sparkle:rollbackShape>`;
+  const shape = `<sparkle:rollbackShape>${storedShape}</sparkle:rollbackShape>`;
   const prefixShape = itemText.includes(shape) ? "" : `${shape}\n            `;
   const description = `${prefixShape}<description sparkle:format="plain-text">${escapeXmlText(safeBody)}</description>`;
   if (SPARKLE_DESCRIPTION.test(itemText)) {
@@ -180,7 +181,8 @@ const insertAppcastDescription = (
 const embedAppcastReleaseNotes = (
   appcastXml: string,
   version: string,
-  notesBody: string
+  notesBody: string,
+  storedShape = rollbackShape()
 ): string => {
   assertNumericVersion(version);
   if (appcastXml.includes("sparkle-signatures")) {
@@ -215,7 +217,11 @@ const embedAppcastReleaseNotes = (
     throw new Error(`appcast.xml has no item for version ${version}`);
   }
   const enclosure = validateAppcastItem(target.text, version);
-  const updatedItem = insertAppcastDescription(target.text, safeBody);
+  const updatedItem = insertAppcastDescription(
+    target.text,
+    safeBody,
+    storedShape
+  );
   if (!updatedItem.includes(enclosure)) {
     throw new Error(
       "appcast.xml enclosure changed while embedding release notes"

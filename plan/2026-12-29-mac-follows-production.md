@@ -1,6 +1,6 @@
 # The owner's Mac follows production
 
-Status: revision 3, awaiting a scoped recheck. Exposure: Strict (signed builds, the live host's app).
+Status: plan review clear (revision 3, 29 Dec 2026). Exposure: Strict (signed builds, the live host's app).
 
 ## Outcome
 
@@ -36,7 +36,7 @@ The first version, 1.6.1, is promoted before the workflow uploads its feed entry
 
 ## Milestones
 
-- [ ] M1 Recheck clear
+- [x] M1 Recheck clear
 - [ ] M2 Built, strict review clear, merged
 - [ ] M3 First promoted version installed live, permissions intact
 - [ ] M4 Old swap deleted

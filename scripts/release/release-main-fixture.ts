@@ -62,6 +62,8 @@ interface ReleaseFaultOptions {
     | "SWAP_PARKED"
     | "NIGHT_BUSY"
     | "SWAP_ROLLBACK_OK previous 0.0.1";
+  /** Shell lines standing in for a whole step of the Mac's update feed (`mac-feed.ts`). */
+  macFeed?: string;
   /** Whether this Mac is parked for migration (`move-parked.json`). */
   macParked?: boolean;
   /** Tailscale drops during the phone build, so neither it nor the restored one can be checked. */
@@ -125,6 +127,7 @@ async function installReleaseStubs(
     | "checksFail"
     | "hasRepairAgent"
     | "installFails"
+    | "macFeed"
     | "phoneBuild"
     | "phoneCutOff"
     | "phoneFails"
@@ -182,6 +185,7 @@ case "$*" in
     ${opts.phoneCutOff === undefined ? "" : cutOff}${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
     echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
   *install*--frozen-lockfile*) exit ${opts.installFails === true ? 1 : 0} ;;
+  *mac-feed.ts*) ${opts.macFeed ?? ""} ;;
   *release-check*) exit ${opts.checksFail === true ? 1 : 0} ;;
   *) exit ${opts.checksFail === true ? 1 : 0} ;;
 esac`
@@ -290,6 +294,7 @@ export async function release({
   repairAt,
   hasRepairAgent = false,
   hasWebToo = false,
+  macFeed,
 }: ReleaseOptions) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -316,6 +321,7 @@ export async function release({
     checksFail,
     hasRepairAgent,
     installFails,
+    macFeed,
     phoneBuild,
     phoneCutOff,
     phoneFails,
@@ -386,6 +392,9 @@ export async function release({
   await git(repo, "add", ".");
   await git(repo, "commit", "-qm", "first");
   await git(repo, "push", "-q", "origin", "HEAD:main");
+  if (macFeed !== undefined) {
+    await git(repo, "push", "-q", "origin", "HEAD:production");
+  }
   await git(repo, "checkout", "-q", "-B", "main", "--track", "origin/main");
   const first = await git(repo, "rev-parse", "HEAD");
   await stub(
