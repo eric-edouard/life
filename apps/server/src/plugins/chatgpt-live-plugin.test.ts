@@ -315,12 +315,20 @@ describe("chatgpt-live plugin", () => {
     );
     expect(askedLife).toHaveLength(0);
 
-    // 4) input_audio_buffer.committed -> response.done -> LATE transcription.completed:
-    // raw transcript ("Do not cancel my train") arrives AFTER response.done and is still sent to Life!
+    // 4) Two-turn out-of-order transcription:
+    // Commit B, receive stale A transcript ("Cancel my train"), finish B's response, then receive B's transcript
+    // ("Do not cancel my train") within wait window -> stale A never overwrites B!
     ws?.send(
       JSON.stringify({
         item_id: "item_2",
         type: "input_audio_buffer.committed",
+      })
+    );
+    ws?.send(
+      JSON.stringify({
+        item_id: "item_stale_a",
+        transcript: "Cancel my train",
+        type: "conversation.item.input_audio_transcription.completed",
       })
     );
     ws?.send(JSON.stringify({ type: "response.created" }));

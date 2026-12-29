@@ -201,6 +201,7 @@ export class ChatGPTLiveSession {
   private activeAudioTotalMs = 0;
   private readonly apiKey: string;
   private closed = false;
+  private committedHeardItemId: string | undefined;
   private readonly conversation: string;
   private currentHeard = "";
   private currentHeardItemId: string | undefined;
@@ -470,6 +471,7 @@ export class ChatGPTLiveSession {
     const quietMs = this.io.quietBeforeTickMs ?? QUIET_BEFORE_TICK_MS;
     this.bumpQuiet(this.nowMs() + quietMs);
     this.currentHeard = text;
+    this.committedHeardItemId = undefined;
     this.currentHeardItemId = undefined;
     this.heardConsumedLen = 0;
     this.sawVoiceSinceHeard = false;
@@ -604,9 +606,10 @@ export class ChatGPTLiveSession {
 
     if (type === "input_audio_buffer.committed") {
       const itemId = typeof msg.item_id === "string" ? msg.item_id : undefined;
-      if (itemId !== undefined && itemId !== this.currentHeardItemId) {
+      if (itemId !== undefined && itemId !== this.committedHeardItemId) {
+        this.committedHeardItemId = itemId;
         this.currentHeardItemId = itemId;
-        this.currentHeard = "";
+        this.currentHeard = this.transcriptsByItemId.get(itemId) ?? "";
         this.heardConsumedLen = 0;
         this.sawVoiceSinceHeard = false;
       }
@@ -657,6 +660,13 @@ export class ChatGPTLiveSession {
       if (delta.length === 0) return;
       const itemId = typeof msg.item_id === "string" ? msg.item_id : undefined;
       if (
+        this.committedHeardItemId !== undefined &&
+        itemId !== undefined &&
+        itemId !== this.committedHeardItemId
+      ) {
+        return;
+      }
+      if (
         this.sawVoiceSinceHeard ||
         (itemId !== undefined &&
           this.currentHeardItemId !== undefined &&
@@ -687,6 +697,14 @@ export class ChatGPTLiveSession {
           const oldest = this.transcriptsByItemId.keys().next().value;
           if (oldest !== undefined) this.transcriptsByItemId.delete(oldest);
         }
+      }
+      // Out-of-order completion for an older turn: cached above, never overwrites the committed turn.
+      if (
+        this.committedHeardItemId !== undefined &&
+        itemId !== undefined &&
+        itemId !== this.committedHeardItemId
+      ) {
+        return;
       }
       if (this.sawVoiceSinceHeard) {
         this.heardConsumedLen = 0;
@@ -770,7 +788,7 @@ export class ChatGPTLiveSession {
       if (isCompleted && calls.some((c) => c.name === "ask_life")) {
         this.turnAsked = true;
       }
-      const heardItemId = this.currentHeardItemId;
+      const heardItemId = this.committedHeardItemId ?? this.currentHeardItemId;
       const freshHeard = this.currentHeard.slice(this.heardConsumedLen).trim();
       const wholeHeard = this.currentHeard.trim();
       const heardSnapshot = freshHeard.length > 0 ? freshHeard : wholeHeard;
@@ -778,6 +796,7 @@ export class ChatGPTLiveSession {
       this.responseActive = false;
       if (this.sawVoiceSinceHeard || this.turnAsked) {
         this.currentHeard = "";
+        this.committedHeardItemId = undefined;
         this.currentHeardItemId = undefined;
         this.heardConsumedLen = 0;
         this.sawVoiceSinceHeard = false;
