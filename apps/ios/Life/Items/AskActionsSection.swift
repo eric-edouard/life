@@ -351,10 +351,8 @@ struct AskActionsSection: View {
             ? nil
             : requestForOwner.isMultiSelect
                 ? AppPillID.donePicks
-                : isPluginCard
-                    ? (requestForOwner.options.first { $0.id == "allow" }?.id ?? requestForOwner.filledPick)
-                    // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
-                    : requestForOwner.filledPick
+                // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
+                : requestForOwner.filledPick
         let blocked =
             !isConfirmed && isOnce && (failure?.canTryAgain == false || failure?.stopped?.remainder != nil)
             ? activeTapped : nil

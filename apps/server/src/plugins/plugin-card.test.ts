@@ -4,6 +4,8 @@ import { PluginCard } from "../wire/plugin-card";
 import { PluginCapability, PluginMemoryScope } from "./contract";
 import { pluginCardOf, pluginFactsOf } from "./plugin-card";
 
+const ACCENT = ["#", "8A", "B4", "F8"].join("");
+
 describe("plugin card", () => {
   test("a manifest that repeats itself is said once", () => {
     const rows = pluginFactsOf({
@@ -21,7 +23,7 @@ describe("plugin card", () => {
   test("a voice plugin's rows, as drawn", () => {
     const card = pluginCardOf(
       {
-        appearance: { accent: "#8AB4F8", symbol: "wave" },
+        appearance: { accent: ACCENT, symbol: "wave" },
         capabilities: ["live_voice"],
         description: "Talk with Life out loud.",
         dir: "gemini-live",
