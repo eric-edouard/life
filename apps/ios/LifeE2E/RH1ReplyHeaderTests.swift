@@ -6,7 +6,7 @@ import XCTest
     private static let mail = "dec_000000000061"
 
     internal func testAReplyNamesTheRequestAndOpensIt() {
-        launch("RH1", open: "life://open?ref=\(Self.mail)")
+        launch("RH1", open: "life://open?ref=\(Self.mail)", extraArguments: ["-appearance", "Light"])
         let words: XCUIElement = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH 'Ask Life to change'")).firstMatch
         appears(element(AID.askAnswer(Self.mail, "send")), "the request's page")
@@ -29,6 +29,8 @@ import XCTest
         for _ in 0..<3 where app.keyboards.firstMatch.exists { dragTheKeyboardAway() }
         Thread.sleep(forTimeInterval: 1)
         photograph("reply header")
+        let pill: XCUIElement = element("thread.sessionPill")
+        if pill.exists { XCTAssertGreaterThan(header.frame.minY, pill.frame.maxY, "nothing stands over the header") }
         let size: CGSize = header.frame.size
 
         header.tap()
