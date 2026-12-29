@@ -359,6 +359,17 @@ extension SetupHost {
         return true
     }
 
+    /// The second Mac's Allow for its screen. System Settings can show Life on while macOS refuses it: a yes given to a Life
+    /// signed otherwise. So a screen still refused now has its entry cleared, and macOS asks again; a yes that works is kept.
+    @MainActor
+    static func askForScreenAgain() async {
+        // Read by a new process: this one keeps macOS's first answer until it quits.
+        let missing = await Helper.satelliteStatus()?.missingPermissions ?? []
+        guard missing.contains(PermissionID.screenRecording.rawValue) else { return }
+        let isCleared = await clearMacPermission(.screenRecording)
+        await askMacPermission(.screenRecording, currentState: isCleared ? .off : .denied)
+    }
+
     /// Prompts for or opens System Settings for a single permission row from Life.app's own runtime.
     @MainActor
     private static func askMacPermission(_ id: PermissionID, currentState: PermissionState) async {
