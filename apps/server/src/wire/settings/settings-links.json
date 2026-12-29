@@ -32,6 +32,7 @@
     "diagnostics",
     "interruptions",
     "interruptions/defaults",
+    "interruptions/message-notifications",
     "interruptions/more",
     "pair",
     "pendant",

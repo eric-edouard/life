@@ -94,7 +94,7 @@ public struct ForegroundNotificationRouter: Sendable {
     }
 
     public enum ToastKind: Sendable, Equatable {
-        case draftReady, card, reminder, heyLife, appointment, exactAlert, pendant, hostUpdate, other
+        case chatMessage, draftReady, card, reminder, heyLife, appointment, exactAlert, pendant, hostUpdate, other
     }
 
     public struct ToastSpec: Sendable, Equatable {
@@ -204,7 +204,18 @@ public struct ForegroundNotificationRouter: Sendable {
                 shouldPlaySystemSound: false, toast: makeToast(event, subjectKey: key, kind: .exactAlert),
                 isDuplicate: false)
 
-        case .removed:
+        case .chatMessage(let pushId, let chatRef, _, _):
+            let dedupeKey = "chat:\(pushId):\(event.cardVersion ?? event.body)"
+            guard markIfNew(dedupeKey, now: now) else { return .duplicate }
+            if context.isChatDestinationVisible {
+                return .silent
+            }
+            return Decision(
+                shouldPlaySystemSound: false,
+                toast: makeToast(event, subjectKey: "chat:\(chatRef ?? pushId)", kind: .chatMessage),
+                isDuplicate: false)
+
+        case .chatMessagesRemoved, .removed:
             return .silent
 
         case nil:

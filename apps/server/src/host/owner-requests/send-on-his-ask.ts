@@ -8,6 +8,7 @@ import { clock } from "../../core/clock";
 import { isSendable } from "../../memory/asks/draft";
 import { effectOf } from "../../memory/matters/instructions";
 import {
+  LIVE_VOICE_HELD,
   PARTLY_UNCONFIRMED,
   TURNED_AWAY,
 } from "../../memory/owner-requests/owner-request-delivery";
@@ -132,7 +133,8 @@ export async function withAskedOutcomeOf<
     (d?.voided ?? []).every(
       (v) =>
         v.notSent?.error === `not sent: ${TURNED_AWAY}` ||
-        v.notSent?.error === `not sent: ${PARTLY_UNCONFIRMED}`
+        v.notSent?.error === `not sent: ${PARTLY_UNCONFIRMED}` ||
+        v.notSent?.error === `not sent: ${LIVE_VOICE_HELD}`
     )
     ? { asked, isNew: false, isSendable: true }
     : { asked: { ...asked, ...outcome }, isNew: false, isSendable: false };

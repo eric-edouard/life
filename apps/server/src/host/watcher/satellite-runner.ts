@@ -997,15 +997,16 @@ export async function detectSatelliteMissingPermissions(reads: {
     const helperPath = permissionsHelperPath();
     if (helperPath !== undefined) {
       try {
-        const raw = await execOk([helperPath, "access"]);
+        const raw = await execOk([helperPath, "access", "status"]);
         const parsed = z
           .object({ screen_recording: z.string() })
           .safeParse(JSON.parse(raw));
         if (parsed.success && parsed.data.screen_recording !== "done") {
           missing.push("screen_recording");
         }
-      } catch {
-        // Read-only best-effort probe; never write primary state or fail heartbeat.
+      } catch (error) {
+        // Never fails the heartbeat, but never silent: unseen, a missing permission stops the words with no reason shown.
+        log("run.error", { ...errorOf(error), step: "satellite.permissions" });
       }
     }
   }
@@ -1366,7 +1367,7 @@ export async function runSatelliteLoop(
     return res.state;
   };
 
-  await refreshConfig();
+  let wasReached = (await refreshConfig()) === "ok";
 
   const isScreenActiveNow = () => {
     resetIfPairingChanged();
@@ -1441,6 +1442,12 @@ export async function runSatelliteLoop(
           controller.abort();
           break;
         }
+        // Back after a gap, as when it restarts on an update: ask its version now, not at the next heartbeat.
+        const isReached = cfgState === "ok";
+        if (isReached && !wasReached) {
+          nextHeartbeatAt = 0;
+        }
+        wasReached = isReached;
       }
       if (t >= nextFlushAt) {
         const flush = await flushScreenSpoolOnce(opts);

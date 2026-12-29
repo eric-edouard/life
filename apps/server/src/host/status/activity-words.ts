@@ -367,6 +367,10 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     !names.hidden.includes("photos")
       ? `Described ${countWordsOf(line.described, "photo")}`
       : quietly("Looked for photos to describe"),
+  "live-voice.context-read-error": upkeep("Could not read live voice context"),
+  "live-voice.end-notify-error": upkeep("Could not notify live voice end"),
+  "live-voice.ended": upkeep("Ended a live voice conversation"),
+  "live-voice.start-failed": upkeep("Could not start live voice"),
   "plugins.event-error": upkeep("A plugin event failed"),
   "plugins.host-reply-error": upkeep("A plugin reply failed"),
   "plugins.skip": upkeep("Skipped a plugin"),

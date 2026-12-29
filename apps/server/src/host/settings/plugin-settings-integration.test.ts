@@ -21,8 +21,11 @@ function installFixturePlugin(): void {
     join(pluginDir, "plugin.json"),
     JSON.stringify({
       command: ["bun", "index.mjs"],
+      description: "Test plugin for settings wire.",
+      appearance: { accent: "#8AB4F8", symbol: "wave" },
       id: TEST_PLUGIN_ID,
       name: "Wire Test",
+      permissions: { memoryRead: ["messages"] },
       settings: [
         {
           caption: "Sync interval in minutes.",
@@ -55,6 +58,14 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
     installFixturePlugin();
 
     const bySection = await readSettingsView({ section: "plugins" });
+    expect(bySection.plugins).toContainEqual({
+      appearance: { accent: "#8AB4F8", symbol: "wave" },
+      description: "Test plugin for settings wire.",
+      id: TEST_PLUGIN_ID,
+      isEnabled: true,
+      isPendingApproval: false,
+      name: "Wire Test",
+    });
     const enabledRow = bySection.settings.find(
       (s) => s.key === `plugin.${TEST_PLUGIN_ID}._enabled`
     );

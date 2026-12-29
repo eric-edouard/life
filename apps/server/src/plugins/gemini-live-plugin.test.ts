@@ -1,0 +1,397 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  buildSoftTickPcm,
+  filterGeminiVoices,
+  GeminiLiveSession,
+  synthesizeGeminiSample,
+} from "../../../../examples/plugins/gemini-live/server";
+import { LIFE_CODE_DIR } from "../core/paths";
+import { PluginManifest } from "./contract";
+
+const servers: ReturnType<typeof Bun.serve>[] = [];
+
+afterEach(() => {
+  while (servers.length > 0) {
+    void servers.pop()?.stop(true);
+  }
+});
+
+describe("gemini-live plugin", () => {
+  test("manifest parses cleanly, soft tick matches spec, and voice filter keeps all base + up to 12 balanced localized voices", () => {
+    const raw: unknown = JSON.parse(
+      readFileSync(
+        join(LIFE_CODE_DIR, "examples/plugins/gemini-live/plugin.json"),
+        "utf8"
+      )
+    );
+    const manifest = PluginManifest.parse(raw);
+    expect(manifest.id).toBe("gemini-live");
+    expect(manifest.capabilities).toEqual(["live_voice"]);
+    expect(manifest.settings?.length).toBe(4);
+
+    // Item 11: Soft tick is 40 ms @ 24 kHz (960 samples = 1920 bytes), peak ~0.018 of full scale (~590).
+    const tickBuf = Buffer.from(buildSoftTickPcm(), "base64");
+    expect(tickBuf.byteLength).toBe(960 * 2);
+    let peak = 0;
+    for (let i = 0; i < tickBuf.byteLength; i += 2) {
+      peak = Math.max(peak, Math.abs(tickBuf.readInt16LE(i)));
+    }
+    expect(peak).toBeGreaterThan(400);
+    expect(peak).toBeLessThanOrEqual(600);
+
+    // Item 8: Base voices (no locale, no trailing digits) + up to 12 localized voices (even ending in digits) balanced across genders.
+    const rawVoices = [
+      { description: "Light", display_name: "Aoede", id: "aoede" },
+      { description: "Old", display_name: "Aoede 2", id: "aoede-2" },
+      ...Array.from({ length: 8 }, (_, i) => ({
+        display_name: `French F${i}`,
+        gender: "female",
+        id: `fr-fr-voice-${i + 1}`,
+        language_code: "fr-FR",
+      })),
+      ...Array.from({ length: 8 }, (_, i) => ({
+        display_name: `French M${i}`,
+        gender: "male",
+        id: `fr-fr-male-${i + 1}`,
+        language_code: "fr-FR",
+      })),
+      {
+        display_name: "German",
+        gender: "male",
+        id: "de-de-hans-1",
+        language_code: "de-DE",
+      },
+    ];
+    const filtered = filterGeminiVoices(rawVoices, "French");
+    expect(filtered[0]).toEqual({
+      detail: "Light",
+      id: "aoede",
+      name: "Aoede",
+    });
+    const frenchOnes = filtered.filter((v) => v.id.startsWith("fr-fr-"));
+    expect(frenchOnes).toHaveLength(12);
+    expect(frenchOnes.filter((v) => v.id.includes("voice")).length).toBe(6);
+    expect(frenchOnes.filter((v) => v.id.includes("male")).length).toBe(6);
+    expect(filtered.some((v) => v.id.startsWith("de-de-"))).toBe(false);
+  });
+
+  test("handles split transcription around ask_life, scheduling on functionResponse, sync binary order, languageCode, quiet ticks, renewal and goodbye", async () => {
+    const setups: unknown[] = [];
+    const clientMessages: Record<string, unknown>[] = [];
+    const sockets: Bun.ServerWebSocket[] = [];
+
+    const server = Bun.serve({
+      fetch(req, srv) {
+        if (srv.upgrade(req)) return undefined;
+        return new Response("not ws", { status: 400 });
+      },
+      port: 0,
+      websocket: {
+        message(ws, raw) {
+          const parsed: unknown = JSON.parse(String(raw));
+          if (typeof parsed !== "object" || parsed === null) return;
+          const msg = Object.fromEntries(Object.entries(parsed));
+          clientMessages.push(msg);
+          if ("setup" in msg) {
+            setups.push(msg.setup);
+            ws.send(JSON.stringify({ setupComplete: {} }));
+          }
+        },
+        open(ws) {
+          sockets.push(ws);
+        },
+      },
+    });
+    servers.push(server);
+
+    const notifications: { method: string; params: unknown }[] = [];
+    const askedLife: unknown[] = [];
+    let resolveAsk: ((v: unknown) => void) | undefined;
+    let fakeNow = 10_000;
+
+    const session = new GeminiLiveSession({
+      apiKey: "test-key",
+      conversation: "lv_test",
+      greets: false,
+      instructions: "You are Life.",
+      io: {
+        askLifeHeardWaitMs: 60,
+        callHost: (method, params) => {
+          askedLife.push({ method, params });
+          return new Promise((resolve) => {
+            resolveAsk = resolve;
+          });
+        },
+        goodbyeDrainMs: 8_000,
+        notify: (method, params) => {
+          notifications.push({ method, params });
+        },
+        now: () => fakeNow,
+        quietBeforeTickMs: 1_500,
+        tickIntervalMs: 30,
+        wsBase: `ws://127.0.0.1:${server.port}`,
+      },
+      names: ["Nora", "Sam"],
+      settings: {
+        language: "English (UK)",
+        softTicks: true,
+        speed: "Faster",
+        voice: "aoede",
+      },
+    });
+
+    const started = await session.start();
+    expect(started).toEqual({ speed: 1.15 });
+    expect(setups).toHaveLength(1);
+    // Item 8: languageCode sent in speechConfig.
+    expect(setups[0]).toMatchObject({
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        speechConfig: {
+          languageCode: "en-GB",
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } },
+        },
+        thinkingConfig: { thinkingLevel: "MINIMAL" },
+      },
+      model: "models/gemini-live-1",
+    });
+
+    const ws1 = sockets[0];
+    if (ws1 === undefined) throw new Error("missing socket 1");
+
+    // Item 5: Transcription split around the ask_life tool call.
+    ws1.send(
+      JSON.stringify({
+        serverContent: { inputTranscription: { text: "Did Nora " } },
+      })
+    );
+    ws1.send(
+      JSON.stringify({
+        toolCall: {
+          functionCalls: [
+            {
+              args: { words: "model paraphrase" },
+              id: "call_1",
+              name: "ask_life",
+            },
+          ],
+        },
+      })
+    );
+    await Bun.sleep(20);
+    // Trailing piece lands 20 ms after toolCall (within the 60 ms wait window).
+    ws1.send(
+      JSON.stringify({
+        serverContent: { inputTranscription: { text: "answer?" } },
+      })
+    );
+    await Bun.sleep(80);
+    expect(askedLife).toEqual([
+      {
+        method: "host.askLife",
+        params: { conversation: "lv_test", words: "Did Nora answer?" },
+      },
+    ]);
+    // Same-turn trailing heard pieces stay on the unbroken line (not reset by ask_life).
+    ws1.send(
+      JSON.stringify({
+        serverContent: { inputTranscription: { text: " Please." } },
+      })
+    );
+    await Bun.sleep(20);
+    const heardLines = notifications
+      .filter((n) => n.method === "liveVoice.heard")
+      .map((n) =>
+        typeof n.params === "object" &&
+        n.params !== null &&
+        "text" in n.params &&
+        typeof n.params.text === "string"
+          ? n.params.text
+          : ""
+      );
+    expect(heardLines.at(-1)).toBe("Did Nora answer? Please.");
+
+    // Item 11: No soft tick within 1.5 s of last word; emits once quiet > 1.5 s.
+    const tickPcm = buildSoftTickPcm();
+    const hasTick = () =>
+      notifications.some(
+        (n) =>
+          n.method === "liveVoice.sound" &&
+          typeof n.params === "object" &&
+          n.params !== null &&
+          "pcm" in n.params &&
+          n.params.pcm === tickPcm
+      );
+    await Bun.sleep(60);
+    expect(hasTick()).toBe(false);
+    fakeNow += 2_000;
+    await Bun.sleep(60);
+    expect(hasTick()).toBe(true);
+
+    // Item 6: scheduling is on the functionResponse object itself, beside response (NOT inside response).
+    resolveAsk?.({ text: "Yes, she said 7pm." });
+    await Bun.sleep(30);
+    const askRespMsg = clientMessages.find((m) => "toolResponse" in m);
+    expect(askRespMsg).toEqual({
+      toolResponse: {
+        functionResponses: [
+          {
+            id: "call_1",
+            name: "ask_life",
+            response: { text: "Yes, she said 7pm." },
+            scheduling: "WHEN_IDLE",
+          },
+        ],
+      },
+    });
+
+    // Item 7: Binary ArrayBuffer messages decode synchronously in strict order.
+    const pcmA = Buffer.from([1, 0, 2, 0]).toString("base64");
+    const pcmB = Buffer.from([3, 0, 4, 0]).toString("base64");
+    ws1.send(
+      Buffer.from(
+        JSON.stringify({
+          serverContent: {
+            modelTurn: { parts: [{ inlineData: { data: pcmA } }] },
+          },
+        })
+      )
+    );
+    ws1.send(
+      Buffer.from(
+        JSON.stringify({
+          serverContent: {
+            modelTurn: { parts: [{ inlineData: { data: pcmB } }] },
+          },
+        })
+      )
+    );
+    await Bun.sleep(30);
+    const sounds = notifications
+      .filter((n) => n.method === "liveVoice.sound")
+      .map((n) =>
+        typeof n.params === "object" &&
+        n.params !== null &&
+        "pcm" in n.params &&
+        typeof n.params.pcm === "string"
+          ? n.params.pcm
+          : ""
+      )
+      .filter((p) => p !== tickPcm && p.length > 0);
+    expect(sounds).toEqual([pcmA, pcmB]);
+
+    // Barge-in emits liveVoice.interrupted.
+    ws1.send(JSON.stringify({ serverContent: { interrupted: true } }));
+    await Bun.sleep(20);
+    expect(
+      notifications.some((n) => n.method === "liveVoice.interrupted")
+    ).toBe(true);
+
+    // Session resumption + goAway opens a second socket with the handle.
+    ws1.send(
+      JSON.stringify({
+        sessionResumptionUpdate: { newHandle: "handle_abc", resumable: true },
+      })
+    );
+    ws1.send(JSON.stringify({ goAway: { timeLeft: "5s" } }));
+    await Bun.sleep(60);
+    expect(sockets.length).toBeGreaterThanOrEqual(2);
+    expect(setups[1]).toMatchObject({
+      sessionResumption: { handle: "handle_abc" },
+    });
+
+    // Item 6 & 10: Goodbye sends SILENT beside response and resolves on turnComplete.
+    const ws2 = sockets[1];
+    if (ws2 === undefined) throw new Error("missing socket 2");
+    ws2.send(
+      JSON.stringify({
+        toolCall: {
+          functionCalls: [
+            { args: {}, id: "call_bye", name: "end_conversation" },
+          ],
+        },
+      })
+    );
+    await Bun.sleep(30);
+    expect(notifications.some((n) => n.method === "liveVoice.ended")).toBe(
+      false
+    );
+    const byeRespMsg = clientMessages.findLast((m) => "toolResponse" in m);
+    expect(byeRespMsg).toEqual({
+      toolResponse: {
+        functionResponses: [
+          {
+            id: "call_bye",
+            name: "end_conversation",
+            response: { ok: true },
+            scheduling: "SILENT",
+          },
+        ],
+      },
+    });
+    ws2.send(JSON.stringify({ serverContent: { turnComplete: true } }));
+    await Bun.sleep(30);
+    expect(notifications.at(-1)).toEqual({
+      method: "liveVoice.ended",
+      params: { conversation: "lv_test", reason: "goodbye" },
+    });
+  });
+
+  test("synthesizeGeminiSample resolves on turnComplete with chosen languageCode and exact line", async () => {
+    const samplePcm = Buffer.from([10, 0, 20, 0]).toString("base64");
+    let seenSetup: unknown;
+    let seenPrompt = "";
+    const server = Bun.serve({
+      fetch(req, srv) {
+        if (srv.upgrade(req)) return undefined;
+        return new Response("not ws", { status: 400 });
+      },
+      port: 0,
+      websocket: {
+        message(ws, raw) {
+          const parsed: unknown = JSON.parse(String(raw));
+          if (typeof parsed !== "object" || parsed === null) return;
+          if ("setup" in parsed) {
+            seenSetup = parsed.setup;
+            ws.send(JSON.stringify({ setupComplete: {} }));
+            return;
+          }
+          if ("clientContent" in parsed) {
+            seenPrompt = JSON.stringify(parsed.clientContent);
+            ws.send(
+              JSON.stringify({
+                serverContent: {
+                  modelTurn: { parts: [{ inlineData: { data: samplePcm } }] },
+                  turnComplete: true,
+                },
+              })
+            );
+          }
+        },
+      },
+    });
+    servers.push(server);
+
+    const t0 = performance.now();
+    const res = await synthesizeGeminiSample(
+      "test-key",
+      "aoede",
+      "French",
+      `ws://127.0.0.1:${server.port}`
+    );
+    const elapsed = performance.now() - t0;
+    expect(elapsed).toBeLessThan(2_000);
+    expect(res).toEqual({ pcm: samplePcm, sampleRate: 24_000 });
+    expect(seenSetup).toMatchObject({
+      generationConfig: {
+        speechConfig: { languageCode: "fr-FR" },
+      },
+    });
+    expect(seenPrompt).toContain(
+      "Hi, it's me. Your train is at ten, and there's still time for a coffee."
+    );
+  });
+});

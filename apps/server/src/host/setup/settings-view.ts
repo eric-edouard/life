@@ -29,7 +29,10 @@ import {
   retentionLabel,
 } from "../../models/runtime-auth";
 import type { OpenRouterCatalogModel } from "../../models/runtime-auth";
-import { listPluginSettingRows } from "../../plugins/plugin-settings";
+import {
+  listPluginSettingRows,
+  listSettingsPlugins,
+} from "../../plugins/plugin-settings";
 import { goalPartsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
 import {
@@ -566,6 +569,10 @@ async function readSettingsViewBody(
       (q.key === undefined || r.key === q.key) &&
       (q.section === undefined || r.section === q.section)
   );
+  const plugins =
+    q.key === undefined && (q.section === undefined || q.section === "plugins")
+      ? listSettingsPlugins()
+      : [];
   if (q.key !== undefined && defs.length === 0 && pluginRows.length === 0) {
     throw new Error(
       `Not done: no setting \`${q.key}\`. Settings: ${keysNear(q.key)}.`
@@ -728,6 +735,7 @@ async function readSettingsViewBody(
         ?.myConversationsNeeds,
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    ...(plugins.length > 0 && { plugins }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
     ...(includes("sources") &&
       hiddenFromMemory !== undefined && { hiddenFromMemory }),

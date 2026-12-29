@@ -128,6 +128,8 @@
 
         <!-- The buttons of a card's notification. -->
         <receiver android:name=".cards.CardTapReceiver" android:exported="false" />
+        <!-- The buttons of an incoming message notification (Reply, Mark as read, Mute, Unmute). -->
+        <receiver android:name=".ChatNoticeActionReceiver" android:exported="false" />
         <!-- The buttons of a reminder's notification, local ring alarms, Stop/Remove actions, and the words he types on one of the thread's: never another app's to call. -->
         <receiver android:name=".thread.ReminderTapReceiver" android:exported="false" />
         <receiver android:name=".thread.ThreadActionReceiver" android:exported="false" />
