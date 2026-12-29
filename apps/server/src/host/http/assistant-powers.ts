@@ -110,6 +110,7 @@ export const OWNER_APP_ONLY_LIMITS: Readonly<Record<string, string>> = {
   read_hey_life_request_end: "Read Hey Life voice handoff state",
   reconnect_messaging_network: "Reconnect messaging networks",
   remove_messaging_network: "Remove messaging networks",
+  read_storage_protection: "Check disk protection",
   sleep_host: "Put your computer to sleep",
 };
 

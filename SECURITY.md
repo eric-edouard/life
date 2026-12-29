@@ -955,6 +955,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   change via `ActivityAuthorizationInfo` (`areActivitiesEnabled` / `activityEnablementUpdates`) and calls
   `DELETE /live-activity-token`, clearing its stored push-to-start and activity tokens on the computer so no Live
   Activity text or start push leaves for it (Android never sends Live Activity text through the relay or Google).
+- Opening Privacy can ask the host for disk protection (`read_storage_protection`, paired phone or Mac app only).
+  The host checks named storage roots locally. Only platform and statuses return to the app. It sends no paths,
+  drive identifiers or key material. Unavailable evidence cannot establish protection. This checks volumes only,
+  not every nested mount, a recovery key, or access by other programs after login. No account or disk setting changes.
 - On Mac and Windows, the daily backup builds a plaintext export under `MACHINE_DIR/backup-staging`. Life removes
   the staged contents after the snapshot attempt under the backup lock. The local manifest remains for hash reuse
   and can reveal paths, timestamps, counts and hashes. An interruption or a cleanup failure can leave plaintext

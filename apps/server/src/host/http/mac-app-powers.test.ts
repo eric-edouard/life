@@ -76,6 +76,7 @@ const cases = [
 
 const calls = [
   ["mint_pairing_code", {}, "expiresAt"],
+  ["read_storage_protection", {}, "locations"],
   ["sleep_host", { confirmed: true }, "sleeping"],
   [
     "change_ai_account",

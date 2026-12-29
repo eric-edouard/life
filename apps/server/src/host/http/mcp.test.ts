@@ -210,6 +210,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
     "read_chat_notification",
     "read_hey_life_request_end",
     "reconnect_messaging_network",
+    "read_storage_protection",
     "sleep_host",
   ]) {
     expect(appNames.has(phoneTool)).toBe(false);

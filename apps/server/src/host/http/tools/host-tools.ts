@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { readStorageProtection } from "../../backups/storage-protection";
 import { recordOwnerChange } from "../../health/owner-changes";
 import { sleepHostNow } from "../../platform/never-sleep";
 import type { ConnectorTool } from "../mcp-tool";
@@ -37,4 +38,16 @@ export const SLEEP_HOST = connectorTool({
   surfaces: ["connector"],
 });
 
-export const HOST_TOOLS: readonly ConnectorTool[] = [SLEEP_HOST];
+export const HOST_TOOLS: readonly ConnectorTool[] = [
+  SLEEP_HOST,
+  connectorTool({
+    access: "read",
+    input: z.strictObject({}),
+    isHisOnly: true,
+    name: "read_storage_protection",
+    ownerAppOnly: "phoneOrMac",
+    run: () => readStorageProtection(),
+    says: "Checks disk protection for Life’s storage locations on {{owner}}'s computer, from {{owner}}'s phone or Mac app. Returns statuses only.",
+    surfaces: ["connector"],
+  }),
+];

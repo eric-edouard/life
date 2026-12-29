@@ -94,6 +94,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_connected_lives",
     "manage_connected_life",
     "sleep_host",
+    "read_storage_protection",
     "change_ai_account",
     "submit_request_for_owner",
     "request_owner_face_id",
@@ -201,6 +202,7 @@ const PHONE_KEYS: Record<string, string[]> = {
   delete_from_memory: ["refs", "said", "confirm"],
   fetch: ["id"],
   mint_pairing_code: [],
+  read_storage_protection: [],
   sleep_host: ["confirmed"],
   change_ai_account: [
     "act",
