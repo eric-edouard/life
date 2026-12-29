@@ -748,7 +748,7 @@ struct CardFullScreenView: View {
             $0.takes == .note
         }) {
             Field(
-                prompt: GlanceCopy.yourWords, text: $words
+                prompt: GlanceCopy.yourWords, text: $words, recoveryTarget: "card:\(ask.ref)"
             ) { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
             .disabled(
                 requestForOwner.unavailableProofReason(forOption: wordsOption.id, failedFileIDs: failedReviewFileIDs)

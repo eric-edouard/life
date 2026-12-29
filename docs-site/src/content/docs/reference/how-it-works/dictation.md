@@ -48,7 +48,7 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
 1. **Microphone input** (You): The owner taps or holds the microphone in the Ask Life field, a chat, or another text field of the iPhone app.
 
-   Two kinds of field exist. The large message fields, for Ask Life, chats and drafts, also keep a saved copy of the sound after a failure. Other fields, such as goals, instructions and searches, do not.
+   Both message fields (Ask Life, chats and drafts) and ordinary text fields (such as goals, instructions and card notes) keep a saved copy of the sound after a failure so you can tap Try again.
 
    A press shorter than 0.3 seconds starts a recording that goes on until the next tap. A longer press records while the button is held. Password fields have no microphone; take care with secrets spoken into other fields.
 
@@ -56,7 +56,7 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
    “Hey Life” is ignored while the microphone is open. The pendant still records as usual, and its speech can be transcribed like any other recording.
 
-   In the message fields the sound is also written to a file on the iPhone while the owner speaks. It is deleted when the words are in the field, when the owner discards it, or after 7 days. A crash or a lost connection therefore does not lose the speech. The file is not part of the iCloud backup.
+   While the owner speaks, the sound is also written to a file on the phone. It is deleted when the words are in the field, when the owner discards it, or after 7 days (both on disk and in memory). A crash or a lost connection therefore does not lose the speech. The file is not part of the iCloud backup.
 
    A recording under half a second is dropped. A phone call or the time limit ends the recording, and the words so far are still used.
 
@@ -116,11 +116,11 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
    Only a doubtful dictation arrives here, and only if the computer's Speech to text setting allows the cloud. In the mixed setting, only the parts in another language arrive.
 
-- **Failure and retry** (Phone): If neither the iPhone nor the computer gives words, the message field keeps the recording and offers Try again or Discard.
+- **Failure and retry** (Phone): If neither the phone nor the computer gives words, the field keeps the recording and offers Try again or Discard.
 
-   The iPhone waits at most 120 seconds. Then it shows the problem, keeps the sound, and tries the same recording again when the owner taps Try again.
+   The phone waits at most 120 seconds. Then it shows the problem, keeps the sound, and tries the same recording again when the owner taps Try again.
 
-   In message fields the sound also survives a restart of the app. It is offered again only in the same chat, and is never sent by itself. Small fields keep it only while they are open.
+   The saved sound also survives a restart of the app or re-pairing. It is offered again only in the same field or chat, and is never sent by itself.
 
 Privacy and security: [Hey Life and dictation](../../ask-life/hey-life-and-dictation.md#privacy-and-security).
 

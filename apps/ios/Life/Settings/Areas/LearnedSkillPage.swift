@@ -67,7 +67,8 @@ internal struct LearnedSkillPage: View {
                 label: "Skill",
                 text: $draft,
                 axis: .vertical,
-                focused: $focused
+                focused: $focused,
+                recoveryTarget: "skill:\(id)"
             )
             .composerGlassRow()
             .padding(.vertical, Metrics.Spacing.s)
