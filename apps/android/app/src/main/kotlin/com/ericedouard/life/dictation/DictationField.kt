@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -104,6 +105,7 @@ fun DictationMicKey(
 
     val isActive = state.phase == Dictation.Phase.Starting || state.phase == Dictation.Phase.Listening
     val isWriting = state.phase == Dictation.Phase.Writing
+    val micSemantics = dictationMicSemantics(state.phase)
     val brand = Brand.current
     val containerColor = when {
         isWriting -> brand.card.copy(alpha = 0.38f)
@@ -124,8 +126,10 @@ fun DictationMicKey(
             .size(48.dp)
             .semantics {
                 role = Role.Button
-                contentDescription = if (isActive) "Stop dictation" else "Dictate"
-                if (!isWriting) {
+                contentDescription = micSemantics.contentDescription
+                if (micSemantics.isDisabled) {
+                    disabled()
+                } else {
                     onClick {
                         apply(if (isActive) DictationPress.Act.Stop else DictationPress.Act.Start)
                         true
@@ -268,6 +272,21 @@ fun DictationStatusBar(
         }
     }
 }
+
+/** Accessibility label and disabled state for [DictationMicKey]: disabled while writing so TalkBack announces it. */
+internal data class DictationMicSemantics(
+    val contentDescription: String,
+    val isDisabled: Boolean,
+)
+
+internal fun dictationMicSemantics(phase: Dictation.Phase): DictationMicSemantics = DictationMicSemantics(
+    contentDescription = if (phase == Dictation.Phase.Starting || phase == Dictation.Phase.Listening) {
+        "Stop dictation"
+    } else {
+        "Dictate"
+    },
+    isDisabled = phase == Dictation.Phase.Writing,
+)
 
 /** Plain, pendant- and server-free error copy for composer dictation failures. */
 internal fun composerDictationProblemLine(problem: Dictation.Problem): String = when (problem) {

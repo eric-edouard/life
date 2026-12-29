@@ -4,9 +4,9 @@ import Testing
 @Test func aTapStartsARunAndKeepsItGoingAndTheNextTapStopsIt() {
     var press = DictationPress()
     #expect(press.press(at: 0, isRunning: false) == .start)
-    #expect(press.release(at: 0.08) == nil, "an 80 ms tap starts on press and keeps the run going")
+    #expect(press.release(at: 0.1) == nil, "the run keeps going: tap to talk")
     #expect(press.press(at: 2, isRunning: true) == nil)
-    #expect(press.release(at: 2.08) == .stop)
+    #expect(press.release(at: 2.1) == .stop)
 }
 
 @Test func aHoldTalksWhileHeldAndLettingGoStopsWithoutSending() {

@@ -787,15 +787,13 @@ struct RootView: View {
                 AgentWorkPillSlot(under: page?.what, isAsking: isAsking)
             }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
-            if hasComposer {
-                askField
-                    .environment(
-                        \.isTopLayer,
-                        page.map { door.isTopLayer($0.id, in: $0.tab) } ?? door.isRootVisible(.life)
-                    )
-            }
+            if hasComposer { askField }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
+        .environment(
+            \.isTopLayer,
+            page.map { door.isTopLayer($0.id, in: $0.tab) } ?? door.isRootVisible(.life)
+        )
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
     }

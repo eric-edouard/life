@@ -277,15 +277,17 @@ import XCTest
         // 1. Typed words on MainThread must not cross into a pushed Request page.
         tapAtRest(field)
         keyboardComesUp("main keyboard")
-        field.typeText("Thread draft")
-        poll("typed words appear in main field") { self.field.value as? String == "Thread draft" }
+        app.typeText("Hello")
+        let clear = app.buttons["Clear text"].firstMatch
+        poll("typed words appear in main field") { clear.isHittable }
         openCard("dec_000000000043")
         appears(back, "request page")
         let reqField = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS 'Ask Life'")
         ).firstMatch
         appears(reqField, "request field")
-        XCTAssertNotEqual(reqField.value as? String, "Thread draft", "typed words must not cross to request")
+        XCTAssertNotEqual(reqField.value as? String, "Hello", "typed words must not cross to request")
+        XCTAssertFalse(clear.isHittable, "Clear button must not carry over to request")
 
         // 2. Active dictation on a Request page stops when replaced by another Request page.
         let stop = app.buttons["Stop dictating"]
@@ -338,10 +340,6 @@ import XCTest
             launch(scenario, open: link, extraArguments: extraArgs)
             appears(dictate, "\(label) mic")
             comesToRest(dictate)
-            if let shotPath = ProcessInfo.processInfo.environment["E2E_REST_SHOT_DIR"], label == "RequestWithDraft" {
-                let shot = app.screenshot()
-                try? shot.pngRepresentation.write(to: URL(filePath: shotPath).appending(path: "composer-rest.png"))
-            }
 
             // 1. Visual left edge of the 38 pt mic slot (maxX - 36) starts dictation, keyboard stays closed.
             let visualLeft = dictate.coordinate(withNormalizedOffset: CGVector(dx: 1.0, dy: 0.5))

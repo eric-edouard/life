@@ -89,61 +89,34 @@ final class DictationCapture {
             mic: try MicCapture(encoding: encoding, journalURL: journalURL, capMillis: capMillis),
             start: start,
             opened: opened, cap: cap, ended: ended)
-        // Overlap the quiet-stretch write (#802) with AVAudioSession activation; both finish before the mic opens.
-        let overlapAt = Date.now
-        async let quietWrite: Int = {
-            try await library.setQuiet(
-                .dictation, capture.stretch(until: start.advanced(by: capMillis)), open: true)
-            return Self.ms(from: overlapAt)
-        }()
-        async let audioLease: (AudioSessionOwner.Lease, Int) = {
-            let lease = try await AudioSessionOwner.shared.takeAsync(.recording) { [weak capture] in
-                capture?.stopOnItsOwn()
-            }
-            return (lease, Self.ms(from: overlapAt))
-        }()
-        let quietMs: Int
+        stepAt = .now
+        try await library.setQuiet(
+            .dictation, capture.stretch(until: start.advanced(by: capMillis)), open: true)
+        let quietMs = Self.ms(from: stepAt)
+        sync?.dictation = ObjectIdentifier(capture)
         let sessionMs: Int
         let engineMs: Int
         do {
-            let quietResult: Result<Int, any Error>
-            do {
-                quietResult = .success(try await quietWrite)
-            } catch {
-                quietResult = .failure(error)
-            }
-            let leaseResult: Result<(AudioSessionOwner.Lease, Int), any Error>
-            do {
-                leaseResult = .success(try await audioLease)
-            } catch {
-                leaseResult = .failure(error)
-            }
-            switch (quietResult, leaseResult) {
-            case (.failure(let error), .success((let lease, _))):
-                await AudioSessionOwner.shared.releaseAsync(lease)
-                throw error
-            case (.failure(let error), .failure):
-                throw error
-            case (.success, .failure(let error)):
-                sync?.dictation = ObjectIdentifier(capture)
-                do { _ = try await capture.finish() } catch { /* surface the session error */  }
-                throw error
-            case (.success(let qMs), .success((let lease, let sMs))):
-                quietMs = qMs
-                sessionMs = sMs
-                capture.lease = lease
-                sync?.dictation = ObjectIdentifier(capture)
-            }
             try Task.checkCancellation()
             guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
             stepAt = .now
+            capture.lease = try await AudioSessionOwner.shared.takeAsync(.recording) { [weak capture] in
+                capture?.stopOnItsOwn()
+            }
+            sessionMs = Self.ms(from: stepAt)
+            // If an interruption (call, Siri, playback) landed between taking the lease and starting the engine,
+            // `stopOnItsOwn` already began closing — never open the microphone with nobody left to stop it.
+            guard capture.closing == nil else { throw CancellationError() }
+            stepAt = .now
             try await capture.mic.startAsync { [weak capture] in capture?.stopOnItsOwn() }
             engineMs = Self.ms(from: stepAt)
+            if capture.closing != nil {
+                capture.mic.halt()
+                throw CancellationError()
+            }
         } catch {
-            if capture.lease != nil || sync?.dictation == ObjectIdentifier(capture) {
-                do { _ = try await capture.finish() } catch {
-                    // The start's own error is the one worth throwing.
-                }
+            do { _ = try await capture.finish() } catch {
+                // The start's own error is the one worth throwing.
             }
             throw error
         }

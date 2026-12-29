@@ -745,3 +745,16 @@ extension Array {
     #expect(preview.count > 200_000 && preview.count - shared < 4_000)
     #expect(final.count - shared < 8_000)
 }
+
+@MainActor @Test func audioSessionInterruptionAfterTakeAsyncNotifiesHolderAndReleasesLease() async throws {
+    let owner = AudioSessionOwner { _ in }
+    var endedCount = 0
+    let lease = try await owner.takeAsync(.recording) { endedCount += 1 }
+    #expect(owner.isRecording)
+    owner.sessionBecameInactive(byApp: false)
+    #expect(endedCount == 1)
+    #expect(!owner.isRecording)
+    // A subsequent release of the already-interrupted lease is a safe no-op.
+    await owner.releaseAsync(lease)
+    #expect(!owner.isRecording)
+}
