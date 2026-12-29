@@ -10,6 +10,7 @@ import {
   runPackagedOnboarding,
 } from "../e2e/packaged-onboarding";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import { finderLayout } from "./finder-layout";
 
 // Release DMG gate (M5): mounts the exact signed/notarized `Life-<version>.dmg` read-only without modifying it,
 // verifies `/Applications` symlink, signature/Gatekeeper/stapled ticket on both the DMG and copied `Life.app`,
@@ -256,6 +257,7 @@ export async function checkMacDmg(
     "hdiutil",
     "attach",
     "-nobrowse",
+    "-noautoopen",
     "-readonly",
     "-plist",
     dmgPath,
@@ -263,6 +265,7 @@ export async function checkMacDmg(
   const mountDir = parseHdiutilMountPoint(plist);
   try {
     const { appPath } = verifyDmgVolumeLayout(mountDir);
+    await finderLayout("check", mountDir);
     process.stdout.write(
       `dmg: mounted at ${mountDir} with /Applications symlink\n`
     );
