@@ -818,7 +818,7 @@ struct RootView: View {
         }
         guard case .ask(let presentation) = page else { return nil }
         return switch presentation.kind {
-        case .ref(let id, _, _), .evidence(let id, _, _): id
+        case .ref(let id, _, _), .evidence(let id, _, _): cards.latestRef(from: id)
         default:
             cards.openedAsk(for: presentation.id)
                 ?? (fallbackAskPages.isEmpty ? nil : cards.openRef(onTop: fallbackAskPages))
