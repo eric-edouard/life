@@ -23,6 +23,10 @@ export const TURNED_AWAY =
 export const PARTLY_UNCONFIRMED =
   "some words in this request may have been said by someone near him, so Life waits for his own Send on the card.";
 
+/** Why a message asked during a live voice conversation waits for his own Send (`sendHoldOf`). */
+export const LIVE_VOICE_HELD =
+  "this request was heard over a live voice microphone open to the room, so Life waits for his own Send on the card.";
+
 /** Why a send on his ask waits for his own Send after all, else undefined. */
 export type HeldNow = () => string | undefined;
 
