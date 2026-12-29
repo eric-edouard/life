@@ -889,5 +889,33 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         {}
       )
     ).toStrictEqual(["limit", "cursor"]);
+
+    // 5. Mutated dict extraction unions initial literal keys + assignments, ignores `==`, and stays unresolved on unknown initializers.
+    const withInitKey = lifeApi.replace(
+      "var arguments: [String: String] = [:]",
+      'var arguments: [String: String] = ["unsupportedInitial": "x"]\n        _ = arguments["notAssigned"] == "y"'
+    );
+    expect(withInitKey).not.toBe(lifeApi);
+    const mutatedChatPayload = extractLifeApiCallArgs(
+      withInitKey,
+      swiftSources
+    ).find((p) => p.tool === "read_chat_notification");
+    expect(mutatedChatPayload?.argKeys.toSorted()).toStrictEqual([
+      "chat",
+      "pushId",
+      "unsupportedInitial",
+    ]);
+
+    const withUnknownInit = lifeApi.replace(
+      "var arguments: [String: String] = [:]",
+      "var arguments = baseArguments"
+    );
+    const unresolvedChatPayload = extractLifeApiCallArgs(
+      withUnknownInit,
+      swiftSources
+    ).find((p) => p.tool === "read_chat_notification");
+    expect(unresolvedChatPayload?.uncovered).toStrictEqual([
+      'unresolved client.call("read_chat_notification", arguments)',
+    ]);
   });
 });
