@@ -28,7 +28,8 @@ public struct DictationRun: Sendable {
 public final class Dictation {
     public enum Phase: Equatable { case rest, starting, listening, writing }
 
-    /// Which field it is in: only a composer keeps a recording that brought no words.
+    /// Which field it is in: both message fields and ordinary `.field` inputs keep non-sending empty/failed
+    /// recordings for Retry, while only `.field` allows an armed empty Send.
     public enum Target: Sendable { case composer, field }
 
     /// What a recording says, and who heard it.

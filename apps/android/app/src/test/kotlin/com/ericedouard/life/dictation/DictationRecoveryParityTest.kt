@@ -18,7 +18,8 @@ class DictationRecoveryParityTest {
 
     @Test fun chatDictationRecoversOnlyInItsOwnChatAfterRepairing() {
         val dir = createTempDirectory("dictation-repair-").toFile()
-        val scope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        val dispatcher = UnconfinedTestDispatcher()
+        val scope = CoroutineScope(dispatcher + SupervisorJob())
         try {
             val store = DictationRecoveryStore(dir)
             val pcm = ByteArray(32_000) { 0x2A }
@@ -38,7 +39,7 @@ class DictationRecoveryParityTest {
                 nowMs = { 1_000L },
             )
             engine.configure(Dictation.Target.Composer, suspending = false)
-            val host = DictationHost(engine, scope)
+            val host = DictationHost(engine, scope, ioDispatcher = dispatcher)
 
             // Start and fail a dictation in chat:1.
             host.focus(ComposerOwner.Chat("chat:1"), recoveryTarget = "chat:1", destination = "chat:1")

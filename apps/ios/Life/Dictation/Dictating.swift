@@ -62,6 +62,9 @@ struct Dictating: ViewModifier {
                 restorePendingRecovery()
             }
             .onChange(of: recoveryTarget) {
+                if run.dictation.phase == .rest {
+                    run.suspend(clearProblem: true)
+                }
                 run.dictation.recoveryStore = recoveryTargetKey != nil ? .shared : nil
                 run.dictation.recoveryTarget = recoveryTargetKey
                 if run.dictation.phase == .rest {
