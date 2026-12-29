@@ -1,0 +1,138 @@
+{
+  "earlier": null,
+  "version": "reply-header-2",
+  "items": [
+    {
+      "at": "2026-11-18T09:58:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:58:00.000Z",
+        "clips": [],
+        "context": "Nora asked for the signed plan. It is attached.",
+        "deadline": null,
+        "draft": {
+          "channel": "mail",
+          "from": "sam@example.test",
+          "to": "Nora Keller <nora@example.test>",
+          "subject": "Garden plan, signed",
+          "recent": [
+            {
+              "at": "2026-11-18T09:40:00.000Z",
+              "sender": {
+                "kind": "person",
+                "name": "Nora",
+                "ref": "person:nora"
+              },
+              "text": "Could you send me the signed plan before Friday?"
+            }
+          ],
+          "text": "Hello Nora,\n\nHere is the signed garden plan. The two changes we talked about are on page 3.\n\nTell me if anything is missing.\n\nSam",
+          "files": [
+            {
+              "id": "file_1",
+              "name": "garden-plan.pdf",
+              "size": 184320,
+              "mime": "application/pdf"
+            }
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [
+          {
+            "ref": "person:nora",
+            "name": "Nora",
+            "kind": "person",
+            "line": "A friend",
+            "picture": null
+          }
+        ],
+        "links": [],
+        "matter": {
+          "id": "matter_cabin",
+          "name": "Plan autumn cabin trip"
+        },
+        "onMatters": [
+          {
+            "id": "matter_cabin",
+            "name": "Plan autumn cabin trip"
+          }
+        ],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": ["Shorter"],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Nora",
+            "outgoing": true,
+            "takes": null
+          },
+          {
+            "id": "discard",
+            "label": "Don’t send",
+            "discards": true,
+            "takes": null
+          },
+          {
+            "id": "wait",
+            "label": "Later",
+            "role": "put-off",
+            "takes": null
+          },
+          {
+            "id": "no_reply",
+            "label": "No reply needed",
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "recommended": "send",
+        "replaces": null,
+        "pushId": "push-dec_000000000061",
+        "question": "Send Nora the mail?",
+        "ref": "dec_000000000061",
+        "title": "Send the garden plan to Nora",
+        "networkIdentity": null,
+        "isWaitingOnOwner": true,
+        "cardVersion": "0000000000000061"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000061",
+      "state": "needs_you"
+    },
+    {
+      "about": {
+        "kind": "mail",
+        "line": "Draft mail",
+        "ref": "dec_000000000061",
+        "title": "Send the garden plan to Nora"
+      },
+      "answer": "Sam gets it instead.",
+      "answeredAt": "2026-11-18T10:00:00.000Z",
+      "askKey": "@askKey",
+      "at": "2026-11-18T10:00:00.000Z",
+      "error": null,
+      "files": [],
+      "follows": null,
+      "handed": [],
+      "id": 901,
+      "kind": "entry",
+      "reactions": [],
+      "refs": [],
+      "timeZone": "UTC",
+      "words": "Send it to Sam instead"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "His words from a request's page: the bubble in the thread names the request and opens it, and still does once Life has recorded them",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/request_page_mail.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/request_page_reply.json"
+      }
+    }
+  ],
+  "text": "Sam gets it instead.",
+  "items": []
+}

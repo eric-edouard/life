@@ -33,15 +33,15 @@ perf now is great"): no layout pass added per frame or per token.
 Reviewed 29 Dec 2026 (reshape); every blocker is folded in below.
 
 ### 1. Reply header
-- Wire: his entry gains `about: { ref, title, kind, state? }`, only when its stored `screen` has both `open` and `title` and
-  `open` is a request or a matter; `words` is then `hisOwnWordsOf`. `threadPageSql` reads `screen`. Title and state come from
-  the requests (`all`) and matters the page already loads. No new read, no new stored data.
-- Never leaks: a request or matter he deleted or hid gives no `about` and no title in `words`. The Lock Screen read
-  (`readPushIdConversation`) clears it with the rest.
-- The phone draws it at once from the entry's own `screen`, at the height it keeps after. His pending words keep their
-  prefix (a retry must match them); only what is drawn strips it.
-- One view per platform in the bubble, a button of at least 44 pt opening through the existing door. Files with no words
-  keep the bubble for it. Gone: same row, not tappable, no ↗.
+- Wire: his entry gains `about: { kind, line, ref, title }`, read from its stored `screen`, when `words` carry the
+  "About <title>" prefix or `open` is a matter or a known request. `words` stay as stored: a retry, a copy to edit and the
+  search match them, and only the drawing strips the prefix. The title is the one he saw, so the bubble's height never
+  changes. The state comes from the requests and matters the page already loads. No new read, no new stored data.
+- Never leaks: a request, matter or person he deleted or hid gives no `about`, and its title goes from `words`. The Lock
+  Screen read (`readPushIdConversation`) clears it with the rest.
+- The phone draws it at once from the entry's own `screen`, at the height it keeps after.
+- One view per platform in the bubble, a button of at least 44 pt opening through the existing door, which already
+  says when a page is closed. Files with no words keep the bubble for it.
 
 ### 2. Order
 - One rule: **each message holds its own answer.** No new rows, nothing split on the phone, and the code that moves a

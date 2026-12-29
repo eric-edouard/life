@@ -313,6 +313,45 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    /// What his words were about, over them in his bubble (glossary, "reply header"): Life's own words for it, with
+    /// what opens it. None for a plain ask, or once he deleted or hid it.
+    public struct About: Codable, Sendable, Equatable {
+        public enum Kind: String, UnknownTolerant, Codable, Sendable {
+            case mail, matter, message, person, request, unknown
+
+            /// Life's line for it while nothing came of it yet, drawn until Life's record says how it stands.
+            var line: String {
+                switch self {
+                case .mail: "Draft mail"
+                case .message: "Draft message"
+                case .matter: "Matter"
+                case .person: "Person"
+                case .request, .unknown: "Request"
+                }
+            }
+        }
+        public let kind: Kind
+        public let line: String
+        public let ref: String
+        public let title: String
+
+        public init(_ kind: Kind, ref: String, title: String) {
+            (self.kind, self.line, self.ref, self.title) = (kind, kind.line, ref, title)
+        }
+
+        /// His words as they go to Life, which has no bubble to read the title from.
+        public func told(_ words: String) -> String {
+            words.isEmpty ? "About \(title)" : "About \(title): \(words)"
+        }
+
+        /// His own words, without the title the header shows.
+        public func own(_ words: String) -> String {
+            if words == told("") { return "" }
+            let prefix = "About \(title): "
+            return words.hasPrefix(prefix) ? String(words.dropFirst(prefix.count)) : words
+        }
+    }
+
     /// Structured metadata for an answer Life gave a peer's Life directly (`peer-tools.ts`).
     public struct PeerDirect: Codable, Sendable, Equatable {
         public let peerId: String
@@ -582,6 +621,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var reminder: Reminder?
     /// Those an answer set, changed, stopped or lists.
     public var reminders: [Reminder]?
+    public var about: About?
     /// Structured metadata for a direct peer answer (`peer_direct`).
     public var peerDirect: PeerDirect?
     /// Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`).

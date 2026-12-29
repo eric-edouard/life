@@ -256,7 +256,8 @@ struct ThreadView: View, Equatable {
                 let questionWords = entry.voiceExchange?.heard ?? entry.words
                 VStack(alignment: .trailing, spacing: 0) {
                     ThreadTurnQuestion(
-                        words: questionWords, spoken: entry.spoken, isFromPendant: isAcceptedVoice,
+                        words: entry.about?.own(questionWords) ?? questionWords, about: entry.about, spoken: entry.spoken,
+                        isFromPendant: isAcceptedVoice,
                         files: entry.files ?? [],
                         answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
                         state: entry.phase == .waiting

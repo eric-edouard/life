@@ -199,6 +199,8 @@ data class WireEntry(
     val reminders: List<Reminder> = emptyList(),
     /** Durable receipt of confirmed writes on this entry (`MemoryReceipt`, row A080). */
     val memoryReceipt: MemoryReceipt? = null,
+    /** What his words were about: the header over them in his bubble. */
+    val about: About? = null,
     /** Structured metadata for a direct peer answer (`peer_direct`). */
     val peerDirect: PeerDirect? = null,
     /** Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`). */
@@ -220,6 +222,29 @@ data class WireEntry(
     val ownerReaction: String? get() = reactions.lastOrNull { it.by == "owner" }?.with?.takeIf { it.isNotEmpty() }
 
     @Serializable data class Reaction(val by: String, val with: String, val at: WireInstant? = null)
+
+    /** What his words were about (glossary, "reply header"): what it is, its state in Life's words, and what opens it. None
+     * for a plain ask, or once he deleted or hid it. */
+    @Serializable data class About(val kind: String, val line: String, val ref: String, val title: String) {
+        /** His own words, without the title the header shows. */
+        fun own(words: String): String = if (words == "About $title") "" else words.removePrefix("About $title: ")
+
+        companion object {
+            /** The header this phone draws from his tap on, until Life's record says how it stands. */
+            fun of(screen: AskedFrom?, card: (String) -> RequestThreadItem?): About? {
+                val (ref, title) = (screen?.open ?: return null) to (screen.title ?: return null)
+                val draft = card(ref)?.requestForOwner?.draft
+                val (kind, line) = when {
+                    ref.startsWith("matter_") -> "matter" to "Matter"
+                    ref.startsWith("person:") -> "person" to "Person"
+                    draft == null -> "request" to "Request"
+                    draft.isMail -> "mail" to "Draft mail"
+                    else -> "message" to "Draft message"
+                }
+                return About(kind, line, ref, title)
+            }
+        }
+    }
 
     @Serializable data class HostUpdateNotice(val target: String)
 

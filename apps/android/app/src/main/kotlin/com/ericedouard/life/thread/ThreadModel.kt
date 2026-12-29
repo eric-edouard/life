@@ -897,10 +897,11 @@ class ThreadModel(
         removeQueuedId: String? = null,
     ): String? {
         val api = current() ?: return null
+        val context = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) }
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
             words = words, files = files, key = key, matter = matter, continues = continues,
-            screen = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) },
+            screen = context, about = WireEntry.About.of(context) { page?.card(it) },
             answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
         )
         suggestion = null
@@ -921,7 +922,12 @@ class ThreadModel(
         if (asks.none { it.id == row }) {
             val entry = failed.entry ?: return
             change { it.copy(retiredEntries = it.retiredEntries + entry) }
-            ask(failed.words, matter = failed.matter, files = failed.files, key = keyAgain(failed))
+            val about = failed.about
+            ask(
+                about?.own(failed.words) ?: failed.words,
+                from = about?.let { AskedFrom(open = it.ref, tab = THREAD_TAB, title = it.title) } ?: AskedFrom(tab = THREAD_TAB),
+                matter = failed.matter, files = failed.files, key = keyAgain(failed),
+            )
             return
         }
         // A question's key may be another phone's answer, which stays.

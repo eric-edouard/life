@@ -23,6 +23,7 @@ struct RootView: View {
     }
 
     private struct OverlayContext {
+        var kind = ThreadWireEntry.About.Kind.request
         let ref: String
         let title: String
         let matter: String?
@@ -718,6 +719,7 @@ struct RootView: View {
                     isAccessibility ? shortAsk : "Ask Life about this…"
                 }
             return OverlayContext(
+                kind: ownerRequest?.draft.map { $0.isMail ? .mail : .message } ?? .request,
                 ref: ref,
                 title: title,
                 matter: ownerRequest?.conversationMatter,
@@ -733,6 +735,7 @@ struct RootView: View {
                     isAccessibility ? shortAsk : "Ask or tell Life about this"
                 }
             return OverlayContext(
+                kind: .matter,
                 ref: presentation.matterId,
                 title: title,
                 matter: presentation.matterId,
@@ -742,6 +745,7 @@ struct RootView: View {
             guard person[presentation.ref].value != nil else { return nil }
             let title = presentation.name ?? parties.byRef[presentation.ref]?.name ?? "this person"
             return OverlayContext(
+                kind: .person,
                 ref: presentation.ref,
                 title: title,
                 matter: nil,
@@ -1305,7 +1309,8 @@ struct RootView: View {
         let sent =
             if let about {
                 thread.tell(
-                    about: about.ref, titled: about.title, matter: about.matter, words, files: files, input: input)
+                    about: .init(about.kind, ref: about.ref, title: about.title), matter: about.matter, words,
+                    files: files, input: input)
             } else {
                 thread.ask(words, files: files, screen: sentFrom, input: input)
             }
