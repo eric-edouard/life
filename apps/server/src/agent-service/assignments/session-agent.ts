@@ -1,10 +1,11 @@
 import {
-  shortMatterTitleOf,
+  heldMattersOf,
   withSinceOf,
 } from "../../agent-service-reads/agent-label";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
+  otherMatterCountOf,
   runSelectionOf,
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
@@ -53,16 +54,19 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 
 /**
  * A session's title (the runtime tags it as Life's): a standing role's name; for a worker its name and `matterTitle`, the title of
- * the matter its turn works on, whichever it has, else "Worker", then the day it was created (`withSinceOf`).
+ * the matter its turn works on ("+2" for the other matters it holds), whichever it has, else "Worker", then the day it was created (`withSinceOf`).
  */
 export function sessionTitleOf(
   a: Pick<AgentRow, "created_at" | "name" | "role">,
-  matterTitle?: string
+  matterTitle?: string,
+  otherMatters = 0
 ): string {
   if (a.role !== null) {
     return a.name ?? ROLE_NAMES[a.role];
   }
-  const parts = [a.name, shortMatterTitleOf(matterTitle)].filter(Boolean);
+  const parts = [a.name, heldMattersOf(matterTitle, otherMatters)].filter(
+    Boolean
+  );
   return withSinceOf(parts.join(" · ") || "Worker", a);
 }
 
@@ -154,11 +158,11 @@ export function sessionAgentFor(
   a: AgentRow,
   start: SessionStart = { session: a.session }
 ): SessionAgent {
-  const scope = readScopeOfMatter(
+  const matterId =
     start.assignmentId !== undefined && start.assignmentId !== ""
       ? assignmentOf(db, start.assignmentId)?.matter_id
-      : undefined
-  );
+      : undefined;
+  const scope = readScopeOfMatter(matterId);
   const selection = runSelectionOf(a, scope, { db, id: a.id });
   const since = requestedWorkSince();
   const isOtherWork =
@@ -228,7 +232,8 @@ export function sessionAgentFor(
           : rulesOf(profile, isOwnLife()),
     title: sessionTitleOf(
       a,
-      a.role ? undefined : readAssignmentMatterTitle(db, start.assignmentId)
+      a.role ? undefined : readAssignmentMatterTitle(db, start.assignmentId),
+      otherMatterCountOf(db, a.id, matterId)
     ),
   };
 }

@@ -223,6 +223,19 @@ export const openAssignmentsOf = (db: Database, id: string) =>
     )
     .all(id);
 
+/** How many matters agent `id` holds open besides `matterId`: the "+2" of its label and its session's title. */
+export function otherMatterCountOf(
+  db: Database,
+  id: string,
+  matterId: string | null | undefined
+): number {
+  const held = new Set(
+    openAssignmentsOf(db, id).flatMap((s) => s.matter_id ?? [])
+  );
+  held.delete(matterId ?? "");
+  return held.size;
+}
+
 /** Agent `agent`'s own open assignment (no matter_id and no anchors), the first opened: where its role's work goes. */
 export const ownAssignmentOf = (db: Database, agent: string) =>
   db
