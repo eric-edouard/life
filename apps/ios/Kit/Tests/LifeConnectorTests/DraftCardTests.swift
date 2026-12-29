@@ -417,12 +417,13 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(openBar == .partlySent("3 of 4 sent. Lena wrote again."))
     #expect(openBar.controls == [.send])
     let notSentBar = DraftBarState.of(
-        action: .failed(ActionFailure(reason: "Offline", retry: .allowed)), tapped: "send", send: "send",
+        action: .failed(ActionFailure(reason: "Offline", retry: .allowed), steps: []), tapped: "send", send: "send",
         isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
     #expect(notSentBar == .notSent("Offline"))
     #expect(notSentBar.controls.contains(.tryAgain))
     let unsureBar = DraftBarState.of(
-        action: .failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true)), tapped: "send", send: "send",
+        action: .failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true), steps: []), tapped: "send",
+        send: "send",
         isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
     #expect(unsureBar == .mayHaveGone)
     #expect(unsureBar.controls == [.check])
@@ -497,8 +498,8 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         ]}
         """
     let read = try JSONDecoder.wire.decode(ThreadRead.self, from: Data(readJson.utf8))
-    let cards = ThreadRequests(readStore: ReadStore<ThreadRead>())
-    cards.read = .loaded(read)
+    let cards = ThreadRequests(cache: nil)
+    cards.read.apply(.succeeded(read, Date(timeIntervalSince1970: 100)))
 
     // 1. Relaunch (zero local memory): latestRef follows to rem1, chain derives B1+B2, threadRows shows rem1 ONCE (root hidden).
     #expect(cards.latestRef(from: "dec_root") == "dec_rem1")

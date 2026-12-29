@@ -605,7 +605,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// Returns a copy with its draft words replaced (e.g. preserving hand edits when building a local remainder).
     public func withEditedDraft(_ words: [String]) -> Self {
         var copy = self
-        if let draft { copy.draft = Draft(draft, edited: words) }
+        if let draft { copy.draft = Draft(draft, edited: words.map { .init(text: $0, translation: nil) }) }
         return copy
     }
 
@@ -615,7 +615,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         copy.ref = ref
         copy.cardVersion = cardVersion
         copy.remainderOf = self.ref
-        if let draft { copy.draft = Draft(draft, edited: unsent) }
+        if let draft { copy.draft = Draft(draft, edited: unsent.map { .init(text: $0, translation: nil) }) }
         return copy
     }
 
