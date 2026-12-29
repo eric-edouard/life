@@ -157,12 +157,10 @@ class GoldenFlowsE2ETest {
             relaunch()
             see("That is all.")
             see("1 new message")
-            // Above what his agents are on, never over it.
-            assertTrue(
-                "the pill stands clear of the agents' one",
-                device.wait(Until.findObject(By.text("1 new message")), WAIT_MILLIS).visibleBounds.bottom <=
-                    device.wait(Until.findObject(By.desc("2 agents working")), WAIT_MILLIS).visibleBounds.top,
-            )
+            // Over the field, and what his agents are on up in the session pill: neither covers the other.
+            val news = find(By.text("1 new message"), "1 new message").visibleBounds
+            assertTrue("the pill stands clear of the field", news.bottom <= find(By.clazz("android.widget.EditText"), "the field").visibleBounds.top)
+            assertTrue("his agents stand at the top", find(By.descEndsWith("2 agents working"), "2 agents working").visibleBounds.bottom < news.top)
             // Away with the pill up: nothing is read meanwhile.
             device.pressHome()
             Thread.sleep(1_500)
