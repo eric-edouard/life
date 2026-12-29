@@ -37,12 +37,6 @@ data class SetupWalk(
         Absent,
     }
 
-    // A saved computer page is only a cursor from an earlier walk, never an invitation to repeat it.
-    private val phonePages = listOf(
-        SetupPage.Health, SetupPage.Notifications, SetupPage.Place,
-        SetupPage.Pendant, SetupPage.Voice, SetupPage.RecordingPrivacy,
-    )
-
     fun standing(page: SetupPage): Standing = when (page) {
         SetupPage.Awake -> of("power")
         SetupPage.Backup -> of("backup")
@@ -70,11 +64,15 @@ data class SetupWalk(
 
     /** The next page still to do after `page` (wrapping around), skipping `later`. Null: only the day finale is left. */
     fun next(after: SetupPage?, later: Set<SetupPage>): SetupPage? {
-        val all = phonePages
+        val all = SetupPage.phonePages
         val from = after?.let { all.indexOf(it) + 1 } ?: 0
         val ordered = all.subList(from, all.size) + all.subList(0, from)
         return ordered.firstOrNull { it != after && it !in later && standing(it) == Standing.Open }
     }
+
+    /** Where an interrupted walk comes back: its saved phone page if still to do, else the next one. */
+    fun resume(saved: SetupPage, later: Set<SetupPage>): SetupPage? =
+        if (saved.isPhonePage && saved !in later && standing(saved) == Standing.Open) saved else next(saved, later)
 
     /** The sources the computer may read now and doesn't: what the past page offers, ticked. */
     val offeredSources: List<Integration>
@@ -94,9 +92,13 @@ data class SetupWalk(
             return shown.filter { it.isSetupBegun } + shown.filter { !it.isSetupBegun }
         }
 
-    /** The pages the day at the end shows: all except those that don't exist here. */
+    /** The pages the top progress track shows: phone pages that exist here. */
+    val phoneDayPages: List<SetupPage>
+        get() = SetupPage.phonePages.filter { standing(it) != Standing.Absent }
+
+    /** The pages the day at the end shows: phone pages plus the computer's moments, read-only, when known. */
     val dayPages: List<SetupPage>
-        get() = phonePages.filter { standing(it) != Standing.Absent }
+        get() = SetupPage.entries.filter { standing(it) != Standing.Absent }
 
     private val steps: List<ListedSetupStep>
         get() = (list as? StepList.Steps)?.items.orEmpty()

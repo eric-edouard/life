@@ -44,6 +44,15 @@ struct SetupWalkTests {
 
     private func open(_ walk: SetupWalk) -> [SetupPage] { SetupPage.allCases.filter { walk.standing($0) == .open } }
 
+    /// Regression case: ios-settings-phone-setup-row. Settings offers only this phone's own open pages.
+    @Test func settingsOffersWhatIsLeftOnThisPhone() throws {
+        #expect(try walk(steps(["power": .needed])).phoneLeft.isEmpty)
+        var facts = Self.phone
+        facts["health"] = false
+        facts["location"] = nil
+        #expect(try walk(steps(), phone: facts).phoneLeft == [.health])
+    }
+
     @Test func nothingDoneAtTheComputerIsAskedAgain() throws {
         #expect(try open(walk(steps())).isEmpty)
         #expect(try walk(steps()).next(after: nil, later: []) == nil)

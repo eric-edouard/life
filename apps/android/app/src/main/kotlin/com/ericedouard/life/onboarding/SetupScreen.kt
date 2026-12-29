@@ -146,20 +146,14 @@ fun SetupScreen(app: App) {
         isResuming = true
         reread()
         val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations, app.store.reportedPendant.state.value)
-        val landed: DayStage = if (saved in currentWalk.dayPages && currentWalk.standing(saved) == SetupWalk.Standing.Open && saved !in setup.laterSetupPages) {
+        val resumed = currentWalk.resume(saved, setup.laterSetupPages)
+        val landed: DayStage = if (resumed != null) {
             visited.clear()
-            visited += saved
-            DayStage.Moment(saved)
+            visited += resumed
+            setup.stands(resumed)
+            DayStage.Moment(resumed)
         } else {
-            val next = currentWalk.next(saved, setup.laterSetupPages)
-            if (next != null) {
-                visited.clear()
-                visited += next
-                setup.stands(next)
-                DayStage.Moment(next)
-            } else {
-                DayStage.Finale
-            }
+            DayStage.Finale
         }
         setup.dayStage = landed
         flow.reset(landed)
@@ -169,7 +163,7 @@ fun SetupScreen(app: App) {
 
     LaunchedEffect(walk) {
         val notificationsLit = walk.lights(SetupPage.Notifications, since = previousWalk)
-        val celebrated = walk.dayPages.any { walk.lights(it, since = previousWalk) }
+        val celebrated = walk.phoneDayPages.any { walk.lights(it, since = previousWalk) }
         if (celebrated) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         if (notificationsLit) app.store.scope.launch {
             showFirstNotification(
@@ -284,7 +278,7 @@ fun SetupScreen(app: App) {
                                     enter = fadeIn(),
                                     exit = fadeOut(),
                                 ) {
-                                    if (activePage != null) DayTrack(activePage, walk.dayPages)
+                                    if (activePage != null) DayTrack(activePage, walk.phoneDayPages)
                                 }
                             },
                             navigationIcon = {

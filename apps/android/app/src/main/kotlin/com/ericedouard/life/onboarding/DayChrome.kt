@@ -166,7 +166,8 @@ fun DayWait(words: String) {
 
 /**
  * The finale (`DayFinale.swift`): plays through the day once on the arc, shows each moment's picture and what is on or
- * off with "Set this up", brand-styled developer reporting toggle, and "Open Life". It can finish offline.
+ * off, "Set this up" for the phone's own steps, the developer reporting toggle, and "Open Life". It can finish offline.
+ * Computer moments are read-only status.
  */
 @Composable
 fun DayFinale(
@@ -183,13 +184,15 @@ fun DayFinale(
     val reduceMotion = isReducedMotion
     val presence = LocalDayPresence.current
     val pages = walk.dayPages
-    val off = pages.filter { walk.standing(it) != SetupWalk.Standing.Lit }
+    val off = pages.filter { it.isPhonePage && walk.standing(it) != SetupWalk.Standing.Lit }
     var selected by remember(pages) { mutableStateOf(off.firstOrNull() ?: pages.firstOrNull() ?: SetupPage.Health) }
     var isPlaying by remember { mutableStateOf(false) }
 
     LaunchedEffect(presence.isShown, pages) {
         if (!presence.isShown || pages.size <= 1) return@LaunchedEffect
         if (hasPlayed) {
+            // The computer's moments can arrive mid-play and restart this: the buttons must come back.
+            isPlaying = false
             selected = off.firstOrNull() ?: pages.last()
             return@LaunchedEffect
         }
@@ -324,15 +327,13 @@ fun DayFinale(
             if (off.isEmpty()) {
                 Pill("Open Life", primary = true, Modifier.fillMaxWidth(), onClick = onFinish)
             } else {
-                val primaryLabel = if (!isPlaying && !isOn) "Set this up" else "See what’s off"
+                val isSettingUp = !isPlaying && selected.isPhonePage && !isOn
+                val primaryLabel = if (isSettingUp) "Set this up" else "See what’s off"
                 Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (isPlaying) 0f else 1f }) {
                     Pill(primaryLabel, primary = true, Modifier.fillMaxWidth()) {
                         if (isPlaying) return@Pill
-                        if (!isOn) onSetUp(selected)
-                        else off.firstOrNull()?.let {
-                            isPlaying = false
-                            selected = it
-                        }
+                        if (isSettingUp) onSetUp(selected)
+                        else off.firstOrNull()?.let { selected = it }
                     }
                 }
                 Pill("Open Life", primary = false, Modifier.fillMaxWidth(), onClick = onFinish)

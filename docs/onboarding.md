@@ -1,6 +1,6 @@
 # Life onboarding master grid
 
-Reference for changes to setup. Revision 3, 29 December 2026. Computer and phone handoff. Git keeps earlier grids.
+Reference for changes to setup. Revision 4, 29 December 2026. Computer and phone handoff. Git keeps earlier grids.
 
 | Fresh install | What the owner sees before leaving the computer |
 | --- | --- |
@@ -48,7 +48,7 @@ The Mac column covers the host except where marked client. Settings remain avail
 | P3a Sources (sources, past) | Computer | Protected Mac stores need access | Eligible PC sources | — | — | Left host #4470 | Continue to chats or defer all Apps. Open Connect apps later. |
 | P7 Mail and calendar (google) | Computer | Google account through gog | Google account through gog | Approve if needed | Approve if needed | Phone OAuth #5239 | Google works without Mac disk access. Retry a cancelled sign-in. |
 | P11 Chats (chats, messaging) | Computer | Network setup and older imports | Same, import differs | Scan or approve | Scan or approve | Left host #4470, Windows #5154 | Link a network or skip. Older WhatsApp imports differ by host. |
-| P3b History (far, how_far_back) | Computer | Estimate before selecting range | Estimate including chats | — | — | Left host #4470 | Only with usable input and ready AI. Wait for a current estimate before opting into paid work. Skip or retry if counting fails. |
+| P3b History (far, how_far_back) | Computer | Estimate before selecting range | Estimate including chats | — | — | Left host #4470 | Enter with usable input and ready AI. On restart, keep this page while AI reconnects. Wait for a current estimate before opting into paid work. Skip or retry if counting fails. |
 | P1 Night work (awake, power) | Inline | Sleep normally by default. Plugged-in and laptop lid choices later | Sleep normally by default | — | — | Left identity #6289 / #6292 | Explain sleep for overnight work. Change it in Computer sleep, never during identity. |
 | P2 Backup (backup) | Computer | iCloud Drive, OneDrive, Google Drive | OneDrive, Google Drive | Settings only | Settings only | Left host #4470, phone #5203 | Skip before generating a key. Otherwise save it independently before pairing. Verify first copy separately. |
 | H6 Pair (pair) | Guided | Display code or defer | Display code or defer | Scan or open pairing link | Scan or open pairing link | Moved earlier #4464 | Pair later leaves four actions on the host. Pairing alone proves neither AI nor backup. |
@@ -61,7 +61,8 @@ The Mac column covers the host except where marked client. Settings remain avail
 | P9 Pendant (pendant) | Phone | Receives recordings | Receives recordings | Choose device, Bluetooth, pair | Nearby devices, pair | Former access list | No pendant hides dependent questions. Later keeps the choice open. Check other devices first. |
 | P10 Speech (langs, transcription, voice, owner_voice) | Phone | Choose languages and local or cloud speech as available | Check build capability | With pendant, resolve speech then teach voice | With pendant, resolve speech then teach voice | Former langs #4470 | Cloud speech sends audio and may cost money. Without a pendant use speech settings or first voice use. |
 | P10a Recording privacy (recording_privacy) | Phone | Saves shared choice | Saves shared choice | Separate local pendant page | Separate local pendant page | Added #6358 | After voice. Leave for later and revisit from the finale or Settings. |
-| P12 Finale | Phone | Supplies current status | Supplies current status | Review or open Life | Review or open Life | Replaced All set #5180 | Only phone choices reopen. Open Life works without a host reply. |
+| P12 Finale | Phone | Supplies current status | Supplies current status | Review or open Life | Review or open Life | Replaced All set #5180 | Both phones show computer status without asking again. Only phone choices reopen. Open Life works without a host reply. |
+| P12a Resume from Settings | Optional | — | — | Set up your phone | Set up your phone | After the handoff | Revisit remaining phone choices without restarting computer setup. |
 | P13 First conversation (plate, interview) | Moved | — | — | Thread asks what matters | Thread asks what matters | Thread instead of day page | Neither phone asks this as a separate day page. No assumption that AI can answer. |
 | P4 Answers (answers, agents) | Settings | Agent accounts | Agent accounts | Eligible sign-in | Eligible sign-in | Agent accounts #3797 | Separate consent for agent accounts. No guided Answers page. |
 | L1 Connect apps without a phone | Later | Apps, backup | Apps, backup | Computer setup | Computer setup | Sources → messaging → history when applicable. Backup is separate. | After Pair later, show one useful next action based on what is missing. |

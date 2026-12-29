@@ -1090,7 +1090,10 @@ public final class Setup {
         case .ai:
             return supervisor.info?.started == true && ai == nil
                 && (aiIntegration?.state == .working || isDeliberatelyDeferredAI)
-        case .far: return !isFarEligible
+        case .far:
+            // A saved History page can reopen before the first integration refresh completes.
+            if current == .far { return isDeliberatelyDeferredAI || aiIntegration?.howFarBack?.picked != nil }
+            return !isFarEligible
         case .backup: return hasBackup && backupKey == nil
         case .address, .power, .agents, .move, .voice: return true
         case .computer, .langs, .sources, .messaging, .pair: return false

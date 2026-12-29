@@ -229,13 +229,32 @@ class SetupWalkTest {
         val current = walk(steps(mapOf("backup" to ListedSetupStep.State.Needed, "google" to ListedSetupStep.State.Needed)), phone = facts)
         assertEquals(SetupPage.Health, current.next(null, emptySet()))
         for (host in listOf(SetupPage.Backup, SetupPage.Past, SetupPage.Google, SetupPage.Chats)) {
-            assertFalse(host in current.dayPages)
+            assertTrue(host in current.dayPages)
+            assertFalse(host in current.phoneDayPages)
+            assertEquals(SetupPage.Health, current.resume(host, emptySet()))
             assertEquals(SetupPage.Health, current.next(host, emptySet()))
             assertNull(current.next(host, setOf(SetupPage.Health)))
         }
         val elsewhere = current.copy(hasPendantHere = false, hasPendantElsewhere = true)
         assertFalse(SetupPage.Voice in elsewhere.dayPages)
         assertFalse(SetupPage.RecordingPrivacy in elsewhere.dayPages)
+    }
+
+    @Test fun theComputersMomentsAreStatusOnly() {
+        val done = walk(steps())
+        assertTrue(listOf(SetupPage.Awake, SetupPage.Backup, SetupPage.Google, SetupPage.Chats).all { it in done.dayPages })
+        assertTrue(done.phoneDayPages.all { it.isPhonePage })
+        val unread = SetupWalk(list = SetupWalk.StepList.Unread, phone = allPhone)
+        assertTrue(unread.dayPages.all { it.isPhonePage })
+    }
+
+    @Test fun anInterruptedWalkResumesOnAPhonePageStillToDo() {
+        val facts = allPhone + mapOf("health" to false, "location" to false)
+        val current = walk(steps(mapOf("backup" to ListedSetupStep.State.Needed)), phone = facts)
+        assertEquals(SetupPage.Place, current.resume(SetupPage.Place, emptySet()))
+        assertEquals(SetupPage.Health, current.resume(SetupPage.Place, setOf(SetupPage.Place)))
+        assertEquals(SetupPage.Health, current.resume(SetupPage.Backup, emptySet()))
+        assertNull(walk(steps()).resume(SetupPage.Health, emptySet()))
     }
 
     @Test fun lightsDetectsOpenToLitTransition() {

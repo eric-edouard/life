@@ -8,7 +8,7 @@ extension Setup {
     /// The range "How far back" would read from: requires a current estimate, and never pre-selects a paid choice
     /// without explicit user selection.
     public var farPicked: Integration.HowFarBack.Choice? {
-        guard let howFarBack = aiIntegration?.howFarBack, !howFarBack.choices.isEmpty else { return nil }
+        guard isFarEligible, let howFarBack = aiIntegration?.howFarBack, !howFarBack.choices.isEmpty else { return nil }
         if let far {
             return howFarBack.choices.first { $0.from == far }
         }
@@ -54,7 +54,7 @@ extension Setup {
     /// The answer names the range he picked, or Continue when no readable inputs are connected yet.
     public var farAnswer: String? {
         if savingFar { return "Saving your choice…" }
-        if !hasReadableConnectedInput { return "Continue" }
+        if !hasReadableConnectedInput, isMemoryAIReady { return "Continue" }
         guard let choices = aiIntegration?.howFarBack?.choices, let chosen = farPicked,
             let at = choices.firstIndex(where: { $0.from == chosen.from }),
             catalog?.farAnswers.indices.contains(at) == true
@@ -63,7 +63,7 @@ extension Setup {
     }
 
     public func submitFar() async {
-        guard !savingFar else { return }
+        guard isMemoryAIReady, !savingFar else { return }
         if !hasReadableConnectedInput {
             advance()
             return
