@@ -220,9 +220,16 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     await #expect(throws: CancellationError.self) { try await inFlightRaw.value }
 
     let records = PairingStubProtocol.records.withLock { $0 }
-    #expect(records.count == 3)
+    #expect(records.count == 5)
     #expect(records[0].host == "mac-a.test" && records[0].auth == "Bearer token-a")
-    #expect(records[1].host == "mac-b.test" && records[1].auth == "Bearer token-b")
-    #expect(records[1].query?.contains("since=42") != true)
-    #expect(records[2].host == "mac-b.test" && records[2].path.hasSuffix("/backup/packs/limitless-pendant/p2"))
+    #expect(
+        records[1].host == "mac-b.test" && records[1].auth == "Bearer token-b"
+            && records[1].path.hasSuffix("/quiet-ranges"))
+    #expect(
+        records[2].host == "mac-b.test" && records[2].auth == "Bearer token-b"
+            && records[2].path.hasSuffix("/quiet-ranges"))
+    #expect(
+        records[3].host == "mac-b.test" && records[3].auth == "Bearer token-b" && records[3].path.hasSuffix("/changes"))
+    #expect(records[3].query?.contains("since=42") != true)
+    #expect(records[4].host == "mac-b.test" && records[4].path.hasSuffix("/backup/packs/limitless-pendant/p2"))
 }
