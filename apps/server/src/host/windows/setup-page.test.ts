@@ -468,6 +468,7 @@ for (const [how, email, reply] of [
           await page.locator("#cancel").click();
         }
         await page.locator('[data-src="source:git"] .ok').waitFor();
+        await page.locator("#go:enabled").waitFor();
         expect(saved).toEqual(["voice", "git"]);
         expect(await google.getAttribute("aria-checked")).toBe("true");
         expect(await google.locator(".why").count()).toBe(1);
