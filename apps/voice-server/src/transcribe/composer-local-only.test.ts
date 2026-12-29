@@ -66,5 +66,5 @@ test("interactive and wake speech bypass local proxies, preserve remote configur
     await transcribeBlock(remote, bytes, undefined, "interactive")
   ).toEqual({ error: "identity_busy", retryAfter: "17" });
   expect(sent.mock.calls[0]?.[1]?.redirect).toBe("error");
-  expect(sent.mock.calls[0]?.[1]?.proxy).toBeUndefined();
+  expect(sent.mock.calls[0]?.[1]).not.toHaveProperty("proxy");
 });
