@@ -97,6 +97,9 @@ data class PluginChatSwitches(
     val knowsSituation: Boolean = false,
     val accessToLife: Boolean = false,
 ) {
+    /** It gets nothing of Life's: no recent conversation, situation or lookup. */
+    val isApart: Boolean get() = !continueConversation && !knowsSituation && !accessToLife
+
     /** Access to Life always implies Knows my situation. */
     fun normalized(): PluginChatSwitches =
         if (accessToLife && !knowsSituation) copy(knowsSituation = true) else this

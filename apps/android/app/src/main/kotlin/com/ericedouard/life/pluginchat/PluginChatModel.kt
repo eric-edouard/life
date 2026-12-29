@@ -134,6 +134,10 @@ class PluginChatModel(
     val entryName: String?
         get() = state?.name?.takeIf { it.isNotBlank() }
 
+    /** Under its name there, only while true. */
+    val entryNote: String?
+        get() = "Kept apart from Life".takeIf { effectiveSwitches.isApart }
+
     val hasMessages: Boolean
         get() = (state?.hasMessages == true) || pendingSend != null
 

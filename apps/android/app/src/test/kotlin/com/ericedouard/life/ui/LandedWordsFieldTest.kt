@@ -5,6 +5,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextRange
@@ -75,5 +78,28 @@ class LandedWordsFieldTest {
         frames(4)
         assertNull(landed.landed)
         assertFalse(landed.isFading)
+    }
+
+    @Test fun aFieldThatHoldsItsWordsElsewhereFadesOnlyTheNewOnesAndEndsOnThem() {
+        val before = (1..20).joinToString(" ") { "Old sentence $it goes on a little." }
+        val after = "$before And these are new."
+        var words by mutableStateOf(before)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            landed = rememberLandedWords(words)
+            LandingTextField(words, { words = it }, landed, Modifier.width(200.dp), maxLines = 4)
+        }
+        frames(3)
+        rule.runOnUiThread {
+            words = after
+            landed.land(TextRange(before.length, after.length), after, fades = true)
+        }
+        frames(4)
+        assertTrue(landed.isFading)
+        assertTrue("no word of before fades", landed.words.fresh.all { it.from >= before.length })
+        frames(120)
+        assertFalse(landed.isFading)
+        assertTrue(landed.scroll.maxValue > 0)
+        assertEquals(landed.scroll.maxValue.toFloat(), landed.scroll.value.toFloat(), 2f)
     }
 }
