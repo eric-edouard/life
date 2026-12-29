@@ -448,6 +448,7 @@ async function spokenPage(
     span && isEmptySpan(span)
       ? {
           pending: false,
+          prior: [],
           turns: [] as ReturnType<typeof turnsBetween>,
           unavailable: false,
         }
@@ -456,6 +457,7 @@ async function spokenPage(
           if (meta !== null && !meta.isLive) {
             return {
               pending: false,
+              prior: [],
               turns: [] as ReturnType<typeof turnsBetween>,
               unavailable: false,
             };
@@ -487,12 +489,13 @@ async function spokenPage(
           return { pending, turns, prior, unavailable: false };
         }, open).catch(() => ({
           pending: false,
+          prior: [],
           turns: [] as ReturnType<typeof turnsBetween>,
           unavailable: true,
         }));
   const { pending, turns, unavailable } = read;
   const shown = turns.slice(from, from + limit);
-  const prior = shown.length && "prior" in read ? read.prior : [];
+  const prior = shown.length ? read.prior : [];
   const lead = turnsOnUnitDay(prior.slice(-LEAD), unit);
   const jobs = await transcripts([...lead, ...shown], {
     withTiming: span !== null,
