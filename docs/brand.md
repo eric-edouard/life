@@ -31,8 +31,8 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   meta (`--text-*` in tokens.css). The opening greeting and H1 share 48 semibold (600). H2 uses
   32 semibold, H3 and deeper use 24 semibold. His messages and Life's answers default to 17 regular (450), secondary copy to 15, and captions to 13. All follow Dynamic Type.
   Bold (650) for what the person reads or answers. A heading in a list is small
-  (13 px, 600), muted, in sentence case: no capitals anywhere (owner, 19 Nov 2026). Web pages load DM Sans from Google Fonts
-  through tokens.css; mail loads no web font, so it shows DM Sans where installed and the system sans elsewhere. The phone and Mac apps bundle DM Sans (`DMSans.ttf`, `DMSans-Italic.ttf`).
+  (13 px, 600), muted, in sentence case: no capitals anywhere (owner, 19 Nov 2026). Life's own web pages (setup,
+  overview and the pairing page) serve DM Sans from Life itself (`assets/fonts/DMSans.ttf`); mail loads no web font, so it shows DM Sans where installed and the system sans elsewhere. The phone and Mac apps bundle DM Sans (`DMSans.ttf`, `DMSans-Italic.ttf`).
 - **Hierarchy.** Size and weight carry it, not colour: one recommended action, the alternatives quiet. Active selections, the live microphone, Send and armed Tell Life may also be filled.
 - **Minimal** (owner, 23 Nov 2026: "minimalism is our brand"): a control shows a mark or a number, never a word
   label, wherever a mark or a number can say it (the waiting count, the pendant's dot, the microphone, Send). Use accessible
@@ -124,5 +124,4 @@ move, and a long task is a still ring, never a spinner (owner, 26 Nov 2026). It 
 
 Give the words room. Keep the source close: show where a memory came from. Make colour useful: status only.
 
-Fonts are under the SIL Open Font License. Web pages load DM Sans from Google Fonts, through
-`tokens.css`; the iPhone and Mac apps bundle DM Sans (`DMSans.ttf`, `DMSans-Italic.ttf`) beside its OFL license.
+Fonts are under the SIL Open Font License. Life's own pages and the iPhone and Mac apps bundle DM Sans (`DMSans.ttf`, `DMSans-Italic.ttf`) beside its OFL license.
