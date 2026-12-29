@@ -17,7 +17,7 @@ struct SpeechModelsRow: View {
                 Glyph(.wave, size: Metrics.Spacing.xl)
                     .foregroundStyle(Palette.fg)
                     .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.card, style: .continuous))
+                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
                 SettingsRowWords(title: "Speech", detail: "Off. Recordings wait.")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Download", action: open)

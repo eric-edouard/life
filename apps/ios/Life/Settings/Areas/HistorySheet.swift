@@ -165,7 +165,7 @@ struct HistoryPicker: View {
                     .font(.body).foregroundStyle(Palette.fg)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Metrics.Spacing.m)
-                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.card, style: .continuous))
+                    .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
                 Button("Try again") {
                     loadEstimate(for: selectedDate)
                 }
@@ -178,7 +178,7 @@ struct HistoryPicker: View {
                         .font(.body).foregroundStyle(Palette.fg)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(Metrics.Spacing.m)
-                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.card, style: .continuous))
+                        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
                     Button("Done", action: close).buttonStyle(.pill(.filled))
                 }
             } else {
@@ -218,7 +218,7 @@ struct HistoryPicker: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Metrics.Spacing.m)
-        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.card, style: .continuous))
+        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
     }
 
     private func bar(_ months: Int?) -> some View {
