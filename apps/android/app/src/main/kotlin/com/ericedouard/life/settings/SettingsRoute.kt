@@ -171,10 +171,16 @@ private fun Home(app: App) {
                     else -> view?.homeLine(area, model::shown)
                 }
                 val isMarked = marked == area && (area != SettingsArea.Pendant || state == PendantState.Paired)
-                val openArea: () -> Unit = when {
-                    area == SettingsArea.Pendant && state == PendantState.Undecided -> { { app.pages.open(PairPendantPage) } }
-                    area == SettingsArea.Pendant && pendant.needsHim -> { { app.pages.open(PendantPage) } }
-                    else -> { { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) } }
+                val openArea: () -> Unit = when (
+                    if (area == SettingsArea.Pendant) {
+                        pendantSettingsRowAction(state, needsHim = pendant.needsHim, isElsewhere = isElsewhere)
+                    } else {
+                        PendantSettingsRowAction.OpenSettings
+                    }
+                ) {
+                    PendantSettingsRowAction.OpenPairing -> { { app.pages.open(PairPendantPage) } }
+                    PendantSettingsRowAction.OpenPendant -> { { app.pages.open(PendantPage) } }
+                    PendantSettingsRowAction.OpenSettings -> { { app.openSettings(SettingsOpening(listOf(SettingsPath.Area(area)))) } }
                 }
                 PlainRow(
                     area.title,
@@ -187,7 +193,7 @@ private fun Home(app: App) {
                         { Box(Modifier.size(8.dp).background(Brand.current.flag, CircleShape)) }
                     } else null,
                 )
-                if (area == SettingsArea.Computer && state == PendantState.None && hasBle) {
+                if (area == SettingsArea.Computer && showsAddPendantRow(state, isElsewhere = isElsewhere, hasBle = hasBle)) {
                     PlainRow(
                         "Add a pendant",
                         null,
@@ -206,6 +212,25 @@ private fun Home(app: App) {
         }
     }
 }
+
+internal enum class PendantSettingsRowAction { OpenSettings, OpenPairing, OpenPendant }
+
+internal fun pendantSettingsRowAction(
+    state: PendantState,
+    needsHim: Boolean,
+    isElsewhere: Boolean,
+): PendantSettingsRowAction = when {
+    isElsewhere -> PendantSettingsRowAction.OpenSettings
+    state == PendantState.Undecided -> PendantSettingsRowAction.OpenPairing
+    needsHim -> PendantSettingsRowAction.OpenPendant
+    else -> PendantSettingsRowAction.OpenSettings
+}
+
+internal fun showsAddPendantRow(
+    state: PendantState,
+    isElsewhere: Boolean,
+    hasBle: Boolean,
+): Boolean = state == PendantState.None && !isElsewhere && hasBle
 
 /** Every read the first page's title rests on, the update's too: without it "All good" shows before a failed one is heard. */
 internal suspend fun readHome(model: SettingsModel, updates: HostUpdates, agents: AgentsModel? = null) {

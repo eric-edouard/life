@@ -193,8 +193,119 @@ class ReportedPendantTest {
         assertEquals(SetupWalk.Standing.Lit, withNoPendant.standing(SetupPage.Pendant))
     }
 
-    @Test fun noReadsWhileConnectedHere() {
-        assertFalse(ReportedPendant.shouldRead(isConnectedHere = true))
-        assertTrue(ReportedPendant.shouldRead(isConnectedHere = false))
+    @Test fun storeMakesZeroCallsWhileConnectedHere() = kotlinx.coroutines.test.runTest {
+        var calls = 0
+        val store = ReportedPendantStore(
+            api = {
+                calls += 1
+                null
+            },
+            pairingId = { "pairing-a" },
+        )
+        store.refreshOnce(isConnectedHere = true)
+        assertEquals(0, calls)
+        store.refreshOnce(isConnectedHere = false)
+        assertEquals(1, calls)
+    }
+
+    @Test fun effectiveNoPendantOnlyHidesWhenNobodyHoldsOne() {
+        val now = 1_800_000_000_000L
+        val elsewhere = ReportedPendant(
+            batteryPercent = 80, charging = "unverified", connection = "ready",
+            isAskingPhone = false, knownAtMillis = now, linkedPlatform = ReportedPendant.Platform.Ios,
+            recording = "recording", recordingKnownAtMillis = now,
+        )
+        // A: Phone A holds pendant + shared noPendant true -> keeps pendant settings.
+        assertFalse(ReportedPendant.isEffectiveNoPendant(hasNoPendant = true, place = ReportedPendant.Place.Here))
+        // A: Phone B sees pendant elsewhere + shared noPendant true -> keeps pendant settings.
+        assertFalse(ReportedPendant.isEffectiveNoPendant(hasNoPendant = true, place = ReportedPendant.Place.Elsewhere(elsewhere)))
+        // A: Nobody holds a pendant -> hidden as today.
+        assertTrue(ReportedPendant.isEffectiveNoPendant(hasNoPendant = true, place = ReportedPendant.Place.None))
+        assertFalse(ReportedPendant.isEffectiveNoPendant(hasNoPendant = false, place = ReportedPendant.Place.None))
+    }
+
+    @Test fun settingsRouteOpensPendantSettingsAndHidesAddPendantWhenElsewhere() {
+        // B: When pendant is held elsewhere, Pendant row opens Pendant settings (not pairing)
+        // and "Add a pendant" is hidden even if state is None.
+        assertEquals(
+            com.ericedouard.life.settings.PendantSettingsRowAction.OpenSettings,
+            com.ericedouard.life.settings.pendantSettingsRowAction(
+                state = PendantState.Undecided, needsHim = false, isElsewhere = true,
+            ),
+        )
+        assertEquals(
+            com.ericedouard.life.settings.PendantSettingsRowAction.OpenSettings,
+            com.ericedouard.life.settings.pendantSettingsRowAction(
+                state = PendantState.None, needsHim = true, isElsewhere = true,
+            ),
+        )
+        assertEquals(
+            com.ericedouard.life.settings.PendantSettingsRowAction.OpenPairing,
+            com.ericedouard.life.settings.pendantSettingsRowAction(
+                state = PendantState.Undecided, needsHim = false, isElsewhere = false,
+            ),
+        )
+        assertFalse(
+            com.ericedouard.life.settings.showsAddPendantRow(
+                state = PendantState.None, isElsewhere = true, hasBle = true,
+            ),
+        )
+        assertTrue(
+            com.ericedouard.life.settings.showsAddPendantRow(
+                state = PendantState.None, isElsewhere = false, hasBle = true,
+            ),
+        )
+    }
+
+    @Test fun latestTurnsWithoutProgressDropsWritingWhileKeepingPassages() {
+        // E: Out of reach drops live writing/queued progress and in-flight voice listening,
+        // while keeping already-heard passages.
+        val turns = com.ericedouard.life.settings.phone.LatestTurns(
+            passages = listOf(
+                com.ericedouard.life.settings.phone.LatestTurns.Passage(
+                    jobId = "j1",
+                    startAt = "2026-12-28T10:00:00Z",
+                    voices = com.ericedouard.life.settings.phone.LatestTurns.Listening.Identifying,
+                    turns = listOf(
+                        com.ericedouard.life.settings.phone.LatestTurns.Turn(
+                            turnIndex = 0,
+                            text = "Hello",
+                            speaker = com.ericedouard.life.settings.phone.LatestTurns.Speaker(isOwner = true),
+                        ),
+                    ),
+                ),
+            ),
+            wordless = com.ericedouard.life.settings.phone.LatestTurns.Wordless(
+                writingSeconds = 42.0,
+                queuedSeconds = 15.0,
+            ),
+        )
+        val stripped = turns.withoutProgress()
+        assertEquals(0.0, stripped.wordless.writingSeconds, 0.0)
+        assertEquals(0.0, stripped.wordless.queuedSeconds, 0.0)
+        assertEquals(
+            com.ericedouard.life.settings.phone.LatestTurns.Listening.Unknown,
+            stripped.passages.first().voices,
+        )
+        assertEquals("Hello", stripped.passages.first().turns.first().text)
+    }
+
+    @Test fun storeRefreshesWhenPairingChangesAndClearsOldState() = kotlinx.coroutines.test.runTest {
+        // C & H: Pairing change resets previous state and allows a fresh read on the new pairing.
+        var currentPairing: String? = null
+        var calls = 0
+        val store = ReportedPendantStore(
+            api = {
+                calls += 1
+                null
+            },
+            pairingId = { currentPairing },
+        )
+        store.refreshOnce(isConnectedHere = false)
+        assertEquals(0, calls)
+        currentPairing = "pairing-new"
+        store.refreshOnce(isConnectedHere = false)
+        assertEquals(1, calls)
+        assertEquals("pairing-new", store.state.value.pairingId)
     }
 }

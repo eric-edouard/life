@@ -48,6 +48,10 @@ struct ReportedPendantView: View {
         return enabled ? "On" : "Off"
     }
 
+    private var canPollStatus: Bool {
+        phase == .active || (PhoneServices.pollsPendantWhileInactive && phase != .background)
+    }
+
     var body: some View {
         let facts = pendant.facts(at: .now, isHostAway: isAway)
         let pairTitle = ReportedPendant.pairHereTitle(for: pendant.viewer)
@@ -120,8 +124,8 @@ struct ReportedPendantView: View {
             latest = nil
             health = PullHealth()
         }
-        .task(id: !isPreview && isTopLayer && phase == .active ? pendant.pairing : nil) {
-            guard !isPreview, isTopLayer, phase == .active else { return }
+        .task(id: !isPreview && isTopLayer && canPollStatus ? pendant.pairing : nil) {
+            guard !isPreview, isTopLayer, canPollStatus else { return }
             await pendant.follow(pendant.pairing, isConnectedHere: false, visible: true)
         }
         .task(id: !isPreview && isTopLayer && phase != .background && pendant.client != nil ? pendant.pairing : nil) {

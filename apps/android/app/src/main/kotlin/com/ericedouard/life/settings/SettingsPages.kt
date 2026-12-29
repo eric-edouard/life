@@ -238,7 +238,8 @@ private val PrivacyPage.title
 /** Settings changed right on the page, each under its name when there are several. */
 @Composable
 private fun Editors(app: App, view: SettingsView, keys: List<String>) {
-    val settings = keys.mapNotNull(view::setting).filter { it in view.listed }
+    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+    val settings = keys.mapNotNull(view::setting).filter { it in visible }
     settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }
     if (settings.isEmpty()) Said("Your computer doesn’t have these settings.")
 }
@@ -246,7 +247,8 @@ private fun Editors(app: App, view: SettingsView, keys: List<String>) {
 @Composable
 internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
     val model = app.store.settingsModel
-    val listed = view.listed.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
+    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+    val listed = visible.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
 
     @Composable
     fun lines(vararg inPlace: String, except: List<String> = emptyList()) {

@@ -264,10 +264,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         capture.notifier.isPendantElsewhere = { [weak self] in
             guard let self else { return false }
-            return self.reportedPendant.place(
+            return self.reportedPendant.isHeldElsewhere(
+                pairing: self.life.pairedLife,
                 isConnectedHere: self.capture.isConnectedHere,
                 hasKnownPendant: self.capture.hasKnownPendant
-            ).isElsewhere
+            )
         }
         capture.notifier.handleChatAction = { [weak self] actionID, userText, userInfo in
             await self?.life.handleChatNotificationAction(

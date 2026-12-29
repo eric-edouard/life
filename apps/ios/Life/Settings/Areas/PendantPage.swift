@@ -23,15 +23,18 @@ struct PendantPage: View {
 
     var body: some View {
         let facts = CaptureFacts(capture)
-        let elsewhere = reported?.place(
-            isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
-        ).reported
+        let place =
+            reported?.place(
+                isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
+            ) ?? (capture.hasKnownPendant ? .here : .none)
+        let elsewhere = place.reported
         PendantPageContent(
             heyLife: HeyLifeSetup(
                 sync: sync, capture: capture, life: life, readiness: readiness,
-                isPendantAway: facts.isAway(facts.reading(at: .now))),
+                isPendantAway: elsewhere != nil ? false : facts.isAway(facts.reading(at: .now)),
+                hasPendantElsewhere: elsewhere != nil),
             isReading: isReading, isPaired: capture.hasKnownPendant, isFull: capture.isPendantFull,
-            elsewhere: elsewhere, viewer: reported?.viewer ?? PhoneServices.pendantViewer
+            elsewhere: elsewhere, place: place, viewer: reported?.viewer ?? PhoneServices.pendantViewer
         )
         .task {
             async let settings: Void = life.refreshSettings()
@@ -52,6 +55,7 @@ private struct PendantPageContent: View {
     var isFull = false
     /// Non-nil when another paired phone holds the pendant.
     var elsewhere: ReportedPendant? = nil
+    var place: ReportedPendant.Place = .here
     var viewer: ReportedPendant.Viewer = .iphone
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
@@ -94,7 +98,7 @@ private struct PendantPageContent: View {
     private var paired: some View {
         let view = settings.value
         let light = view.flatMap { view in
-            view.setting(SettingsMap.light).flatMap { isVisibleSetting($0, view: view) ? $0 : nil }
+            view.setting(SettingsMap.light).flatMap { isVisibleSetting($0, view: view, place: place) ? $0 : nil }
         }
         let isOff = view?.phone.isPendantLightOff == true
         // Off is a developer's level: people nearby can no longer see that it records. Once off, it stays shown.

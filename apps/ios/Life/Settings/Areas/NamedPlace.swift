@@ -81,10 +81,14 @@ struct NamedPlaceRest: View {
     /// A group the tiles above already name: its rows follow them without saying it again.
     var headed: String?
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
 
     var body: some View {
         if let view = settings.value {
-            let rest = view.settings.filter { isVisibleSetting($0, view: view) && !drawn.contains($0.id) }
+            let place = onboarding?.pendantPlace ?? .none
+            let rest = view.settings.filter {
+                isVisibleSetting($0, view: view, place: place) && !drawn.contains($0.id)
+            }
             SettingGroups(
                 groups: SettingsMap.groups(of: area, in: rest).map {
                     $0.title == headed ? .init(title: "", entries: $0.entries) : $0

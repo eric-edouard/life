@@ -2,6 +2,7 @@ import LifeNavigation
 import LifeReadState
 import LifeUI
 import LifeWire
+import ServerAPI
 import SwiftUI
 
 /// Settings: its first screen pushed on a tab's stack, or a sheet with its own stack when a link or a card opens one
@@ -64,7 +65,10 @@ struct SettingsScreen: View {
     }
 }
 
-/// Pendant-only controls follow the same visibility in search and sections.
-func isVisibleSetting(_ setting: Setting, view: SettingsView?) -> Bool {
-    setting.isVisible(hasPendant: view?.phone.hasNoPendant != true)
+/// Pendant-only controls follow the same visibility in search and sections:
+/// "I don't use one" only hides them when no pendant is held here or elsewhere.
+func isVisibleSetting(_ setting: Setting, view: SettingsView?, place: ReportedPendant.Place = .none) -> Bool {
+    setting.isVisible(
+        hasPendant: !ReportedPendant.isEffectiveNoPendant(
+            hasNoPendant: view?.phone.hasNoPendant == true, place: place))
 }

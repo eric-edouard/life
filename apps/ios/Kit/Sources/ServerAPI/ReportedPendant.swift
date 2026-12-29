@@ -130,6 +130,12 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
         }
     }
 
+    /// One rule for visibility of pendant controls and Bluetooth:
+    /// "I don't use one" only hides them when no pendant is held here or elsewhere.
+    public static func isEffectiveNoPendant(hasNoPendant: Bool, place: Place) -> Bool {
+        hasNoPendant && place == .none
+    }
+
     /// Connected here: make no reads. Otherwise read on foreground and every 5 s while elsewhere and visible.
     public static func shouldRead(isConnectedHere: Bool) -> Bool { !isConnectedHere }
 
@@ -172,7 +178,6 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
         public let batteryAt: Date
         public let isBatteryCurrent: Bool
         public let charge: ChargeReading
-        public var since: Date? { nil }
         public var isLow: Bool { charge.isLow(percent: battery, isCurrent: isBatteryCurrent) }
     }
 
@@ -217,7 +222,8 @@ public struct PendantReports: Sendable {
         report?.facts(at: now, isHostAway: isHostAway || extraAway)
     }
 
-    public func refreshed(from client: ServerClient) async -> Self {
+    public func refreshed(from client: ServerClient, isConnectedHere: Bool = false) async -> Self {
+        guard !isConnectedHere else { return self }
         var next = self
         do {
             next.report = try await client.reportedPendant()
@@ -254,6 +260,48 @@ extension ServerClient {
         var request = try request("status/live")
         request.timeoutInterval = 8
         return try decode(Live.self, try await send(request)).pendant
+    }
+}
+
+/// Persists whether the paired computer last reported a pendant held by another phone, keyed by pairing.
+/// Prevents false "not answering" alerts after a background relaunch before the first live read, while
+/// never silencing the phone that holds the pendant (`isConnectedHere` always clears it and returns `false`).
+public enum ElsewhereMemory {
+    public static let key = "life.reportedPendant.elsewherePairing"
+
+    public static func isElsewhere(
+        pairingKey: String?,
+        isConnectedHere: Bool,
+        hasKnownPendant: Bool,
+        viewer: ReportedPendant.Viewer,
+        reported: ReportedPendant?,
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        if isConnectedHere {
+            defaults.removeObject(forKey: key)
+            return false
+        }
+        guard let pairingKey else { return false }
+        if let reported {
+            let elsewhere = ReportedPendant.place(
+                viewer: viewer, isConnectedHere: false, hasKnownPendant: hasKnownPendant, reported: reported
+            ).isElsewhere
+            record(elsewhere, for: pairingKey, defaults: defaults)
+            return elsewhere
+        }
+        return defaults.string(forKey: key) == pairingKey
+    }
+
+    public static func record(_ isElsewhere: Bool, for pairingKey: String?, defaults: UserDefaults = .standard) {
+        if isElsewhere, let pairingKey {
+            defaults.set(pairingKey, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    public static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key)
     }
 }
 

@@ -9,6 +9,7 @@ nonisolated enum PhoneServices {
     static let ownerReason = "Confirm it’s you with Touch ID or your Mac password"
     static let pairingDestination = PairLink.Destination.mac
     static let pendantViewer = ReportedPendant.Viewer.mac
+    static let pollsPendantWhileInactive = true
     static let usesWatch = false
     static let usesBackgroundTasks = false
     static let canUnlockComputer = false

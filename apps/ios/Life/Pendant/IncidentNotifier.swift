@@ -201,11 +201,17 @@ final class IncidentNotifier: NSObject {
         defaults.set(try? JSONEncoder().encode(changes), forKey: Self.changesKey)
     }
 
+    private var wasPendantElsewhere = false
+
     func update(_ status: CaptureStatus, phoneFreeBytes: Int64?, pagesWaitingOnOwner: Bool?) {
         if isPendantElsewhere() {
-            Task { await clearAllPendantAlerts() }
+            if !wasPendantElsewhere {
+                wasPendantElsewhere = true
+                Task { await clearAllPendantAlerts() }
+            }
             return
         }
+        wasPendantElsewhere = false
         let now = Date.now
         let effects = reducer.reduce(
             status, phoneFreeBytes: phoneFreeBytes, settings: Settings.shared.alerts,

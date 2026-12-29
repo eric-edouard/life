@@ -1,5 +1,6 @@
 package com.ericedouard.life.pendant
 
+import android.content.SharedPreferences
 import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.OutOfReachReason
@@ -153,7 +154,12 @@ data class ReportedPendant(
             }
         }
 
-        fun shouldRead(isConnectedHere: Boolean): Boolean = !isConnectedHere
+        /**
+         * One rule for visibility of pendant controls: "I don't use one" only hides them
+         * when no pendant is held here or elsewhere.
+         */
+        fun isEffectiveNoPendant(hasNoPendant: Boolean, place: Place): Boolean =
+            hasNoPendant && place is Place.None
 
         fun pairHereTitle(viewer: Viewer = Viewer.Android): String? = when (viewer) {
             Viewer.Iphone, Viewer.Android -> "Pair a pendant here"
@@ -286,35 +292,74 @@ data class ReportedPendantState(
 
 /**
  * Holds the latest reported pendant from the paired computer.
- * Makes no reads while a pendant is connected here.
+ * Makes no reads while a pendant is connected here, and persists the last "held elsewhere"
+ * answer per pairing so background relaunches never fire false "not answering" alerts while
+ * never silencing the phone that actually holds the pendant.
  */
 class ReportedPendantStore(
     private val api: () -> ReportedPendantAPI?,
     private val pairingId: () -> String?,
+    private val prefs: SharedPreferences? = null,
 ) {
     private val _state = MutableStateFlow(ReportedPendantState())
     val state: StateFlow<ReportedPendantState> = _state.asStateFlow()
 
+    private fun readPersistedPairing(): String? = prefs?.getString(KEY_ELSEWHERE_PAIRING, null)
+
+    private fun writePersistedPairing(id: String?) {
+        val editor = prefs?.edit() ?: return
+        if (id != null) editor.putString(KEY_ELSEWHERE_PAIRING, id) else editor.remove(KEY_ELSEWHERE_PAIRING)
+        editor.apply()
+    }
+
     fun syncPairing(nextId: String?) {
-        if (_state.value.pairingId != nextId) {
+        val prev = _state.value.pairingId
+        if (prev != nextId) {
+            if (prev != null) writePersistedPairing(null)
             _state.value = ReportedPendantState(pairingId = nextId)
         }
+    }
+
+    /**
+     * True when the pendant is held by another phone, including after a background relaunch before
+     * the first live read (persisted per pairing). Always false (and clears disk) when connected here.
+     */
+    fun isHeldElsewhere(isConnectedHere: Boolean, hasKnownPendant: Boolean): Boolean {
+        if (isConnectedHere) {
+            writePersistedPairing(null)
+            return false
+        }
+        val currentId = pairingId() ?: return false
+        val current = _state.value
+        if (current.pairingId == currentId && current.report != null) {
+            val elsewhere = current.place(isConnectedHere = false, hasKnownPendant = hasKnownPendant) is ReportedPendant.Place.Elsewhere
+            writePersistedPairing(if (elsewhere) currentId else null)
+            return elsewhere
+        }
+        return readPersistedPairing() == currentId
     }
 
     suspend fun refreshOnce(isConnectedHere: Boolean) {
         val currentId = pairingId()
         syncPairing(currentId)
-        if (isConnectedHere || currentId == null) return
+        if (isConnectedHere) {
+            writePersistedPairing(null)
+            return
+        }
+        if (currentId == null) return
         val client = api() ?: return
         try {
             val next = client.read()
             if (pairingId() != currentId) return
-            _state.value = ReportedPendantState(
+            val nextState = ReportedPendantState(
                 report = next,
                 failureCount = 0,
                 outOfReachReason = null,
                 pairingId = currentId,
             )
+            _state.value = nextState
+            val elsewhere = nextState.place(isConnectedHere = false, hasKnownPendant = false) is ReportedPendant.Place.Elsewhere
+            writePersistedPairing(if (elsewhere) currentId else null)
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             if (pairingId() != currentId) return
@@ -328,5 +373,9 @@ class ReportedPendantStore(
                 outOfReachReason = reason,
             )
         }
+    }
+
+    companion object {
+        internal const val KEY_ELSEWHERE_PAIRING = "reported_pendant_elsewhere_pairing"
     }
 }

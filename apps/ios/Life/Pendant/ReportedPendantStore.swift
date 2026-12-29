@@ -33,9 +33,25 @@ import SwiftUI
     }
 
     func place(isConnectedHere: Bool, hasKnownPendant: Bool) -> ReportedPendant.Place {
-        ReportedPendant.place(
+        if isConnectedHere { ElsewhereMemory.clear() }
+        return ReportedPendant.place(
             viewer: viewer, isConnectedHere: isConnectedHere,
             hasKnownPendant: hasKnownPendant, reported: reported)
+    }
+
+    /// True when the pendant is held by another phone, including after a background relaunch before the first
+    /// live read (persisted per pairing). Always false (and clears disk) when connected here.
+    func isHeldElsewhere(pairing active: PairedLife?, isConnectedHere: Bool, hasKnownPendant: Bool) -> Bool {
+        ElsewhereMemory.isElsewhere(
+            pairingKey: Self.pairingKey(active),
+            isConnectedHere: isConnectedHere,
+            hasKnownPendant: hasKnownPendant,
+            viewer: viewer,
+            reported: reported)
+    }
+
+    private static func pairingKey(_ pairing: PairedLife?) -> String? {
+        pairing.map { "\($0.origin.absoluteString)|\($0.clientID ?? "")" }
     }
 
     func facts(at now: Date, isHostAway extraAway: Bool = false) -> ReportedPendant.Facts? {
@@ -45,6 +61,10 @@ import SwiftUI
     /// One read when the app comes forward or pairs. Skipped when the pendant is connected here.
     func refreshOnce(pairing next: PairedLife?, isConnectedHere: Bool) async {
         syncPairing(next)
+        if isConnectedHere {
+            ElsewhereMemory.clear()
+            return
+        }
         guard ReportedPendant.shouldRead(isConnectedHere: isConnectedHere), let next else { return }
         if client == nil, let endpoint = try? await LifeStore.sharedSession.pairing(for: next.target) {
             guard !Task.isCancelled, pairing == next else { return }
@@ -54,10 +74,16 @@ import SwiftUI
         }
         facts = reports.facts(at: .now)
         if let client {
-            let nextReports = await reports.refreshed(from: client)
+            let nextReports = await reports.refreshed(from: client, isConnectedHere: isConnectedHere)
             guard !Task.isCancelled, pairing == next else { return }
             reports = nextReports
             facts = reports.facts(at: .now)
+            if !reports.isHostAway {
+                let elsewhere = ReportedPendant.place(
+                    viewer: viewer, isConnectedHere: false, hasKnownPendant: false, reported: reports.report
+                ).isElsewhere
+                ElsewhereMemory.record(elsewhere, for: Self.pairingKey(next))
+            }
             refreshTick += 1
         }
     }
@@ -77,6 +103,7 @@ import SwiftUI
 
     private func syncPairing(_ next: PairedLife?) {
         guard next != pairing else { return }
+        if pairing != nil { ElsewhereMemory.clear() }
         client = nil
         reports = PendantReports()
         facts = nil

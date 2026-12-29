@@ -21,7 +21,6 @@ import Wire
 
     let fresh = try facts("recording", age: 60)
     #expect(fresh.isRecording == true)
-    #expect(fresh.since == nil)
     #expect(fresh.isLow)
     #expect(try !facts("recording", charging: "charging").isLow)
     let repeated = try facts("recording", age: 60, observationAge: 7 * 3600)
@@ -43,7 +42,6 @@ import Wire
     #expect(stale.isRecording == nil)
     #expect(stale.lastRecording == true)
     #expect(stale.at == now.addingTimeInterval(-limit - 1))
-    #expect(stale.since == nil)
     #expect(!stale.isBatteryCurrent)
     let away = try facts("recording", connection: "disconnected")
     #expect(away.isRecording == nil)
@@ -105,7 +103,6 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     // Android sends state alone, so the host projects observedAt into both timestamps.
     let facts = try #require(report).facts(at: Date("2026-10-14T11:18:00Z", strategy: .iso8601))
     #expect(facts.isRecording == true)
-    #expect(facts.since == nil)
     #expect(facts.battery == nil)
     #expect(!facts.isLow)
 }
@@ -335,10 +332,21 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     #expect(twice.outOfReachReason == "Your computer doesn’t know this phone right now.")
 }
 
-@Test func noReadsWhileConnectedHereAndBothPhonesRememberPendant() {
+@Test func noReadsWhileConnectedHereAndBothPhonesRememberPendant() async throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    #expect(!ReportedPendant.shouldRead(isConnectedHere: true))
-    #expect(ReportedPendant.shouldRead(isConnectedHere: false))
+    // G: store/reports refresh makes 0 HTTP calls when connected here.
+    let host = newHost()
+    let calls = LockedInt()
+    let session = Stub.session(host: host) { _ in
+        calls.increment()
+        return .json(#"{"pendant":null}"#, status: 200)
+    }
+    let url = try #require(URL(string: "https://\(host)/voice"))
+    let client = ServerClient(server: { url }, session: session, token: { "test" })
+    _ = await PendantReports().refreshed(from: client, isConnectedHere: true)
+    #expect(calls.value == 0)
+    _ = await PendantReports().refreshed(from: client, isConnectedHere: false)
+    #expect(calls.value == 1)
 
     // Both phones remember a pendant; Phone A is connected, Phone B is not.
     let fromPhoneA = ReportedPendant(
@@ -351,4 +359,64 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
         viewer: .iphone, isConnectedHere: false, hasKnownPendant: true, reported: fromPhoneA)
     #expect(phoneA == .here)
     #expect(phoneB == .elsewhere(fromPhoneA))
+}
+
+@Test func effectiveNoPendantOnlyHidesWhenNobodyHoldsOne() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let elsewhere = ReportedPendant(
+        batteryPercent: 80, charging: "unverified", connection: "ready",
+        isAskingPhone: false, knownAt: now, linkedPlatform: .ios,
+        recording: "recording", recordingKnownAt: now)
+    // A: Phone A holds the pendant, shared noPendant is true -> must NOT hide settings/Bluetooth.
+    #expect(!ReportedPendant.isEffectiveNoPendant(hasNoPendant: true, place: .here))
+    // A: Phone B sees pendant elsewhere, shared noPendant is true -> keeps pendant settings.
+    #expect(!ReportedPendant.isEffectiveNoPendant(hasNoPendant: true, place: .elsewhere(elsewhere)))
+    // A: Nobody holds a pendant -> hidden as today.
+    #expect(ReportedPendant.isEffectiveNoPendant(hasNoPendant: true, place: .none))
+    #expect(!ReportedPendant.isEffectiveNoPendant(hasNoPendant: false, place: .none))
+}
+
+@Test func elsewhereMemorySuppressesBackgroundFalseAlertWithoutSilencingHolder() {
+    let suite = "ElsewhereMemoryTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let fromPhoneA = ReportedPendant(
+        batteryPercent: 80, charging: "unverified", connection: "ready",
+        isAskingPhone: false, knownAt: now, linkedPlatform: .ios,
+        recording: "recording", recordingKnownAt: now)
+
+    // Phone B hears pendant is held elsewhere -> persisted for pairing A.
+    #expect(
+        ElsewhereMemory.isElsewhere(
+            pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true,
+            viewer: .iphone, reported: fromPhoneA, defaults: defaults))
+    // Background relaunch on Phone B before any live read: still knows it is elsewhere.
+    #expect(
+        ElsewhereMemory.isElsewhere(
+            pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true,
+            viewer: .iphone, reported: nil, defaults: defaults))
+    // Pairing changed to mac-b: stale flag does NOT apply.
+    #expect(
+        !ElsewhereMemory.isElsewhere(
+            pairingKey: "mac-b", isConnectedHere: false, hasKnownPendant: true,
+            viewer: .iphone, reported: nil, defaults: defaults))
+    // Connecting the pendant here clears the persisted flag and NEVER silences the holding phone.
+    #expect(
+        !ElsewhereMemory.isElsewhere(
+            pairingKey: "mac-a", isConnectedHere: true, hasKnownPendant: true,
+            viewer: .iphone, reported: nil, defaults: defaults))
+    // After clearing on local connect, even if disconnected later, no stale elsewhere memory remains.
+    #expect(
+        !ElsewhereMemory.isElsewhere(
+            pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true,
+            viewer: .iphone, reported: nil, defaults: defaults))
+}
+
+private final class LockedInt: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
 }

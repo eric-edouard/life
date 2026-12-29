@@ -31,17 +31,20 @@ struct SettingsHome: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
 
+    private var pendantPlace: ReportedPendant.Place {
+        reported?.place(isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant)
+            ?? (capture.hasKnownPendant ? .here : .none)
+    }
+
     private var pendantState: PendantState {
         onboarding?.pendantState
             ?? PendantState(
-                hasKnownPendant: capture.hasKnownPendant, hasNoPendant: settingsRead.value?.phone.hasNoPendant == true)
+                hasKnownPendant: capture.hasKnownPendant,
+                hasNoPendant: ReportedPendant.isEffectiveNoPendant(
+                    hasNoPendant: settingsRead.value?.phone.hasNoPendant == true, place: pendantPlace))
     }
 
-    private var isPendantElsewhere: Bool {
-        reported?.place(
-            isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
-        ).isElsewhere == true
-    }
+    private var isPendantElsewhere: Bool { pendantPlace.isElsewhere }
 
     private var showsPendantThing: Bool { pendantState != .absent || isPendantElsewhere }
 

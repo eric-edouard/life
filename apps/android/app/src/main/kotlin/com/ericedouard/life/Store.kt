@@ -284,8 +284,10 @@ class Store(private val context: Context) {
         if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
         settlePushToken()
         scope.launch { maybeSendHeartbeat(force = true) }
+        refreshReportedPendantIfNotConnected()
     }, moved = {
         syncVoicePairingId()
+        reportedPendant.syncPairing(currentVoicePairingId())
         lastHealthSyncAttemptMs = 0L
         healthStore.reset()
         HealthSyncWorker.cancel(context)
@@ -365,13 +367,14 @@ class Store(private val context: Context) {
     val reportedPendant = com.ericedouard.life.pendant.ReportedPendantStore(
         api = { pairing.pairing?.let { com.ericedouard.life.pendant.ReportedPendantAPI(it, voiceHttp(it)) } },
         pairingId = ::currentVoicePairingId,
+        prefs = prefs,
     )
 
     fun isPendantElsewhere(): Boolean =
-        reportedPendant.state.value.place(
+        reportedPendant.isHeldElsewhere(
             isConnectedHere = pendant.status.value.link.isConnectedHere,
             hasKnownPendant = pendant.chosen.value != null,
-        ) is com.ericedouard.life.pendant.ReportedPendant.Place.Elsewhere
+        )
 
     fun refreshReportedPendantIfNotConnected() {
         val connected = pendant.status.value.link.isConnectedHere

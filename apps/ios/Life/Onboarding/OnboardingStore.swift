@@ -3,6 +3,7 @@ import LifeUI
 import LifeOnboarding
 import LifeWire
 import Observation
+import ServerAPI
 import WidgetKit
 
 /// The first pairing's questions (`Onboarding`, Kit), kept on the phone and answered from what it really has: the
@@ -97,6 +98,19 @@ final class OnboardingStore {
         async let integrations: Void = life.refreshIntegrations()
         await permissions.refresh(noting: life.thread)
         await integrations
+    }
+
+    /// Where the pendant is held relative to this device.
+    var pendantPlace: ReportedPendant.Place {
+        reportedPendant?.place(
+            isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
+        ) ?? (capture.hasKnownPendant ? .here : .none)
+    }
+
+    /// One rule for visibility of pendant controls and Bluetooth: "I don't use one" only hides them
+    /// when no pendant is held here or elsewhere.
+    var effectiveHasNoPendant: Bool {
+        ReportedPendant.isEffectiveNoPendant(hasNoPendant: record.hasNoPendant, place: pendantPlace)
     }
 
     /// The 3-state pendant model for this phone: `.paired`, `.undecided`, or `.none`.

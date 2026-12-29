@@ -79,9 +79,10 @@ data object PendantPage : Page {
         val place = pendantPlace(app)
         val reportedState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
         val lifecycleOwner = LocalLifecycleOwner.current
-        var reportedLatest by remember { mutableStateOf<LatestTurns?>(null) }
+        val voicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+        var reportedLatest by remember(voicePairingId) { mutableStateOf<LatestTurns?>(null) }
         val isElsewhere = place is ReportedPendant.Place.Elsewhere
-        LaunchedEffect(isElsewhere, lifecycleOwner) {
+        LaunchedEffect(isElsewhere, voicePairingId, lifecycleOwner) {
             if (!isElsewhere) return@LaunchedEffect
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
@@ -90,11 +91,15 @@ data object PendantPage : Page {
                 }
             }
         }
-        LaunchedEffect(isElsewhere, lifecycleOwner) {
+        LaunchedEffect(isElsewhere, voicePairingId, lifecycleOwner) {
             if (!isElsewhere) return@LaunchedEffect
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
-                    runCatching { app.store.latestTurns()?.latest() }.getOrNull()?.let { reportedLatest = it }
+                    val expected = voicePairingId
+                    val turns = runCatching { app.store.latestTurnsFor(expected)?.latest() }.getOrNull()
+                    if (turns != null && app.store.currentVoicePairingId() == expected) {
+                        reportedLatest = turns
+                    }
                     delay(LATEST_TURNS_POLL_MILLIS)
                 }
             }
@@ -162,7 +167,7 @@ data object PendantPage : Page {
                             heyLife = heyLifeDetail,
                             outOfReachReason = awayReason,
                             hasNoPendant = app.setup.record.hasNoPendant,
-                            latest = reportedLatest,
+                            latest = if (awayReason != null) reportedLatest?.withoutProgress() else reportedLatest,
                             pairHere = {
                                 sync.askToLook()
                                 app.pages.open(PairPendantPage)
