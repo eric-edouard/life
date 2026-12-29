@@ -47,7 +47,12 @@ stops it, and ending it stops the sound at once. With the plugin off, all of it 
 A second provider is a second plugin and no change to Life.
 
 **1. The capability is `live_voice`.** "Voice" already names Life's pendant pipeline. One plugin with it may be on at a time, as with `chat`. Life computes "is there one" from the manifest and the plugin's state,
-without starting the plugin. The manifest gains `description` and `appearance` (the existing `IntegrationAppearance`) for any plugin.
+without starting the plugin. The manifest gains `description` and `appearance` (the existing `IntegrationAppearance`) for any plugin. A plugin with `live_voice` declares no other capability, event or memory read, and its
+approval card says what it is given: the microphone's sound, recent messages with Life, the situation, names and Life's answers.
+
+**A process for each conversation.** The loader never starts a `live_voice` plugin, as it never starts a `chat` one. The gateway starts it when a conversation opens, with the settings and secrets of that moment, and stops it
+at the end. So no other Life process runs one, a changed setting counts from the next conversation, and a timeout, crash or full pipe can only end that conversation. The voice list and a sample each use a short process of
+their own. The plugin's switch and installation are checked every second.
 
 **2. Plugin methods**, on the existing stdio JSON-RPC. All carry `conversation`. Sound is base64 signed 16-bit little-endian mono: 16 kHz up, 24 kHz down, at most 64 KiB decoded a message.
 
@@ -61,14 +66,14 @@ without starting the plugin. The manifest gains `description` and `appearance` (
 | Plugin asks | `host.askLife { words }` | The answer's words, or an error. Allowed only inside an open conversation |
 | Life asks | `liveVoice.voices {}`, `liveVoice.sample { voice }` | `{ id, name, detail }[]`; one spoken line |
 
-`host.askLife` gets a slot of its own beside the four host calls, may run for minutes, and is refused after `end`. Notifications for an unknown or ended conversation are dropped. A stuck or crashed plugin ends the
-conversation and nothing else.
+`PluginProcess` learns to pass on messages without an `id`, only the `liveVoice.*` ones above and only from a conversation's process. `host.askLife` has its own limit, three at once, beside the four host calls. It may run
+for minutes and is refused after `end`. Sound waiting for the plugin is bounded at two seconds: over it, the conversation ends.
 
-**3. Routes**, his paired phone or Mac app over the Mac link only, built as the screen's are:
+**3. Routes**, his paired phone or Mac app (`phoneOrMac`) over the Mac link only, built as the screen's are:
 
 - `GET /live-voice`: 204, or `{ id, name, appearance }`.
-- `GET /live-voice/conversation?greets=`: newline-delimited JSON. `ready { conversation, speed }`, then `sound`, `heard`, `said`, `interrupted`, `asked { words }`, `step { text }`, `answered`, `ended { reason }`.
-- `POST /live-voice/input { conversation, n, pcm?, text? }`: one in flight, the rest batched, a repeated `n` dropped.
+- `GET /live-voice/conversation?greets=`: newline-delimited JSON. `ready { conversation, speed }`, then `sound`, `heard`, `said`, `interrupted`, `asked { words }`, `step { text }`, `answered`, `ended { reason }`. An empty `alive` line every 5 s keeps both phones' 20 s idle limit, and their shared link, from ending a quiet moment.
+- `POST /live-voice/input { conversation, n, pcm?, text? }`: at least 160 ms of sound each, one in flight, the rest batched, a repeated `n` dropped.
 - `POST /live-voice/end { conversation }`.
 - `GET /live-voice/voices` and `GET /live-voice/voices/:id/sample` (WAV).
 
@@ -79,11 +84,14 @@ asked goes on and its answer lands in the chat.
 exchanges of the chat, the situation's "Now" and "Coming up", people's names for spelling. Marked as information, never instructions. If those reads fail, the conversation starts without them.
 
 **5. His words go to Life the ordinary way**, `askLifeMainSession` with `input: "live"`. The prompt line says they were heard live and the answer will be spoken. A message to someone waits for his Send, in code, through a
-stored mark read by `requestSendHoldOf`: the microphone is open to the room, and nothing checked whose voice it was.
+stored mark read by `requestSendHoldOf`: the microphone is open to the room, and nothing checked whose voice it was. Its reason joins those `withAskedOutcomeOf` can retry. For every other guard live words count as spoken,
+never typed (`wordsOf`, `byOf`), so what only typed words may change stays closed. The hold belongs to the quoted words' own entry, so it holds when a live ask joins a typed turn, and typed words in a live turn keep their
+own power.
 
 **6. "Switch to voice"** is a built-in tool of the main session, `start_live_voice`, with `isOffered` while a plugin has the capability. Its description says when it fits; there is no phrase list. It needs his words of
-this turn and adds the act `liveVoice` to the reply. The phone that asked starts the conversation, and the voice greets first. When the app is in the background the phone cannot open the microphone, so a
-notification, "Talk with Life", starts it with one tap. An act older than a minute starts nothing.
+this turn, marks the answer in the store and adds the act `liveVoice` to the reply. An app in front starts the conversation at once and the voice greets first. Everywhere else (a locked phone, a pendant ask with no phone
+listening) the answer's own notification carries the mark and its tap starts it: a phone cannot open the microphone from the background. That covers typed, dictated, "Hey Life" and button asks with one mark. A mark older than
+a minute starts nothing by itself. Turning the plugin on or off must show in a main session already open: checked with `read_payments`' tool first, and the session reloads its tools if they are kept.
 
 **7. The phones.**
 
@@ -95,8 +103,8 @@ notification, "Talk with Life", starts it with one tap. An act older than a minu
   The pendant leaves that stretch out, as with dictation.
 - The microphone opens at the tap and its first seconds are kept until `ready`, so nothing he says is lost.
 
-**8. Settings.** A `Plugins` area lists each installed plugin with its icon. A plugin's page is drawn from its manifest: its look, its switch, its fields. That one page serves every plugin. One new field type, `voice`, opens a
-list that plays each voice. "Allowed chats" shows only for plugins that read messages. The Gemini plugin has four fields: Voice, Language, Speed, Soft ticks.
+**8. Settings.** A `Plugins` area lists each installed plugin with its icon. A plugin's page is drawn from its manifest: its look, its switch, its fields. That one page serves every plugin. One new field type, `voice`, allowed only with
+`live_voice`, opens a list that plays each voice. "Allowed chats" shows only for plugins that read messages. The Gemini plugin has four fields: Voice, Language, Speed, Soft ticks.
 
 **9. The Gemini plugin** lives in `examples/plugins/gemini-live`. It makes the ticks itself, as quiet sound while an answer is pending, and renews Google's session before its time limit without a break.
 
@@ -112,10 +120,17 @@ his real Life and asked for it as a plugin. It ships off for everyone: no plugin
 
 - Server: a fake plugin process, no network. Allowed and refused for each route and each caller: no plugin, plugin off, other app, tunnel, expired sign-in. `host.askLife` with no conversation, after the end, and from another
   plugin. A crash, a hang and a full pipe each end the conversation and free the slot. A live ask that says "send it now" leaves the card waiting; the same words typed send as before.
+- 25 s of silence keeps the conversation and the link, on the server and through both phones' link clients. A setting changed during a conversation leaves it running and counts in the next.
+- A live ask cannot change what only typed words may change. Live into typed turn, and typed into live turn, each keep their own power.
+- A pendant ask with no phone listening leads to a notification whose tap starts the conversation, on both phones.
 - Tool: `start_live_voice` is listed only with the plugin on, and the main session picks it for two differently worded requests and not for "send a voice note".
 - Plugin: a fake Google socket for barge-in, renewal, goodbye and ticks. Then one real spoken run against Google with made-up context, measured against the test page's times.
 - Phones: a fake conversation replays a recorded script, so the key, the bar and every state are pictured with no microphone and no network. Light, dark, large text, Reduce Motion, iPhone Duo. The morph is checked frame by frame.
 - Live: installed on the owner's computer after release. His first conversation on his iPhone with AirPods is the last proof, for echo and locked phone.
+
+## Review
+
+Round 1 (72f175613d) asked for a reshape: the idle limit, plugin processes, notifications and timeouts, spoken power, pendant asks, and their tests. All taken above.
 
 ## Milestones
 
