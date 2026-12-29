@@ -17,6 +17,7 @@ import type { ChatFileNamed } from "../../core/chat-file-token";
 import { CHAT_FILES, parseChatFileToken } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { binaryPathOf } from "../../core/proc";
 import { chatFileShownOf } from "../../memory/corrections/chat-deletions";
 import { toJpeg } from "../../memory/units/message-files";
 import { ffmpegInto } from "../../voice-server/voice-notes";
@@ -76,7 +77,7 @@ export const chatFilesDepsNow: ChatFilesDeps = {
   cacheDir: CHAT_FILES,
   cacheMax: 2048 * MB,
   deletions: chatReadDepsNow.deletions,
-  ffmpeg: "ffmpeg",
+  ffmpeg: binaryPathOf("ffmpeg"),
   ffmpegInMax: FFMPEG_IN_MAX,
   ffmpegMs: FFMPEG_MS,
   ffmpegOutMax: FFMPEG_OUT_MAX,
@@ -178,7 +179,7 @@ export async function posterInto(
   path: string,
   out: string,
   ms: number,
-  ffmpeg = "ffmpeg"
+  ffmpeg = binaryPathOf("ffmpeg")
 ) {
   const fit = `scale=w='min(${THUMB_PX},iw)':h='min(${THUMB_PX},ih)':force_original_aspect_ratio=decrease`;
   const made = await ffmpegInto(

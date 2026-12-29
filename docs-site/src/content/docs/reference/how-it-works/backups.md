@@ -87,15 +87,15 @@ The same backup moves Life to another computer. “Move to another computer…�
 
    Words the owner deletes from Life can remain in older snapshots until those are removed. See [Deletion and correction](deletion.md).
 
-7. **Backup verification** (Computer): Reads back 5% of the stored data after each complete backup of the memory, and reports a problem.
+7. **Backup verification** (Computer): Reads back 5% of the stored data before marking a memory or voice backup `complete`, and reports a problem.
 
-   The check opens the backup with the key and verifies a part of the encrypted data. If it fails, the last backup that passed remains the known good one. The voice server makes this check on Sundays.
+   The check opens the backup with the key and verifies a part of the encrypted data. Only a backup that passes is tagged `complete`; if it fails, it is never offered for restore and the last backup that passed remains the known good one.
 
    The daily report warns when there has been no good backup for 48 hours.
 
 8. **Restore on new host** (Computer): Opens a complete snapshot with the key, checks every file, and fills an empty installation.
 
-   Setup finds the backup folder and asks for the key. On a Mac, it can take the key from iCloud Keychain. It shows the progress, then a list of what came over and what the owner must connect again. If the backup names another computer as active, it must be stopped first, unless the owner says it is gone. The backup knows this only after a first move or restore.
+   Setup finds the backup folder and asks for the key. On a Mac, it can take the key from iCloud Keychain. It shows the progress, then a list of what came over and what the owner must connect again. If the backup names another computer as active, it must be stopped first, unless the owner says it is gone. Every verified backup records the active computer in `active-host.json` beside the backup folder.
 
    Life compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, the computer returns to its earlier state. The voice recordings are restored in the same run.
 
@@ -107,7 +107,7 @@ The same backup moves Life to another computer. “Move to another computer…�
 
    After a move, the web address and the access of paired assistants come over. After a restore from a daily backup, they do not.
 
-   Only one computer should run Life at a time. The owner must stop the old one before the new one starts: Life does not stop it from afar. See [Assistant access](assistant-access.md).
+   Only one computer should run Life at a time. When a new computer takes over and updates `active-host.json` in the shared backup folder, the old computer detects the takeover once the folder syncs and stops acting (sends, agents and writes). See [Assistant access](assistant-access.md).
 
 ## Other paths
 
