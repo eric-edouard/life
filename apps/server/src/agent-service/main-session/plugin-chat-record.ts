@@ -167,11 +167,11 @@ export const budgetViewOf = ({ full, left }: ChatBudget) => ({
 const Credits = z.object({
   data: z.object({ total_credits: z.number(), total_usage: z.number() }),
 });
-/** Reads the balance and remembers it. Undefined when the host doesn't tell this key. */
-export async function readBudget(
+/** The balance now. Undefined when the host doesn't tell this key. */
+export async function readBalance(
   plugin: ChatPlugin,
   key: string
-): Promise<ChatBudget | undefined> {
+): Promise<number | undefined> {
   // Privacy: the enabled plugin's chosen host receives its own key, to say what is left on it. Disable the plugin to stop it.
   const response = await fetch(
     `${plugin.chat.url.replace(/\/+$/u, "")}/credits`,
@@ -183,14 +183,20 @@ export async function readBudget(
   );
   if (!response.ok) return undefined;
   const { data } = Credits.parse(await response.json());
-  const before = existsSync(budgetFile)
-    ? Budget.safeParse(JSON.parse(readFileSync(budgetFile, "utf8"))).data
-    : undefined;
-  const budget = budgetAfter(
-    before,
-    plugin.installId,
-    data.total_credits - data.total_usage
-  );
+  const balance = data.total_credits - data.total_usage;
+  return Number.isFinite(balance) ? balance : undefined;
+}
+function readBudget(): ChatBudget | undefined {
+  try {
+    return Budget.parse(JSON.parse(readFileSync(budgetFile, "utf8")));
+  } catch {
+    // None yet, or unreadable: this balance is the new full.
+    return undefined;
+  }
+}
+/** Remembers a balance, so what counts as full outlives a restart. */
+export function saveBalance(installId: string, balance: number): ChatBudget {
+  const budget = budgetAfter(readBudget(), installId, balance);
   writePrivate(budgetFile, JSON.stringify(budget));
   return budget;
 }

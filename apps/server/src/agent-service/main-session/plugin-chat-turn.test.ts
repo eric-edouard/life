@@ -18,7 +18,11 @@ import { expectWire } from "../../test-data/connector/wire-fixture";
 import { openAgentService } from "../agent-service";
 import * as agentToolPort from "../agent-tool-port";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
-import { chatTmpDir, displayModelOf } from "../runtimes/plugin-chat-home";
+import {
+  chatHome,
+  chatTmpDir,
+  displayModelOf,
+} from "../runtimes/plugin-chat-home";
 import * as chatRuntime from "../runtimes/plugin-chat-runtime";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import * as t3PluginChat from "../runtimes/t3/t3-plugin-chat";
@@ -40,16 +44,15 @@ import {
   budgetAfter,
   budgetViewOf,
   chatPrefix,
-  readBudget,
+  readBalance,
   readModels,
+  saveBalance,
 } from "./plugin-chat-record";
 import { runChatTurn, chatFailureOf } from "./plugin-chat-turn";
 
-const askHost = readBudget;
+const askHost = readBalance;
 beforeEach(() => {
-  spyOn(records, "readBudget").mockImplementation((plugin) =>
-    Promise.resolve({ full: 10, installId: plugin.installId, left: 7.5 })
-  );
+  spyOn(records, "readBalance").mockResolvedValue(7.5);
 });
 
 test("what is left counts from the last top-up, and a host that won't say shows nothing", async () => {
@@ -68,15 +71,29 @@ test("what is left counts from the last top-up, and a host that won't say shows 
     "Less than $0.01 left"
   );
 
-  const keys: (string | null)[] = [];
+  // Full outlives a restart, and an unreadable file starts again.
+  const id = randomUUID();
+  saveBalance(id, 10);
+  expect(saveBalance(id, 4)).toEqual({ full: 10, installId: id, left: 4 });
+  writeFileSync(join(chatHome, "budget.json"), "{");
+  expect(saveBalance(id, 4).full).toBe(4);
+
+  const asked: string[] = [];
   const host = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     fetch: (req) => {
-      keys.push(req.headers.get("authorization"));
-      return new URL(req.url).pathname === "/v1/credits"
-        ? Response.json({ data: { total_credits: 12, total_usage: 4 } })
-        : new Response("no", { status: 403 });
+      const { pathname } = new URL(req.url);
+      asked.push(`${pathname} ${req.headers.get("authorization")}`);
+      if (pathname === "/v1/credits")
+        return Response.json({ data: { total_credits: 12, total_usage: 4 } });
+      if (pathname === "/moved/credits")
+        return Response.redirect("/elsewhere", 302);
+      if (pathname === "/huge/credits")
+        return Response.json({
+          data: { total_credits: 1e308, total_usage: -1e308 },
+        });
+      return new Response("no", { status: 403 });
     },
   });
   const plugin = (path: string) => ({
@@ -90,14 +107,93 @@ test("what is left counts from the last top-up, and a host that won't say shows 
     },
   });
   try {
-    expect(await askHost(plugin("/v1/"), "synthetic")).toMatchObject({
-      full: 8,
-      left: 8,
-    });
-    expect(keys).toEqual(["Bearer synthetic"]);
-    expect(await askHost(plugin("/v2"), "synthetic")).toBeUndefined();
+    expect(await askHost(plugin("/v1/"), "synthetic")).toBe(8);
+    expect(await askHost(plugin("/huge"), "synthetic")).toBeUndefined();
+    expect(await askHost(plugin("/refused"), "synthetic")).toBeUndefined();
+    await expect(askHost(plugin("/moved"), "synthetic")).rejects.toThrow();
+    // The key never follows a redirect.
+    expect(asked).toEqual(
+      ["/v1", "/huge", "/refused", "/moved"].map(
+        (path) => `${path}/credits Bearer synthetic`
+      )
+    );
   } finally {
     await host.stop(true);
+  }
+});
+
+test("only an open chat asks what is left: one read at a time, once a minute, told as it changes", async () => {
+  const { agentService: s } = setup();
+  setSystemTime(new Date("2026-11-18T10:00:00.000Z"));
+  const model = {
+    id: "example-large",
+    name: "Example Large",
+    family: "example-large",
+    takesPictures: false,
+  };
+  const plugin = {
+    id: "side-chat",
+    name: "Side chat",
+    installId: randomUUID(),
+    chat: {
+      url: "https://example.com/v1",
+      secret: "CHAT_KEY",
+      model: model.id,
+    },
+  };
+  const abort = new AbortController();
+  const call = (op: string) =>
+    pluginChatFetch(
+      s,
+      new Request(`http://127.0.0.1/plugin-chat?op=${op}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${localKey()}` },
+        signal: abort.signal,
+      })
+    );
+  try {
+    s.chatPlugins = { readKey: () => "synthetic", readPlugin: () => plugin };
+    spyOn(records, "readModels").mockResolvedValue([model]);
+    let answer = Promise.withResolvers<number>();
+    const ask = spyOn(records, "readBalance").mockImplementation(
+      () => answer.promise
+    );
+    ask.mockClear();
+
+    // Looking whether the chat exists sends no key.
+    await call("state");
+    await call("state");
+    expect(ask).toHaveBeenCalledTimes(0);
+
+    const reader = (await call("stream")).body?.getReader();
+    if (!reader) throw new Error("Missing stream");
+    const dec = new TextDecoder();
+    const next = async () => dec.decode((await reader.read()).value);
+    expect(await next()).not.toContain("budget");
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    // A minute later the first read still hangs: no second one beside it.
+    setSystemTime(new Date("2026-11-18T10:01:05.000Z"));
+    void (await call("stream")).body?.cancel();
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    answer.resolve(8);
+    expect(await next()).toContain('"text":"$8.00 left"');
+
+    // Another minute has passed: the open chat asks by itself, and what changed is told.
+    answer = Promise.withResolvers<number>();
+    answer.resolve(2);
+    setSystemTime(new Date("2026-11-18T10:02:10.000Z"));
+    let line = await next();
+    while (!line.includes("$2.00 left")) line = await next();
+    expect(line).toContain('"fraction":0.25');
+    const asked = ask.mock.calls.length;
+    void (await call("stream")).body?.cancel();
+    expect(ask).toHaveBeenCalledTimes(asked);
+  } finally {
+    abort.abort();
+    setSystemTime();
+    mock.restore();
   }
 });
 
@@ -513,7 +609,7 @@ test("stream answers 204 when unavailable, and delete with no record pushes a fr
     };
     spyOn(records, "readModels").mockResolvedValue([model]);
     // What is left is read on the side, so the stream below starts with it.
-    await call("state");
+    void (await call("stream")).body?.cancel();
     const abort = new AbortController();
     const res = await call("stream", undefined, abort.signal);
     expect(res.status).toBe(200);
@@ -1469,8 +1565,9 @@ test("120,000 char limit, steps in {chat}, uploads.json cleanup, try again, file
       state: "in_progress",
       title: "mcp__life_connector__read_open_todo_items",
     });
-    // What is left is read on the side: the first look asks, the next one has it.
-    await call("state");
+    saveBalance(plugin.installId, 10);
+    // What is left is read on the side, once the chat is open.
+    void (await call("stream")).body?.cancel();
     const liveState: unknown = await (await call("state")).json();
     expect(liveState).toMatchObject({
       isReplying: true,
