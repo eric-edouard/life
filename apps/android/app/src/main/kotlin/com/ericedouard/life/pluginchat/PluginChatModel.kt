@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 
@@ -313,7 +314,8 @@ class PluginChatModel(
 
     internal fun applyState(next: PluginChatState) {
         val wasDeleting = isDeleting
-        val hadMessages = state?.hasMessages == true
+        // Saved ones only: a stopped first message goes from replying to empty, and that is no delete.
+        val hadMessages = state?.messages?.isNotEmpty() == true
         state = next
         isGone = false
         streamError = null
@@ -573,8 +575,9 @@ class PluginChatModel(
             sendJob = null
             scope.launch {
                 jobToCancel?.cancelAndJoin()
-                // Ends what the computer may still be doing with it; nothing to end is no failure.
-                runCatching { currentApi.stopPluginChat() }
+                // Ends what the computer may still be doing with it; a dead connection never holds his words back.
+                val ending = scope.launch { runCatching { currentApi.stopPluginChat() } }
+                withTimeoutOrNull(STOP_WAIT_MS) { ending.join() }
                 val reread = runCatching { currentApi.readPluginChat() }
                 withContext(mainDispatcher) {
                     // A delete or a newer send started while stopping: do not overwrite it.
@@ -743,6 +746,7 @@ class PluginChatModel(
     }
 
     companion object {
+        private const val STOP_WAIT_MS = 1_000L
         internal const val PENDING_DIR = "plugin-chat-pending"
         internal const val PREVIEW_DIR = "plugin-chat-preview"
     }
