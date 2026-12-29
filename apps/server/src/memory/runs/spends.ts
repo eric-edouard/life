@@ -102,7 +102,13 @@ export function spendsOfLine(
     reads: (e.reads as ReadCounts | undefined) ?? {},
     run: typeof e.run === "string" ? e.run : undefined,
   };
-  const basis = billingBasisOf(engine);
+  // A recorded bill survives removal of its provider.
+  const basis =
+    billingBasisOf(engine) ??
+    (num(e.costUsd) !== undefined ||
+    (typeof e.spentByRouter === "object" && e.spentByRouter !== null)
+      ? "meteredUsageCost"
+      : undefined);
   if (basis !== "meteredUsageCost") {
     return basis === "estimatedListPriceCost"
       ? [

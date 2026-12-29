@@ -40,7 +40,11 @@ import {
   zoneNow,
 } from "../../memory/time/zone-store";
 import { appHere, listening, SOURCES } from "../../memory/units/sources";
-import { isAgentCliInstalled, providerOf, readEngine } from "../../models/llm";
+import {
+  isAgentCliInstalled,
+  providerStatusOf,
+  readEngine,
+} from "../../models/llm";
 import { archiveDb } from "../../sources/archive/archived";
 import type { Descriptor, Holding } from "../../sources/shared/contract";
 import { checks as readTodoChecks } from "../../todo-list/backend";
@@ -884,7 +888,7 @@ export function createOverview(
     const waiting = await facts.waiting();
     const now = clock();
     const engine = readEngine();
-    const { integration, label: providerLabel } = providerOf(engine);
+    const { integration, label: providerLabel } = providerStatusOf(engine);
     const label = settings().aiDeferred ? "Not set up" : providerLabel;
     const memoryRead: MemoryRead = {
       ...(changes && { changes }),

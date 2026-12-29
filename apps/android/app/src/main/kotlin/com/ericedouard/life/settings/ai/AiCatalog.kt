@@ -17,7 +17,6 @@ object AiCatalog {
 
     private val policies: Map<String, ProviderPolicy> = mapOf(
         "openrouter" to ProviderPolicy("Depends on the model", "Depends on the model", PAY_AS_YOU_GO),
-        "allmodels" to ProviderPolicy("Keeps no data", "None", PAY_AS_YOU_GO),
         "claude" to ProviderPolicy("Your plan sets what it keeps", "Set by your plan", "Included in your plan"),
         "codex" to ProviderPolicy("Your plan sets what it keeps", "Set by your plan", "Included in your plan"),
         "claudeAgent" to ProviderPolicy("Your plan sets what it keeps", "Set by your plan", "Included in your plan"),

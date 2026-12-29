@@ -5,12 +5,24 @@ import { join } from "node:path";
 
 import { readModelPrivacy, recordModelAttempt } from "./ai-privacy";
 import { askRoutes } from "./providers/api-routes";
+import * as catalog from "./providers/openrouter-catalog";
 
 test("direct attempts keep categories only, refuse redirects and omit provider echoes", async () => {
   const dir = await mkdtemp(join(tmpdir(), "model-attempt-"));
   const file = join(dir, "synthetic.png");
   const marker = "synthetic-private-canary";
-  const old = process.env.ALLMODELS_API_KEY;
+  const old = process.env.OPENROUTER_API_KEY;
+  const routes = spyOn(catalog, "readOpenRouterRoute").mockImplementation(
+    (_model, _speed, o) => {
+      const hosts = [o?.pin ?? "deepinfra/fp8"];
+      return Promise.resolve({
+        hosts,
+        isCurrent: () => true,
+        provider: catalog.providerOfHosts(hosts),
+        until: Infinity,
+      });
+    }
+  );
   const sent: RequestInit[] = [];
   let respond = () =>
     new Response(marker, {
@@ -28,10 +40,10 @@ test("direct attempts keep categories only, refuse redirects and omit provider e
   );
   try {
     await Bun.write(file, marker);
-    process.env.ALLMODELS_API_KEY = marker;
+    process.env.OPENROUTER_API_KEY = marker;
     const ask = () =>
       askRoutes({
-        llm: { engine: "allmodels", model: "example/model@first,second" },
+        llm: { engine: "openrouter", model: "example/model@first,second" },
         input: { context: marker },
         system: marker,
         images: [file],
@@ -45,7 +57,7 @@ test("direct attempts keep categories only, refuse redirects and omit provider e
     expect(sent[0]?.body).toContain(Buffer.from(marker).toString("base64"));
     expect(readModelPrivacy().events[0]).toMatchObject({
       categories: ["text", "image"],
-      recipient: "allmodels",
+      recipient: "openrouter",
       outcome: "attempted",
     });
     for (const [failure, reply] of [
@@ -82,9 +94,10 @@ test("direct attempts keep categories only, refuse redirects and omit provider e
     }
     expect(JSON.stringify(readModelPrivacy())).not.toContain(marker);
   } finally {
+    routes.mockRestore();
     intercepted.mockRestore();
-    if (old === undefined) delete process.env.ALLMODELS_API_KEY;
-    else process.env.ALLMODELS_API_KEY = old;
+    if (old === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = old;
     await rm(dir, { recursive: true, force: true });
   }
 });
@@ -92,10 +105,14 @@ test("direct attempts keep categories only, refuse redirects and omit provider e
 test("only the newest fifty attempts survive and reads are isolated", () => {
   for (let i = 0; i < 50; i++)
     recordModelAttempt("openrouter", false, "blocked");
-  recordModelAttempt("allmodels", true, "attempted");
+  recordModelAttempt("openrouter", true, "attempted");
   const snapshot = readModelPrivacy();
   expect(snapshot.events).toHaveLength(50);
-  expect(snapshot.events[0]?.recipient).toBe("allmodels");
+  expect(snapshot.events[0]).toMatchObject({
+    recipient: "openrouter",
+    outcome: "attempted",
+    categories: ["text", "image"],
+  });
   expect(snapshot.since).toBe(snapshot.events.at(-1)?.at ?? null);
   snapshot.events.length = 0;
   expect(readModelPrivacy().events).toHaveLength(50);

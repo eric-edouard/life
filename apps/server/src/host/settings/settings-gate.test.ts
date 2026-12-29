@@ -1381,3 +1381,31 @@ test("Settings explains a paused choice and keeps a missing choice by name", asy
     choices.mockRestore();
   }
 });
+
+test("missing saved providers leave AI settings available for explicit replacement", async () => {
+  const offline = spyOn(globalThis, "fetch").mockRejectedValue(
+    new Error("offline")
+  );
+  try {
+    setSettings({
+      engine: "missing-plugin",
+      backfillEngine: "missing-plugin",
+      portraitEngine: "missing-plugin",
+    });
+    const view = await readSettingsView({ section: "ai" });
+    expect(view.aiOverview?.memory).toMatchObject({
+      engine: "missing-plugin",
+      provider: "Unavailable",
+      status: "Choose an AI account",
+    });
+    expect(offline).not.toHaveBeenCalled();
+    await set("engine", "claude");
+    expect(readSettings()).toMatchObject({
+      engine: "claude",
+      backfillEngine: "missing-plugin",
+      portraitEngine: "missing-plugin",
+    });
+  } finally {
+    offline.mockRestore();
+  }
+});

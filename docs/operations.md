@@ -334,7 +334,7 @@ late with harm), or spoken asks above about one a day for a month.
 ## Model engines
 
 - Calls go through `apps/server/src/models/llm.ts`, to its provider in `models/providers/` (an API engine's through `providers/api-routes.ts`): `claude -p` or the pinned `codex` on the owner's subscription, or
-  an API engine with his keys (allmodels since 28 Oct 2026, openrouter since 8 Nov), chosen with
+  OpenRouter with the owner’s key, chosen with
   `bun life settings set engine <engine> --said '…' --yes`, his Settings or by asking Life. A new install's engine is his pick in the Mac's setup (`init --engine`: Claude,
   OpenRouter, or both, memory on OpenRouter and agents on Claude; changed later with `bun life ai <pick>`, which also moves
   the agent service's runtime, while the `engine` setting never touches the agent service); OpenRouter's key comes from its sign-in in the setup window
@@ -351,7 +351,7 @@ late with harm), or spoken asks above about one a day for a month.
   model before each request. When hosts promise no retention, Life uses only those. Otherwise only a tap on that
   model allows a copy, for both memory and agents. A missing catalog pauses other models. The nightly and history
   jobs spend no attempt on a pause. Voice waits and Ask Life offers Continue. The evaluation judge and development
-  replay stay on Flash. An error never sends a request to allmodels.
+  replay stay on Flash. An error never sends a request to another provider.
   Other models use the smallest applicable context and reply limits for batching, starting at 200,000 and
   16,384 tokens until host details arrive. Each request also checks its host’s reply limit.
   If a saved instruction cannot be checked against open matters, `paused-rule-matches.json` in the state folder
@@ -494,7 +494,7 @@ first.
 - **Model choice:** `bun bench [--models <model>]… [--runs n] [--judge engine/model/effort]` runs the real episodes and
   extract over the truth set's days, once per candidate, on an empty copy of the data, and grades each run's facts and
   timeline (about 40 minutes;
-  writes nothing of the owner's). `--models` takes one model per flag (an allmodels host list has commas of its own);
+  writes nothing of the owner's). `--models` takes one model per flag (a host list has commas of its own);
   `--judge` keeps one judge across benches when his engine changes; a store a run could not read fails that run.
 - **Voice naming score:** `bun scripts/evals/voice-naming-score.ts` scores the stored voice guesses against the voices he
   answered (`basis: owner` in the voice server's `GET /speakers/voices`: a person, `not_relevant` or "A stranger", `ownAnswerOf`); the voice server gives no date, but a

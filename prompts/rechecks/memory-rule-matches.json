@@ -3,7 +3,7 @@
   "engine": "openrouter",
   "file": "memory-rule-matches.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
   "outcomes": [
     {
       "id": "rule-match-keeps-explicit-scope",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/memory-rule-matches.calls.json",
-  "outputsSha256": "44273ebd59a8cc19df47cd2cf60e53eec3e8690e78e8043e159ec1f88801d4c3",
+  "outputsSha256": "8a89f342356226c5736e2a383624aa5d88fb073dd7ed63895b83f9977ad3f679",
   "promptSha256": "c7e2ebbac0f37ec236f08c66a1ab6cdb53a130a7b11062c1969c368de966cf46",
   "realCalls": 2
 }

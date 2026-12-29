@@ -24,7 +24,7 @@ import {
   SOURCES,
 } from "../../memory/units/sources";
 import {
-  providerOf,
+  providerStatusOf,
   readEngine,
   readEngineCheck,
   readPortraitEngine,
@@ -932,6 +932,9 @@ export function aiFactsOf(
 ): IntegrationFacts {
   return {
     host: check.host,
+    ...(check.isUnavailable && {
+      missing: "Choose an AI account in Settings.",
+    }),
     isKeyRefused: check.isKeyRefused,
     kind: "ai",
     on: true,
@@ -972,9 +975,11 @@ export function portraitTermsOf(
   if (portraitEngine === engine || check === undefined) {
     return undefined;
   }
-  const { integration, label } = providerOf(portraitEngine);
+  const { integration, label } = providerStatusOf(portraitEngine);
   return {
-    privacy: `For the portraits on people’s pages, the summaries, quotes and descriptions Life holds of each person go to ${label}.`,
+    privacy: check.isUnavailable
+      ? "Choose a portrait provider in Settings."
+      : `For the portraits on people’s pages, the summaries, quotes and descriptions Life holds of each person go to ${label}.`,
     // Only what is missing: memory works without it, so the AI's own state never waits on it.
     requirements: aiFactsOf(check, integration).requirements.filter(
       (r) => !r.done
@@ -1012,7 +1017,7 @@ export async function integrationsNow(
 ): Promise<Integration[]> {
   const engine = readEngine();
   const portraitEngine = readPortraitEngine();
-  const { integration: aiTerms, label } = providerOf(engine);
+  const { integration: aiTerms, label } = providerStatusOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
   const [reads, engineCheck, portraitCheck, state, paused, paymentsRead, v] =

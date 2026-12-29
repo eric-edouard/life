@@ -16,7 +16,7 @@ A model gets words and gives words back. It has no tools here and does nothing b
 | `describer.ts`        | The one model that runs on the computer itself: it says what a photo shows.  |
 
 `providers/claude.ts` and `providers/codex/` run the owner's Claude or ChatGPT subscription through its own program.
-`providers/api-engines.ts` and `providers/api-routes.ts` call OpenRouter and allmodels with a key.
+`providers/api-engines.ts` and `providers/api-routes.ts` call OpenRouter with a key.
 
 ## Where to start
 

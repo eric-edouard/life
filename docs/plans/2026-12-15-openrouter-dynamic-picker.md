@@ -72,7 +72,7 @@ openrouter: z
 
 - `llmFor(tier, engine)` reads `settings().openrouter` for working tiers (`deep`, `fast`, `instant`, `main`):
   - **`judge` stays pinned** to `OPENROUTER_DEEPSEEK` so eval baselines never drift.
-  - Background memory tiers use `openrouter.speed ?? "balanced"` hosts; fallback stays `allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper`.
+  - Background memory tiers use `openrouter.speed ?? "balanced"` hosts.
   - If dynamic host cache is cold on a synchronous `llmFor` call, use static vetted defaults (`deepinfra/fp8,morph/fp8`) and warm the cache in the background (or resolve synchronously from cached catalog if warm) so `llmFor` stays synchronous and never breaks callers!
 - `piRouteOf(speed)` reads `settings().openrouter`:
   - Uses configured model (default `deepseek/deepseek-v4.1-flash-1214`).

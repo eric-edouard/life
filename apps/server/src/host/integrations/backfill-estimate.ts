@@ -11,7 +11,7 @@ import { OUT } from "../../memory/store/memory-paths";
 import type { Window } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
 import { readySources } from "../../memory/units/sources";
-import { providerOf, readEngine } from "../../models/llm";
+import { providerStatusOf, readEngine } from "../../models/llm";
 import type { Holding, HoldingNoun } from "../../sources/shared/contract";
 
 // The backfill's estimate: what reading his history from a day would cost, before he picks that day (the setup's
@@ -93,7 +93,7 @@ export function backfillEstimateOf(
   }
   tokens = Math.round(tokens);
   // ponytail: a backfill's tokens are mostly what its steps read (input): the output share is not priced separately.
-  const { pricedAs } = providerOf(engine);
+  const { pricedAs } = providerStatusOf(engine);
   const usd =
     pricedAs !== undefined && pricedAs !== ""
       ? listUsdOf(pricedAs, today, {
@@ -300,7 +300,7 @@ export async function estimateHistoryForDate(
     countingSources,
     ...(earliest !== undefined ? { earliest } : {}),
     engine,
-    engineLabel: providerOf(engine).label,
+    engineLabel: providerStatusOf(engine).label,
     from,
     hours,
     isBilled: usd !== undefined,

@@ -1,4 +1,4 @@
-// An API engine's call: its routes, one host at a time, through the routers (OpenRouter, allmodels), streamed.
+// An API engine's call: its routes, one host at a time, through OpenRouter, streamed.
 
 import { join } from "node:path";
 
@@ -24,7 +24,6 @@ import {
 import {
   providerOfHosts,
   openRouterLimits,
-  MAX_TOKENS,
   rethrowModelPause,
   readOpenRouterRoute,
   pausedModelLine,
@@ -65,13 +64,8 @@ interface ChatReply {
 const NOT_ALNUM = /[^a-z0-9]/g;
 const slug = (s: string) => s.toLowerCase().replaceAll(NOT_ALNUM, "");
 
-/** The API routers, each its OpenAI-shaped endpoint, the key it takes and the page where that key is made (`opens`); both take OpenRouter's `provider` field. */
+/** The API routers, each its OpenAI-shaped endpoint, the key it takes and the page where that key is made (`opens`). */
 export const ROUTERS = {
-  allmodels: {
-    key: "ALLMODELS_API_KEY",
-    opens: "https://allmodels.io",
-    url: "https://api.allmodels.io/oai/chat/completions",
-  },
   openrouter: {
     key: "OPENROUTER_API_KEY",
     opens: "https://openrouter.ai/settings/keys",
@@ -91,8 +85,7 @@ export const readRouterKey = (
   return key === "" ? undefined : key;
 };
 const isRouter = (r: string): r is Router => Object.hasOwn(ROUTERS, r);
-export const routingOf = providerOfHosts;
-export { MAX_TOKENS } from "./openrouter-catalog";
+export { MAX_TOKENS, providerOfHosts as routingOf } from "./openrouter-catalog";
 /** A host that sends no chunk for this long has died mid-reply (a router's keepalives are not chunks). */
 const STALL_MS = 5 * MIN;
 
@@ -128,8 +121,7 @@ export function routesOf(spec: string, engine: string) {
 /**
  * One call through the engine's routes with his keys, at each route's effort, one host at a time, streamed, within
  * the call's time (`leftMs`), finding its hosts included. A host that may fail alone (a stall, a cut stream, a reply not JSON like a refusal, a 429, a 5xx, no
- * answer) gives way to the next: a router's own fallback acts only before output begins (29 Oct 2026: refuseless died
- * mid-reply). Any other failure (no key, no credit, another host) skips that router's hosts. Every host's tokens, cost and
+ * answer) gives way to the next: a router's own fallback acts only before output begins. Any other failure (no key, no credit, another host) skips that router's hosts. Every host's tokens, cost and
  * refusal are kept, its reply in the call's folder when it has one.
  */
 async function checkedRoute(route: Route, hasImages: boolean) {
@@ -200,14 +192,6 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
   const hosts = (
     await Promise.all(
       rawHosts.map(async (route) => {
-        if (route.router !== "openrouter")
-          return [
-            {
-              ...route,
-              isCurrent: undefined,
-              provider: routingOf([route.host]),
-            },
-          ];
         const decision = await checkedRoute(route, hasImages);
         return decision.hosts.map((host) => ({
           ...route,
@@ -234,24 +218,17 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     logRetry(failed);
     let isForAnother: boolean;
     // A previous attempt can outlive the snapshot. Recheck each retry before sending.
-    const grant =
-      failed && router === "openrouter"
-        ? await checkedRoute(route, hasImages)
-        : route;
+    const grant = failed ? await checkedRoute(route, hasImages) : route;
     const { provider } = grant;
     if (!provider.only.length) continue;
     // Read before sending: the catalog can expire during a long reply.
-    const servedAs =
-      router === "openrouter" ? servedNameOf(route.model, host) : undefined;
+    const servedAs = servedNameOf(route.model, host);
     try {
       const reply = await askHost(
         route,
         {
           ...body,
-          max_tokens:
-            router === "openrouter"
-              ? openRouterLimits(route.model, inputTokens, host).output
-              : MAX_TOKENS,
+          max_tokens: openRouterLimits(route.model, inputTokens, host).output,
           reasoning_effort: effort,
           provider,
         },
@@ -358,14 +335,14 @@ const forAnother = (failure: string, message: string) =>
 /**
  * One host's streamed reply, put together. Throws `forAnother` on a stall, a network error, a 429 or a 5xx, anything
  * else (no key, another status, a bad chunk, the deadline) as final. It sends the route's
- * provider rules (`data_collection: "deny"`, and `zdr` when the model keeps nothing; allmodels ignores them).
+ * provider rules (`data_collection: "deny"`, and `zdr` when the model keeps nothing).
  */
 async function askHost(
   { host, model, router }: Route,
   body: object,
   deadline: AbortSignal,
   hasImages: boolean,
-  isCurrent?: () => boolean
+  isCurrent: () => boolean
 ) {
   const { key, url } = ROUTERS[router];
   const secret = readRouterKey(key);
@@ -393,7 +370,7 @@ async function askHost(
   };
   try {
     const payload = JSON.stringify({ ...body, model });
-    if (isCurrent && !isCurrent()) {
+    if (!isCurrent()) {
       recordModelAttempt("openrouter", hasImages, "blocked");
       throw failureOf("model_paused", "Life needs to check this model again.");
     }

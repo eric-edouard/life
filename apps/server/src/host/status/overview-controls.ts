@@ -14,7 +14,7 @@ import { isBackupOn, readSettings } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import {
   hasRequiredKeys,
-  providerOf,
+  providerStatusOf,
   PROVIDERS,
   readEngine,
 } from "../../models/llm";
@@ -514,7 +514,7 @@ export function aiControlsOf(r: ControlsRead): Control[] {
       : [
           plain({
             choices: engines.map((e) => {
-              const p = providerOf(e);
+              const p = providerStatusOf(e);
               return {
                 act: save("engine", e),
                 confirm:

@@ -109,9 +109,7 @@ describe("openrouter model pattern", (): void => {
       true
     );
     expect(
-      OPENROUTER_MODEL_PATTERN.test(
-        "allmodels:deepseek/deepseek-v4.1-flash-1214"
-      )
+      OPENROUTER_MODEL_PATTERN.test("other:deepseek/deepseek-v4.1-flash-1214")
     ).toBe(false);
     expect(
       OPENROUTER_MODEL_PATTERN.test("deepseek/deepseek-v4.1-flash-1214@evil")
@@ -285,7 +283,7 @@ describe("openrouter route resolution", (): void => {
           expect(
             spec.startsWith(`openrouter:${DEFAULT_OPENROUTER_MODEL}@`)
           ).toBe(true);
-          expect(spec).not.toContain("allmodels");
+          expect(spec.split(" ")).toHaveLength(1);
         }
         expect(llmSpec(llmFor("judge", "openrouter"))).toBe(
           `openrouter/${OPENROUTER_MODELS.judge}`

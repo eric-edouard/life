@@ -140,7 +140,7 @@
                     SettingsMap.memoryAI, "ai", #"{"kind":"pills"}"#,
                     """
                     "default":"claude","value":"openrouter","choices":[{"label":"Claude","value":"claude"},
-                    {"label":"Codex","value":"codex"},{"label":"allmodels.io","value":"allmodels"},{"label":"OpenRouter","value":"openrouter"}]
+                    {"label":"Codex","value":"codex"},{"label":"OpenRouter","value":"openrouter"}]
                     """, isChanged: true),
                 row(
                     SettingsMap.openRouterModel, "ai", #"{"kind":"text"}"#,
