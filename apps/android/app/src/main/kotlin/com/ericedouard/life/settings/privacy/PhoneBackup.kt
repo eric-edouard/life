@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Said
@@ -21,6 +22,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+@Composable
+internal fun BackupKeyRows(app: App) {
+    val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+    val pairingId = remember(pairing) { app.store.pairing.load()?.pairingId }
+    key(pairingId) { BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check) }
+}
 
 /** Only this explicit Settings visit can opt into phone custody. Never retain the key in UI state. */
 @Composable
@@ -39,7 +47,7 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
     }
 
     message?.let { Said(it) }
-    key(savedId) { BackupKeyRows(store.backupKeys, store.ownerPrompt::check) }
+    key(savedId) { BackupKeyRows(app) }
     val current = offer ?: return
     if (confirmed || (!canStart && !current.isKeyUnsaved)) return
     val target = current.folders.firstOrNull { it.path == selected } ?: current.folders.firstOrNull() ?: return
