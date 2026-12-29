@@ -1,7 +1,7 @@
 # Encrypted Live Activities [BLOCKED]
 
 Created: 2026-12-29
-Updated: 2026-12-29
+Updated: 2026-12-30
 Branch: t3/encrypted-live-activities
 
 Keep the same words, timing, controls and pairing flow while hiding private
@@ -160,3 +160,121 @@ the original one-tap destination without widening preview permissions.
 Verify a revoked pairing stays revoked. A new trust decision requires
 intentional pairing, never silent reauthorization. Any additional routine
 step blocks cutover. These interactions cannot be verified offline.
+
+## Release migration and simulator check
+
+This release carries test evidence only. Keep the existing disclosure, wire,
+credentials and stores. No production change, conversion, deletion or new
+permission. Check fresh and upgraded hosts against the supported migration
+chain, including 1.7.0. Trace both orders of phone and host update, relay and
+direct delivery, cached retries, interrupted updates, restore and rollback.
+Distinguish observations from future release requirements.
+
+Use a disposable simulator app and widget with their own bundle IDs and
+a public synthetic key. Request local start, update and end with authenticated
+content, observe the widget separately from the app and record only whether
+start and update tokens became available. No provider credential or external
+push. Remove the test app and its build after the check. Simulator evidence
+cannot establish physical lock protection or remote delivery.
+
+Use disposable databases from tagged migration journals and the actual
+forward migrator. Compare fresh schema, active ask, paired ownership and
+owed sequence. Interrupt, retry and restore the original snapshot, check
+unattributed and revoked routing separately. Record forward repair limits.
+
+### Upgrade matrix
+
+Scope is this experiment. No new durable state on either host, the relay,
+iPhone, Mac app or Android. Keep every forward migration. No key enrollment,
+token reset, re-pair, forced unlock or user action for this change.
+
+| Starting point or order | Preservation and recovery |
+| --- | --- |
+| Fresh install | Use normal pairing and the current schema. No experiment keys or packets enter the app. |
+| 1.7.0 to current | Same voice migration tree. Preserve the active ask, owning client, start and update tokens, latest state and sent sequence. Retry only what is owed after checking pairing. |
+| 0.17.1 and later with earlier schemas | Run the existing forward chain before sending. Reopen after interruption and recheck ownership. A revoked or unattributed token cannot receive an update. |
+| 0.14.0 to 0.17.0 | The earliest tested tree predates the activity tables. Later trees include rows without ownership and then attributed rows. Preserve the rows through conversion. See the older pending state limit below. |
+| Phone first or host first, relay first or last | This work leaves both shipping paths unchanged. An older host can still send readable words. An older reader cannot open the experiment. Keep encryption off the live path until every participant can stay encrypted across upgrades and rollback. Direct Apple delivery skips only the relay. |
+
+At eff71e5714, a disposable test grouped 67 stable tags from 0.14.0 through
+1.7.5 by the Git tree of their voice migrations. All 11 distinct histories
+reached the fresh activity schema. For each, create a database with that
+journal, seed an active ask where supported with sequence 4 owed after 3,
+then upgrade two independent copies with the current migrator. On the ten
+older journals, abort a migration journal insert on the first copy, verify
+the original activity schema and retry. Repeat migration on both copies.
+Compare stored payload, ownership, outstanding sequence and token lists.
+This tests SQL interruption and snapshot restore, not power loss, whole
+installation rollback or either native updater.
+
+The run with format-specific payloads passed 220 assertions. A fake
+transport received a current update once after authorization recovered
+and none on revocation. A separate current-format control included
+unattributed rows. Three focused voice tests covered missing attribution,
+missed revocation on restart and retry after temporary unavailability.
+These were synthetic host checks with networking denied.
+
+**Older pending state limit.** The 0.14.3 composer supplied a spoken
+`heyLife.activity` update for the two older histories with activity tables.
+The relay accepts that wire. The database preserves it, but the current
+`keptStateOf` reads only `liveActivity`. A flush left the old update owed.
+Storage parity does not establish delivery for an active ask crossing
+that boundary. Before claiming continuity, prove a reviewed forward
+conversion for still-relevant asks with their original attribution and
+expiry. Never revive expired, deleted or revoked content. No conversion
+or replay of actual user data is authorized here.
+
+### Rollback and release limits
+
+Removing these tests and notes requires no data rollback. For an encrypted
+release, stop old senders and drain or invalidate outstanding attempts
+before switching writers. Recheck token ownership and generation at send
+time on both routes. A simulated cached start still reached a fake sender
+after token removal while the pair remained valid. Revocation stopped it.
+The updater's write boundary protects coordinated schema changes. It
+cannot retire an older writer restored independently of that transaction.
+
+A simulated independent copy of the latest authenticated packet recovered
+a redraw and refused a duplicate after restoring an older file. Restoring
+both copies lost that protection. Require device-bound freshness or safe
+renewal after restore. Once a protected writer commits, repair forward
+with compatible readers and senders. Never roll back to readable pushes.
+Block encrypted release until recovery, payload fit, user interaction and
+the device checks above all pass. Preserve the current disclosure meanwhile.
+
+### Simulator and sandbox
+
+An isolated iOS 27.3 Simulator app requested a token-enabled local
+activity. Its companion widget authenticated a synthetic AES-GCM packet
+with a test key and used the existing Glance presentation model. The
+expanded Dynamic Island showed the question. The compact sequence
+advanced from 1 to 2. A second run showed both the updated step and
+question in the expanded island. ActivityKit reported ended with sequence
+3 and the final answer in the app. This does not prove a Lock Screen
+render of that answer or delivery while terminated.
+
+Neither a push-to-start token nor an activity token appeared on repeated
+reads. A second build also listened for both asynchronous token updates.
+The probe used a development entitlement without a real signing identity.
+Absence in this test does not establish a simulator platform limitation.
+
+[Apple's simulator procedure](https://developer.apple.com/documentation/activitykit/starting-and-updating-live-activities-with-activitykit-push-notifications)
+still involves APNs for remote delivery. Before any external test, obtain
+separate authorization, a push-enabled test bundle with a development
+entitlement, a provider token authorized for its Live Activity topic and
+a sandbox destination token. Use the push-to-start token for remote start
+and the resulting activity token for update and end. Keep tokens out of
+reports. Never reuse the installed app's identity or production credentials.
+
+The compiled probe's simulator entitlement section contained
+`aps-environment = development`, matching the phone project. The build
+was ad hoc with no team identity. Check registration separately from
+provider authorization. A third build also called UIKit's
+`registerForRemoteNotifications()` and observed the two ActivityKit streams.
+After a minute UIKit still had no success or failure callback and neither
+ActivityKit token appeared. No provider key or relay was part of the probe.
+
+Any later authorized provider test must use only
+`api.sandbox.push.apple.com` and the isolated bundle's
+`.push-type.liveactivity` topic. Stop on rejection. Do not use the normal
+APNs sender for this test. It can switch environments on a bad token.
