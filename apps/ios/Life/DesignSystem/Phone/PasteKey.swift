@@ -1,3 +1,4 @@
+import LifeUI
 import SwiftUI
 
 /// Paste button: native `PasteButton` on iPhone so iOS grants pasteboard access without a system prompt.
