@@ -14,9 +14,11 @@ import XCTest
         words.tap()
         appears(app.keyboards.firstMatch, "the keyboard")
         words.typeText("Send it to Sam instead")
-        // The draft's own Send stands higher on the page than the field's.
-        app.buttons.matching(NSPredicate(format: "label == 'Send'")).allElementsBoundByIndex
-            .max { $0.frame.minY < $1.frame.minY }?.tap()
+        // The field's Send, never the draft's own.
+        let send: XCUIElement = app.buttons
+            .matching(NSPredicate(format: "label == 'Send' AND NOT identifier BEGINSWITH 'ask.answer.'")).firstMatch
+        appears(send, "the field's Send")
+        send.tap()
         let header: XCUIElement = element(AID.replyHeader)
         appears(header, "the bubble's header")
         appears(text("Sam gets it instead."), "Life's answer")
