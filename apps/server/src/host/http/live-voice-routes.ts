@@ -118,7 +118,7 @@ export const liveVoiceRoutes = (
       }
       try {
         const wav = await manager.sample(voiceId);
-        return new Response(wav, {
+        return new Response(Buffer.from(wav), {
           headers: {
             ...HEADERS,
             "cache-control": "no-store",

@@ -117,7 +117,7 @@ export function mainSessionToolsOf(
       isOffered: hasLiveVoicePlugin,
       name: "start_live_voice",
       run: ({ said }, _, turn) => {
-        if (turn === undefined) {
+        if (turn === undefined || turn === null) {
           throw notDone("start_live_voice runs only during an active turn.");
         }
         hisWordsOfThisTurn(agentService, turn.id, said);
