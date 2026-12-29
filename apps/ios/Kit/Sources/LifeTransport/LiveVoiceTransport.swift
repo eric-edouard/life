@@ -1,5 +1,7 @@
 import Foundation
 import LifeWire
+import MacLink
+import Synchronization
 
 /// Result of `POST /live-voice/input`.
 public enum LiveVoiceInputStatus: Equatable, Sendable {
@@ -69,10 +71,61 @@ public struct LiveVoicePresenceCache: Sendable {
     }
 }
 
+/// Incremental NDJSON parser for `GET /live-voice/conversation`: buffers arbitrary chunk splits by newline
+/// with a strict per-line byte cap so an unterminated line can never grow without bound.
+public struct LiveVoiceNDJSONParser: Sendable {
+    /// 2 MiB cap per line: plenty for base64 PCM chunks, bounded against malformed streams.
+    public static let defaultMaxLineBytes = 2 * 1024 * 1024
+
+    private let maxLineBytes: Int
+    private var buffer = Data()
+
+    public init(maxLineBytes: Int = defaultMaxLineBytes) {
+        self.maxLineBytes = maxLineBytes
+    }
+
+    public mutating func take(_ chunk: Data) throws -> [LiveVoiceEvent] {
+        guard !chunk.isEmpty else { return [] }
+        buffer.append(chunk)
+        var events: [LiveVoiceEvent] = []
+        while let newline = buffer.firstIndex(of: 0x0A) {
+            var line = buffer[buffer.startIndex..<newline]
+            if line.last == 0x0D { line = line.dropLast() }
+            let nextStart = buffer.index(after: newline)
+            buffer.removeSubrange(buffer.startIndex..<nextStart)
+            if line.isEmpty { continue }
+            guard line.count <= maxLineBytes else { throw MCPError.streamDropped }
+            let event = try JSONDecoder().decode(LiveVoiceEvent.self, from: Data(line))
+            if event != .unknown { events.append(event) }
+        }
+        guard buffer.count <= maxLineBytes else { throw MCPError.streamDropped }
+        return events
+    }
+
+    public mutating func finish() throws -> [LiveVoiceEvent] {
+        var line = buffer[...]
+        buffer.removeAll(keepingCapacity: false)
+        if line.last == 0x0D { line = line.dropLast() }
+        guard !line.isEmpty else { return [] }
+        guard line.count <= maxLineBytes else { throw MCPError.streamDropped }
+        let event = try JSONDecoder().decode(LiveVoiceEvent.self, from: Data(line))
+        return event == .unknown ? [] : [event]
+    }
+}
+
 extension MCPLifeAPI {
+    private static let liveVoiceStreamIdle = Duration.seconds(20)
+
+    /// All live-voice calls require the paired Mac link; refuse before anything is sent when absent.
+    private func liveVoicePairing(for target: PairingTarget) async throws -> LifeEndpoint {
+        let pairing = try await client.session.pairing(for: target)
+        guard pairing.macLink != nil else { throw MCPError.failed(MCPClient.macLinkRequiredReason) }
+        return pairing
+    }
+
     /// `GET /live-voice`: 204 when no live voice plugin is enabled, else `{ id, name, appearance }`.
     public func liveVoice(for target: PairingTarget) async throws -> LiveVoiceInfo? {
-        let pairing = try await client.session.pairing(for: target)
+        let pairing = try await liveVoicePairing(for: target)
         let data: Data = try await client.files(
             method: "GET", path: "live-voice", type: nil, timeout: 15, of: pairing,
             words: { String(bytes: $0, encoding: .utf8) ?? "" }
@@ -84,16 +137,25 @@ extension MCPLifeAPI {
         return data.isEmpty ? nil : try JSONDecoder().decode(LiveVoiceInfo.self, from: data)
     }
 
-    /// `GET /live-voice/conversation?greets=0|1`: NDJSON stream with a 20 s idle limit.
+    /// `GET /live-voice/conversation?greets=0|1`: NDJSON stream directly over `MacLinkDialer.shared.exchange`
+    /// with a 20 s idle limit so ending resets only this stream and never drops the shared link.
+    /// Keeps the 401 bearer refresh; never re-issues the GET after a dropped connection.
     @preconcurrency public func streamLiveVoice(
         greets: Bool,
         for target: PairingTarget,
-        receive: @MainActor @Sendable (LiveVoiceEvent) -> Void
+        receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws {
         struct StreamResult {
             let body: Data
         }
-        let pairing = try await client.session.pairing(for: target)
+        struct Reading {
+            var head: HTTPURLResponse?
+            var parser = LiveVoiceNDJSONParser()
+            var errorBody = Data()
+            var failure: (any Error)?
+        }
+        let pairing = try await liveVoicePairing(for: target)
+        guard let macLink = pairing.macLink else { throw MCPError.failed(MCPClient.macLinkRequiredReason) }
         let query = [URLQueryItem(name: "greets", value: greets ? "1" : "0")]
         let _: StreamResult = try await client.files(
             method: "GET", path: "live-voice/conversation", query: query, type: nil, timeout: 20, of: pairing,
@@ -101,21 +163,51 @@ extension MCPLifeAPI {
         ) { request in
             var request = request
             request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
-            let (bytes, response) = try await client.http.session.bytes(for: request, delegate: NoRedirect())
-            guard let http = response as? HTTPURLResponse else { throw MCPError.streamDropped }
-            guard http.statusCode == 200 else {
-                var body = Data()
-                for try await byte in bytes { body.append(byte) }
-                return (StreamResult(body: body), http)
-            }
-            for try await line in bytes.lines where !line.isEmpty {
-                try Task.checkCancellation()
-                let event = try JSONDecoder().decode(LiveVoiceEvent.self, from: Data(line.utf8))
-                if event != .unknown {
+            let (events, yieldEvents) = AsyncStream<LiveVoiceEvent>.makeStream()
+            let consumer = Task {
+                for await event in events {
                     await receive(event)
                 }
             }
-            return (StreamResult(body: Data()), http)
+            let reading = Mutex(Reading())
+            do {
+                try await MacLinkDialer.shared.exchange(request, with: macLink, idle: Self.liveVoiceStreamIdle) {
+                    head in
+                    reading.withLock { $0.head = head }
+                } body: { chunk in
+                    let parsed = reading.withLock { state -> [LiveVoiceEvent] in
+                        guard state.failure == nil else { return [] }
+                        guard state.head?.statusCode == 200 else {
+                            if state.errorBody.count < 64 * 1024 { state.errorBody.append(chunk) }
+                            return []
+                        }
+                        do { return try state.parser.take(chunk) } catch {
+                            state.failure = error
+                            return []
+                        }
+                    }
+                    for event in parsed { yieldEvents.yield(event) }
+                }
+            } catch {
+                yieldEvents.finish()
+                consumer.cancel()
+                // Wrap as `MCPError` (never `LifeHTTP.ConnectionLost`) so `client.files` never re-issues the GET.
+                throw MCPError.of(error)
+            }
+            let tail = reading.withLock { state -> [LiveVoiceEvent] in
+                guard state.failure == nil, state.head?.statusCode == 200 else { return [] }
+                do { return try state.parser.finish() } catch {
+                    state.failure = error
+                    return []
+                }
+            }
+            for event in tail { yieldEvents.yield(event) }
+            yieldEvents.finish()
+            await consumer.value
+            let (head, errorBody, failure) = reading.withLock { ($0.head, $0.errorBody, $0.failure) }
+            if let failure { throw failure }
+            guard let head else { throw MCPError.streamDropped }
+            return (StreamResult(body: errorBody), head)
         }
     }
 
@@ -127,7 +219,7 @@ extension MCPLifeAPI {
             let status: LiveVoiceInputStatus
             let body: Data
         }
-        let pairing = try await client.session.pairing(for: target)
+        let pairing = try await liveVoicePairing(for: target)
         let encoded = try JSONEncoder().encode(input)
         let result: InputResult = try await client.files(
             method: "POST", path: "live-voice/input", type: "application/json", timeout: 15, of: pairing,
@@ -155,7 +247,7 @@ extension MCPLifeAPI {
 
     /// `POST /live-voice/end`: 204.
     public func endLiveVoice(conversation: String, for target: PairingTarget) async throws {
-        let pairing = try await client.session.pairing(for: target)
+        let pairing = try await liveVoicePairing(for: target)
         let body = try JSONEncoder().encode(["conversation": conversation])
         let _: Data = try await client.files(
             method: "POST", path: "live-voice/end", type: "application/json", timeout: 10, of: pairing,
@@ -170,7 +262,7 @@ extension MCPLifeAPI {
 
     /// `GET /live-voice/voices`: available voices for the enabled live voice plugin.
     public func liveVoiceVoices(for target: PairingTarget) async throws -> [LiveVoiceVoice] {
-        let pairing = try await client.session.pairing(for: target)
+        let pairing = try await liveVoicePairing(for: target)
         let data: Data = try await client.files(
             method: "GET", path: "live-voice/voices", type: nil, timeout: 20, of: pairing,
             words: { String(bytes: $0, encoding: .utf8) ?? "" }
@@ -184,7 +276,7 @@ extension MCPLifeAPI {
 
     /// `GET /live-voice/voices/:id/sample`: WAV audio bytes for one voice.
     public func liveVoiceSample(voiceId: String, for target: PairingTarget) async throws -> Data {
-        let pairing = try await client.session.pairing(for: target)
+        let pairing = try await liveVoicePairing(for: target)
         let escaped = voiceId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? voiceId
         return try await client.files(
             method: "GET", path: "live-voice/voices/\(escaped)/sample", type: nil, timeout: 30, of: pairing,

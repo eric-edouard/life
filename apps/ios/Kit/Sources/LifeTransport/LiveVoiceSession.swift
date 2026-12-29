@@ -5,6 +5,7 @@ import Observation
 /// Audio error raised when opening the microphone for a live voice conversation.
 public enum LiveVoiceAudioError: Error, Equatable, Sendable {
     case permissionDenied
+    case endedBySystem
     case failed
 }
 
@@ -108,6 +109,7 @@ public final class LiveVoiceSession {
     @ObservationIgnored private var postTask: Task<Void, Never>?
     @ObservationIgnored private var muteTask: Task<Void, Never>?
     @ObservationIgnored private var drainTask: Task<Void, Never>?
+    @ObservationIgnored private var cleanupTask: Task<Void, Never>?
     @ObservationIgnored private var drainMessage: String?
     @ObservationIgnored private var generation: Int = 0
     @ObservationIgnored private var playbackEpoch: Int = 0
@@ -155,8 +157,10 @@ public final class LiveVoiceSession {
         self.audio = audio
         self.onPlaybackChanged = onPlaybackChanged
 
+        let pendingCleanup = self.cleanupTask
         streamTask = Task { [weak self] in
-            guard let self else { return }
+            await pendingCleanup?.value
+            guard let self, self.generation == gen else { return }
             do {
                 try await audio.start(
                     onPCM: { [weak self] chunk, rms in
@@ -170,11 +174,15 @@ public final class LiveVoiceSession {
                 )
             } catch let error as LiveVoiceAudioError where error == .permissionDenied {
                 guard self.generation == gen else { return }
-                await self.finishCleanup(generation: gen, notifyServer: false, problem: .micDenied)
+                self.teardown(generation: gen, notifyServer: false, problem: .micDenied)
+                return
+            } catch let error as LiveVoiceAudioError where error == .endedBySystem {
+                guard self.generation == gen else { return }
+                self.teardown(generation: gen, notifyServer: false, problem: nil)
                 return
             } catch {
                 guard self.generation == gen else { return }
-                await self.finishCleanup(
+                self.teardown(
                     generation: gen, notifyServer: false, problem: .ended(Self.microphoneBusyMessage))
                 return
             }
@@ -188,12 +196,12 @@ public final class LiveVoiceSession {
                     self?.handle(event, generation: gen)
                 }
                 if self.generation == gen, self.phase == .starting || self.phase == .active {
-                    await self.finishCleanup(
+                    self.teardown(
                         generation: gen, notifyServer: false, problem: .ended(Self.connectionLostMessage))
                 }
             } catch {
                 if self.generation == gen, self.phase == .starting || self.phase == .active {
-                    await self.finishCleanup(
+                    self.teardown(
                         generation: gen, notifyServer: false, problem: .ended(Self.connectionLostMessage))
                 }
             }
@@ -408,6 +416,10 @@ public final class LiveVoiceSession {
             case .ok:
                 self.flushNextPost()
             case .ended:
+                // 409 means the server did not take this text: put it back at the front so it returns to the field.
+                if let text = request.text {
+                    self.pendingTexts.insert(text, at: 0)
+                }
                 self.end(sendToServer: false, message: nil, generation: gen)
             case .failed:
                 self.end(sendToServer: false, message: Self.connectionLostMessage, generation: gen)
@@ -437,14 +449,14 @@ public final class LiveVoiceSession {
 
     private func end(sendToServer: Bool, message: String?, generation gen: Int) {
         guard self.generation == gen, phase != .idle, phase != .ending else { return }
-        phase = .ending
         let problem: Problem? = message.map { .ended($0) }
-        Task { [weak self] in
-            await self?.finishCleanup(generation: gen, notifyServer: sendToServer, problem: problem)
-        }
+        teardown(generation: gen, notifyServer: sendToServer, problem: problem)
     }
 
-    private func finishCleanup(generation gen: Int, notifyServer: Bool, problem: Problem?) async {
+    /// Synchronously closes the bar and silences playback immediately, then serializes `audio.stop()` and
+    /// `network.end(...)` on `cleanupTask` so a rapid End -> Start waits for the previous audio stop without
+    /// ignoring the tap.
+    private func teardown(generation gen: Int, notifyServer: Bool, problem: Problem?) {
         guard self.generation == gen else { return }
         generation += 1
         playbackEpoch += 1
@@ -488,10 +500,16 @@ public final class LiveVoiceSession {
         if !unsent.isEmpty {
             onRestoreUnsentTexts?(unsent)
         }
+        // Drop any playing sound on the main actor immediately while async engine/lease teardown runs.
+        aud?.interruptPlayback()
 
-        await aud?.stop()
-        if notifyServer, let conv, let net {
-            await net.end(conversation: conv)
+        let previousCleanup = cleanupTask
+        cleanupTask = Task {
+            await previousCleanup?.value
+            await aud?.stop()
+            if notifyServer, let conv, let net {
+                await net.end(conversation: conv)
+            }
         }
     }
 

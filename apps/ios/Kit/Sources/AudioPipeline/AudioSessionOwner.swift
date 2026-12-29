@@ -33,14 +33,15 @@ public final class AudioSessionOwner {
         let before = current
         current = nil
         before?.end()
+        taken += 1
+        let id = taken
         do {
             try apply(use)
         } catch {
             try? apply(nil)
             throw error
         }
-        taken += 1
-        let lease = Lease(id: taken, use: use)
+        let lease = Lease(id: id, use: use)
         current = (lease, end)
         return lease
     }
@@ -51,6 +52,8 @@ public final class AudioSessionOwner {
         let before = current
         current = nil
         before?.end()
+        taken += 1
+        let id = taken
         let apply = self.apply
         do {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, any Error>) in
@@ -67,22 +70,25 @@ public final class AudioSessionOwner {
         } catch {
             throw error
         }
-        taken += 1
-        let lease = Lease(id: taken, use: use)
-        current = (lease, end)
+        let lease = Lease(id: id, use: use)
+        // If a newer take/takeAsync started while this one was awaiting, leave `current` for the newer holder so
+        // this stale lease's subsequent `releaseAsync` never deactivates the newer lease's session.
+        if taken == id {
+            current = (lease, end)
+        }
         return lease
     }
 
     /// Lets the session go, unless a newer lease holds it.
     public func release(_ lease: Lease) {
-        guard current?.lease == lease else { return }
+        guard current?.lease == lease, taken == lease.id else { return }
         current = nil
         try? apply(nil)
     }
 
     /// Off-main-thread variant of `release(_:)` so `AVAudioSession.setActive(false)` never hitches UI on stop.
     public func releaseAsync(_ lease: Lease) async {
-        guard current?.lease == lease else { return }
+        guard current?.lease == lease, taken == lease.id else { return }
         current = nil
         let apply = self.apply
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in

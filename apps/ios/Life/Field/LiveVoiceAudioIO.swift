@@ -21,6 +21,7 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
     private var isStopped = false
     private var leaseEnded = false
     private var isCaptureStopped = false
+    private var isRebuilding = false
     private var playbackFormat: AVAudioFormat?
     private var targetInputFormat: AVAudioFormat?
     private var isAttached = false
@@ -41,7 +42,7 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
             throw LiveVoiceAudioError.permissionDenied
         }
         guard !isStopped, !Task.isCancelled else {
-            throw LiveVoiceAudioError.failed
+            throw LiveVoiceAudioError.endedBySystem
         }
 
         let lease: AudioSessionOwner.Lease
@@ -56,7 +57,7 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
 
         if isStopped || leaseEnded || Task.isCancelled {
             await AudioSessionOwner.shared.releaseAsync(lease)
-            throw LiveVoiceAudioError.failed
+            throw LiveVoiceAudioError.endedBySystem
         }
         self.lease = lease
 
@@ -64,9 +65,12 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
             try setupAndStartEngine(onPCM: onPCM)
             if isStopped || leaseEnded || Task.isCancelled {
                 await stop()
-                throw LiveVoiceAudioError.failed
+                throw LiveVoiceAudioError.endedBySystem
             }
             isRunning = true
+        } catch let error as LiveVoiceAudioError {
+            await stop()
+            throw error
         } catch {
             await stop()
             throw LiveVoiceAudioError.failed
@@ -145,7 +149,9 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
         onPCM: @escaping @Sendable (Data, Float) -> Void
     ) throws {
         let input = engine.inputNode
-        try input.setVoiceProcessingEnabled(true)
+        if !input.isVoiceProcessingEnabled {
+            try input.setVoiceProcessingEnabled(true)
+        }
 
         guard
             let playFormat = AVAudioFormat(
@@ -204,7 +210,7 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
 
     /// Coalesces rapid `.AVAudioEngineConfigurationChange` bursts (e.g. AirPods HFP switch) and rebuilds the graph.
     private func scheduleConfigRebuild() {
-        guard isRunning, !isStopped, !leaseEnded else { return }
+        guard isRunning, !isStopped, !leaseEnded, !isRebuilding else { return }
         rebuildTask?.cancel()
         rebuildTask = Task { @MainActor [weak self] in
             await Task.yield()
@@ -214,15 +220,21 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
     }
 
     private func rebuildAfterConfigChange() {
-        guard isRunning, !isStopped, !leaseEnded, let playFormat = playbackFormat else { return }
+        guard isRunning, !isStopped, !leaseEnded, !isRebuilding, let playFormat = playbackFormat else { return }
+        isRebuilding = true
+        defer { isRebuilding = false }
         do {
-            // Stop player so any scheduled buffer completions fire and the session's playback count drains.
+            // Stop player (so scheduled completions drain) and stop the engine before reconfiguring voice processing
+            // and the graph so enabling voice processing never re-triggers a config-change loop.
             playerNode.stop()
             let input = engine.inputNode
             input.removeTap(onBus: 0)
+            engine.stop()
+            if !isCaptureStopped, !input.isVoiceProcessingEnabled {
+                try input.setVoiceProcessingEnabled(true)
+            }
             connectPlaybackGraph(playFormat: playFormat)
             if !isCaptureStopped, let targetFormat = targetInputFormat, let onPCM {
-                try input.setVoiceProcessingEnabled(true)
                 try installCaptureTap(on: input, targetFormat: targetFormat, onPCM: onPCM)
             }
             engine.prepare()

@@ -1,6 +1,7 @@
 import Foundation
 import LifeTransport
 import LifeWire
+import Synchronization
 import Testing
 
 /// Fake network & audio drivers for `LiveVoiceSession` unit tests.
@@ -71,19 +72,23 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable 
 @MainActor
 private final class FakeLiveVoiceAudio: LiveVoiceAudio {
     var shouldDenyPermission = false
+    var shouldEndBySystemOnStart = false
     var shouldFailStart = false
     var suspendStart = false
+    var suspendStop = false
     var startEntered = false
     var started = false
     var captureStopped = false
     var stopped = false
     var stopCount = 0
     var stoppedAfterStart = false
+    var eventsLog: [String] = []
     var playedChunks: [(pcm: Data, speed: Double)] = []
     var pendingCompletions: [@MainActor () -> Void] = []
     var interruptCount = 0
 
     private var startResume: CheckedContinuation<Void, Never>?
+    private var stopResume: CheckedContinuation<Void, Never>?
     private var onPCM: (@Sendable (Data, Float) -> Void)?
     private var onEnded: (@MainActor () -> Void)?
 
@@ -92,14 +97,17 @@ private final class FakeLiveVoiceAudio: LiveVoiceAudio {
         onEnded: @escaping @MainActor () -> Void
     ) async throws {
         startEntered = true
+        eventsLog.append("start.begin")
         if suspendStart {
             await withCheckedContinuation { cont in
                 startResume = cont
             }
         }
         if shouldDenyPermission { throw LiveVoiceAudioError.permissionDenied }
+        if shouldEndBySystemOnStart { throw LiveVoiceAudioError.endedBySystem }
         if shouldFailStart { throw LiveVoiceAudioError.failed }
         started = true
+        eventsLog.append("start.end")
         self.onPCM = onPCM
         self.onEnded = onEnded
     }
@@ -107,6 +115,12 @@ private final class FakeLiveVoiceAudio: LiveVoiceAudio {
     func resumeStart() {
         let cont = startResume
         startResume = nil
+        cont?.resume()
+    }
+
+    func resumeStop() {
+        let cont = stopResume
+        stopResume = nil
         cont?.resume()
     }
 
@@ -139,10 +153,17 @@ private final class FakeLiveVoiceAudio: LiveVoiceAudio {
     }
 
     func stop() async {
+        eventsLog.append("stop.begin")
+        if suspendStop {
+            await withCheckedContinuation { cont in
+                stopResume = cont
+            }
+        }
         stopped = true
         stopCount += 1
         if started { stoppedAfterStart = true }
         pendingCompletions.removeAll()
+        eventsLog.append("stop.end")
     }
 }
 
@@ -612,5 +633,142 @@ struct LiveVoiceSessionTests {
         #expect(s3.problem == .ended(LiveVoiceSession.connectionLostMessage))
         #expect(restored3 == [["Second post still queued"]])
         net3.finishStream()
+    }
+
+    @Test("409 on typed text post puts request.text back at the front of restored texts")
+    @MainActor
+    func typedTextOn409RestoresToFrontOfField() async {
+        let net = FakeLiveVoiceNetwork()
+        let aud = FakeLiveVoiceAudio()
+        net.returnEndedOnSequence = 1
+        let session = LiveVoiceSession()
+        var restored: [[String]] = []
+        session.onRestoreUnsentTexts = { restored.append($0) }
+
+        session.start(greets: false, network: net, audio: aud)
+        await waitUntil { aud.started }
+        net.emit(.ready(conversation: "lv_409", speed: 1.0))
+        await waitUntil { session.phase == .active }
+
+        #expect(session.sendText("Rejected by 409"))
+        #expect(session.sendText("Queued behind it"))
+        await waitUntil { session.phase == .idle }
+        #expect(session.problem == nil)
+        #expect(restored == [["Rejected by 409", "Queued behind it"]])
+        net.finishStream()
+    }
+
+    @Test("quick End then Start closes bar immediately and serializes new audio.start behind previous audio.stop")
+    @MainActor
+    func quickEndThenStartSerializesAudioCleanup() async {
+        let net1 = FakeLiveVoiceNetwork()
+        let aud1 = FakeLiveVoiceAudio()
+        aud1.suspendStop = true
+        let session = LiveVoiceSession()
+
+        session.start(greets: false, network: net1, audio: aud1)
+        await waitUntil { aud1.started }
+        net1.emit(.ready(conversation: "lv_1", speed: 1.0))
+        await waitUntil { session.phase == .active }
+
+        // End closes the bar immediately while aud1.stop() is still suspended.
+        session.end()
+        #expect(session.phase == .idle)
+        #expect(!session.isOpen)
+        await waitUntil { aud1.eventsLog.contains("stop.begin") }
+
+        // Quick Start is NOT ignored, and aud2.start waits until aud1.stop finishes.
+        let net2 = FakeLiveVoiceNetwork()
+        let aud2 = FakeLiveVoiceAudio()
+        session.start(greets: false, network: net2, audio: aud2)
+        #expect(session.phase == .starting)
+        #expect(session.isOpen)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(!aud2.startEntered, "second start must wait for previous audio.stop()")
+
+        aud1.resumeStop()
+        await waitUntil { aud2.started }
+        #expect(aud1.eventsLog.contains("stop.end"))
+        #expect(aud2.started)
+
+        session.end()
+        net1.finishStream()
+        net2.finishStream()
+    }
+
+    @Test("system end during audio.start (e.g. incoming call) closes without microphone-busy notice")
+    @MainActor
+    func systemEndDuringAudioStartShowsNoNotice() async {
+        let net = FakeLiveVoiceNetwork()
+        let aud = FakeLiveVoiceAudio()
+        aud.shouldEndBySystemOnStart = true
+        let session = LiveVoiceSession()
+
+        session.start(greets: false, network: net, audio: aud)
+        await waitUntil { aud.startEntered && session.phase == .idle }
+        #expect(session.problem == nil)
+        net.finishStream()
+    }
+
+    @Test("NDJSON parser handles arbitrary chunk splits, CRLF, unknown kinds, and enforces line cap")
+    func ndjsonParserBuffersChunksAndCapsLineSize() throws {
+        var parser = LiveVoiceNDJSONParser(maxLineBytes: 128)
+        let line1 = #"{"kind":"ready","conversation":"lv_1","speed":1.0}"#
+        let line2 = #"{"kind":"future_event","x":1}"#
+        let line3 = #"{"kind":"said","text":"Hello"}"#
+        let payload = Data("\(line1)\r\n\n\(line2)\n\(line3)".utf8)
+
+        var collected: [LiveVoiceEvent] = []
+        // Feed 5-byte chunks to split across JSON keys, values, and CRLF boundaries.
+        for offset in stride(from: 0, to: payload.count, by: 5) {
+            let end = min(offset + 5, payload.count)
+            collected.append(contentsOf: try parser.take(payload[offset..<end]))
+        }
+        collected.append(contentsOf: try parser.finish())
+        #expect(collected == [.ready(conversation: "lv_1", speed: 1.0), .said(text: "Hello")])
+
+        // Exceeding the line cap without a newline throws.
+        var capped = LiveVoiceNDJSONParser(maxLineBytes: 32)
+        #expect(throws: MCPError.streamDropped) {
+            _ = try capped.take(Data(repeating: UInt8(ascii: "a"), count: 40))
+        }
+    }
+
+    @Test("all six live-voice transport calls refuse when pairing has no Mac link before sending anything")
+    func allSixLiveVoiceCallsRequireMacLink() async throws {
+        let host = newHost()
+        let calls = Mutex(0)
+        let urlSession = Stub.session(host: host) { _ in
+            calls.withLock { $0 += 1 }
+            return .json("{}")
+        }
+        let creds = credentials(host: host, access: "access-1")
+        let target = PairingTarget(origin: creds.endpoint.origin, clientID: creds.endpoint.clientID)
+        let lifeSession = LifeSession(
+            store: MemoryStore(creds),
+            oauth: LifeOAuth(session: urlSession, now: { epoch }),
+            now: { epoch })
+        let api = MCPLifeAPI(client: MCPClient(session: lifeSession, urlSession: urlSession))
+
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.liveVoice(for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            try await api.streamLiveVoice(greets: false, for: target) { _ in }
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.sendLiveVoiceInput(
+                LiveVoiceInputRequest(conversation: "lv_1", n: 1, pcm: nil, text: "hi"), for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            try await api.endLiveVoice(conversation: "lv_1", for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.liveVoiceVoices(for: target)
+        }
+        await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+            _ = try await api.liveVoiceSample(voiceId: "aoede", for: target)
+        }
+        #expect(calls.withLock { $0 } == 0)
     }
 }
