@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import type { MergeTarget } from "../doors/merge-pr";
 import {
   MERGE_REFUSED_EXIT,
+  mergeArgs,
   mergeAndVerifyPullRequest,
 } from "../doors/merge-pr";
 import {
@@ -293,6 +294,12 @@ const httpReply = (status: string, message: string): ExecRes => ({
 const UNMERGED = okJson('{"merged":false,"state":"open"}');
 
 describe("a merge GitHub refused", (): void => {
+  it("asks gh for the status line it reads", (): void => {
+    withFixture((f: HarnessFixture): void => {
+      expect(mergeArgs(targetOf(f).target)).toContain("--include");
+    });
+  });
+
   it("is settled on a 405 or 409 with the PR unmerged, and asks for another run", (): void => {
     withFixture((f: HarnessFixture): void => {
       const { target } = targetOf(f, { baseRefName: "main" });
@@ -397,6 +404,55 @@ describe("a squash on a newer main", (): void => {
       expect(out.stderr).toBe("");
       expect(out.exitCode).toBe(0);
       expect(out.stdout).toContain("another landing came first");
+    });
+  });
+
+  it("stays frozen when only the bytes of a path name differ", (): void => {
+    withFixture((f: HarnessFixture): void => {
+      const blobOf = (text: string): string => {
+        f.write("blob.txt", text);
+        return f.git("hash-object", "-w", "blob.txt");
+      };
+      const [before, after] = [blobOf("before"), blobOf("after")];
+      const treeOf = (nameByte: number, blob: string): string =>
+        Bun.spawnSync(["git", "mktree", "-z"], {
+          cwd: f.dir,
+          stdin: Buffer.concat([
+            Buffer.from(`100644 blob ${blob}\t`),
+            Buffer.from([nameByte, 0]),
+          ]),
+        })
+          .stdout.toString()
+          .trim();
+      const land = (admitted: number, landed: number): number => {
+        const subject = "Update code (#7)";
+        const base = commitTree(f, {
+          parents: [],
+          subject,
+          tree: treeOf(admitted, before),
+        });
+        const newer = commitTree(f, {
+          parents: [base],
+          subject,
+          tree: treeOf(landed, before),
+        });
+        const passedTree = treeOf(admitted, after);
+        const { target } = targetOf(f, {
+          admittedBaseOid: base,
+          baseRefName: "main",
+          expectedTree: passedTree,
+          passedTree,
+        });
+        const squash = commitTree(f, {
+          body: reviewedLandingMessageOf(f.head, passedTree),
+          parents: [newer],
+          subject,
+          tree: treeOf(landed, after),
+          updateRef: "refs/heads/main",
+        });
+        return runNormal(target, squash).exitCode;
+      };
+      expect([land(0xff, 0xff), land(0xff, 0xfe)]).toStrictEqual([0, 1]);
     });
   });
 

@@ -436,7 +436,8 @@ const deltaOf = (cwd: string, from: string, to: string): string | undefined => {
     from,
     to,
   ]);
-  return r.exitCode === 0 ? r.stdout.toString() : undefined;
+  // One character per byte: UTF-8 would read two different odd path names as the same one.
+  return r.exitCode === 0 ? r.stdout.toString("latin1") : undefined;
 };
 
 /**
