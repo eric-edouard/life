@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import { settings } from "../../../core/settings";
+import { settings, withSettingsSnapshot } from "../../../core/settings";
 import { readAgentScopeNames } from "../../../memory/identity/read-truth";
 import { readModelPrivacy } from "../../../models/ai-privacy";
 import {
@@ -19,7 +19,10 @@ import {
 } from "../../messaging/hidden-in-life";
 import { readListedRequests } from "../../open-requests/open-requests";
 import { readYesterdayNotifications } from "../../owner-requests/yesterday-notifications";
-import { changeSettingOf } from "../../settings/settings-gate";
+import {
+  changeSettingOf,
+  reportingUnanswered,
+} from "../../settings/settings-gate";
 import { openMacSetupStep } from "../../setup/mac-steps";
 import { readSettingsView, SettingsQuery } from "../../setup/settings-view";
 import { readSetupSteps } from "../../status/setup-steps";
@@ -36,7 +39,12 @@ export const READ_SETTINGS = connectorTool({
   input: SettingsQuery,
   name: "read_settings",
   run: async (q, caller) => {
-    const settingsView = await readSettingsView(q);
+    const settingsView = await withSettingsSnapshot(async (current) => ({
+      ...(await readSettingsView(q)),
+      ...(q.key === undefined && q.section === undefined && isOwnersApp(caller)
+        ? { reportingUnanswered: reportingUnanswered(current) }
+        : {}),
+    }));
     const view =
       settingsView.aiOverview &&
       caller.can.isHisRead &&
@@ -187,11 +195,12 @@ export const CHANGE_SETTING = sharedWrite({
   access: "reversible",
   agentTool: {
     fields: { said: z.string().min(1).max(2000) },
-    omit: ["confirmed", "acceptsRetention"],
+    omit: ["confirmed", "acceptsRetention", "initialReporting"],
   },
   allowedAgentRoles: ["main", "worker"],
   input: z.object({
     acceptsRetention: z.string().min(1).optional(),
+    initialReporting: z.literal(true).optional(),
     changes: z
       .array(SettingChange)
       .max(20)
@@ -214,13 +223,18 @@ export const CHANGE_SETTING = sharedWrite({
   }),
   isHisOnly: true,
   name: "change_setting",
-  run: async ({ changes, confirmed, said, acceptsRetention }, caller) => {
+  run: async (
+    { changes, confirmed, said, acceptsRetention, initialReporting },
+    caller
+  ) => {
     if (
       acceptsRetention !== undefined &&
       (!isOwnersApp(caller) || said !== undefined)
     )
       throw notDone("Choose this model in Settings.");
     const authorization = writeAuthorizationOf(caller, said, confirmed);
+    if (initialReporting && authorization.confirmed?.by !== "tap")
+      throw notDone("Confirm reporting choices in Life.");
     if (changes.length === 0 && acceptsRetention === undefined) {
       throw notDone("name a setting in `changes`.");
     }
@@ -235,7 +249,9 @@ export const CHANGE_SETTING = sharedWrite({
       changes,
       authorization.words,
       authorization.from,
-      authorization.confirmed,
+      initialReporting
+        ? { by: "tap", initialReporting }
+        : authorization.confirmed,
       undefined,
       acceptsRetention,
       authorization.isPhoneTap,

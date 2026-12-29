@@ -22,7 +22,7 @@ Land independently useful batches after focused synthetic tests, hosted static c
 
 - Mac and Windows keep a new setup opt-in in the welcome screen until Start. Deselect or leave before Start and no new enable is stored. Turn off an existing consent immediately via the existing writer, retain failure/retry, and never submit an enable on failed opt-out. At Start save only an explicit pending enable through settings set --setup, then report the computer step. Emit setup_started for that successful transition once, using the new ID. No ID or event from Start alone. Supervisor events and toggle saves before Start must produce zero captures. Test restart before and after Start, repeats, finish once, unavailable settings and busy lock. No new stored state.
 - Gate optional phone analytics and diagnostics independently before tracking, queueing and sending. Retain operational local health and pairing functions. Pass event time captured before asynchronous delivery to the paired route. Drop missing, invalid, stale or future timestamps for forwarding. Check at the host against the current consent period, including delayed uploads across enable and revoke. Verify offline queues, failed reads, switching hosts, Android and Apple. No change to external report fields. Drop unprovable events rather than backfill.
-- Hold invitation and activity UI for the owner's selection. Keep the native walk and accessible layout on iPhone, Mac and Android. Explain the open project, recipient, IP, random IDs, fields and exclusions. Verify large text, narrow layout, independent switches, skip, retry and no repeat. The coordinator handles the single visual selection.
+- Implement the approved community invitation and collapsed AI activity layouts. Keep the native walk and accessible layout on iPhone, Mac and Android. Explain the open project, recipient, IP, random IDs, fields and exclusions. Verify large text, narrow layout, independent switches, skip, retry and no repeat. The coordinator handles the single visual selection.
 
 ## First answer across devices
 
@@ -37,7 +37,7 @@ Land independently useful batches after focused synthetic tests, hosted static c
 
 ## Privacy details
 
-Before adding elements, require the owner's design selection. Proposed for iPhone, Mac and Android in existing Privacy below Data sharing: collapsed direct AI attempts. No new screen, polling or setup step.
+Show the approved collapsed direct AI attempts row in Privacy above Data sources on iPhone, Mac and Android. No new screen, polling or setup step.
 
 - Strip aiOverview.privacy before the Apple settings cache write and on hydration. Invalidate the cached version for a fresh read. Preserve other offline settings. Android keeps settings in memory. Show activity only after a live settings refresh for this opening and pairing, using the existing request. Cached, pending, cancelled or failed reads never establish current activity. Show up to 50 direct attempts in this connector process with recognized labels, valid times and unknown fallbacks. Attempted does not imply delivery. Empty events with unknown coverage and null since mean no direct attempts recorded here. Other processes, agents, speech and subscriptions are outside this view. Since means oldest retained event.
 - Exercise synthetic stale, failed and empty settings, cache round trips, pairing changes and owner-only access. Review captures before landing.
