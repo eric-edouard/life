@@ -24,7 +24,7 @@ class SessionPillPictures : Pictures() {
         "session-pill-open", "Life", "The open pill: Life with Change, three agents, and one just finished.", Light, Dark, LargeText, Wide,
         life = { working(3, isFinished = true) },
     ) {
-        tapSpoken(MODEL)
+        tapSpoken("Claude, $MODEL")
         see("Compare broadband quotes")
         see("Just finished")
     }
@@ -32,7 +32,7 @@ class SessionPillPictures : Pictures() {
     @Test fun many() = picture(
         "session-pill-many", "Life", "The open pill with seven agents: they scroll, Life stays on top.", Light, Dark, life = { working(7) },
     ) {
-        tapSpoken(MODEL)
+        tapSpoken("Claude, $MODEL")
         see("Sort the holiday photos")
     }
 
