@@ -96,6 +96,7 @@ import com.ericedouard.life.files.AttachmentTrayItems
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.files.TrayAttachment
+import com.ericedouard.life.messaging.ComposerNoticeBanner
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.AnswerRoomTracker
 import com.ericedouard.life.thread.ComposerField
@@ -261,14 +262,20 @@ internal fun PluginChatScreen(
                             .padding(horizontal = LocalDesign.current[DesignBasic.Gutter].dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val notice = model.pictureConflictReason ?: model.error ?: model.streamError
-                        if (notice != null && !model.isDeleting) {
-                            BasicText(
-                                notice,
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                style = small(brand.flag),
-                            )
+                        val conflict = model.pictureConflictReason
+                        val notice = conflict ?: model.error ?: model.streamError
+                        val noticeBanner: (@Composable () -> Unit)? = if (notice == null || model.isDeleting) null else {
+                            {
+                                ComposerNoticeBanner(
+                                    title = notice,
+                                    subtitle = if (conflict != null) "Remove the picture or pick another model." else null,
+                                    isWarning = true,
+                                    // What still holds stays: only a refusal can be put away.
+                                    onDismiss = if (conflict == null && model.error != null) model::dismissError else null,
+                                )
+                            }
                         }
+                        if (!showComposer) noticeBanner?.invoke()
                         val unavailable = state?.unavailable
                         if (unavailable != null && !model.isDeleting && model.hasMessages) {
                             UnavailableBanner(
@@ -302,6 +309,7 @@ internal fun PluginChatScreen(
                                 isStopEnabled = !model.isStopping,
                                 isSendBlocked = model.isSendBlocked,
                                 allowQueue = false,
+                                header = noticeBanner?.let { banner -> { Box(Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp)) { banner() } } },
                                 tray = { AttachmentTrayItems(items = trayItems) },
                                 attachKey = if (onAttach != null) {
                                     {
@@ -469,7 +477,8 @@ private fun PluginChatTopBar(
         Box(pillModifier, contentAlignment = Alignment.Center) {
             ModelNameDetailRow(
                 name = modelName,
-                detail = modelDetail,
+                // The name matters more than its build: at large text only the name stays.
+                detail = if (isLargeText) null else modelDetail,
                 nameStyle = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
                 detailStyle = small(brand.muted),
             )
@@ -1019,14 +1028,7 @@ private fun ModelPickerSheet(
             }
         }
         if (chosenFamily != null && chosenFamily.hasVariants) {
-            Spacer(Modifier.size(8.dp))
-            BasicText(
-                "Variant",
-                Modifier
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-                    .semantics { heading() },
-                style = heading(brand.ink),
-            )
+            Spacer(Modifier.size(20.dp))
             chosenFamily.choices.forEach { choice ->
                 val label = choice.cleanVariant ?: "Standard"
                 val isSelected = choice.id == selectedId

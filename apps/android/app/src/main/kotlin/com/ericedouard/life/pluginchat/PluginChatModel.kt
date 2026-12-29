@@ -164,7 +164,7 @@ class PluginChatModel(
     /** Non-null when a picture is waiting while the selected model does not take pictures. */
     val pictureConflictReason: String?
         get() = if (pendingFiles.any { it.isImage } && !effectiveModel.takesPictures) {
-            "${effectiveModel.displayName} doesn't take pictures."
+            "${effectiveModel.displayName} doesn’t take pictures"
         } else null
 
     /** True when the Send button should be blocked (replying, deleting, unavailable, sending, or incompatible picture). */
@@ -220,6 +220,10 @@ class PluginChatModel(
     internal fun addPendingFiles(files: List<PendingFile>) {
         if (files.isEmpty()) return
         pendingFiles = pendingFiles + files
+        error = null
+    }
+
+    fun dismissError() {
         error = null
     }
 
