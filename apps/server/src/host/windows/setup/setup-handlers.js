@@ -931,23 +931,30 @@ export function createSetupHandlers(rawCtx) {
   function wireWebInput(body) {
     const moveFolderInput = body.querySelector("[data-move-folder-input]");
     if (moveFolderInput instanceof HTMLInputElement) {
-      const originalFolder = moveFolderInput.value.trim();
+      // patch() can reuse an edited input when the original tile is selected again.
+      const folder = S.moveFolder ?? moveFolderInput.value;
+      if (moveFolderInput.value !== folder) moveFolderInput.value = folder;
+      const warning = body.querySelector("[data-move-active-elsewhere]");
+      if (warning instanceof HTMLElement) warning.hidden = false;
+      const originalFolder = folder.trim();
+      const btn = body.querySelector("[data-move-restore]");
+      const syncRestore = () => {
+        if (btn instanceof HTMLButtonElement) {
+          btn.disabled = !(
+            moveFolderInput.value.trim() && (S.moveKey ?? "").trim()
+          );
+        }
+      };
+      syncRestore();
       moveFolderInput.oninput = () => {
         const changed = moveFolderInput.value.trim() !== originalFolder;
         if (changed && S.moveErrorCode === "active_elsewhere") {
           S.moveErrorCode = "";
           S.moveError = "";
         }
-        const warning = body.querySelector("[data-move-active-elsewhere]");
         if (warning instanceof HTMLElement) warning.hidden = changed;
         S.moveFolder = moveFolderInput.value;
-        const btn = body.querySelector("[data-move-restore]");
-        if (btn instanceof HTMLButtonElement) {
-          btn.disabled = !(
-            moveFolderInput.value.trim().length > 0 &&
-            (S.moveKey ?? "").trim().length > 0
-          );
-        }
+        syncRestore();
       };
     }
     const moveKeyInput = body.querySelector("[data-move-key-input]");
