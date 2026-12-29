@@ -8,6 +8,7 @@ import {
   lexicalPassageIds,
   MAX_PROBED_PASSAGES,
   meaningCandidates,
+  passageRowsQuery,
 } from "./passages";
 
 test("voice-search-passages-bounded: meaning rows plateau while old short-query matches remain visible", () => {
@@ -62,6 +63,12 @@ test("voice-search-passages-bounded: meaning rows plateau while old short-query 
         "passage-00000",
       ]);
     }
+    const seeks = env.db.all<{ detail: string }>(
+      sql`explain query plan ${passageRowsQuery(env.db, ["passage-00001"]).getSQL()}`
+    );
+    expect(seeks.map((r) => r.detail).join("\n")).toContain(
+      "SEARCH p USING COVERING INDEX search_passages_conversation"
+    );
     // The person filter is an indexed membership seek, never per-passage JSON.
     const plan = env.db
       .all<{ detail: string }>(

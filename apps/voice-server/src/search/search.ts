@@ -7,6 +7,10 @@ import {
   vectorOf,
 } from "@life/server/src/core/embedder";
 import { fuse } from "@life/server/src/core/fusion";
+import {
+  redactSpokenTurns,
+  redactSpokenSecrets,
+} from "@life/server/src/core/redact";
 import type { Db } from "@voice/db";
 
 import { singleFlight } from "../shared/index";
@@ -103,6 +107,30 @@ export function cutPassages(turns: LoadedTurn[]): Passage[] {
   });
 }
 
+type PassageWords = Pick<Passage, "text" | "speakers">;
+
+// Strip attribution before carrying prompts, then check again in case a name was itself a label.
+function protectedPassages(passages: PassageWords[]) {
+  const prefixes: string[] = [];
+  const content = passages.map(({ text, speakers }) => {
+    const names = speakers
+      .map((name) => `${name}: `)
+      .sort((a, b) => b.length - a.length);
+    return text.split("\n").map((row) => {
+      const prefix = names.find((name) => row.startsWith(name)) ?? "";
+      prefixes.push(prefix);
+      return row.slice(prefix.length);
+    });
+  });
+  const safe = redactSpokenTurns(content.flat());
+  let i = 0;
+  return redactSpokenTurns(
+    content.map((lines) =>
+      lines.map(() => (prefixes[i] ?? "") + (safe[i++] ?? "")).join("\n")
+    )
+  );
+}
+
 // Rebuilds one conversation's passages from its transcribed jobs, embedding only those whose
 // text is new. `seq`: the change log read through before reading it, kept on its index row.
 async function indexConversation(
@@ -114,9 +142,11 @@ async function indexConversation(
   beforeBackgroundEmbed?: () => Promise<void>
 ): Promise<{ embedded: number; passages: number }> {
   const loaded = loadTurns(db, conversationId);
-  const passages = (loaded ? cutPassages(loaded.turns) : []).map((p) => ({
+  const raw = loaded ? cutPassages(loaded.turns) : [];
+  const protectedText = protectedPassages(raw);
+  const passages = raw.map((p, i) => ({
     ...p,
-    textHash: textHashOf(embedder.model, p.text),
+    textHash: textHashOf(embedder.model, protectedText[i] ?? ""),
   }));
   const known = new Map(
     passageEmbeddings(db, conversationId).map((r) => [r.textHash, r.embedding])
@@ -124,8 +154,8 @@ async function indexConversation(
   const missing = [
     ...new Map(
       passages
-        .filter((p) => !known.has(p.textHash))
-        .map((p) => [p.textHash, p.text])
+        .map((p, i) => [p.textHash, protectedText[i] ?? ""] as const)
+        .filter(([hash]) => !known.has(hash))
     ),
   ];
   if (missing.length > 0) {
@@ -274,7 +304,7 @@ function rank(
           passageId: r.id,
           score,
           speakers: r.speakers,
-          text: r.text,
+          text: protectedPassages(r.prior ? [r.prior, r] : [r]).at(-1) ?? "",
         }
       : [];
   });
@@ -320,7 +350,7 @@ export function searchFor(
       let vector: number[] | undefined;
       try {
         vector =
-          (await embedder.embed([q.text], "query").then(
+          (await embedder.embed([redactSpokenSecrets(q.text)], "query").then(
             ([v]) => v,
             (error: unknown) => {
               reportError(db, "search query", error);

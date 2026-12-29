@@ -9400,9 +9400,6 @@
     },
     "typescript/no-unnecessary-condition": {
       "count": 3
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
     }
   },
   "apps/voice-server/src/search/search.ts": {

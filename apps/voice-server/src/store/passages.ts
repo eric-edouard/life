@@ -17,6 +17,7 @@ import {
   searchPassages,
 } from "@voice/db/schema";
 import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 // Under this many passages a query scans them all: exact, and already fast.
 const INDEXED_FROM = 2000;
@@ -279,16 +280,23 @@ export function lexicalPassageIds(
     order by p.captured_from desc nulls last limit ${CANDIDATES}`)
   ).map((r) => r.id);
 }
-export const passageRows = (db: Db, ids: string[]) => {
+// A conversation's passages are inserted together in transcript order.
+export const passageRowsQuery = (db: Db, ids: string[]) => {
   const { embedding: _, ...shown } = getTableColumns(searchPassages);
-  return ids.length
-    ? db
-        .select(shown)
-        .from(searchPassages)
-        .where(inArray(searchPassages.id, ids))
-        .all()
-    : [];
+  const prior = alias(searchPassages, "prior");
+  return db
+    .select({ ...shown, prior: { text: prior.text, speakers: prior.speakers } })
+    .from(searchPassages)
+    .leftJoin(
+      prior,
+      sql`prior.rowid = (select p.rowid from search_passages p
+      where p.conversation_id = search_passages.conversation_id and p.rowid < search_passages.rowid
+      order by p.rowid desc limit 1)`
+    )
+    .where(inArray(searchPassages.id, ids));
 };
+export const passageRows = (db: Db, ids: string[]) =>
+  ids.length ? passageRowsQuery(db, ids).all() : [];
 export const passageEmbeddings = (db: Db, conversationId: string) =>
   db
     .select({
