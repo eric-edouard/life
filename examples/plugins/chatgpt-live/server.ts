@@ -195,6 +195,10 @@ type BunWebSocketConstructor = new (
 ) => WebSocket;
 
 export class ChatGPTLiveSession {
+  private activeAudioContentIndex = 0;
+  private activeAudioItemId: string | undefined;
+  private activeAudioStartMs = 0;
+  private activeAudioTotalMs = 0;
   private readonly apiKey: string;
   private closed = false;
   private readonly conversation: string;
@@ -213,6 +217,11 @@ export class ChatGPTLiveSession {
   private pendingAsks = 0;
   private pendingGoodbye = false;
   private pendingResponseCreate = false;
+  private pendingToolCalls: {
+    callId: string;
+    name: string;
+    rawArgs: string;
+  }[] = [];
   private playbackEndMs = 0;
   private quietUntilMs = 0;
   private responseActive = false;
@@ -221,6 +230,7 @@ export class ChatGPTLiveSession {
   private socket: WebSocket | null = null;
   private readonly speed: number;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly transcriptsByItemId = new Map<string, string>();
   private turnAsked = false;
   private turnHeard: string | undefined;
   private turnTellsAnswer = false;
@@ -594,12 +604,34 @@ export class ChatGPTLiveSession {
 
     if (type === "response.created") {
       this.responseActive = true;
+      this.pendingToolCalls = [];
       return;
     }
 
     if (type === "input_audio_buffer.speech_started") {
-      if (this.isModelSpeaking || this.responseActive) {
-        this.endTurn();
+      const hasBufferedAudio = now < this.playbackEndMs;
+      if (this.isModelSpeaking || this.responseActive || hasBufferedAudio) {
+        if (this.activeAudioItemId !== undefined && hasBufferedAudio) {
+          const elapsedAudioMs = Math.max(
+            0,
+            (now - this.activeAudioStartMs) * this.speed
+          );
+          const audioEndMs = Math.min(
+            Math.floor(this.activeAudioTotalMs),
+            Math.floor(elapsedAudioMs)
+          );
+          this.sendJson({
+            audio_end_ms: audioEndMs,
+            content_index: this.activeAudioContentIndex,
+            item_id: this.activeAudioItemId,
+            type: "conversation.item.truncate",
+          });
+        }
+        this.activeAudioItemId = undefined;
+        this.activeAudioTotalMs = 0;
+        if (this.isModelSpeaking || this.currentSaid.length > 0) {
+          this.endTurn();
+        }
         this.playbackEndMs = now;
         this.bumpQuiet(now + quietMs);
         this.io.notify("liveVoice.interrupted", {
@@ -638,6 +670,13 @@ export class ChatGPTLiveSession {
         typeof msg.transcript === "string" ? msg.transcript.trim() : "";
       if (transcript.length === 0) return;
       const itemId = typeof msg.item_id === "string" ? msg.item_id : undefined;
+      if (itemId !== undefined) {
+        this.transcriptsByItemId.set(itemId, transcript);
+        if (this.transcriptsByItemId.size > 16) {
+          const oldest = this.transcriptsByItemId.keys().next().value;
+          if (oldest !== undefined) this.transcriptsByItemId.delete(oldest);
+        }
+      }
       if (this.sawVoiceSinceHeard) {
         this.heardConsumedLen = 0;
         this.sawVoiceSinceHeard = false;
@@ -675,8 +714,19 @@ export class ChatGPTLiveSession {
       if (delta.length === 0) return;
       this.isModelSpeaking = true;
       this.noteVoice();
+      const itemId = typeof msg.item_id === "string" ? msg.item_id : undefined;
+      const contentIndex =
+        typeof msg.content_index === "number" ? msg.content_index : 0;
+      if (itemId !== undefined && itemId !== this.activeAudioItemId) {
+        this.activeAudioItemId = itemId;
+        this.activeAudioContentIndex = contentIndex;
+        this.activeAudioStartMs = Math.max(now, this.playbackEndMs);
+        this.activeAudioTotalMs = 0;
+      }
       const pcmBytes = Buffer.from(delta, "base64").byteLength;
-      const playMs = pcmBytes / PCM_BYTES_PER_MS_24K / this.speed;
+      const audioMs = pcmBytes / PCM_BYTES_PER_MS_24K;
+      this.activeAudioTotalMs += audioMs;
+      const playMs = audioMs / this.speed;
       this.playbackEndMs = Math.max(now, this.playbackEndMs) + playMs;
       this.bumpQuiet(this.playbackEndMs + quietMs);
       for (const chunk of chunkPcmBase64(delta)) {
@@ -691,27 +741,29 @@ export class ChatGPTLiveSession {
     if (type === "response.function_call_arguments.done") {
       const callId = typeof msg.call_id === "string" ? msg.call_id : "";
       const name = typeof msg.name === "string" ? msg.name : "";
-      let args: Record<string, unknown> = {};
-      if (typeof msg.arguments === "string") {
-        try {
-          const parsed: unknown = JSON.parse(msg.arguments);
-          if (isObjectRecord(parsed)) args = parsed;
-        } catch {
-          // Malformed tool arguments fall back to empty object.
-        }
-      }
-      if (name === "ask_life") {
-        this.turnAsked = true;
-        void this.handleAskLifeCall(callId, args);
-      } else if (name === "end_conversation") {
-        this.handleEndConversationCall(callId);
+      const rawArgs = typeof msg.arguments === "string" ? msg.arguments : "";
+      if (callId.length > 0 && name.length > 0) {
+        this.pendingToolCalls.push({ callId, name, rawArgs });
       }
       return;
     }
 
     if (type === "response.done") {
+      const resp = isObjectRecord(msg.response) ? msg.response : undefined;
+      const status =
+        typeof resp?.status === "string" ? resp.status : "completed";
+      const calls = this.pendingToolCalls.splice(0);
       const spokeThisTurn =
         this.isModelSpeaking || this.currentSaid.trim().length > 0;
+      const isCompleted = status === "completed";
+      if (isCompleted && calls.some((c) => c.name === "ask_life")) {
+        this.turnAsked = true;
+      }
+      const heardItemId = this.currentHeardItemId;
+      const freshHeard = this.currentHeard.slice(this.heardConsumedLen).trim();
+      const wholeHeard = this.currentHeard.trim();
+      const heardSnapshot = freshHeard.length > 0 ? freshHeard : wholeHeard;
+
       this.responseActive = false;
       if (this.sawVoiceSinceHeard || this.turnAsked) {
         this.currentHeard = "";
@@ -721,6 +773,21 @@ export class ChatGPTLiveSession {
       }
       this.endTurn();
       this.io.onTurnComplete?.();
+
+      if (isCompleted) {
+        for (const call of calls) {
+          if (call.name === "ask_life") {
+            void this.handleAskLifeCall(
+              call.callId,
+              call.rawArgs,
+              heardSnapshot,
+              heardItemId
+            );
+          } else if (call.name === "end_conversation") {
+            this.handleEndConversationCall(call.callId, spokeThisTurn);
+          }
+        }
+      }
       if (this.pendingGoodbye && spokeThisTurn) {
         this.finishAndNotify("goodbye");
         return;
@@ -751,19 +818,46 @@ export class ChatGPTLiveSession {
 
   private async handleAskLifeCall(
     callId: string,
-    args: Record<string, unknown>
+    rawArgs: string,
+    heardSnapshot: string,
+    heardItemId: string | undefined
   ): Promise<void> {
+    let args: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(rawArgs);
+      if (!isObjectRecord(parsed)) {
+        this.sendFunctionOutput(
+          callId,
+          { error: "Invalid arguments for ask_life." },
+          true
+        );
+        return;
+      }
+      args = parsed;
+    } catch {
+      this.sendFunctionOutput(
+        callId,
+        { error: "Invalid arguments for ask_life." },
+        true
+      );
+      return;
+    }
+
     const waitMs = this.io.askLifeHeardWaitMs ?? ASK_LIFE_HEARD_WAIT_MS;
     if (waitMs > 0) {
       await Bun.sleep(waitMs);
     }
     if (this.closed) return;
 
+    const lateCompleted =
+      heardItemId !== undefined
+        ? this.transcriptsByItemId.get(heardItemId)
+        : undefined;
+    const heard =
+      lateCompleted !== undefined && lateCompleted.length > 0
+        ? lateCompleted
+        : heardSnapshot;
     const modelWords = typeof args.words === "string" ? args.words.trim() : "";
-    const freshHeard = this.currentHeard.slice(this.heardConsumedLen).trim();
-    const wholeHeard = this.currentHeard.trim();
-    const heard = freshHeard.length > 0 ? freshHeard : wholeHeard;
-    this.heardConsumedLen = this.currentHeard.length;
     const words = heard.length > 0 ? heard : modelWords;
 
     if (words.length === 0) {
@@ -824,10 +918,11 @@ export class ChatGPTLiveSession {
     }
   }
 
-  private handleEndConversationCall(callId: string): void {
+  private handleEndConversationCall(
+    callId: string,
+    alreadySpoke: boolean
+  ): void {
     this.pendingGoodbye = true;
-    const alreadySpoke =
-      this.isModelSpeaking || this.currentSaid.trim().length > 0;
     this.sendFunctionOutput(callId, { ok: true }, !alreadySpoke);
     if (this.goodbyeTimer === undefined) {
       const drainMs = this.io.goodbyeDrainMs ?? GOODBYE_DRAIN_MS;

@@ -22,6 +22,19 @@ afterEach(() => {
   }
 });
 
+async function waitFor(
+  condition: () => boolean,
+  timeoutMs = 2_000
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() >= deadline) {
+      throw new Error("Timed out waiting for condition");
+    }
+    await Bun.sleep(5);
+  }
+}
+
 describe("chatgpt-live plugin", () => {
   test("manifest parses cleanly, voices validate, soft tick and 16k->24k upsampling match spec", () => {
     const raw: unknown = JSON.parse(
@@ -72,7 +85,7 @@ describe("chatgpt-live plugin", () => {
     expect(upsample16kTo24k("").pcm24kBase64).toBe("");
   });
 
-  test("handles GA handshake, hear upsampling, ask_life with deferred response.create, soft ticks, context, interruption, exchanged, and goodbye", async () => {
+  test("handles GA handshake, hear upsampling, transcript preservation across response.done, cancelled/malformed calls, buffered interruption + truncate, soft ticks, context, exchanged, and goodbye", async () => {
     const authHeaders: string[] = [];
     const requestUrls: string[] = [];
     const clientMessages: Record<string, unknown>[] = [];
@@ -135,7 +148,7 @@ describe("chatgpt-live plugin", () => {
         },
         now: () => fakeNow,
         quietBeforeTickMs: 1_500,
-        tickIntervalMs: 25,
+        tickIntervalMs: 20,
         wsBase: `ws://127.0.0.1:${server.port}`,
       },
       names: ["Nora", "Sam"],
@@ -173,16 +186,17 @@ describe("chatgpt-live plugin", () => {
 
     // hear() upsamples 16 kHz -> 24 kHz and sends input_audio_buffer.append.
     session.hear(Buffer.alloc(160).toString("base64"));
-    await Bun.sleep(20);
+    await waitFor(() =>
+      clientMessages.some((m) => m.type === "input_audio_buffer.append")
+    );
     const appendMsg = clientMessages.find(
       (m) => m.type === "input_audio_buffer.append"
     );
-    expect(appendMsg).toBeDefined();
     expect(Buffer.from(String(appendMsg?.audio), "base64").byteLength).toBe(
       240
     );
 
-    // 1) Standalone small talk -> emits liveVoice.exchanged once.
+    // 1) Standalone small talk -> emits liveVoice.exchanged once; context() queues while speaking.
     ws?.send(
       JSON.stringify({
         item_id: "item_1",
@@ -197,10 +211,10 @@ describe("chatgpt-live plugin", () => {
         type: "response.output_audio_transcript.delta",
       })
     );
-    await Bun.sleep(15);
-    // context() while speaking queues until response.done.
+    await waitFor(() =>
+      notifications.some((n) => n.method === "liveVoice.said")
+    );
     session.context("Nora sent a message.");
-    await Bun.sleep(20);
     expect(
       clientMessages.some(
         (m) =>
@@ -209,8 +223,15 @@ describe("chatgpt-live plugin", () => {
       )
     ).toBe(false);
 
-    ws?.send(JSON.stringify({ type: "response.done" }));
-    await Bun.sleep(20);
+    ws?.send(
+      JSON.stringify({
+        response: { status: "completed" },
+        type: "response.done",
+      })
+    );
+    await waitFor(() =>
+      notifications.some((n) => n.method === "liveVoice.exchanged")
+    );
     expect(
       notifications.filter((n) => n.method === "liveVoice.exchanged")
     ).toEqual([
@@ -223,28 +244,78 @@ describe("chatgpt-live plugin", () => {
         },
       },
     ]);
-    // Queued context flushed silently (no response.create for it).
-    expect(
+    await waitFor(() =>
       clientMessages.some(
         (m) =>
           m.type === "conversation.item.create" &&
           JSON.stringify(m).includes("[Chat]\\nNora sent a message.")
       )
-    ).toBe(true);
+    );
 
-    // 2) ask_life call while response is still active -> defers response.create until response.done,
-    // plays soft tick after quiet window, and does NOT emit liveVoice.exchanged for Life's answer.
+    // 2) Cancelled response must NOT dispatch ask_life.
     ws?.send(
       JSON.stringify({
-        delta: "Ask Life ",
-        item_id: "item_2",
-        type: "conversation.item.input_audio_transcription.delta",
+        item_id: "item_cancel",
+        transcript: "Delete everything",
+        type: "conversation.item.input_audio_transcription.completed",
       })
     );
     ws?.send(JSON.stringify({ type: "response.created" }));
     ws?.send(
       JSON.stringify({
-        arguments: JSON.stringify({ words: "when is my train to Lyon?" }),
+        arguments: JSON.stringify({ words: "delete everything" }),
+        call_id: "call_cancelled",
+        name: "ask_life",
+        type: "response.function_call_arguments.done",
+      })
+    );
+    ws?.send(
+      JSON.stringify({
+        response: { status: "cancelled" },
+        type: "response.done",
+      })
+    );
+    await Bun.sleep(50);
+    expect(askedLife).toHaveLength(0);
+
+    // 3) Malformed arguments return an error tool output and do NOT call host.askLife.
+    ws?.send(JSON.stringify({ type: "response.created" }));
+    ws?.send(
+      JSON.stringify({
+        arguments: "{not valid json",
+        call_id: "call_bad_json",
+        name: "ask_life",
+        type: "response.function_call_arguments.done",
+      })
+    );
+    ws?.send(
+      JSON.stringify({
+        response: { status: "completed" },
+        type: "response.done",
+      })
+    );
+    await waitFor(() =>
+      clientMessages.some(
+        (m) =>
+          m.type === "conversation.item.create" &&
+          (m.item as { call_id?: string })?.call_id === "call_bad_json"
+      )
+    );
+    expect(askedLife).toHaveLength(0);
+
+    // 4) response.done arrives immediately after function_call_arguments.done ->
+    // raw transcript ("Do not cancel my train") is preserved across response.done!
+    ws?.send(
+      JSON.stringify({
+        item_id: "item_2",
+        transcript: "Do not cancel my train",
+        type: "conversation.item.input_audio_transcription.completed",
+      })
+    );
+    ws?.send(JSON.stringify({ type: "response.created" }));
+    ws?.send(
+      JSON.stringify({
+        arguments: JSON.stringify({ words: "Cancel my train" }),
         call_id: "call_1",
         name: "ask_life",
         type: "response.function_call_arguments.done",
@@ -252,88 +323,109 @@ describe("chatgpt-live plugin", () => {
     );
     ws?.send(
       JSON.stringify({
-        item_id: "item_2",
-        transcript: "Ask Life when is my train to Lyon",
-        type: "conversation.item.input_audio_transcription.completed",
+        response: { status: "completed" },
+        type: "response.done",
       })
     );
-    await Bun.sleep(50);
+    await waitFor(() => askedLife.length === 1);
     expect(askedLife).toEqual([
       {
         method: "host.askLife",
         params: {
           conversation: "lv_oai",
-          reading: "when is my train to Lyon?",
-          words: "Ask Life when is my train to Lyon",
+          reading: "Cancel my train",
+          words: "Do not cancel my train",
         },
       },
     ]);
 
-    // Advance past quiet window so a soft tick fires.
+    // Advance past quiet window so a soft tick fires while Life is thinking.
     fakeNow += 2_000;
-    await Bun.sleep(45);
-    expect(
+    await waitFor(() =>
       notifications.some(
         (n) =>
           n.method === "liveVoice.sound" &&
           (n.params as { pcm: string }).pcm === buildSoftTickPcm()
       )
-    ).toBe(true);
+    );
 
     const createsBefore = clientMessages.filter(
       (m) => m.type === "response.create"
     ).length;
-    resolveAsk?.({ answer: "Your train is at 10:15." });
-    await Bun.sleep(20);
-    // Still active response -> function_call_output sent, response.create deferred.
+    resolveAsk?.({ answer: "Your train is still booked for 10:15." });
+    await waitFor(
+      () =>
+        clientMessages.filter((m) => m.type === "response.create").length ===
+        createsBefore + 1
+    );
     expect(
       clientMessages.some(
         (m) =>
           m.type === "conversation.item.create" &&
+          (m.item as { call_id?: string; type?: string })?.call_id ===
+            "call_1" &&
           (m.item as { type?: string })?.type === "function_call_output"
       )
     ).toBe(true);
-    expect(
-      clientMessages.filter((m) => m.type === "response.create").length
-    ).toBe(createsBefore);
 
-    // Finishing the tool-call response triggers the deferred response.create.
-    ws?.send(JSON.stringify({ type: "response.done" }));
-    await Bun.sleep(20);
-    expect(
-      clientMessages.filter((m) => m.type === "response.create").length
-    ).toBe(createsBefore + 1);
-
-    // Model speaks Life's answer -> NOT emitted as liveVoice.exchanged.
+    // 5) Model finishes generating 1 second of audio (48,000 bytes @ 24 kHz) and sends response.done
+    // while playback is still buffered; interrupting 300 ms later notifies liveVoice.interrupted
+    // AND sends conversation.item.truncate!
     const exchangedBefore = notifications.filter(
       (n) => n.method === "liveVoice.exchanged"
     ).length;
     ws?.send(JSON.stringify({ type: "response.created" }));
     ws?.send(
       JSON.stringify({
-        delta: Buffer.alloc(960).toString("base64"),
+        content_index: 0,
+        delta: Buffer.alloc(48_000).toString("base64"),
+        item_id: "item_audio_1",
         type: "response.output_audio.delta",
       })
     );
     ws?.send(
       JSON.stringify({
-        delta: "Your train is at 10:15.",
+        delta: "Your train is still booked for 10:15.",
         type: "response.output_audio_transcript.delta",
       })
     );
-    // Barge-in interrupts speaking and notifies liveVoice.interrupted.
+    ws?.send(
+      JSON.stringify({
+        response: { status: "completed" },
+        type: "response.done",
+      })
+    );
+    await waitFor(() =>
+      notifications.some(
+        (n) =>
+          n.method === "liveVoice.said" &&
+          (n.params as { text: string }).text ===
+            "Your train is still booked for 10:15."
+      )
+    );
+    // Advance 300 ms into the ~870 ms playback (at 1.15x speed): still buffered!
+    fakeNow += 300;
     ws?.send(JSON.stringify({ type: "input_audio_buffer.speech_started" }));
-    await Bun.sleep(20);
-    expect(
+    await waitFor(() =>
       notifications.some((n) => n.method === "liveVoice.interrupted")
-    ).toBe(true);
-    ws?.send(JSON.stringify({ type: "response.done" }));
-    await Bun.sleep(20);
+    );
+    await waitFor(() =>
+      clientMessages.some((m) => m.type === "conversation.item.truncate")
+    );
+    const truncateMsg = clientMessages.find(
+      (m) => m.type === "conversation.item.truncate"
+    );
+    expect(truncateMsg).toEqual({
+      audio_end_ms: 345, // floor(300 * 1.15)
+      content_index: 0,
+      item_id: "item_audio_1",
+      type: "conversation.item.truncate",
+    });
     expect(
       notifications.filter((n) => n.method === "liveVoice.exchanged").length
     ).toBe(exchangedBefore);
 
-    // 3) end_conversation triggers goodbye after speaking.
+    // 6) end_conversation triggers goodbye after speaking.
     ws?.send(JSON.stringify({ type: "response.created" }));
     ws?.send(
       JSON.stringify({
@@ -349,10 +441,14 @@ describe("chatgpt-live plugin", () => {
         type: "response.function_call_arguments.done",
       })
     );
-    ws?.send(JSON.stringify({ type: "response.done" }));
-    await Bun.sleep(20);
-    expect(notifications.some((n) => n.method === "liveVoice.ended")).toBe(
-      true
+    ws?.send(
+      JSON.stringify({
+        response: { status: "completed" },
+        type: "response.done",
+      })
+    );
+    await waitFor(() =>
+      notifications.some((n) => n.method === "liveVoice.ended")
     );
     const ended = notifications.find((n) => n.method === "liveVoice.ended");
     expect(ended?.params).toEqual({
@@ -384,7 +480,12 @@ describe("chatgpt-live plugin", () => {
                 type: "response.output_audio.delta",
               })
             );
-            ws.send(JSON.stringify({ type: "response.done" }));
+            ws.send(
+              JSON.stringify({
+                response: { status: "completed" },
+                type: "response.done",
+              })
+            );
           }
         },
         open(ws) {
