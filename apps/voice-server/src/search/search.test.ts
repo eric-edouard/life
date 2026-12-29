@@ -5,9 +5,18 @@ import type { Embedder } from "@life/server/src/core/embedder";
 import {
   EMBEDDER_DIMENSIONS,
   EMBEDDER_MODEL,
+  textHashOf,
 } from "@life/server/src/core/embedder";
 import type { Turn } from "@voice/db/schema";
-import { conversations, people, speakerAssignments } from "@voice/db/schema";
+import {
+  conversations,
+  people,
+  speakerAssignments,
+  searchPassages,
+  searchIndex,
+} from "@voice/db/schema";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { createApp } from "../app";
 import { services } from "../services";
@@ -134,7 +143,9 @@ const find = async (
     method: "POST",
   });
   expect(res.status).toBe(200);
-  return ((await res.json()) as { hits: Record<string, unknown>[] }).hits;
+  return z
+    .object({ hits: z.array(z.looseObject({ conversationId: z.string() })) })
+    .parse(await res.json()).hits;
 };
 
 test("turns become passages of 30 to 60 s that never span parts", () => {
@@ -468,4 +479,150 @@ test("live query pauses background indexing before the next passage batch", asyn
   releaseQuery.resolve();
   await Promise.all([querying, indexing]);
   expect(order).toEqual(["passage:1", "query:start", "query:end", "passage:2"]);
+});
+
+test("limit one protects a cached continuation and embedding without changing the source", async () => {
+  const { app, search, embedder } = setup();
+  const { id, jobId } = conversation(app, [
+    "one",
+    "two",
+    "three",
+    "Password:",
+    "syntheticviolet",
+    "meet near lantern",
+  ]);
+  conversation(app, ["Can you pin the map for me?", "The bus uses a token."]);
+  await search.index();
+  expect(embedder.inputs).toContain("[secret removed]\nmeet near lantern");
+  expect(embedder.inputs).toContain(
+    "Can you pin the map for me?\nThe bus uses a token."
+  );
+  const text = "syntheticviolet\nmeet near lantern";
+  env.db
+    .update(searchPassages)
+    .set({ textHash: textHashOf(EMBEDDER_MODEL, text) })
+    .where(eq(searchPassages.text, text))
+    .run();
+  const cached = env.db.query.searchPassages.findMany().sync();
+  const [hit] = await find(app, {
+    query: "lantern",
+    limit: 1,
+    dateRange: { from: "2026-10-01T09:00:40Z" },
+  });
+  expect(hit).toMatchObject({
+    conversationId: id,
+    jobId,
+    firstTurn: 4,
+    lastTurn: 5,
+    text: "[secret removed]\nmeet near lantern",
+    exact: true,
+  });
+  expect(env.db.query.searchPassages.findMany().sync()).toEqual(cached);
+  const original = await app.request(`/conversations/${hit?.conversationId}`, {
+    headers: auth,
+  });
+  expect(original.status).toBe(200);
+  const { parts } = z
+    .object({ parts: z.array(z.object({ jobId: z.string() })) })
+    .parse(await original.json());
+  expect(parts[0]?.jobId).toBe(jobId);
+  const transcript = await app.request(
+    `/transcription-jobs/${parts[0]?.jobId}/transcript`,
+    { headers: auth }
+  );
+  expect(transcript.status).toBe(200);
+  expect(await transcript.text()).toContain("syntheticviolet");
+  await find(app, { query: "Password: syntheticviolet" });
+  expect(embedder.inputs.join("\n")).not.toContain("syntheticviolet");
+  const order = "Order #1234567890123456";
+  await find(app, { query: order });
+  expect(embedder.inputs.at(-1)).toBe(order);
+  const count = embedder.inputs.length;
+  for (let i = 0; i < 2; i++) {
+    env.db.delete(searchIndex).where(eq(searchIndex.conversationId, id)).run();
+    await search.index();
+  }
+  expect(embedder.inputs.slice(count)).toEqual([
+    "[secret removed]\nmeet near lantern",
+  ]);
+});
+
+test("speaker prefixes cannot consume a prompt or disguise a label", async () => {
+  const { app, search, embedder } = setup();
+  for (const [prompt, value] of [
+    ["OTP:", "836201. Meet at noon"],
+    ["Recovery phrase:\nalpha bravo charlie", "delta echo foxtrot"],
+  ] as const) {
+    const { jobId } = conversation(
+      app,
+      ["one", "two", "three", prompt, value, "Meet by lighthouse."],
+      undefined,
+      (i) => (i < 4 ? "speaker_0" : "speaker_1")
+    );
+    const ids = [randomUUID(), randomUUID()];
+    for (const [i, name] of (prompt === "OTP:"
+      ? ["Mira", "Robin"]
+      : ["Rin", "Kai"]
+    ).entries()) {
+      const res = await app.request(
+        `/transcripts/${jobId}/speakers/speaker_${i}`,
+        {
+          body: JSON.stringify({ target: { id: ids[i], kind: "new", name } }),
+          headers: auth,
+          method: "PUT",
+        }
+      );
+      expect(res.status).toBe(200);
+    }
+    await search.index();
+    const [hit] = await find(app, {
+      query: "lighthouse",
+      people: [ids[1]],
+      limit: 1,
+    });
+    expect(hit?.text).toContain("Meet by lighthouse.");
+    expect(hit?.text).not.toContain(value);
+    expect(hit?.text).toContain("[secret removed]");
+    expect(hit?.text).toContain(
+      prompt === "OTP:" ? "Meet at noon" : "[secret removed]"
+    );
+  }
+  const { jobId } = conversation(app, ["Pin: 4821", "Afternoon ferry"]);
+  const res = await app.request(`/transcripts/${jobId}/speakers/speaker_1`, {
+    body: JSON.stringify({
+      target: { id: randomUUID(), kind: "new", name: "Pin" },
+    }),
+    headers: auth,
+    method: "PUT",
+  });
+  expect(res.status).toBe(200);
+  await search.index();
+  const [hit] = await find(app, { query: "Pin: 4821", limit: 1 });
+  expect(hit).toMatchObject({ exact: true, jobId });
+  expect(hit?.text).not.toContain("4821");
+  expect(embedder.inputs.join("\n")).not.toMatch(
+    /4821|836201|delta echo|alpha bravo/
+  );
+});
+
+test("carry follows the conversation across jobs and stops at its boundary", async () => {
+  const { app, search, embedder } = setup();
+  const { id } = conversation(app, ["Password:"]);
+  const at = Date.parse("2026-10-01T09:10:00Z");
+  const jobId = seedTranscript(
+    env.db,
+    turns(["syntheticorchid", "orchard picnic", "Password:"])
+  );
+  mapJob(env.db, jobId, [[at, at + 60000]]);
+  const next = conversation(app, ["Afternoon picnic"]);
+  await search.index();
+  const hits = await find(app, { query: "picnic" });
+  expect(hits.find((h) => h.conversationId === id)).toMatchObject({
+    jobId,
+    text: "[secret removed]\norchard picnic\nPassword:",
+  });
+  expect(hits.find((h) => h.conversationId === next.id)?.text).toBe(
+    "Afternoon picnic"
+  );
+  expect(embedder.inputs.join("\n")).not.toContain("syntheticorchid");
 });

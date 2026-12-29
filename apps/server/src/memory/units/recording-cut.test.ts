@@ -403,13 +403,14 @@ const instant = (n: number) =>
   new Date(Date.parse(CALL.at) + n * 1000).toISOString();
 
 // One recording per turn so a page cannot inherit context from the same transcript by accident.
-function lookupScene(texts: string[], during?: (i: number) => void) {
+function lookupScene(texts: (string | null)[], during?: (i: number) => void) {
   const local = voiceServer(
     Object.fromEntries(
       texts.map((text, i) => [
         `/transcription-jobs/proof-${i}/transcript`,
         () => {
           during?.(i);
+          if (text === null) return null;
           const words = text
             .split(/(?= )/u)
             .map((word, n) => [n * 200, n * 200 + 100, word.length]);
@@ -598,6 +599,34 @@ test("timed fetch protects values after untimed and partially cut prompts", asyn
       expect(result).not.toContain("untimed login");
       expect(result).toContain("Meet at noon");
     }
+  } finally {
+    s.close();
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("blank, missing and fully cut pages advance to later speech without showing omitted turns", async () => {
+  const text = "Forgotten words";
+  const s = lookupScene(["", null, text, "Meet by the river", ""]);
+  try {
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({ at: instant(0), cuts: [cutOf("proof-2:0", text, 0, text.length)], kind: "deleted", refs: [], said: "that goes", schemaVersion: 1, withSources: false })}\n`,
+      { flag: "a" }
+    );
+    for (let i = 0; i < 3; i++) {
+      const page = await readFetch("c-proof", i, 1, s.read);
+      expect(page).toContain(`--from-turn ${i + 1})`);
+      expect(page).not.toContain(text);
+      expect(page).not.toContain("river");
+    }
+    const next = await readFetch("c-proof", 3, 1, s.read);
+    expect(next).toContain("Meet by the river");
+    expect(next).not.toContain(text);
+    expect(next).toContain("--from-turn 4");
+    const last = await readFetch("c-proof", 4, 1, s.read);
+    expect(last).toContain("no words");
+    expect(last).not.toContain("--from-turn");
   } finally {
     s.close();
     rmSync(CORRECTIONS, { force: true });

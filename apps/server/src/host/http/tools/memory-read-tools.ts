@@ -782,7 +782,12 @@ export const MEMORY_READ_TOOLS = [
     }),
     isHisOnly: true,
     name: "search_phone",
-    run: (a) => searchPhone(a),
+    run: (a, caller) =>
+      searchPhone(a, {
+        ownerApp:
+          caller.can.isHisRead &&
+          (caller.isHisPhone === true || caller.isMacApp === true),
+      }),
     says: "Phone search (JSON): `fast`: matters, projects, Life's thread and screen words; `memory`: mail, notes and photos by words; `meaning`: the same by meaning; `deep`: voice transcripts and screen words by meaning. `spelled`: the query as memory spells it, used where nothing holds it as typed. Skips hidden and deleted.",
     surfaces: ["connector"],
   }),

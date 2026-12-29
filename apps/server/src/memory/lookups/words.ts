@@ -546,7 +546,10 @@ async function spokenPage(
       latestDeletions.cuts.get(refKeyOf(l.ref))?.length ?? 0,
     ])
   );
-  return !span && visibleTurns.length > 0 && lines.length === 0
+  return !span &&
+    visibleTurns.length > 0 &&
+    lines.length === 0 &&
+    from + shown.length >= turns.length
     ? null
     : { cutCounts, lines, pending, total: turns.length, unavailable };
 }

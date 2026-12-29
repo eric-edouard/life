@@ -241,6 +241,7 @@ test("search posts the words and the range with the device token and returns the
           firstTurn: 1,
           jobId: "job-1",
           lastTurn: 2,
+          exact: true,
           score: 0.9,
           speakers: ["Anne-Sophie"],
           text: "Anne-Sophie: la vitre",
@@ -254,6 +255,7 @@ test("search posts the words and the range with the device token and returns the
       { from: "2026-10-14T00:00:00.000Z" },
       10
     );
+    expect(hits[0]?.exact).toBe(true);
     expect(hits.map((h) => h.text)).toEqual(["Anne-Sophie: la vitre"]);
     expect(server.seen).toEqual([
       {

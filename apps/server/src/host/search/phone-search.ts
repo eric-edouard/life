@@ -19,6 +19,7 @@ import {
   excerptOf,
   searchScreenWordsForPhone,
   shownVoiceHitsOf,
+  supportsVoiceQuery,
   startsWords,
 } from "../../memory/search/search";
 import { searchVoice } from "../../voice-server/voice-server-search";
@@ -93,6 +94,7 @@ export interface PhoneSearchDeps {
   respell?: typeof phoneRespellingInWorker;
   screenSearch?: typeof searchScreenWordsForPhone;
   visibility?: PhoneSearchVisibility;
+  ownerApp?: boolean;
   voiceSearch?: typeof searchVoice;
 }
 
@@ -192,21 +194,24 @@ const isVoiceHitHidden = (
 async function searchTranscripts(
   query: string,
   limit: number,
-  voiceSearch: typeof searchVoice,
-  deletions: Deletions,
-  visibility: PhoneSearchVisibility,
-  isExact: boolean
+  isExact: boolean,
+  deps?: PhoneSearchDeps
 ): Promise<{ hits: PhoneSearchHit[]; notices?: string[] }> {
   if (isSourceHidden("voice")) {
     return { hits: [], notices: ["Voice transcripts are hidden in Privacy."] };
   }
   try {
-    const raw = await voiceSearch(query, {}, limit);
+    const raw = await (deps?.voiceSearch ?? searchVoice)(query, {}, limit);
+    const visibility = deps?.visibility ?? (await readHiddenSubjectsNow());
+    const deletions = deps?.deletions ?? deletionsNow();
+    if (isSourceHidden("voice")) return { hits: [] };
     const holds = isExact ? startsWords(query) : () => true;
     const visible = shownVoiceHitsOf(raw, deletions).filter(
       (h) =>
-        holds(h.text) &&
-        !deletions.refs.has(h.conversationId) &&
+        (deps?.ownerApp === true
+          ? holds(h.text) ||
+            (isExact && h.exact === true && h.text.includes("[secret removed]"))
+          : holds(h.text) && supportsVoiceQuery(query, h.text)) &&
         !isVoiceHitHidden(h, visibility)
     );
     const hits: PhoneSearchHit[] = visible.map((h) => {
@@ -390,8 +395,8 @@ export async function searchPhone(
   }
   const deletions = deps?.deletions ?? deletionsNow();
   const screenSearch = deps?.screenSearch ?? searchScreenWordsForPhone;
-  const visibility = deps?.visibility ?? (await readHiddenSubjectsNow());
   if (tier === "fast") {
+    const visibility = deps?.visibility ?? (await readHiddenSubjectsNow());
     const looks: ((words: string) => Promise<Section>)[] = [
       (words) =>
         searchNames(words, limit, deps?.nameSearch ?? phoneNamesInWorker),
@@ -414,16 +419,8 @@ export async function searchPhone(
     );
   }
   const meant = (await respelling) ?? query;
-  const voiceSearch = deps?.voiceSearch ?? searchVoice;
   const transcripts = (words: string, isExact: boolean) =>
-    searchTranscripts(
-      words,
-      limit,
-      voiceSearch,
-      deletions,
-      visibility,
-      isExact
-    );
+    searchTranscripts(words, limit, isExact, deps);
   return await replyOf(
     await Promise.all([
       // What was said just as he typed it comes first: the voice server's own ranking mixes words and meaning.

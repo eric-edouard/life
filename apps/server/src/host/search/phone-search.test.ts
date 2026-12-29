@@ -97,6 +97,7 @@ describe("searchPhone", () => {
     const sampleHit = {
       capturedFrom: "2026-12-20T09:15:00+07:00",
       conversationId: "conv_kyoto_1",
+      exact: true,
       firstTurn: 4,
       jobId: "job_1",
       lastTurn: 6,
@@ -334,6 +335,7 @@ describe("searchPhone", () => {
         const said = (id: string, text: string) => ({
           capturedFrom: "2031-01-02T08:00:00+07:00",
           conversationId: id,
+          exact: text.includes(query),
           firstTurn: 1,
           jobId: id,
           lastTurn: 1,
@@ -455,6 +457,7 @@ describe("searchPhone", () => {
             {
               capturedFrom: "2026-12-20T09:15:00+07:00",
               conversationId: "conv_hidden_speaker",
+              exact: true,
               firstTurn: 1,
               jobId: "job_1",
               lastTurn: 2,
@@ -464,6 +467,7 @@ describe("searchPhone", () => {
             {
               capturedFrom: "2026-12-20T10:15:00+07:00",
               conversationId: "conv_visible",
+              exact: true,
               firstTurn: 3,
               jobId: "job_2",
               lastTurn: 4,
@@ -537,4 +541,101 @@ describe("searchPhone", () => {
       "Remembered screen search is temporarily unavailable.",
     ]);
   });
+});
+
+test("only owner apps retain masked exact links on respelling, without forwarding match metadata", async () => {
+  const hit = {
+    capturedFrom: null,
+    conversationId: "c-masked",
+    jobId: "j-masked",
+    firstTurn: 1,
+    lastTurn: 2,
+    speakers: ["Mira"],
+    text: "[secret removed]\nMira: Meet at noon.",
+    exact: true,
+  };
+  const deps = {
+    deletions: emptyDeletions(),
+    respell: () => Promise.resolve("lease"),
+    voiceSearch: (query: string) =>
+      Promise.resolve(query === "leese" ? [hit] : []),
+    screenSearch: () => Promise.resolve([]),
+  };
+  const options = { query: "leese", tier: "deep" as const };
+  const owner = { ...deps, ownerApp: true };
+  const result = await searchPhone(options, owner);
+  expect(result.hits).toHaveLength(1);
+  expect(result.hits[0]).toMatchObject({
+    conversationId: "c-masked",
+    firstTurn: 1,
+    lastTurn: 2,
+    title: "Mira · Pendant",
+  });
+  expect(result.hits[0]?.snippet).toContain("[secret removed]");
+  expect(result.hits[0]).not.toHaveProperty("exact");
+  expect((await searchPhone(options, deps)).hits).toEqual([]);
+  expect(
+    (
+      await searchPhone(options, {
+        ...deps,
+        respell: () => Promise.resolve(undefined),
+      })
+    ).hits
+  ).toEqual([]);
+  expect(
+    (await searchPhone({ ...options, query: "other" }, owner)).hits
+  ).toEqual([]);
+  hit.exact = false;
+  expect((await searchPhone(options, owner)).hits).toEqual([]);
+  hit.exact = true;
+  const shared = {
+    ...deps,
+    respell: () => Promise.resolve(undefined),
+    voiceSearch: () => Promise.resolve([hit]),
+  };
+  expect(
+    (await searchPhone({ ...options, query: "Mira" }, shared)).hits
+  ).toHaveLength(1);
+  expect(
+    (await searchPhone({ ...options, query: "removed" }, shared)).hits
+  ).toEqual([]);
+  expect(
+    (
+      await searchPhone(options, {
+        ...owner,
+        deletions: emptyDeletions([hit.conversationId]),
+      })
+    ).hits
+  ).toEqual([]);
+});
+
+test("voice hidden while deep search is in flight leaves no link", async () => {
+  try {
+    const reply = await searchPhone(
+      { query: "noon", tier: "deep" },
+      {
+        ownerApp: true,
+        screenSearch: () => Promise.resolve([]),
+        respell: () => Promise.resolve(undefined),
+        voiceSearch: () => {
+          setSettings({ memory: { hiddenSources: ["voice"] } });
+          return Promise.resolve([
+            {
+              capturedFrom: null,
+              conversationId: "c-noon",
+              exact: true,
+              jobId: "j-noon",
+              firstTurn: 0,
+              lastTurn: 0,
+              speakers: [],
+              text: "meet at noon",
+            },
+          ]);
+        },
+      }
+    );
+    expect(reply.hits).toEqual([]);
+  } finally {
+    setSettings({ memory: null });
+  }
 });
