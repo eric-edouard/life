@@ -1492,11 +1492,12 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
         };
 
         // 1. Send a picture and a text file containing the context marker.
+        const firstId = randomUUID();
         const form = new FormData();
         form.set(
           "message",
           JSON.stringify({
-            id: randomUUID(),
+            id: firstId,
             text: "madeupownerwordfiles",
             model: model.id,
             switches,
@@ -1538,6 +1539,30 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
         expect(
           (await call("file", undefined, "&id=other-thread-id")).status
         ).toBe(404);
+
+        // Try again on the first message reuses stored text and attachments without re-uploading.
+        expect(
+          (
+            await call(
+              "send",
+              JSON.stringify({
+                again: firstId,
+                id: randomUUID(),
+                model: model.id,
+                switches,
+                text: "",
+              })
+            )
+          ).status
+        ).toBe(202);
+        const againLimit = clock().getTime() + 15000;
+        while ((await state()).isReplying && clock().getTime() < againLimit)
+          await Bun.sleep(70);
+        const afterAgain = await state();
+        expect(afterAgain.messages[2]?.text).toBe("madeupownerwordfiles");
+        expect(afterAgain.messages[2]?.files?.map((f) => f.id)).toEqual(
+          after.messages[0]?.files?.map((f) => f.id)
+        );
 
         // Pending upload originals were cleaned up after send settled.
         const attachDir = join(base, "userdata", "attachments");
@@ -1599,14 +1624,16 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
           toolHooks: guardToolHooksOf(),
         }
       );
-      const req = result.heard.find(
+      const fileReqs = result.heard.filter(
         (r) =>
           r.path.endsWith("/chat/completions") &&
           r.body.includes("madeupownerwordfiles")
       );
-      expect(req).toBeDefined();
-      expect(req?.body).toContain("image_url");
-      expect(req?.body).toContain("madeupownerwordfilebody");
+      expect(fileReqs.length).toBeGreaterThanOrEqual(2);
+      for (const req of fileReqs) {
+        expect(req.body).toContain("image_url");
+        expect(req.body).toContain("madeupownerwordfilebody");
+      }
       expect(retainedWords(LIFE_STATE_DIR)).toEqual([]);
       expect(retainedWords(dir)).toEqual([]);
       expect(retainedWords(h.dir)).toEqual([]);

@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { extname, join } from "node:path";
 
 import { asDataOf } from "../../core/data-tag";
 import { resolveBinary } from "../../core/proc";
 import { readPdfText } from "../../memory/units/message-files";
+import { chatTmpDir } from "../runtimes/plugin-chat-home";
 import type { ChatThread } from "../runtimes/plugin-chat-runtime";
 import type { ChatRecord } from "./plugin-chat-record";
 import { chatFailureOf } from "./plugin-chat-turn";
@@ -126,21 +126,25 @@ const cleanFileName = (raw: string) => {
   return trimmed.length > 0 ? trimmed.slice(0, 255) : "file";
 };
 
+const PDF_READ_TIMEOUT_MS = 15_000;
+
 export interface PdfReadDeps {
   hasPdfReader: () => boolean;
-  readPdf: (path: string) => Promise<string | undefined>;
+  readPdf: (path: string, signal?: AbortSignal) => Promise<string | undefined>;
 }
 
 const defaultPdfDeps: PdfReadDeps = {
   hasPdfReader: () =>
     resolveBinary("pdftotext") !== null || resolveBinary("osascript") !== null,
-  readPdf: (path) => readPdfText(path),
+  readPdf: (path, signal) =>
+    readPdfText(path, { signal, timeoutMs: PDF_READ_TIMEOUT_MS }),
 };
 
 export async function prepareChatFiles(
   incoming: readonly IncomingChatFile[],
   takesPictures: boolean,
-  pdfDeps: PdfReadDeps = defaultPdfDeps
+  pdfDeps: PdfReadDeps = defaultPdfDeps,
+  signal?: AbortSignal
 ): Promise<PreparedChatFilesResult> {
   if (incoming.length > MAX_PLUGIN_CHAT_FILES)
     return {
@@ -196,15 +200,18 @@ export async function prepareChatFiles(
           status: 422,
           why: "This computer can’t read PDF files yet.",
         };
-      const dir = mkdtempSync(join(tmpdir(), "life-chat-pdf-"));
+      signal?.throwIfAborted();
+      mkdirSync(chatTmpDir, { mode: 0o700, recursive: true });
+      const dir = mkdtempSync(join(chatTmpDir, "pdf-"));
       let extracted: string | undefined;
       try {
         const src = join(dir, "file.pdf");
         await Bun.write(src, file.bytes);
-        extracted = await pdfDeps.readPdf(src);
+        extracted = await pdfDeps.readPdf(src, signal);
       } finally {
         rmSync(dir, { force: true, recursive: true });
       }
+      signal?.throwIfAborted();
       if (extracted === undefined || extracted.trim().length === 0)
         return {
           ok: false,

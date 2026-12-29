@@ -6,6 +6,8 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 
 /** The side chat's own folder: its record, its Pi home and its sessions, apart from every other agent's. */
 export const chatHome = join(LIFE_STATE_DIR, "plugin-chat");
+/** Temporary scratch folder inside `chatHome` for PDF text extraction, emptied at start and on Delete. */
+export const chatTmpDir = join(chatHome, "tmp");
 export const chatInstance = "plugin-chat";
 export const ChatModel = z.object({
   id: z.string().trim().min(1),
@@ -50,6 +52,7 @@ const KNOWN_WORDS: Readonly<Record<string, string>> = {
 };
 
 const BUILD_WORDS = new Set([
+  "abliterated",
   "alpha",
   "base",
   "beta",
@@ -68,7 +71,13 @@ const BUILD_WORDS = new Set([
   "preview",
   "rc",
   "snapshot",
+  "uncensored",
 ]);
+
+const DETAIL_ALIASES: Readonly<Record<string, string>> = {
+  abliterated: "uncensored",
+  uncensored: "uncensored",
+};
 
 const VARIANT_WORDS: Readonly<Record<string, string>> = {
   floor: "Cheapest",
@@ -153,12 +162,17 @@ export function displayModelOf(input: {
   const detailParts: string[] = [];
   for (const part of parts) {
     if (nameParts.length > 0 && isBuildToken(part)) {
-      detailParts.push(part);
+      const normalized = DETAIL_ALIASES[part.toLowerCase()] ?? part;
+      if (!detailParts.includes(normalized)) detailParts.push(normalized);
     } else {
       nameParts.push(capitalize(part));
     }
   }
-  const detail = detailParts.length > 0 ? detailParts.join(" ") : undefined;
+  const rawDetail = detailParts.length > 0 ? detailParts.join(", ") : undefined;
+  const detail =
+    rawDetail !== undefined && /^[a-z]/u.test(rawDetail)
+      ? rawDetail.charAt(0).toUpperCase() + rawDetail.slice(1)
+      : rawDetail;
   return {
     id,
     name: nameParts.join(" "),

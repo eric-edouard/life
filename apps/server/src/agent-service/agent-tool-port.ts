@@ -6,11 +6,13 @@ import {
   PLUGIN_CHAT_SEND_BODY,
   PROVIDER_SETUP_PATH,
   T3_OWNER_PAIRING_PATH,
+  text,
 } from "../host/connector/connector-http";
 import { liveVoiceExchangeFetch } from "./main-session/live-voice-exchange";
 import { mainSessionFetch } from "./main-session/main-session-requests";
 import { pluginChatFetch } from "./main-session/plugin-chat";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
+import { admissionOf } from "./runtimes/agent-tool-port-requests";
 import {
   t3OwnerPairingFetch,
   t3ProviderSetupFetch,
@@ -53,14 +55,20 @@ async function limitRequestBody(
   } finally {
     reader.releaseLock();
   }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  const body =
+    chunks.length === 1 && chunks[0] !== undefined
+      ? new Uint8Array(chunks[0])
+      : (() => {
+          const merged = new Uint8Array(total);
+          let offset = 0;
+          for (const chunk of chunks) {
+            merged.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          return merged;
+        })();
   return new Request(req.url, {
-    body: merged,
+    body,
     headers: req.headers,
     method: req.method,
     signal: req.signal,
@@ -105,11 +113,22 @@ export function agentToolPortHandler(agentService: AgentService) {
     const url = new URL(req.url);
     const path = url.pathname;
     const route = AGENT_TOOL_PORT_ROUTES.get(path);
-    const max =
-      path === PLUGIN_CHAT_PATH && url.searchParams.get("op") === "send"
-        ? PLUGIN_CHAT_SEND_BODY
-        : AGENT_TOOL_PORT_BODY;
-    const checked = await limitRequestBody(req, max);
+    if (path === PLUGIN_CHAT_PATH && url.searchParams.get("op") === "send") {
+      // Authenticate and require POST before the larger cap applies, and pass the stream through without copying.
+      const refusal = await admissionOf()(req);
+      if (refusal) return refusal;
+      if (req.method !== "POST") return text("POST only", 405);
+      const declared = req.headers.get("content-length");
+      if (declared !== null) {
+        const length = Number(declared);
+        if (Number.isFinite(length) && length > PLUGIN_CHAT_SEND_BODY)
+          return new Response("Payload Too Large", { status: 413 });
+      }
+      return await (route
+        ? route(agentService, req, server)
+        : agentTools(req, server));
+    }
+    const checked = await limitRequestBody(req, AGENT_TOOL_PORT_BODY);
     if (checked instanceof Response) return checked;
     return await (route
       ? route(agentService, checked, server)

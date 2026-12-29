@@ -165,7 +165,7 @@ describe("agent tool port admission", () => {
     });
   }
 
-  it("only /plugin-chat?op=send accepts bodies over 256 KiB; every other route refuses with 413", async () => {
+  it("only authenticated POST /plugin-chat?op=send accepts bodies over 256 KiB; unauthenticated/non-POST fail before reading body and every other route refuses with 413", async () => {
     const handler = agentToolPortHandler(agentService);
     const big = new Uint8Array(300 * 1024);
     for (const path of [
@@ -183,6 +183,40 @@ describe("agent tool port admission", () => {
       );
       expect(res.status).toBe(413);
     }
+
+    // Unauthenticated POST /plugin-chat?op=send is refused (401) before reading the body.
+    let bodyRead = false;
+    const unauthStream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          bodyRead = true;
+          controller.enqueue(big);
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 }
+    );
+    const unauthReq = new Request(
+      `http://127.0.0.1:${LOCAL_PORT}${PLUGIN_CHAT_PATH}?op=send`,
+      {
+        body: unauthStream,
+        method: "POST",
+      }
+    );
+    const unauthRes = await handler(unauthReq);
+    expect(unauthRes.status).toBe(401);
+    expect(unauthReq.bodyUsed).toBe(false);
+    expect(bodyRead).toBe(false);
+
+    // Non-POST /plugin-chat?op=send is refused (405) before the larger cap applies.
+    const getRes = await handler(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}${PLUGIN_CHAT_PATH}?op=send`, {
+        headers: { authorization: key() },
+        method: "GET",
+      })
+    );
+    expect(getRes.status).toBe(405);
+
     const sendRes = await handler(
       new Request(`http://127.0.0.1:${LOCAL_PORT}${PLUGIN_CHAT_PATH}?op=send`, {
         body: big,

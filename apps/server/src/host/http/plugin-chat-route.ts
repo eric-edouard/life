@@ -18,9 +18,14 @@ const OTHER_BODY = 256 * 1024;
 
 // The connector authenticates the device. Only the agent service holds the running turn.
 export function pluginChatRoutes() {
+  const requireOwnersApp = async (
+    c: Context<Admitted>,
+    next: () => Promise<void>
+  ) =>
+    isOwnersApp(c)
+      ? await next()
+      : text("Only your own Life apps can open this chat.", 403);
   const forward = async (c: Context<Admitted>, op: string, extraQuery = "") => {
-    if (!isOwnersApp(c))
-      return text("Only your own Life apps can open this chat.", 403);
     try {
       const contentType = c.req.header("content-type") ?? "application/json";
       const response = await fetch(
@@ -63,19 +68,23 @@ export function pluginChatRoutes() {
     }
   };
   const app = new Hono<Admitted>()
-    .get(PLUGIN_CHAT_PATH, (c) => forward(c, "state"))
-    .get("/plugin-chat/stream", (c) => forward(c, "stream"))
-    .get("/plugin-chat/files/:id", (c) =>
+    .get(PLUGIN_CHAT_PATH, requireOwnersApp, (c) => forward(c, "state"))
+    .get("/plugin-chat/stream", requireOwnersApp, (c) => forward(c, "stream"))
+    .get("/plugin-chat/files/:id", requireOwnersApp, (c) =>
       forward(c, "file", `&id=${encodeURIComponent(c.req.param("id"))}`)
     )
     .post(
       "/plugin-chat/send",
+      requireOwnersApp,
       bodyLimit({ maxSize: PLUGIN_CHAT_SEND_BODY }),
       (c) => forward(c, "send")
     );
   for (const op of ["model", "stop", "delete"])
-    app.post(`/plugin-chat/${op}`, bodyLimit({ maxSize: OTHER_BODY }), (c) =>
-      forward(c, op)
+    app.post(
+      `/plugin-chat/${op}`,
+      requireOwnersApp,
+      bodyLimit({ maxSize: OTHER_BODY }),
+      (c) => forward(c, op)
     );
   return app;
 }

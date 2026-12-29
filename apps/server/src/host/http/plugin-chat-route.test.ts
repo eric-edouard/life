@@ -1,11 +1,9 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
-import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
-
-import type { Admitted } from "./auth";
+import * as auth from "./auth";
 import { admittedPort } from "./auth";
 import { pluginChatRoutes } from "./plugin-chat-route";
+import { publicPortRoutes } from "./server";
 
 afterEach(() => {
   mock.restore();
@@ -45,18 +43,21 @@ test("no plugin chat operation accepts another app, a revoked grant or an agent"
   }
 });
 
-test("only /plugin-chat/send gets the larger body cap and forwards raw bytes and content type", async () => {
-  const ownerApp = new Hono<Admitted>()
-    .route("/", pluginChatRoutes())
-    .use(bodyLimit({ maxSize: 256 * 1024 }))
-    .post("/plugins/propose-action", () => new Response("ok"));
-  const app = admittedPort(ownerApp, () =>
-    Promise.resolve({
-      clientId: "owner-phone",
-      scopes: [],
-      extra: { phone: true },
-    })
+test("publicPortRoutes gives only /plugin-chat/send the larger cap, checks owner app before reading body, and keeps 256 KiB elsewhere", async () => {
+  spyOn(auth, "ownerTokens").mockReturnValue((token) =>
+    Promise.resolve(
+      token === "owner"
+        ? { clientId: "owner-phone", scopes: [], extra: { phone: true } }
+        : token === "agent"
+          ? {
+              clientId: "agent-client",
+              scopes: [],
+              extra: { agent: "worker", phone: true },
+            }
+          : { clientId: "other-app", scopes: [], extra: {} }
+    )
   );
+  const app = publicPortRoutes(undefined);
 
   let seenContentType = "";
   let seenBytes: Uint8Array | undefined;
@@ -96,12 +97,41 @@ test("only /plugin-chat/send gets the larger body cap and forwards raw bytes and
   expect(seenBytes?.[2]).toBe(0x00);
   expect(seenBytes?.[3]).toBe(0xff);
 
-  // Every other plugin-chat POST and every other gateway route keeps the 256 KiB cap.
+  // Another client or registered agent is refused (403) BEFORE the body stream is read.
+  for (const token of ["other", "agent"]) {
+    let bodyRead = false;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          bodyRead = true;
+          controller.enqueue(big);
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 }
+    );
+    const req = new Request("http://127.0.0.1/plugin-chat/send", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": `multipart/form-data; boundary=${boundary}`,
+      },
+      body: stream,
+    });
+    const refused = await app.fetch(req);
+    expect(refused.status).toBe(403);
+    expect(req.bodyUsed).toBe(false);
+    expect(bodyRead).toBe(false);
+  }
+
+  // Every other route (including trailing slash /plugin-chat/send/) keeps the 256 KiB cap.
   for (const path of [
+    "/plugin-chat/send/",
     "/plugin-chat/model",
     "/plugin-chat/stop",
     "/plugin-chat/delete",
     "/plugins/propose-action",
+    "/mcp",
   ]) {
     const refused = await app.request(path, {
       method: "POST",

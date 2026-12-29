@@ -8,6 +8,7 @@ import type { ChatPlugin } from "../contracts/contract";
 import {
   chatHome,
   ChatModel,
+  chatTmpDir,
   displayModelOf,
 } from "../runtimes/plugin-chat-home";
 import type { ChatModelDisplay } from "../runtimes/plugin-chat-home";
@@ -78,10 +79,19 @@ export function writeUploads(ids: readonly string[]) {
 export function addUpload(id: string) {
   writeUploads([...readUploads(), id]);
 }
+export function removeUploads(gone: readonly string[]) {
+  if (gone.length === 0) return;
+  const removed = new Set(gone);
+  writeUploads(readUploads().filter((id) => !removed.has(id)));
+}
+export function clearChatTmp() {
+  rmSync(chatTmpDir, { recursive: true, force: true });
+}
 export function finishDelete() {
   rmSync(join(chatHome, "sessions"), { recursive: true, force: true });
   rmSync(file, { force: true });
   rmSync(uploadsFile, { force: true });
+  clearChatTmp();
 }
 
 const Models = z.object({

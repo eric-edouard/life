@@ -51,6 +51,13 @@ export function t3ThreadAttachmentSegment(threadId: string): string | null {
 const t3AttachmentsDir = (base: string) =>
   join(base, "userdata", "attachments");
 
+/** Matches T3's `<segment>-<uuid>` attachment filename shape (including `-ext`, `.ext`, sidecars, and `.part`). */
+const THREAD_FILE_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[-.]|$)/iu;
+
+const isThreadAttachmentEntry = (entry: string, prefix: string) =>
+  entry.startsWith(prefix) && THREAD_FILE_UUID.test(entry.slice(prefix.length));
+
 /** Deletes every attachment and sidecar belonging to `threadId` in T3's attachments folder; true when none remain. */
 export function purgeT3ThreadFiles(
   threadId: string,
@@ -63,11 +70,13 @@ export function purgeT3ThreadFiles(
   const prefix = `${segment}-`;
   try {
     for (const entry of readdirSync(dir)) {
-      if (entry.startsWith(prefix)) {
+      if (isThreadAttachmentEntry(entry, prefix)) {
         rmSync(join(dir, entry), { force: true });
       }
     }
-    return !readdirSync(dir).some((entry) => entry.startsWith(prefix));
+    return !readdirSync(dir).some((entry) =>
+      isThreadAttachmentEntry(entry, prefix)
+    );
   } catch {
     return false;
   }

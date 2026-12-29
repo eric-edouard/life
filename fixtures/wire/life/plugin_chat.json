@@ -3,7 +3,7 @@
   "model": {
     "id": "acme/example-70b-preview:nitro",
     "name": "Example 70B",
-    "detail": "preview",
+    "detail": "Preview",
     "variant": "Fastest",
     "family": "acme/example-70b-preview",
     "takesPictures": true
@@ -18,7 +18,7 @@
     {
       "id": "acme/example-70b-preview:nitro",
       "name": "Example 70B",
-      "detail": "preview",
+      "detail": "Preview",
       "variant": "Fastest",
       "family": "acme/example-70b-preview",
       "takesPictures": true
@@ -26,7 +26,7 @@
     {
       "id": "acme/example-70b-preview:floor",
       "name": "Example 70B",
-      "detail": "preview",
+      "detail": "Preview",
       "variant": "Cheapest",
       "family": "acme/example-70b-preview",
       "takesPictures": false

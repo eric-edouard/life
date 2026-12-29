@@ -39,15 +39,16 @@ import type { IncomingChatFile } from "./plugin-chat-messages";
 import {
   addUpload,
   chatPrefix,
+  clearChatTmp,
   finishDelete,
   readChat,
   readChatPreferences,
   readModels,
   readUploads,
+  removeUploads,
   saveChat,
   savePreferences,
   Switches,
-  writeUploads,
 } from "./plugin-chat-record";
 import type { ChatRecord } from "./plugin-chat-record";
 import { chatFailureOf, chatPrompt, runChatTurn } from "./plugin-chat-turn";
@@ -132,19 +133,41 @@ const changed = () => {
 const sameStep = (a: ChatStep | undefined, b: ChatStep | undefined) =>
   a?.verb === b?.verb && a?.what === b?.what;
 
-async function cleanupPendingUploads(withRpc: boolean): Promise<boolean> {
+async function cleanupPendingUploads(
+  withRpc: boolean,
+  onlyIds?: readonly string[]
+): Promise<boolean> {
   try {
-    const ids = readUploads();
+    const ids = [...new Set(onlyIds ?? readUploads())];
     if (ids.length === 0) return true;
     if (withRpc) {
       await Promise.allSettled(ids.map((id) => deleteChatPendingUpload(id)));
     }
-    const remaining = purgeT3PendingUploads(ids);
-    writeUploads(remaining);
-    return remaining.length === 0;
+    const remaining = new Set(purgeT3PendingUploads(ids));
+    const gone = ids.filter((id) => !remaining.has(id));
+    removeUploads(gone);
+    return remaining.size === 0;
   } catch {
     return false;
   }
+}
+
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleCleanupRetry() {
+  if (retryTimer !== undefined) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    if (readChat()?.deletion) {
+      resumeDelete();
+      return;
+    }
+    if (readUploads().length > 0 && active === undefined) {
+      void cleanupPendingUploads(true).then((ok) => {
+        if (!ok) scheduleCleanupRetry();
+      });
+    }
+  }, 5000);
+  retryTimer.unref();
 }
 
 async function state(plugins: ChatPluginReader) {
@@ -153,10 +176,8 @@ async function state(plugins: ChatPluginReader) {
   if (!p && !record) return null;
   const last = record ?? readChatPreferences();
   const modelId = last?.model.id ?? p?.chat.model ?? "";
-  const storedModel = displayModelOf({
-    id: modelId,
-    name: last?.model.name,
-  });
+  // Derive display from the id so build detail never vanishes when the provider's list can't be read.
+  const storedModel = displayModelOf({ id: modelId });
   const base = {
     name: record?.name ?? p?.name,
     model: storedModel,
@@ -292,7 +313,6 @@ async function erase() {
   finishDelete();
   catalog = undefined;
 }
-let retryTimer: ReturnType<typeof setTimeout> | undefined;
 function resumeDelete() {
   if (retryTimer !== undefined) {
     clearTimeout(retryTimer);
@@ -304,8 +324,7 @@ function resumeDelete() {
       const record = readChat();
       if (record?.deletion) {
         saveChat({ ...record, deletion: "retrying" });
-        retryTimer = setTimeout(resumeDelete, 5000);
-        retryTimer.unref();
+        scheduleCleanupRetry();
       }
     })
     .finally(() => {
@@ -356,22 +375,27 @@ async function parseSendBody(
   if (!form) return { files: [], raw: null };
   const messagePart = form.get("message");
   let raw: unknown = null;
-  if (typeof messagePart === "string") {
+  if (typeof messagePart === "string" || messagePart instanceof Blob) {
     try {
-      raw = JSON.parse(messagePart);
+      const textPart =
+        typeof messagePart === "string"
+          ? messagePart
+          : await messagePart.text();
+      raw = JSON.parse(textPart);
     } catch {
       raw = null;
     }
   }
   const files: IncomingChatFile[] = [];
   for (const entry of form.getAll("files")) {
-    if (entry instanceof Blob) {
-      files.push({
-        bytes: new Uint8Array(await entry.arrayBuffer()),
-        mimeType: entry.type || "application/octet-stream",
-        name: entry instanceof File ? entry.name : "file",
-      });
+    if (!(entry instanceof Blob)) {
+      return { files: [], raw: null };
     }
+    files.push({
+      bytes: new Uint8Array(await entry.arrayBuffer()),
+      mimeType: entry.type || "application/octet-stream",
+      name: entry instanceof File ? entry.name : "file",
+    });
   }
   return { files, raw };
 }
@@ -404,6 +428,17 @@ async function send(
   } = { abort, id: body.id, reply: "", done: done.promise };
   active = job;
   let launched = false;
+  const ownUploads: string[] = [];
+  const noteUpload = (id: string) => {
+    ownUploads.push(id);
+    addUpload(id);
+  };
+  const settleOwnUploads = () => {
+    if (ownUploads.length === 0) return;
+    void cleanupPendingUploads(true, ownUploads).then((ok) => {
+      if (!ok) scheduleCleanupRetry();
+    });
+  };
   const isAborted = () => abort.signal.aborted;
   const aborted = () => text(hasDeletion() ? busy : stopped, 409);
   try {
@@ -450,7 +485,9 @@ async function send(
     } else {
       const prepared = await prepareChatFiles(
         incomingFiles,
-        model.takesPictures
+        model.takesPictures,
+        undefined,
+        abort.signal
       );
       if (!prepared.ok) return text(prepared.why, prepared.status);
       if (isAborted()) return aborted();
@@ -487,7 +524,7 @@ async function send(
           bytes: file.bytes,
           mimeType: file.mimeType,
           name: file.name,
-          onId: addUpload,
+          onId: noteUpload,
           signal: abort.signal,
           type: file.type,
         });
@@ -579,9 +616,7 @@ async function send(
         active = undefined;
         done.resolve();
         changed();
-        if (readUploads().length > 0) {
-          void cleanupPendingUploads(true);
-        }
+        settleOwnUploads();
       });
     changed();
     if (await dispatched.promise) return accepted();
@@ -594,9 +629,7 @@ async function send(
       active = undefined;
       done.resolve();
       changed();
-      if (readUploads().length > 0) {
-        void cleanupPendingUploads(true);
-      }
+      settleOwnUploads();
     }
   }
 }
@@ -617,7 +650,8 @@ async function beginDelete() {
       if (!after.deletion) saveChat({ ...after, deletion: "deleting" });
       resumeDelete();
     } else {
-      await cleanupPendingUploads(true);
+      clearChatTmp();
+      if (!(await cleanupPendingUploads(true))) scheduleCleanupRetry();
     }
   }
   changed();
@@ -687,17 +721,24 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
       return accepted();
     }
     if (op === "delete") return await beginDelete();
-    const parsed =
-      op === "send"
-        ? await parseSendBody(req)
-        : {
-            files: [] as IncomingChatFile[],
-            raw: (await req.json().catch(() => null)) as unknown,
-          };
-    const { files, raw } = parsed;
-    if (mutating) return text(busy, 409);
+    if (mutating || hasDeletion()) return text(busy, 409);
+    const contentType = (req.headers.get("content-type") ?? "").toLowerCase();
+    if (
+      op === "send" &&
+      active !== undefined &&
+      contentType.startsWith("multipart/form-data")
+    )
+      return text(busy, 409);
     mutating = true;
     try {
+      const parsed =
+        op === "send"
+          ? await parseSendBody(req)
+          : {
+              files: [] as IncomingChatFile[],
+              raw: (await req.json().catch(() => null)) as unknown,
+            };
+      const { files, raw } = parsed;
       return await mutate(service, plugins, op, raw, files);
     } finally {
       mutating = false;
@@ -711,7 +752,8 @@ const hasDeletion = () =>
   Boolean(readChat()?.deletion) || deleting !== undefined;
 
 export async function startPluginChat(plugins: ChatPluginReader = noPlugins) {
-  await cleanupPendingUploads(false);
+  clearChatTmp();
+  if (!(await cleanupPendingUploads(false))) scheduleCleanupRetry();
   const record = readChat();
   if (record?.deletion) {
     resumeDelete();
