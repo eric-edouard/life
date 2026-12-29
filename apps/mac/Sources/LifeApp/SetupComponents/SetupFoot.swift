@@ -1,4 +1,5 @@
 import LifeAppCore
+import LifeWire
 import SwiftUI
 
 /// The page's foot (the design's `.foot`): Back, one dot per live step with the current one longer, and the one cream
