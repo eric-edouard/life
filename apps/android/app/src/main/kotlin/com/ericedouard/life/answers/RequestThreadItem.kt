@@ -80,7 +80,7 @@ data class RequestThreadItem(
         closed == null -> null
         closed.sent != null -> "Sent"
         closed.withdrawn != null || state == State.OUTDATED -> "No longer needed"
-        closed.answer == null || asked?.doneSeen?.state == DoneSeen.State.SEEN -> "Done"
+        closed.answer == null || asked?.doneSeen?.state == RequestForOwner.DoneSeen.State.SEEN -> "Done"
         closed.options.any { it.discards && it.id in closed.answer.options } -> "Discarded"
         else -> "Answered"
     }
