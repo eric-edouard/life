@@ -136,6 +136,10 @@ class CardPage(
         // Held at page level so a thread refresh settling the card (and Answers.saw clearing state/given) never cancels auto-return.
         var submittedLocally by remember(activeRef) { mutableStateOf(false) }
         var lastSubmittedCard by remember(activeRef) { mutableStateOf<RequestForOwner?>(null) }
+        val onSubmitted = {
+            lastSubmittedCard = ask?.card
+            submittedLocally = true
+        }
         var confirmedTick by remember(activeRef) { mutableStateOf<String?>(null) }
         var pickedRating by remember(activeRef) { mutableStateOf<RatingMark?>(null) }
         var ratingDismissed by remember(activeRef) { mutableStateOf(false) }
@@ -191,6 +195,7 @@ class CardPage(
             app, AskedFrom(open = activeRef, title = ask?.title?.take(500)),
             prompt = if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
             isSendBlocked = phase == CardLoadPhase.Loading,
+            onAnswerSubmitted = onSubmitted,
         )
     }) { padding ->
             ScrollingColumn(padding) {
@@ -289,10 +294,7 @@ class CardPage(
                             onSkip = { app.pages.back() },
                             everyone = app.people.directory.orEmpty(),
                             onLoadPeople = { app.people.loadDirectory() },
-                            onSubmitted = {
-                                lastSubmittedCard = shown.card
-                                submittedLocally = true
-                            },
+                            onSubmitted = onSubmitted,
                             contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
                             remainderChain = page?.remainderChain(shown.ref),
                             visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },

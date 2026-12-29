@@ -238,16 +238,20 @@ private final class Recording: Sendable {
 
 @MainActor @Test func onlyARecordingThatNeverReachedTheMacGoesAgain() async throws {
     let rig = Rig()
+    let original = "composer:draft:call:answer:v1:called"
+    rig.dictation.recoveryTarget = original
     rig.dictation.tap()
     try await until { rig.begins.count == 1 }
     rig.begins[0].resume()
     rig.ended?()  // the cap, a call: the run pauses on its own
     try await until { rig.asks.count == 1 }
+    rig.dictation.recoveryTarget = "composer:draft:call:answer:v1:other"
     rig.asks[0].answer.resume(returning: .failure(URLError(.cannotConnectToHost)))
     try await until { rig.dictation.problem != nil }
     #expect(rig.dictation.problem?.fix?.title == "Try again")
     rig.dictation.fix {}
     try await until { rig.asks.count == 2 }
+    #expect(rig.dictation.recordingTarget == original)
     #expect(rig.asks[1].ogg == rig.asks[0].ogg, "the same bytes")
     rig.asks[1].answer.resume(
         returning: .failure(ServerClient.ClientError.server(status: 502, code: "transcription_failed", message: "")))

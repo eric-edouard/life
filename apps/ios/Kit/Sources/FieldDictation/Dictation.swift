@@ -415,7 +415,7 @@ public final class Dictation {
     /// The problem line's link.
     public func fix(openSettings: () -> Void) {
         pruneExpiredProblem()
-        if let problemTarget, problemTarget != recoveryTarget {
+        if let problemTarget, problemTarget != recoveryTarget, !problemTarget.contains(":answer:") {
             (problem, activeRecoveryID, problemCreatedAt, self.problemTarget) = (nil, nil, nil, nil)
             return
         }
@@ -424,7 +424,7 @@ public final class Dictation {
             .notWrittenRetry(let audio):
             guard phase == .rest else { return }
             priorSavedProblem = nil
-            recordingTarget = recoveryTarget
+            recordingTarget = problemTarget
             run += 1
             let current = run
             (problem, phase) = (nil, .writing)
@@ -480,7 +480,7 @@ public final class Dictation {
     func fail(_ problem: Problem) {
         if problem.hasSavedAudio {
             if problemCreatedAt == nil { problemCreatedAt = now() }
-            problemTarget = recoveryTarget
+            problemTarget = recordingTarget
         } else {
             problemCreatedAt = nil
             problemTarget = nil

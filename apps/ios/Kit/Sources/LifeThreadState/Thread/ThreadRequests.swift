@@ -195,6 +195,13 @@ public final class ThreadRequests {
     /// The draft edit open in a field (`chat`, nil for Life's).
     public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
 
+    public func composerRef(onMatter requests: [RequestForOwner]) -> String? {
+        if let edit = draftEdit(), edit.isAnsweringCard {
+            return requests.first { $0.ref == edit.ref && $0.cardVersion == edit.cardVersion }?.ref
+        }
+        return requests.first { $0.draft != nil && ($0.reviewFiles ?? []).isEmpty }?.ref
+    }
+
     public func activeCardAnswer(_ ref: String) -> DraftEdit? {
         guard let open = draftEdits[ref], open.chat == nil, open.edit.isAnsweringCard else { return nil }
         return open.edit

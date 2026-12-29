@@ -713,9 +713,11 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(cards.draftEditWords() == "Try Friday instead")
 
     // 6. Offline rule: a note answer or "Something else" (no outgoing/verifiesOwner) queues when out of reach.
-    func decodeCard(needs: String = "[]", extra: String = #""draft":null"#) throws -> RequestForOwner {
+    func decodeCard(ref: String = "dec_x", needs: String = "[]", extra: String = #""draft":null"#) throws
+        -> RequestForOwner
+    {
         let json = """
-            {"ref":"dec_x","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+            {"ref":"\(ref)","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
              "clips":[],"likelyPeople":[],"links":[],"needs":\(needs),"options":[{"id":"called","label":"I called","takes":"note"}],\(extra)}
             """
         return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
@@ -734,6 +736,12 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     // 7. "Something else" is absent on every excluded kind: draft, Life's own, sign-in, admin, Face ID, unlock.
     let withDraft = try decodeCard(extra: #""draft":{"channel":"whatsapp","to":"Lena","text":"Hi"}"#)
     #expect(withDraft.takesSomethingElse == false)
+    let call = try decodeCard(ref: callEdit.ref)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.composerRef(onMatter: [withDraft, call]) == callEdit.ref)
+    #expect(cards.composerRef(onMatter: [withDraft]) == nil)
+    cards.beginDraftEdit(revised)
+    #expect(cards.composerRef(onMatter: [call]) == nil)
     let lifesOwnJson = """
         {"ref":"dec_l","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"life",
          "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[]}

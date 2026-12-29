@@ -150,14 +150,19 @@ class DictationV1bTest {
         }
     }
 
-    @Test fun changingAnswersWhileWritingKeepsTheOriginalTargetAndDisarmsSend() = runBlocking {
+    @Test fun changingAnswersWhileWritingKeepsTheOriginalTargetAndDisarmsSend() = changeAnswer(false)
+
+    @Test fun retryAfterChangingAnswersKeepsTheOriginalTargetAndDisarmsSend() = changeAnswer(true)
+
+    private fun changeAnswer(failFirst: Boolean) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val words = CompletableDeferred<Dictation.Written>()
+            var retry = false
             val engine = Dictation(
                 scope = scope,
                 begin = { DictationRun(level = { 0f }, finish = { byteArrayOf(1, 2, 3) }) },
-                transcribe = { words.await() },
+                transcribe = { if (retry) Dictation.Written("Retried", isUnsure = false) else words.await() },
                 isPermissionRefused = { false },
                 sampleEveryMs = Long.MAX_VALUE,
             )
@@ -167,7 +172,11 @@ class DictationV1bTest {
             engine.start()
             engine.send(first)
             host.focus(ComposerOwner.Thread, "answer:call:v1:other", "answer:call:v1:other")
-            words.complete(Dictation.Written("Left a voicemail", isUnsure = false))
+            if (failFirst) {
+                words.completeExceptionally(java.io.IOException())
+                retry = true
+                engine.fix {}
+            } else words.complete(Dictation.Written("Left a voicemail", isUnsure = false))
             val landed = engine.state.value.landed!!
             assertEquals(first, landed.recoveryTarget)
             assertFalse(engine.shouldSend(landed, Dictation.Target.Composer))

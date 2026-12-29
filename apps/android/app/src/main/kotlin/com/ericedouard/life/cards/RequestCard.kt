@@ -625,6 +625,21 @@ fun RequestCard(
             Modifier.fillMaxWidth().padding(top = if (ask.draft == null) 14.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+        @Composable
+        fun SomethingElse() {
+            if (card.takesSomethingElse) {
+                OptionButton(
+                    label = "Something else",
+                    isPrimary = activeComposerOption == SOMETHING_ELSE_ID,
+                    isBusy = isAnyBusy && activeTappedId == SOMETHING_ELSE_ID,
+                    busyStatus = if (isAnyBusy && activeTappedId == SOMETHING_ELSE_ID && isStillWorking) "Still working" else null,
+                    confirmedLabel = if (isAnyConfirmed && activeTappedId == SOMETHING_ELSE_ID) "Done" else null,
+                    isHidden = isHiddenOption(SOMETHING_ELSE_ID),
+                ) {
+                    openComposer(null, "Something else")
+                }
+            }
+        }
         if (card.multiSelect) {
             val rows = card.multiSelectRows(isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
             var ticked by remember(ask.ref, card.cardVersion) { mutableStateOf(card.initialTicks(rows)) }
@@ -686,7 +701,7 @@ fun RequestCard(
                     else tappedId = null
                 }
             }
-            if (plainNos.isNotEmpty()) {
+            if (plainNos.isNotEmpty() || card.takesSomethingElse) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     plainNos.forEach { option ->
                         OptionWithEffect(
@@ -698,6 +713,7 @@ fun RequestCard(
                             now, clock,
                         ) { tap(option) }
                     }
+                    SomethingElse()
                 }
             }
         } else {
@@ -779,18 +795,7 @@ fun RequestCard(
                             isPrimary = activeComposerOption == option.id,
                         ) { tap(option) }
                     }
-                    if (card.takesSomethingElse) {
-                        OptionButton(
-                            label = "Something else",
-                            isPrimary = activeComposerOption == SOMETHING_ELSE_ID,
-                            isBusy = isAnyBusy && activeTappedId == SOMETHING_ELSE_ID,
-                            busyStatus = if (isAnyBusy && activeTappedId == SOMETHING_ELSE_ID && isStillWorking) "Still working" else null,
-                            confirmedLabel = if (isAnyConfirmed && activeTappedId == SOMETHING_ELSE_ID) "Done" else null,
-                            isHidden = isHiddenOption(SOMETHING_ELSE_ID),
-                        ) {
-                            openComposer(null, "Something else")
-                        }
-                    }
+                    SomethingElse()
                 }
             }
         }

@@ -466,7 +466,7 @@ class Dictation(
 
     fun fix(openSettings: () -> Unit) {
         pruneExpiredProblem()
-        if (problemTarget != null && problemTarget != recoveryTarget) {
+        if (problemTarget != null && problemTarget != recoveryTarget && problemTarget?.startsWith("answer:") != true) {
             problemCreatedAtMs = null
             problemTarget = null
             _state.update { it.copy(problem = null, activeRecoveryId = null) }
@@ -483,7 +483,7 @@ class Dictation(
         }
         if (_state.value.phase != Phase.Rest) return
         priorSavedProblem = null
-        recordingTarget = recoveryTarget
+        recordingTarget = problemTarget
         val current = ++run
         _state.update { it.copy(phase = Phase.Writing, problem = null) }
         writing = scope.launch { write(savedAudio, current, isRetry = true) }
@@ -569,7 +569,7 @@ class Dictation(
         sendDestination = null
         if (problem.hasSavedAudio) {
             if (problemCreatedAtMs == null) problemCreatedAtMs = nowMs()
-            problemTarget = recoveryTarget
+            problemTarget = recordingTarget
         } else {
             problemCreatedAtMs = null
             problemTarget = null

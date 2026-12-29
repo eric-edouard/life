@@ -814,10 +814,7 @@ struct RootView: View {
         of page: OutsideThread, fallbackAskPages: [UUID] = [], cards: ThreadRequests, matters: ReadStore<Matter>
     ) -> String? {
         if case .matter(let presentation) = page {
-            // The draft its page draws (`MatterFullScreenView`).
-            return matters[presentation.matterId].value?.requestsForOwner.first {
-                $0.draft != nil && ($0.reviewFiles ?? []).isEmpty
-            }?.ref
+            return cards.composerRef(onMatter: matters[presentation.matterId].value?.requestsForOwner ?? [])
         }
         guard case .ask(let presentation) = page else { return nil }
         return switch presentation.kind {
@@ -1300,7 +1297,8 @@ struct RootView: View {
     private func send(_ words: String, input: MainSessionRequest.Input? = nil) {
         // Answering a card option that needs words (or "Something else") in the shared composer: goes directly through
         // `answerTapped` with the exact card version seen, never to `ask_life` or a person.
-        if let edit = activeDraftEdit, case .answeringCard(let option, _) = edit.kind {
+        if let edit = cards.draftEdit(), case .answeringCard(let option, _) = edit.kind {
+            guard activeDraftEdit == edit else { return }
             let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, !life.state(of: .answer(ref: edit.ref)).isRunning else { return }
             guard let ask = cards.askOnAMatter(edit.ref), ask.isAnswerable,
@@ -1394,7 +1392,7 @@ struct RootView: View {
     }
 
     private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil) {
-        guard activeDraftEdit == nil, thread.replyTarget?.question == nil, !isResolvingOverlay else { return }
+        guard cards.draftEdit() == nil, thread.replyTarget?.question == nil, !isResolvingOverlay else { return }
         let files = attachments.compactMap(\.sent)
         guard files.count == attachments.count else { return }
         let screen = Onboarding.screen(

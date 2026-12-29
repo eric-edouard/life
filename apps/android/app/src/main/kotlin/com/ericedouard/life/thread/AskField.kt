@@ -359,6 +359,7 @@ fun AskField(
     matter: String? = null,
     isSendBlocked: Boolean = false,
     onOverrideSend: ((String) -> Boolean)? = null,
+    onAnswerSubmitted: (() -> Unit)? = null,
     sent: () -> Unit = {},
 ) {
     val brand = Brand.current
@@ -370,7 +371,7 @@ fun AskField(
     val attached = app.tray.of(subject)
     fun liveCardFor(ref: String) = (app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref))?.takeIf { it.isAnswerable }?.card
     val activeEdit = app.draftEdits.answer?.takeIf { edit ->
-        (isThreads || from.open == edit.ref || (matter != null && edit.matter == matter)) &&
+        (isThreads || from.open == edit.ref || (matter != null && app.matters[matter]?.requestsForOwner?.any { it.ref == edit.ref && it.cardVersion == edit.cardVersion } == true)) &&
             liveCardFor(edit.ref)?.let { it.cardVersion == edit.cardVersion } == true
     }
     val draft = activeEdit?.let { app.draftEdits.field(it.target) } ?: app.draft(subject)
@@ -435,9 +436,10 @@ fun AskField(
     }
 
     fun sendNow() {
+        if (app.draftEdits.answer != activeEdit) return
         if (activeEdit != null) {
             val trimmed = draft.text.toString().trim()
-            if (trimmed.isEmpty() || app.draftEdits.answer != activeEdit) return
+            if (trimmed.isEmpty()) return
             val card = liveCardFor(activeEdit.ref)?.takeIf { it.cardVersion == activeEdit.cardVersion } ?: return
             val answers = app.store.answers
             val running = answers.states.value[card.ref]?.isRunning == true
@@ -449,6 +451,7 @@ fun AskField(
             }
             if (!accepted) return
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            onAnswerSubmitted?.invoke()
             app.draftEdits.closeAnswer(sent = true)
             sent()
             return
@@ -486,7 +489,7 @@ fun AskField(
     }
 
     fun queueNow() {
-        if (activeEdit != null || thread.answeringQuestion != null) return
+        if (app.draftEdits.answer != null || activeEdit != null || thread.answeringQuestion != null) return
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         if (thread.queueAsk(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
             app.tray.asked(subject)
