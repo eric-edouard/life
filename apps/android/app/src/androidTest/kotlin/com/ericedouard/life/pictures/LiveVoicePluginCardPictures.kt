@@ -5,6 +5,7 @@ import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -19,7 +20,7 @@ import org.junit.Test
  * Plugin approval card (chat row, full screen, answered row) and filterable voice list
  * (Any language, French with a filter, Language page, empty result) in light, dark, and large text.
  */
-class PluginCardAndVoicesPictures : Pictures() {
+class LiveVoicePluginCardPictures : Pictures() {
 
     @Test fun chatRow() = picture(
         "plugin-card-chat-row",
@@ -142,8 +143,8 @@ class PluginCardAndVoicesPictures : Pictures() {
         see("Any language")
         tap("Any language")
         tap("French")
-        tap("Women")
-        tap("High pitch")
+        tap("Men")
+        tap("Low pitch")
         see("No voice like that in French")
         see("Clear filters")
     }
@@ -201,7 +202,7 @@ class PluginCardAndVoicesPictures : Pictures() {
                 put("id", "deny")
                 put("label", "Don’t add")
                 put("icon", "no")
-                put("takes", kotlinx.serialization.json.JsonNull)
+                put("takes", JsonNull)
             },
         )
 
@@ -325,7 +326,7 @@ class PluginCardAndVoicesPictures : Pictures() {
                 {"id":"puck","name":"Puck","detail":"Upbeat, bright, and energetic","gender":"male","pitch":"high"},
                 {"id":"fr_1","name":"Textured, resonant and soothing","language":"fr-CA","gender":"female","pitch":"low","place":"Montreal","age":53},
                 {"id":"fr_2","name":"Warm and engaging","language":"fr-FR","gender":"female","pitch":"medium","place":"Paris","age":34},
-                {"id":"fr_3","name":"Confident and clear","language":"fr-CA","gender":"male","pitch":"low","place":"Montreal","age":41},
+                {"id":"fr_3","name":"Confident and clear","language":"fr-CA","gender":"male","pitch":"medium","place":"Montreal","age":41},
                 {"id":"fr_4","name":"Light, airy and precise","language":"fr-FR","gender":"male","pitch":"high","place":"Paris","age":28},
                 {"id":"en_1","name":"Crisp and eager","language":"en-GB","gender":"female","pitch":"high","place":"London","age":29},
                 {"id":"en_2","name":"Deep, velvety and unhurried","language":"en-US","gender":"male","pitch":"low","place":"New York","age":47},
