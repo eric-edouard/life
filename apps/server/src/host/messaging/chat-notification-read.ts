@@ -203,18 +203,10 @@ export function readChatNotificationOf(
   const firstUnreadIdx = chrono.findIndex(isUnreadMsg);
   const isAlreadyRead = entry.unread === 0 && firstUnreadIdx === -1;
 
-  let selected: ChatMessage[];
-  if (firstUnreadIdx === -1) {
-    selected = chrono.slice(-MAX_MESSAGES);
-  } else {
-    const unreadCount = chrono.length - firstUnreadIdx;
-    if (unreadCount >= MAX_MESSAGES) {
-      selected = chrono.slice(-MAX_MESSAGES);
-    } else {
-      const contextStart = Math.max(0, firstUnreadIdx - CONTEXT_BEFORE);
-      selected = chrono.slice(contextStart, contextStart + MAX_MESSAGES);
-    }
-  }
+  // What he has read just before the first unread gives context; the newest are what always stays.
+  const contextStart =
+    firstUnreadIdx === -1 ? 0 : Math.max(0, firstUnreadIdx - CONTEXT_BEFORE);
+  const selected = chrono.slice(contextStart).slice(-MAX_MESSAGES);
 
   // Only resolve reply/reaction snippets against visible rows so hidden group senders and hidden messages never leak.
   const visibleById = new Map(visibleNewestFirst.map((m) => [m.id, m]));

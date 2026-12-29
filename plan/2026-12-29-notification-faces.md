@@ -1,4 +1,4 @@
-# Message notifications show who wrote, and the message that just came [REVIEWING]
+# Message notifications show who wrote, and the message that just came [IMPLEMENTING]
 
 Created: 2026-12-29
 Updated: 2026-12-29
@@ -30,7 +30,11 @@ He was shown the banner as it is and two options, and picked **A**: one title fo
 `ChatMessageNotification.formatted` writes the last three incoming messages, oldest first. `read_chat_notification` adds up to two
 messages he already read before the unread ones, as context for the expanded view. One new group message is therefore the third
 line, which iOS cuts off. Android's `summaryBody` does the same for its toast. Fix: both write the newest incoming message alone.
-The server is unchanged: its order and context serve the expanded view.
+
+A second cause, found by the plan review: the server takes two read messages, then six in all from there (`chat-notification-read.ts`), so with
+exactly five unread the newest is the seventh and is dropped; "Mark as read" then stops one short. It now keeps the newest six.
+
+An answered call is no news (`message-notify.ts` skips it), so it is never the message shown.
 
 ## iPhone
 
@@ -40,9 +44,11 @@ The server is unchanged: its order and context serve the expanded view.
    The group is the sender, not `speakableGroupName`, which would put the writer in the title and the group under it (option B).
    - Identifiers are the opaque `pushId`, never a phone number or handle.
    - The interaction is **not donated**: a donation puts his contacts and chats in Siri's store, which `SECURITY.md` does not list.
-     Apple's page says to donate first. Whether the picture shows without one is checked on a simulator and on his phone before landing;
-     if it does not, stop and ask him.
-   - When iOS refuses the update, the words go out with today's attached picture.
+     Apple's page says to donate first, so this is an assumption with one gate: a simulator first, then a signed build on his phone with one real
+     message from a person and one from a group, picture in front, **before F2 lands**. If it fails, stop and ask him.
+   - When iOS refuses the update, the words go out with today's attached picture, and an event says so with the error's code: a refusal never passes unseen.
+   - Every chat push records `notification.written` or `notification.fallback`, with where the picture came from (phone, Life, initials, none) and
+     whether iOS took the conversion; a time limit during the picture is `written`, not `fallback`. Ids and counts only.
 3. The picture: the phone's copy, else asked of Life (`read_people_and_organization_pictures`, for the pairing the push was read with),
    at most 4 s, else initials drawn on the face's hue. A slow or failed picture never holds or loses the words: the written notification
    replaces the pending fallback before the picture is asked, so iOS's time limit delivers it.
@@ -51,12 +57,13 @@ The server is unchanged: its order and context serve the expanded view.
    (and `IntentsSupported` in the extension only if the check shows it is needed).
 
 Focus: a communication notification can pass a Focus only for people allowed there, matched by contact. With an opaque handle nothing matches, so
-his Focus settings behave as today.
+his Focus settings let no more through than today. Apple does let communication notifications through the scheduled summary by default; the PR says so.
 
 ## Mac app
 
-Same words and the same conversion, through `postLocalChatNotifications`. macOS wants the entitlement in the Mac app's own Developer ID profile.
-Until that profile carries it, the Mac keeps the picture beside the text (the refusal path above), and the PR says so.
+Same words with F1. The picture in front needs the entitlement in the Mac app's own Developer ID profile, and macOS may refuse to launch an app that claims one
+its profile lacks. So the key never goes into `Catalyst.entitlements`: F3 adds it in the profile merge (`buildCatalystEntitlementsXml`), only when the
+decoded profile grants it, tested both ways. Until then the Mac keeps the picture beside the text, and the PR says so.
 
 ## Android
 
@@ -67,22 +74,21 @@ It already draws the sender's picture in front (`MessagingStyle`, conversation s
 
 The app id `com.ericedouard.life` needs the capability before a build with the entitlement can be signed. Adding one is additive, through `asc`.
 - TestFlight and USB renew their profiles by themselves (`-allowProvisioningUpdates`).
-- The over-the-air install keeps a cached ad hoc profile by name and date alone, so it would sign with one lacking the entitlement and fail.
-  The cache also keeps a digest of each target's entitlements and is made again when they change (`ota-signing.ts`, with a test).
-- Order: capability, a signed archive that proves it, then landing.
+- The over-the-air install keeps its ad hoc profiles cached: `--refresh-profile` runs once after the capability is added. No new cache rule.
+- Order: capability, refreshed profile, the signed build on his phone, then landing.
 
 ## Checks
 
 - Kit: a group with two read messages before one new reads the new one alone (fails on main); one person, group, reaction, voice, translation titles and bodies;
-  the communication content keeps category, thread, `userInfo`, sound and level, and names the chat; no picture gives initials; a handle never holds a number.
-- `ota-signing.test.ts`: changed entitlements remake the profile; unchanged ones don't.
+  the communication content keeps category, thread, `userInfo`, sound and level, and names the chat; no picture, or a group's stack of members, gives the initials of the chat's name, not of the title; an empty name or app leaves no "on"; an answered call is skipped; removal by `pushId` still finds it; a handle never holds a number.
+- Server: two read and five unread keep the newest (fails on main).
 - Android: `ChatNotificationTest` for the same cases.
 - Simulator: photos of a real banner, one person and a group, with and without a picture, light and dark.
 - His phone, after landing and the next build: one real message, read from `bun run events notification`; what only he can see is said as such.
 
 ## Milestones
 
-- [ ] Newest message and one title, on all three · F1
-- [ ] Picture in front on iPhone, entitlement and signing · F2
+- [ ] Newest message and one title, on all three (first PR) · F1
+- [ ] Picture in front on iPhone, proven on his phone (second PR) · F2
 - [ ] Mac app's profile · F3
 - [ ] Delivered and verified · F4

@@ -267,7 +267,6 @@ extension UNNotificationContent {
         guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
         let copy = ChatMessageNotification.formatted(payload)
         content.title = copy.title
-        content.subtitle = copy.subtitle
         content.body = copy.body
         content.threadIdentifier = payload.pushId
         if payload.isAlreadyRead {
