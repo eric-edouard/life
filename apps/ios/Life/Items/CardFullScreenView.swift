@@ -470,11 +470,14 @@ struct CardFullScreenView: View {
         let isInteractive = ask.isAnswerable && !isQueued && !isAnswered && !action.isRunning
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            AskHeader(
-                requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
-                line: stateBadgeLine(of: ask, look: look, outcome: outcome),
-                ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
-            )
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                matterLink(of: ask)
+                AskHeader(
+                    requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
+                    line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                    ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
+                )
+            }
             .arrivesAfterLoading(1)
 
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -585,6 +588,40 @@ struct CardFullScreenView: View {
         .motion(Motion.standard, value: action.isRunning)
     }
 
+    /// The matter it belongs to, over its title: under the draft stand only its answers and what came of them (the owner,
+    /// 29 Dec 2026).
+    @ViewBuilder private func matterLink(of ask: RequestThreadItem) -> some View {
+        if let matter = ask.matterLink(keptRequest: keptRequest, fallbackName: GlanceCopy.matter) {
+            let source = zoomID(zoomScope, "matter-\(matter.id)")
+            Button {
+                door?.open(
+                    .matter(
+                        MatterPresentation(
+                            matterId: matter.id, title: matter.name,
+                            origin: life.pairedOrigin?.absoluteString,
+                            client: life.pairedClientID,
+                            pairing: cards.pairing)),
+                    zoom: .from(source))
+            } label: {
+                HStack(spacing: Metrics.Spacing.xs) {
+                    Text(matter.name)
+                        .font(.line)
+                        .multilineTextAlignment(.leading)
+                        .accessibleLineLimit(1)
+                    Glyph(.fold, size: 12)
+                        .rotationEffect(.degrees(90))
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(Palette.muted)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open matter \(matter.name)")
+            .pageZoomSource(source)
+        }
+    }
+
     /// Right pane on iPhone Duo open landscape (and directly below context in portrait/folded):
     /// outgoing draft words + destination + edit chips + all answers (or queued bar) stay together in one pane so
     /// Send never sits apart from the words it sends (SHARED-RULES §9).
@@ -662,39 +699,6 @@ struct CardFullScreenView: View {
                     identify: { AID.askRate(ask.ref, RatingMark.of($0).rawValue) }
                 )
                 .appears()
-            }
-
-            if let matter = ask.matterLink(keptRequest: keptRequest, fallbackName: GlanceCopy.matter) {
-                let source = zoomID(zoomScope, "matter-\(matter.id)")
-                Button {
-                    door?.open(
-                        .matter(
-                            MatterPresentation(
-                                matterId: matter.id, title: matter.name,
-                                origin: life.pairedOrigin?.absoluteString,
-                                client: life.pairedClientID,
-                                pairing: cards.pairing)),
-                        zoom: .from(source))
-                } label: {
-                    HStack(spacing: Metrics.Spacing.m) {
-                        Text(matter.name)
-                            .font(.body15)
-                            .foregroundStyle(Palette.muted)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Glyph(.fold, size: 14)
-                            .rotationEffect(.degrees(90))
-                            .foregroundStyle(Palette.muted)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(minHeight: Metrics.tapTarget)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open matter \(matter.name)")
-                .pageZoomSource(source)
-                .padding(.top, Metrics.Spacing.s)
             }
         }
         .motion(Motion.standard, value: ask.state)
@@ -972,7 +976,8 @@ struct CardFullScreenView: View {
     }
 
     private func hasRating(_ ask: RequestThreadItem) -> Bool {
-        guard !isRatingClosed else { return false }
+        // Right after his answer the page only confirms it, then goes back: the rating waits for the settled ask's page.
+        guard !isRatingClosed, tapped == nil else { return false }
         if rated != nil { return true }
         // Life offers it on one card a day, in its zone (`rateOffersOf`).
         return ask.closed?.rate != nil && ask.closed?.rate?.mark == nil
