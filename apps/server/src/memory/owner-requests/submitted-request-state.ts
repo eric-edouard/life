@@ -25,6 +25,7 @@ import { DROP_ICONS } from "./request-submission";
 import {
   ACT_GRACE,
   isNothingSentOf,
+  SEND_STOPPED_BEFORE_HANDOFF,
   sendNeverEndedOf,
   TURN_NEVER_CAME,
 } from "./send-outcome";
@@ -788,16 +789,18 @@ export function withOutcomeOf(
   if (!(act && d.answer) || actOutcomeOf(d, act)) {
     return d;
   }
-  if (act === "send" && !d.sendStarted && aheadEnd !== undefined) {
-    return now.getTime() < aheadEnd + ACT_GRACE
-      ? d
-      : voidedBy(d, {
-          at: new Date(aheadEnd + ACT_GRACE).toISOString(),
-          error: `not sent: ${TURN_NEVER_CAME}`,
-          id: d.id,
-          kind: "send-failed",
-          schemaVersion: OWNER_REQUESTS_VERSION,
-        });
+  if (act === "send" && !d.sendStarted) {
+    const end = actEndsAtOf(d, aheadEnd);
+    if (end === undefined || now.getTime() < end) {
+      return d;
+    }
+    return voidedBy(d, {
+      at: new Date(end).toISOString(),
+      error: `not sent: ${aheadEnd !== undefined ? TURN_NEVER_CAME : SEND_STOPPED_BEFORE_HANDOFF}`,
+      id: d.id,
+      kind: "send-failed",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    });
   }
   const end = actEndsAtOf(d, aheadEnd);
   if (end === undefined) {
