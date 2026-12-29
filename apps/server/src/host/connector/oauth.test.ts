@@ -744,7 +744,9 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   expect(isPhoneRinging()).toBe(true);
   expect(revokePairedApp(phone, "Revoke my old phone", "tap")).toEqual({
     client: phone,
+    forgottenTokens: {},
     name: "Life for iPhone",
+    removed: [phone],
     revoked: true,
   });
   expect(isPhoneRinging()).toBe(false);
@@ -1629,4 +1631,38 @@ test("keep-phone-pairing guard: older sign-in file refuses and stays byte-identi
     writeSecret("oauth", newerFile);
   }
   expect((await rotate(client, rotated.refresh_token)).status).toBe(200);
+});
+
+test("assistant pairing page loads fonts from Life itself, never Google Fonts, with strict CSP", async () => {
+  const client = await registered("Assistant Fonts Check");
+  const query = new URLSearchParams({
+    client_id: client,
+    code_challenge: "v".repeat(43),
+    code_challenge_method: "S256",
+    redirect_uri: CALLBACK,
+    resource: RESOURCE,
+    response_type: "code",
+  });
+  const pageRes = await call(`/auth/oauth2/authorize?${query}`);
+  expect(pageRes.status).toBe(200);
+  const csp = pageRes.headers.get("content-security-policy") ?? "";
+  expect(csp).toContain("style-src 'self'");
+  expect(csp).toContain("font-src 'self'");
+  expect(csp).not.toContain("fonts.googleapis.com");
+  expect(csp).not.toContain("fonts.gstatic.com");
+  const html = await pageRes.text();
+  expect(html).not.toContain("fonts.googleapis.com");
+  expect(html).not.toContain("fonts.gstatic.com");
+
+  const cssRes = await call("/auth/page.css");
+  expect(cssRes.status).toBe(200);
+  const css = await cssRes.text();
+  expect(css).not.toContain("fonts.googleapis.com");
+  expect(css).not.toContain("fonts.gstatic.com");
+  expect(css).toContain('url("/auth/DMSans.ttf")');
+
+  const fontRes = await call("/auth/DMSans.ttf");
+  expect(fontRes.status).toBe(200);
+  expect(fontRes.headers.get("content-type")).toBe("font/ttf");
+  expect((await fontRes.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
 });

@@ -160,13 +160,39 @@ private func page(_ cursor: Int, _ arrays: [String: [String]]) -> Data {
     #expect(try await store.quietRanges(in: at(0)..<at(100)) == [at(0)..<at(5), at(10)..<at(55)])
 }
 
-@Test func aDictationOnThisPhoneIsLeftOutBesideAPlaybackOfTheSameBoundsAndShrinksAtItsEnd() async throws {
-    let store = try LibraryStore(directory: temporaryDirectory())
-    // Stored with its cap before the mic opens, then its real end at Stop.
-    try await store.setQuiet(.dictation, at(20)..<at(620))
-    try await store.setQuiet(.playback, at(20)..<at(620))
-    try await store.setQuiet(.dictation, at(20)..<at(32))
-    #expect(try await store.quietRanges(in: at(0)..<at(1000)) == [at(20)..<at(32), at(20)..<at(620)])
+@Test func migrationDropsLegacyDictationQuietRangesAndOutboxWhileKeepingPlayback() async throws {
+    let dir = temporaryDirectory()
+    var store = try LibraryStore(directory: dir, flushes: false)
+    let playbackSpan = at(10)..<at(20)
+    try await store.setQuiet(.playback, playbackSpan)
+    try await store.db.run(
+        "INSERT INTO quiet_ranges (source, start_ms, end_ms, open) VALUES ('dictation', ?1, ?2, 1)",
+        [.int(at(30).millis), .int(at(630).millis)])
+    let feedPlayback = #"{"id":"p1","startedAt":"\#(iso(40))","endedAt":"\#(iso(45))","isPhoneDictation":false}"#
+    let feedDictation = #"{"id":"d1","startedAt":"\#(iso(50))","endedAt":"\#(iso(55))","isPhoneDictation":true}"#
+    try await store.apply(feed: page(1, ["quietRanges": [feedPlayback, feedDictation]])) { _ in }
+    try await store.db.run(
+        "INSERT INTO outbox (id, intent, created_ms) VALUES (?1, ?2, ?3)",
+        [
+            .text(UUID().uuidString),
+            .blob(Data(#"{"dictationQuiet":{"from":0,"to":1}}"#.utf8)),
+            .int(at(0).millis),
+        ])
+    let keepOutboxID = UUID().uuidString
+    try await store.db.run(
+        "INSERT INTO outbox (id, intent, created_ms) VALUES (?1, ?2, ?3)",
+        [
+            .text(keepOutboxID),
+            .blob(Data(#"{"playbackQuiet":{"from":0,"to":1}}"#.utf8)),
+            .int(at(1).millis),
+        ])
+    let version = try await store.db.userVersion()
+    try await store.db.execute("PRAGMA user_version = \(version - 1)")
+
+    store = try LibraryStore(directory: dir, flushes: false)
+    #expect(try await store.quietRanges(in: at(0)..<at(1000)) == [playbackSpan, at(40)..<at(45)])
+    let remainingOutbox = try await store.db.query("SELECT id FROM outbox") { $0.text(0) }
+    #expect(remainingOutbox == [keepOutboxID])
 }
 
 @Test func locationHistoryIsSentOnceAndADepartureAgain() async throws {

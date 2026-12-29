@@ -537,7 +537,7 @@ describe("hosted workflow caching and pruning", () => {
     expect(source).toContain("bun scripts/gates/swift-cache-mtimes.ts save");
   });
 
-  it("prune step keeps the newest 2 main swift-build-v2 caches, skips if saved key is absent, and tolerates 404", async () => {
+  it("prune step keeps the newest 1 main swift-build-v2 cache, skips if saved key is absent, and tolerates 404", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const pruneRun =
       workflowSchema.parse(YAML.parse(source)).jobs.prune.steps[0]?.run ?? "";
@@ -547,7 +547,7 @@ describe("hosted workflow caching and pruning", () => {
       savedKey: NEWEST_KEY,
     });
     expect(pruned.code).toBe(0);
-    expect(pruned.deleted).toStrictEqual(["21", "20", "15", "10", "5"]);
+    expect(pruned.deleted).toStrictEqual(["25", "21", "20", "15", "10", "5"]);
 
     const absent = await runPruneStep(pruneRun, {
       caches: SAMPLE_CACHES,
@@ -556,14 +556,12 @@ describe("hosted workflow caching and pruning", () => {
     expect(absent.code).toBe(0);
     expect(absent.deleted).toStrictEqual([]);
 
-    const onlyTwo = await runPruneStep(pruneRun, {
-      caches: SAMPLE_CACHES.filter(
-        (c) => c.id === NEWEST_ID || c.id === SECOND_NEWEST_ID
-      ),
+    const onlyOne = await runPruneStep(pruneRun, {
+      caches: SAMPLE_CACHES.filter((c) => c.id === NEWEST_ID),
       savedKey: NEWEST_KEY,
     });
-    expect(onlyTwo.code).toBe(0);
-    expect(onlyTwo.deleted).toStrictEqual([]);
+    expect(onlyOne.code).toBe(0);
+    expect(onlyOne.deleted).toStrictEqual([]);
 
     const with404 = await runPruneStep(pruneRun, {
       caches: SAMPLE_CACHES,
@@ -573,7 +571,7 @@ describe("hosted workflow caching and pruning", () => {
       savedKey: NEWEST_KEY,
     });
     expect(with404.code).toBe(0);
-    expect(with404.deleted).toStrictEqual(["21", "20", "15", "10", "5"]);
+    expect(with404.deleted).toStrictEqual(["25", "21", "20", "15", "10", "5"]);
 
     const with403 = await runPruneStep(pruneRun, {
       caches: SAMPLE_CACHES,
@@ -583,6 +581,73 @@ describe("hosted workflow caching and pruning", () => {
       savedKey: NEWEST_KEY,
     });
     expect(with403.code).toBe(1);
+  });
+
+  // Regression case: ci-cache-headroom (29 Dec 2026): feature and promote/* branches duplicated bun-cache, swift-deps,
+  // and dotnet-vpk across 31 caches (3.81 GB), pushing the repo over 10 GB and evicting release-* caches.
+  it("restricts bun-cache, swift-deps, and dotnet-vpk saves to refs/heads/main across portable.yml and windows-codex.yml", async () => {
+    const rawStep = z.object({
+      id: z.string().optional(),
+      if: z.string().optional(),
+      uses: z.string().optional(),
+      with: z.record(z.string(), z.unknown()).optional(),
+    });
+    const rawWorkflow = z.object({
+      jobs: z.record(
+        z.string(),
+        z.object({ steps: z.array(rawStep).optional() })
+      ),
+    });
+    const restrictedPrefixes = [
+      "bun-cache-",
+      "swift-deps-xcode-",
+      "dotnet-vpk-",
+    ];
+
+    for (const file of [
+      ".github/workflows/portable.yml",
+      ".github/workflows/windows-codex.yml",
+    ]) {
+      const doc = rawWorkflow.parse(YAML.parse(await Bun.file(file).text()));
+      const matchingSteps = Object.entries(doc.jobs).flatMap(([jobName, job]) =>
+        (job.steps ?? [])
+          .filter((step) => {
+            const key = typeof step.with?.key === "string" ? step.with.key : "";
+            return restrictedPrefixes.some((p) => key.startsWith(p));
+          })
+          .map((step) => ({
+            ifExpr: step.if ?? "",
+            jobName,
+            key: typeof step.with?.key === "string" ? step.with.key : "",
+            uses: step.uses ?? "",
+          }))
+      );
+      expect(matchingSteps.length).toBeGreaterThan(0);
+      expect(
+        matchingSteps.filter((s) => s.uses.startsWith("actions/cache@"))
+      ).toStrictEqual([]);
+      const saveSteps = matchingSteps.filter((s) =>
+        s.uses.startsWith("actions/cache/save@")
+      );
+      expect(saveSteps.length).toBeGreaterThan(0);
+      expect(
+        saveSteps.every(
+          (s) =>
+            s.ifExpr.includes("github.ref == 'refs/heads/main'") &&
+            s.ifExpr.includes(".outputs.cache-hit != 'true'")
+        )
+      ).toBe(true);
+      const swiftDepsSaves = saveSteps.filter((s) =>
+        s.key.startsWith("swift-deps-xcode-")
+      );
+      expect(
+        swiftDepsSaves.every(
+          (s) =>
+            s.ifExpr.includes("inputs.filter == ''") &&
+            s.ifExpr.includes("success()")
+        )
+      ).toBe(true);
+    }
   });
 });
 

@@ -36,6 +36,15 @@ final class LifeActivityHost {
             unsent = []
         }
     }
+    /// Tells Life to clear this phone's Live Activity push tokens when Live Activities are turned off in iPhone Settings.
+    var clearTokens: (@MainActor () async -> Void)? {
+        didSet {
+            if pendingClear {
+                pendingClear = false
+                requestClearTokens()
+            }
+        }
+    }
 
     /// The activity that shows, by ActivityKit's id (`Activity` isn't `Sendable`, so each change finds it again off the
     /// main actor), and its content as last written or pushed: ActivityKit's own copy lags.
@@ -51,6 +60,7 @@ final class LifeActivityHost {
     /// When what shows was asked, or taken up here.
     private var since = Date.distantPast
     private var unsent: [(ask: UUID?, hex: String)] = []
+    private var pendingClear = false
     private var watched: Set<String> = []
     private var logged: String?
     private let changes: AsyncStream<Job>.Continuation
@@ -76,9 +86,27 @@ final class LifeActivityHost {
         where running.activityState == .stale || (running.content.staleDate.map { $0 < .now } ?? false) {
             endNow(running.id)
         }
+        let authInfo = ActivityAuthorizationInfo()
+        if !authInfo.areActivitiesEnabled {
+            requestClearTokens()
+        }
+        Task { [weak self] in
+            for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
+                guard let self else { return }
+                if !enabled {
+                    endAll(except: nil)
+                    unsent = []
+                    requestClearTokens()
+                }
+            }
+        }
         Task { [weak self] in
             for await data in Activity<LifeActivityAttributes>.pushToStartTokenUpdates {
+                self?.pendingClear = false
                 self?.send(Self.hex(data), ask: nil)
+            }
+            if !ActivityAuthorizationInfo().areActivitiesEnabled {
+                self?.requestClearTokens()
             }
         }
         for running in Activity<LifeActivityAttributes>.activities { watch(running) }
@@ -214,6 +242,14 @@ final class LifeActivityHost {
             }
         }
         return kept
+    }
+
+    private func requestClearTokens() {
+        guard let clearTokens else {
+            pendingClear = true
+            return
+        }
+        Task { await clearTokens() }
     }
 
     // MARK: What iOS says

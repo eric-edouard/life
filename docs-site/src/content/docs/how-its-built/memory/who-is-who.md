@@ -39,7 +39,7 @@ If a contact card's name matches one person and its phone number matches another
 
 ## Name-only matches
 
-When a model inference below confidence 0.85 shares a full name with another record and shares no identifier, Life asks the owner only if a fact or an open matter depends on the pair. An inference at 0.85 or above stays separate without asking. The owner's answer appends to `memory/corrections.jsonl`:
+When an unconfirmed model inference (at any confidence in use, including 0.85 or above) or an unfolded contact card shares a full name with another record and shares no identifier, Life asks the owner once whether they are the same person, with the distinguishing evidence, even when no open matter or stored fact depends on the pair. Undated duplicate questions sort below dated requests. The owner's answer appends to `memory/corrections.jsonl`, and the pair is never asked again:
 
 | Answer | Record in `memory/corrections.jsonl` |
 | --- | --- |

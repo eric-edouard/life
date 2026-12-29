@@ -32,6 +32,7 @@ import {
   whatsappCopiesDir,
   whatsappCopyOf,
 } from "./whatsapp-export-files";
+import { extractWhatsappZip } from "./whatsapp-export-zip";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h
@@ -359,6 +360,7 @@ export const whatsappExportDoor = {
           },
         };
   },
+  extractZip: extractWhatsappZip,
   isExport: (path) => isWhatsappExport(path) && !isInstagramExport(path),
   keep(path, ctx, { requireMessages = false } = {}) {
     const parsed = readOrShapeOf(path, ctx);

@@ -185,7 +185,7 @@ class SettingsDepthTest {
         assertEquals(StepRowAction.OpenSheet, stepRowAction(MacStep("pair", "Pair", section = "host", status = MacStep.Status.Waiting, canOpen = true)))
     }
 
-    @Test fun notYetSwitchIsNotEditableInRow() {
+    @Test fun supportedSwitchesAreEditableInRow() {
         val screenCapture = Setting(
             key = "phone.composerScreenCapture", given = "Screen capture", section = "phone",
             control = SettingControl(SettingControl.Kind.Switch), value = JsonPrimitive(true), isChanged = false,
@@ -194,7 +194,7 @@ class SettingsDepthTest {
             key = "phone.haptics", given = "Haptics", section = "phone",
             control = SettingControl(SettingControl.Kind.Switch), value = JsonPrimitive(true), isChanged = false,
         )
-        assertFalse(isEditableInRow(screenCapture, JsonPrimitive(true)))
+        assertTrue(isEditableInRow(screenCapture, JsonPrimitive(true)))
         assertTrue(isEditableInRow(supported, JsonPrimitive(true)))
     }
 

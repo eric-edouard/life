@@ -28,11 +28,7 @@ internal object SettingNames {
     )
 
     /** What Life keeps and this app does nothing with yet: each says so under its control. Whoever builds one takes it out. */
-    val notOnAndroid: Set<String> = setOf(
-        "voice.heyLifeTranscriber",
-        "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
-        "phone.composerScreenCapture",
-    )
+    val notOnAndroid: Set<String> = emptySet()
 
     const val NOT_YET = "Not on Android yet"
 
@@ -78,7 +74,7 @@ internal object SettingNames {
         "memoryLanguage" to Name("Language", listOf("Life writes in")),
         "search.semanticModel" to Name("Search by meaning"),
         "agentService" to Name("Automatic work", listOf("Starts by itself")),
-        "agentService.requestedWorkSince" to Name("Only when asked"),
+        "agentService.requestedWorkSince" to Name("Start only when I ask", listOf("Only when asked", "Only what I ask for")),
         "agentService.autoUpdateProviders" to Name("Agent program updates"),
         "agentService.defaultSelection" to Name("Agent AI", listOf("Who runs Ask Life and agents?", "Who answers and works for you?")),
         "agentService.roleSelections" to Name("Ask Life AI"),
@@ -89,7 +85,7 @@ internal object SettingNames {
         "connector" to Name("App connections", listOf("Devices and pairing", "Devices that reach Life")),
         "connector.origin" to Name("Remote access", listOf("Works away from home")),
         "host.neverSleep" to Name("Never sleep", listOf("Stay awake", "May sleep", "When may it sleep?", "Computer sleep")),
-        "updateChecks" to Name("Check for Life updates", listOf("Updates", "Up to date", "Keep it that way", "Update by itself")),
+        "updateChecks" to Name("Updates", listOf("Check for Life updates", "Up to date", "Keep it that way", "Update by itself")),
         "openAtLogin" to Name("Open at login", listOf("Life starts with the computer")),
         "backup" to Name("Backup", listOf("Backed up", "Backed up last night")),
         "voice.transcriber" to Name("Speech to text", listOf("Your voice becomes text", "Who writes down your voice?")),

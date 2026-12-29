@@ -84,7 +84,7 @@ Exports from ChatGPT, Claude, WhatsApp and Instagram remain on the owner's compu
 
 - **Archive export import** (You): Accepts a user-downloaded export archive from another service without fetching from that service.
 
-   ChatGPT and Claude exports are added in Life's window on a Mac: the downloaded file or its folder. WhatsApp's “Export chat” gives a text file, and Instagram gives a folder in the format JSON. All four can also be added with a command, and WhatsApp text files in the setup page on Windows.
+   ChatGPT and Claude exports are added in Life's window on a Mac: the downloaded file or its folder. WhatsApp's “Export chat” gives a `.zip` or text file, and Instagram gives a folder in the format JSON. All four can also be added with a command, and WhatsApp `.zip` or `.txt` files in the setup page on Windows.
 
    A file from outside is not trusted. Life unpacks only the conversation files, and refuses links, paths outside the folder and archives that would become abnormally large.
 

@@ -1012,10 +1012,10 @@
     "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, no legacy): manual off-turn sessions removed; only managed trn_ turns arm tools."
   },
   {
-    "after": ["sha256:ac766c44e7dda142"],
+    "after": ["sha256:896770e418ba4205"],
     "before": ["sha256:8c3c2ce42044775d"],
     "key": "tool:change_registered_agent",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner's \"go\" of 29 Dec 2026 (plan/2026-12-29-main-session-chief-of-staff.md, change 1): a start on an ask answers `handed` at once."
   },
   {
     "after": ["sha256:285ddfdf009bca95"],

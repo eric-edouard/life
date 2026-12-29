@@ -29,7 +29,7 @@ To switch hardware later, on iPhone open **Settings**, **Pendant**, **Voice and 
 | Limitless Pendant | Recording, paused or last known state, battery and backlog in **Settings**, **Pendant** | Also in the iPhone **Pendant Recording** widget and Control Center |
 | Omi | Connection, battery and backlog in **Settings**, **Pendant** | Omi firmware does not report whether it is actively recording |
 
-On iPhone, **Upload reminder** alerts you when audio waits too long on your phone (default 15 minutes), and **Light brightness** adjusts the pendant LED. Android lists both settings, but does not use them yet.
+**Upload reminder** alerts you when audio waits too long on your phone (default 15 minutes), and **Light brightness** adjusts the pendant LED on both iPhone and Android.
 
 **Light guide**, available during pairing and from the pendant screen, shows what each pendant light means. The words last heard appear under **Just heard**, on the pendant screen on iPhone and on the **Hey Life** page on Android.
 

@@ -23,7 +23,7 @@ import {
 } from "./columns";
 import { macEngines } from "./processing-switches";
 
-// A stretch the phone played a recording out loud or heard its owner dictate, posted by the phone already padded; and
+// A stretch the phone played a recording out loud, posted by the phone already padded; and
 // the dictations to the Mac stored until 22 Dec 2026. The phone leaves it out of the audio it sends, and words already
 // bought inside it are hidden wherever transcripts are read. Never edited; the row's own id makes a retried post a
 // no-op.
@@ -33,7 +33,7 @@ export const quietRanges = sqliteTable(
     createdAt,
     endedAt: instant("ended_at").notNull(),
     id: uuid("id").primaryKey(),
-    // "playback" or "dictation" from the phone; a Mac dictation's app bundle id on older rows.
+    // "playback" from the phone; a Mac dictation's app bundle id on older rows.
     source: text("source").notNull(),
     startedAt: instant("started_at").notNull(),
   },

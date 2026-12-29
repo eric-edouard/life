@@ -36,6 +36,7 @@ import { settledBetween } from "../../memory/owner-requests/submitted-request-wi
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
+import { seeding, startMainTurn } from "../test-support/test-agent-service";
 import { checkPendingOwnerRequests } from "./gate";
 
 const requestAssignments: typeof import("../../agent-service-reads/owner-request-assignment-reads") =
@@ -285,6 +286,64 @@ const readVisibilitySnapshot = async (
   };
 };
 const SHOWN = { isListed: true, inThread: true };
+
+// The owner, 28 Dec 2026, of a card that came while it worked: "it would not even show up in the UI, it would wait for you
+// to be done with your work".
+describe("card-waits-for-the-main-session: a worker's card stays out of his thread while the main session answers him", () => {
+  it("shows and pushes once, when the turn is over; the requests list has it throughout", async () => {
+    await withGateEnv(async (h) => {
+      const turn = startMainTurn(h.store);
+      const id = await submitAndGate(h.store);
+      expect(await tickAt(h, BASE.getTime() + MIN)).toBe(0);
+      expect(await readVisibilitySnapshot(id)).toEqual({
+        inThread: false,
+        isListed: true,
+      });
+      turn.end();
+      expect(await tickAt(h, BASE.getTime() + 2 * MIN)).toBe(1);
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+      expect(await tickAt(h, BASE.getTime() + 3 * MIN)).toBe(1);
+    });
+  });
+
+  it("a turn over 10 minutes holds it no longer", async () => {
+    await withGateEnv(async (h) => {
+      startMainTurn(h.store);
+      const id = await submitAndGate(h.store);
+      expect(await tickAt(h, BASE.getTime() + 9 * MIN)).toBe(0);
+      expect(await tickAt(h, BASE.getTime() + 10 * MIN)).toBe(1);
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+    });
+  });
+
+  it("another agent's running turn holds nothing", async () => {
+    await withGateEnv(async (h) => {
+      startMainTurn(h.store);
+      seeding(h.store.db).run("update agent set role = null");
+      await submitAndGate(h.store);
+      expect(await tickAt(h, BASE.getTime() + MIN)).toBe(1);
+    });
+  });
+
+  it("never waits: due within 10 minutes, under his interrupt, the main session's own", async () => {
+    await withGateEnv(async (h) => {
+      startMainTurn(h.store);
+      const id = await submitAndGate(h.store, "now", 1 / 6);
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+    });
+    await withGateEnv(async (h) => {
+      startMainTurn(h.store);
+      tell("interrupt");
+      const id = await submitAndGate(h.store);
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+    });
+    await withGateEnv(async (h) => {
+      const { agent } = startMainTurn(h.store);
+      const id = await submitAndGate(h.store, "now", 48, { agent });
+      expect(await readVisibilitySnapshot(id)).toEqual(SHOWN);
+    });
+  });
+});
 
 // The owner, 28 Dec 2026: he answered one card, the agent then replaced its older one, and nothing told him.
 describe("own-replacement: a card an agent replaces by itself shows at once, its push the gate's", () => {

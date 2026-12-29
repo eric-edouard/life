@@ -81,6 +81,8 @@ const NOT_SETTING_ENV: Record<string, string> = {
   LIFE_NOW: "the clock, for tests and replays",
   LIFE_OWNER_DATA_DIR: "a path override for a checkout or a copy",
   LIFE_PORT: "a process override for a second server",
+  LIFE_PUBLIC_MAC_VERSION:
+    "the public Mac build's stamp for helper Macs, set by the bundle",
   LIFE_RELEASE_NOTES_PATH:
     "a path override for bundled release notes in tests or dev",
   LIFE_REPLAY_CLOCK: "the replay's clock",

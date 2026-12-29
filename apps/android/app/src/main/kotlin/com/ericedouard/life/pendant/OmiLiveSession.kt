@@ -98,6 +98,8 @@ class OmiLiveSession(
         val lastInfo = AtomicReference<OmiRingInfo?>(null)
         val idleJobRef = AtomicReference<Job?>(null)
         var tapsSubscribed = false
+        // Drain any stale pre-connect brightness token; initial wantedLight is applied by OmiCopies.readFacts().
+        store.lightAsked.tryReceive()
 
         fun clearPendingMark(): Boolean {
             val wasPending = markPending.getAndSet(false)
@@ -547,7 +549,7 @@ class OmiLiveSession(
 
                 // Idle while live: release wakelock and wait for next wake (LIVE_MARK, pause timeout, link drop, or storage failure).
                 rest()
-                val shouldDisconnect = waitIdle(disconnectSignal, liveMarks, linkFailure, modeRef.get())
+                val shouldDisconnect = waitIdle(omi, disconnectSignal, liveMarks, linkFailure, modeRef.get())
                 if (shouldDisconnect || liveFailed.get()) {
                     if (storageFailed.get()) alerts.saved(false)
                     return@coroutineScope
@@ -581,6 +583,7 @@ class OmiLiveSession(
 
     /** Returns true when live audio failed and the link must disconnect immediately; false to run the next cycle. */
     private suspend fun waitIdle(
+        omi: OmiDevice,
         disconnectSignal: Channel<Unit>,
         liveMarks: Channel<Unit>,
         linkFailure: CompletableDeferred<Throwable>,
@@ -592,14 +595,23 @@ class OmiLiveSession(
             pauseDone.trySend(Unit)
         }
         try {
-            select<Boolean> {
-                linkFailure.onAwait { throw it }
-                disconnectSignal.onReceive { true }
-                if (mode == Mode.Custody) {
-                    liveMarks.onReceive { false }
+            while (true) {
+                val result = select<Boolean?> {
+                    linkFailure.onAwait { throw it }
+                    disconnectSignal.onReceive { true }
+                    store.lightAsked.onReceive { level ->
+                        copies.applyWantedLight(omi, level)
+                        null
+                    }
+                    if (mode == Mode.Custody) {
+                        liveMarks.onReceive { false }
+                    }
+                    pauseDone.onReceive { false }
                 }
-                pauseDone.onReceive { false }
+                if (result != null) return@coroutineScope result
             }
+            @Suppress("UNREACHABLE_CODE")
+            false
         } finally {
             pauseJob.cancel()
         }

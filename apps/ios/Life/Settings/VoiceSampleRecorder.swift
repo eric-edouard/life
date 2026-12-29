@@ -61,7 +61,7 @@ import ServerAPI
         work = Task {
             do {
                 let run = try await DictationCapture.begin(
-                    library: sync.library, sync: sync, encoding: .oggOpus,
+                    sync: sync, encoding: .oggOpus,
                     capMillis: Int64(VoiceSampleLength.most * 1000), preflight: nil,
                     atLimit: atLimit, ended: ended)
                 guard !Task.isCancelled else {

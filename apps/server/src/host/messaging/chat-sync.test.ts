@@ -448,29 +448,91 @@ describe("chat sync 7", (): void => {
 });
 
 describe("chat sync 8", (): void => {
-  test("portal-joins-wait-for-proof: no file, no pass or a failure joins nothing; after the pass each invited portal is joined once, an invite no source claims never", async (): Promise<void> => {
-    const m = made();
+  test("portal-joins-auto-proof: fresh install runs one-room join proof automatically, opens gate on pass, joins remaining claimed portals and never unclaimed invites", async (): Promise<void> => {
+    let heals = 0;
+    const m = made({
+      onProofChanged: () => {
+        heals += 1;
+      },
+    });
+    const joined = new Set<string>();
+    // First call on fresh install: joins ONLY the first claimed portal (!line-room), never bot/unclaimed invites.
+    joinInvitedPortals(m.deps, joined);
+    // Concurrent call while proof is in flight does not start a second proof or join other rooms.
+    joinInvitedPortals(m.deps, joined);
+    await Bun.sleep(10);
+    expect(m.joins).toStrictEqual(["!line-room"]);
+    expect(heals).toBe(1);
+    const gate = readPortalJoins(m.deps.portalJoins);
+    expect(gate.proofRooms).toStrictEqual(["!line-room"]);
+    expect(gate.passedAt).not.toBeNull();
+    expect(gate.failedWhy).toBeNull();
+    expect(gate.doublePuppet).toStrictEqual(["linkedin"]);
+    // Next pass sees the open gate and joins the remaining claimed portal once.
+    joinInvitedPortals(m.deps, joined);
+    joinInvitedPortals(m.deps, joined);
+    await Bun.sleep(10);
+    expect(m.joins).toStrictEqual(["!line-room", "!wa-room"]);
+  });
+
+  test("portal-joins-auto-proof-fail: failed one-room proof switches gate off automatically and subsequent passes join nothing", async (): Promise<void> => {
+    let heals = 0;
+    const joins: string[] = [];
+    const m = made({
+      join: (room) => {
+        joins.push(room);
+        return Promise.reject(new Error("made-up bridge rejected join"));
+      },
+      onProofChanged: () => {
+        heals += 1;
+      },
+    });
     const joined = new Set<string>();
     joinInvitedPortals(m.deps, joined);
+    await Bun.sleep(10);
+    expect(joins).toStrictEqual(["!line-room"]);
+    expect(heals).toBe(1);
+    const gate = readPortalJoins(m.deps.portalJoins);
+    expect(gate.passedAt).toBeNull();
+    expect(gate.failedWhy).toBe("made-up bridge rejected join");
+    expect(gate.doublePuppet).toStrictEqual([]);
+    // Subsequent passes stay closed and never retry the proof or join other rooms.
+    joinInvitedPortals(m.deps, joined);
+    await Bun.sleep(10);
+    expect(joins).toStrictEqual(["!line-room"]);
+  });
+
+  test("portal-joins-manual-fail-wins-race-and-heal-error-isolated: concurrent manual --fail is never overwritten by in-flight proof; heal error does not corrupt passed proof", async (): Promise<void> => {
+    let resolveJoin!: () => void;
+    const m = made({
+      join: () =>
+        new Promise<void>((resolve) => {
+          resolveJoin = resolve;
+        }),
+    });
+    const joined = new Set<string>();
+    joinInvitedPortals(m.deps, joined);
+    // Manual --fail lands while join is in flight.
     recordPortalJoinProof(
-      { kind: "proof-room", room: "!p1" },
+      { kind: "fail", why: "owner stopped joins" },
       m.deps.portalJoins
     );
-    joinInvitedPortals(m.deps, joined);
-    recordPortalJoinProof(
-      { kind: "fail", why: "made-up session lost" },
-      m.deps.portalJoins
-    );
-    joinInvitedPortals(m.deps, joined);
-    expect(m.joins).toStrictEqual([]);
-    recordPortalJoinProof(
-      { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
-      m.deps.portalJoins
-    );
-    joinInvitedPortals(m.deps, joined);
-    joinInvitedPortals(m.deps, joined);
-    await Bun.sleep(0);
-    expect(m.joins).toStrictEqual(["!line-room", "!wa-room"]);
+    resolveJoin();
+    await Bun.sleep(10);
+    const gate = readPortalJoins(m.deps.portalJoins);
+    expect(gate.failedWhy).toBe("owner stopped joins");
+    expect(gate.passedAt).toBeNull();
+
+    // Isolated heal error: proof still records pass and clears proofInFlight.
+    const m2 = made({
+      onProofChanged: () => Promise.reject(new Error("heal failed")),
+    });
+    const joined2 = new Set<string>();
+    joinInvitedPortals(m2.deps, joined2);
+    await Bun.sleep(10);
+    const gate2 = readPortalJoins(m2.deps.portalJoins);
+    expect(gate2.passedAt).not.toBeNull();
+    expect(gate2.failedWhy).toBeNull();
   });
 });
 
@@ -499,7 +561,11 @@ describe("chat sync 9", (): void => {
       answers.shift()?.({ next_batch: nextBatch });
       await Bun.sleep(10);
     };
-    // The invite came before b1: no later answer lists it.
+    // Gate closed by prior failure: invite before b1 is not joined until pass opens the gate.
+    recordPortalJoinProof(
+      { kind: "fail", why: "closed for skip-failed-room setup" },
+      m.deps.portalJoins
+    );
     await answer("b1");
     expect(joins).toStrictEqual([]);
     const passed = recordPortalJoinProof(

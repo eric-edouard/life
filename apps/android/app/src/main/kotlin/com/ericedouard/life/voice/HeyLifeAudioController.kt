@@ -261,7 +261,8 @@ internal class HeyLifeAudioController(
         const val LIVE_PACKET_MS = SpokenAskLiveAudio.LIVE_PACKET_MS
         private const val WAKE_MODEL_DIR = "wake-model"
         private const val PENDING_CANCELS_FILE = "hey-life-pending-cancels.json"
-        private const val WAKE_PREROLL_MS = 500L
+        // The iPhone's `wakePreRollSeconds`: the detector marks a greeting up to a page late.
+        private const val WAKE_PREROLL_MS = 1_500L
         private const val LIVE_VOICE_RMS = 0.015
     }
 }

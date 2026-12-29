@@ -162,20 +162,7 @@ if (import.meta.main) {
       WINDOWS_ENABLED === "enabled" &&
       changedPlatforms(`refs/tags/${baseline}`, GITHUB_SHA).windows;
   }
-  // A promoted build has no public feed of its own: it names this version to the owner's helper Macs.
-  let publicMac = "";
-  if (MAC_ONLY === "true") {
-    const version = appcastVersionOf(
-      output([
-        ...["gh", "release", "download"],
-        ...["--pattern", "appcast.xml", "--output", "-"],
-      ])
-    );
-    if (version === undefined)
-      throw new Error("Missing the public Mac version");
-    publicMac = version;
-  }
-  const plan = `previous=${previous}\nmac=${mac}\nwindows=${windows}\npublic_mac=${publicMac}\n`;
+  const plan = `previous=${previous}\nmac=${mac}\nwindows=${windows}\n`;
   appendFileSync(GITHUB_OUTPUT, plan);
   process.stdout.write(plan);
 }

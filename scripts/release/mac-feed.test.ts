@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, utimes } from "node:fs/promises";
 import { join } from "node:path";
 
-import { HOUR, MIN } from "@life/server/src/core/clock";
+import { DAY, HOUR, MIN } from "@life/server/src/core/clock";
 
 import { withScratchDir } from "../shared/script-cli";
 import type { FeedFacts, MacFeed, SigningRun } from "./mac-feed";
@@ -199,14 +199,18 @@ const madeUpFeed = async (root: string, faults: Faults) => {
       await crypto.subtle.sign("Ed25519", pair.privateKey, archive)
     ).toString("base64");
   const dir = join(root, "mac");
-  const state = { published: appcastOf("1.6.0", "old"), clock: NOW };
+  const state = {
+    clock: NOW,
+    installed: "1.6.0",
+    published: appcastOf("1.6.0", "old"),
+  };
   await Bun.write(join(dir, "appcast.xml"), appcastOf("1.6.0", "old"));
   await Bun.write(join(dir, "Life-1.6.0.zip"), "offered before");
   const infoOf = (key: string, app: string) => {
     if (key === "SUPublicEDKey") {
       return publicKey;
     }
-    return app === "/installed" ? "1.6.0" : (faults.builtAs ?? "1.6.1");
+    return app === "/installed" ? state.installed : (faults.builtAs ?? "1.6.1");
   };
   const asked: string[] = [];
   const run = async (cmd: string[]): Promise<string> => {
@@ -291,6 +295,7 @@ describe("mac-feed from a build to an offer", () => {
       expect(await files()).toEqual([
         "Life-1.6.0.zip",
         "Life-1.6.1.zip",
+        "appcast-1.6.1.xml",
         "appcast.xml",
       ]);
       expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
@@ -301,7 +306,29 @@ describe("mac-feed from a build to an offer", () => {
       state.published = appcastOf("1.7.0", "public");
       expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.7.0" });
       expect(await offered()).toBe(state.published);
+      // A helper whose host still runs 1.6.1 finds it, and the public version too.
+      expect(await readFile(join(feed.dir, "appcast-1.6.1.xml"), "utf-8")).toBe(
+        now
+      );
+      expect(await readFile(join(feed.dir, "appcast-1.7.0.xml"), "utf-8")).toBe(
+        state.published
+      );
       expect(await files()).toContain("Life-1.6.1.zip");
+
+      // Weeks later, only what the host runs and what is offered are left.
+      state.installed = "1.6.1";
+      const old = new Date(NOW - 8 * DAY);
+      for (const name of await files()) {
+        await utimes(join(feed.dir, name), old, old);
+      }
+      state.published = appcastOf("1.8.0", "public");
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.8.0" });
+      expect(await files()).toEqual([
+        "Life-1.6.1.zip",
+        "appcast-1.6.1.xml",
+        "appcast-1.8.0.xml",
+        "appcast.xml",
+      ]);
     });
   });
 

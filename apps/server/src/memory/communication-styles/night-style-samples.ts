@@ -160,13 +160,17 @@ export function readNightStyleSamples(
   );
   const was = periods.state as string[] | undefined;
   const wasSet = was === undefined ? undefined : new Set(was);
-  const draftChats = new Set(
-    (wasSet === undefined
+  const changedSent =
+    wasSet === undefined
       ? []
       : [...new Set([...wasSet, ...o.sent])].filter(
           (k) => !(wasSet.has(k) && o.sent.has(k))
-        )
-    ).flatMap((k) => {
+        );
+  const mailDraftsChanged = changedSent.some(
+    (k) => k.startsWith("id:") || k.startsWith("mail|")
+  );
+  const draftChats = new Set(
+    changedSent.flatMap((k) => {
       const raw = chatOfDraftKey(k);
       const canon = canonicalChatPairOf(raw, canonicalChatOf);
       return canon === raw ? [raw] : [raw, canon];
@@ -185,6 +189,7 @@ export function readNightStyleSamples(
         was === undefined ||
         !stored.has(ref) ||
         touches(ref, draftChats) ||
+        (mailDraftsChanged && (stored.get(ref)?.mail.length ?? 0) > 0) ||
         hasContaminatedDraft(
           stored.get(ref),
           chatsOf.get(ref) ?? [],

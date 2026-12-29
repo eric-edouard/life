@@ -28,6 +28,29 @@ import Testing
         #expect(HelperUpdates.feed("https://example.test/appcast.xml", for: "1.6.0") == nil)
     }
 
+    @Test("helper-follows-private-feed: a feed set on this Mac gives the host's version, any other address none")
+    func privateFeed() throws {
+        let mine = "https://my-mac.example.test:8445/mac/appcast.xml"
+        #expect(
+            HelperUpdates.feed(mine, for: "1.6.1") == "https://my-mac.example.test:8445/mac/appcast-1.6.1.xml")
+        #expect(HelperUpdates.feed(mine, for: "1.6.1/../..") == nil)
+        for other in [
+            "http://my-mac.example.test/mac/appcast.xml", "https:///mac/appcast.xml", "\(mine)?v=1", "\(mine)#x",
+            "https://my-mac.example.test/other/mac/appcast.xml", "",
+        ] {
+            #expect(HelperUpdates.feed(other, for: "1.6.1") == nil)
+        }
+
+        let name = "helper-feed-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(HelperUpdates.releaseFeed(defaults: defaults, bundled: latest) == latest)
+        defaults.set(mine, forKey: "SUFeedURL")
+        #expect(HelperUpdates.releaseFeed(defaults: defaults, bundled: latest) == mine)
+        // A build with no updater stays without one.
+        #expect(HelperUpdates.releaseFeed(defaults: defaults, bundled: nil) == nil)
+    }
+
     @Test("an app that would need a password, or a build with no updater, asks for a click instead of starting")
     func needsClick() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)

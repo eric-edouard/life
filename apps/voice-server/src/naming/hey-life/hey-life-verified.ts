@@ -52,7 +52,6 @@ import {
   anchoredWordsOf,
   greetingSampleTurnOf,
   judgedFrom,
-  LEAD_IN_S,
   wakeMatchesOf,
 } from "./greeting";
 
@@ -551,6 +550,8 @@ export async function hearVerifiedHeyLife(
   }
 }
 
+/** The phone's audio opens 1.5 s before the mark (`wakePreRollSeconds`), which can land 0.5 s before a greeting. */
+const GREETING_BY_S = 2;
 // Only the phone's final wake check has both an acoustic trigger and an owner check.
 // English /laɪ/ with a nearby voiceless ending. Leave passive hearing and previews exact.
 const CLOSE_NAME = /^(?:like|light|lice)(?=[,.!?]*$)/i;
@@ -562,7 +563,7 @@ function recoveredGreetingOf(
   if (
     !greeting ||
     !name ||
-    greeting.start > LEAD_IN_S ||
+    greeting.start > GREETING_BY_S ||
     !CLOSE_NAME.test(name.text.trim()) ||
     wakes().wake.test(joinedOf(heard.words).text)
   ) {
