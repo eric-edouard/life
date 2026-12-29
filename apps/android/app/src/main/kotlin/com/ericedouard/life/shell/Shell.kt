@@ -332,6 +332,17 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
     LaunchedEffect(app.thread.isInFront, app.pages.isThreadInFront, app.setup.isShowing) {
         app.store.isThreadVisible = app.thread.isInFront && app.pages.isThreadInFront && !app.setup.isShowing
     }
+    // A pushed page can replace the thread entirely, or sit beside it. Both share one foreground poll.
+    val followsAgents = life != null && !app.setup.isShowing && (app.pages.isThreadOnTop || app.pages.top.page != null)
+    LaunchedEffect(owner, life, followsAgents, app.thread.pagesRead) {
+        if (followsAgents) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val agents = app.store.agents
+            while (true) {
+                agents.refreshWork()
+                delay(if (agents.work?.running.isNullOrEmpty()) 30_000L else 10_000L)
+            }
+        }
+    }
     val network by app.store.network.network.collectAsStateWithLifecycle()
     LaunchedEffect(owner, life, app.pages.isThreadOnTop, network) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {

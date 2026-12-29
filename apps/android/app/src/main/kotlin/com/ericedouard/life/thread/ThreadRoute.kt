@@ -37,10 +37,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.compose.currentStateAsState
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
@@ -69,6 +66,7 @@ import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -84,6 +82,7 @@ data object PluginChatPage : Page {
         val network by app.store.network.network.collectAsStateWithLifecycle()
         PluginChatRoute(
             model = app.pluginChat,
+            agents = { PageAgentsPill(app, compact = true) },
             dictationHost = app.dictationHost,
             isPaired = pairing.life != null,
             network = network,
@@ -143,17 +142,7 @@ fun ThreadRoute(app: App) {
         }
     }
     val agents = app.store.agents
-    // The app's own state, not the tabs': leaving the app ends the reads at once, coming back starts them.
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val isInFront = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && app.pages.isThreadOnTop && !app.setup.isShowing
-    // The thread in front follows his agents: at once as it comes forward, as Life's page changes and as the pill opens.
     LaunchedEffect(isPillOpen) { if (isPillOpen) agents.refreshWork() }
-    LaunchedEffect(isInFront, app.thread.pagesRead) {
-        while (isInFront) {
-            agents.refreshWork()
-            delay(if (agents.work?.running.isNullOrEmpty()) 30_000L else 10_000L)
-        }
-    }
     LaunchedEffect(app.pages.isThreadOnTop, isInterviewing) {
         if (!app.pages.isThreadOnTop || isInterviewing) app.isSessionPillOpen = false
     }
@@ -324,3 +313,15 @@ private fun SetupLineRow(line: SetupLine, onClick: () -> Unit) {
 }
 
 internal fun setupLineOf(broken: List<RequestForOwner>): String = broken.singleOrNull()?.title ?: "${broken.size} things need you"
+
+@Composable
+internal fun PageAgentsPill(app: App, compact: Boolean) {
+    val work = app.store.agents.work ?: return
+    val label = work.pageLabel(app.thread.outOfReachSince != null) ?: return
+    PageAgentsMenu(work, label, app.pages.top.id, compact || isLargeText) { now, close ->
+        AgentWorkList(app, isOutOfReach = false, now = now) { matter ->
+            close()
+            app.pages.open(matter)
+        }
+    }
+}
