@@ -26,11 +26,22 @@ Work you start keeps full access. For work Life starts itself, the level depends
 
 Before each tool call, Life checks what that agent may do. A background agent cannot:
 
-- send a message or email through Life
-- pair a device or enable a plugin
-- delete from your memory or change who people are
+- send a message or email through Life without your approval
+- change the rules for when Life sends on your request
+- pair or remove a device, or enable a plugin
 
-Ask Life can change settings, delete from memory, correct who people are and send a message when you ask it to. It cannot pair a device.
+Ask Life can also send a message and remove a paired app when you ask it to. It cannot pair a device.
+
+## What an agent can change on your words
+
+An agent you gave work through Ask Life can change your to-dos, settings, memory, people, preferences and chat marks, and start or stop other agents. For each change it must quote your exact words from that work, and Life holds the change if you sent newer words the agent has not read yet. Life refuses:
+
+- a paraphrase, or words you gave other work
+- text Life wrote, such as the goal on a card where you tapped **Start**
+- a deletion based on an answer you only tapped or a pendant button press
+- any of these changes on read-only work
+
+Life checks that the words are yours. The agent decides whether they ask for that change. A broad request, such as "tidy my to-dos", lets it make many changes.
 
 This check is not a sandbox. An agent with full access can still run a script that reads your files, or use another app to send.
 
@@ -44,7 +55,7 @@ This check is not a sandbox. An agent with full access can still run a script th
 | Unlock the Mac, or run a command as administrator | You, on your phone only, with biometrics. Android can use the screen lock for one approval |
 | Control the screen and clipboard | You, on your phone only |
 | Install a plugin, or let it act | You, on a card, or on the computer's command line. A connected assistant can answer the card |
-| Delete from memory | You, or a connected assistant. A line you told Life directly needs your phone |
+| Delete from memory | You, a connected assistant, or an agent quoting your request. A line you told Life directly needs your phone |
 | Go past a task's spending limit | You, on a card. A connected assistant can answer it |
 
 If you tell Ask Life to send a message, that counts as approval. See [Approve and send a message](../messaging/approve-and-send-a-message.md).

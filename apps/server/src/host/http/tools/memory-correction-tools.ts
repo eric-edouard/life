@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
 import { DeletionRequest } from "../../../memory/delete-from-memory";
+import { refuseSendControl } from "../../../memory/matters/instructions";
 import {
   Fix,
   FORWARD_KINDS,
@@ -40,7 +41,7 @@ export const CORRECT_MEMORY = sharedWrite({
     },
     omit: [...Object.keys(Fix.shape), "kind"],
   },
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: Fix.extend({
     correction: MEMORY_CORRECTION_DESCRIBED.optional(),
     kind: CORRECTION_KINDS.optional(),
@@ -56,7 +57,11 @@ export const CORRECT_MEMORY = sharedWrite({
     if (!correction) {
       throw notDone("give the `correction`.");
     }
-    if (caller.can.word === "agent" && isHisOnly(correction)) {
+    if (
+      caller.can.word === "agent" &&
+      (caller.askedVia.via !== "session" || a.said === undefined) &&
+      isHisOnly(correction)
+    ) {
       throw notHis();
     }
     const { matter } = correction;
@@ -128,22 +133,33 @@ export function correctionReceiptOf(c: Record<string, unknown>) {
 
 export const DELETE_FROM_MEMORY = sharedWrite({
   access: "write",
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: DeletionRequest,
   isHisOnly: true,
   name: "delete_from_memory",
-  run: async (request, caller) =>
+  run: async (request, caller) => {
+    if (caller.can.word === "agent") {
+      refuseSendControl([
+        ...(request.refs ?? []),
+        ...(request.cuts ?? []).map((c) => c.ref),
+      ]);
+    }
     // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
     // even when his list app then refuses removing its to-do items (`todoError`).
-    await deleteFromMemoryAndTodoItems(
+    return await deleteFromMemoryAndTodoItems(
       { ...request, said: caller.hisWords(request.said, "consent") },
       deletionThreadReads,
       {
         mayRemoveSavedLine: caller.isHisPhone === true,
         onDeleted: () =>
           caller.acted({ kind: "done", what: "Deleted from your memory" }),
+        onPlanned:
+          caller.can.word === "agent"
+            ? (refs) => refuseSendControl(refs)
+            : undefined,
       }
-    ),
+    );
+  },
   says: [
     "Only on {{owner}}'s explicit request. Search first if needed. Preview whole refs or cuts inside a message or turn, then repeat the exact request with its confirm. Originals and backups stay. For a person, project or area use change_directory_entry.",
     "Use refs for whole records (including ins_… or thread:<id>) and cuts for phrases. Check what the preview reaches. Retained matches stay visible. Add only intended copies by ID to refs and preview again. A matter opening hides that matter. Never claim unresolved copies or originals were erased.",

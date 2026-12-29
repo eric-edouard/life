@@ -17,6 +17,7 @@ import {
   readCursor,
   runtimeOf,
   selectionOf,
+  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import {
   holderOfMatter,
@@ -188,6 +189,8 @@ interface StartAsk {
   context?: string;
   entry?: number;
   id: string;
+  /** The agent that asked for this start: it never lands on it. */
+  startedBy?: string;
 }
 
 /** Hands the words of his Start `ask` to `assignment` as a told ask: with its thread entry, one whose result he is owed. */
@@ -211,6 +214,9 @@ function startOnMatter(
   taker: string | undefined
 ): { error: string } | { id: string } {
   const holder = holderOfMatter(agentService.db, matter);
+  if (holder !== null && holder === told?.startedBy) {
+    return { error: "you already work on this matter" };
+  }
   if (holder !== null) {
     const open = openAssignmentOfMatter(agentService.db, matter);
     if (
@@ -231,10 +237,13 @@ function startOnMatter(
   if ("error" in resolved) {
     return resolved;
   }
+  if (told?.startedBy !== undefined && resolved.id === told.startedBy) {
+    return { error: "an agent never starts itself on a matter" };
+  }
   const opened = openAssignment(agentService, resolved.id, {
     matter,
     openedBy: "owner",
-    said: brief,
+    said: brief || undefined,
   });
   if (told?.entry !== undefined || told?.context !== undefined) {
     tellStart(agentService, opened, brief, told);
@@ -261,7 +270,7 @@ function startNewWorker(
     }
     return { id };
   };
-  const repeat = activeAgentIdForBrief(agentService.db, brief);
+  const repeat = activeAgentIdForBrief(agentService.db, brief, told?.startedBy);
   if (repeat !== undefined && repeat !== "") {
     return started(repeat);
   }
@@ -306,13 +315,20 @@ export function startOnHisWords(
     askId,
     blocked,
     entry,
+    startedBy,
     taker,
-  }: { askId?: string; blocked?: string; entry?: number; taker?: string } = {}
+  }: {
+    askId?: string;
+    blocked?: string;
+    entry?: number;
+    startedBy?: string;
+    taker?: string;
+  } = {}
 ): { error: string } | { id: string } {
   const told =
     askId === undefined || askId === ""
       ? undefined
-      : { context: c.context, entry, id: askId };
+      : { context: c.context, entry, id: askId, startedBy };
   if (c.matter !== undefined && c.matter !== "") {
     return startOnMatter(agentService, c.matter, brief, told, taker);
   }
@@ -398,6 +414,7 @@ function apply(
         ...facts,
         askId: ask.id,
         ...(typeof ask.entry === "number" && { entry: ask.entry }),
+        ...(typeof ask.startedBy === "string" && { startedBy: ask.startedBy }),
       });
     case "hand_over":
       return recordReassignmentOrRuntimeSwitch(agentService, ask.id, c, facts);
@@ -441,12 +458,16 @@ function apply(
 }
 
 /** Selects the active registered agent profile for a matter by step needs (owner's explicit pick wins). */
-async function readTaker(db: AgentService["db"]) {
+async function readTaker(db: AgentService["db"], excludeAgent?: string) {
   const people = await readPeople();
   const book = await readMatterBook(people, dayNow());
   const byId = new Map(book.map((v) => [v.id, v]));
   const find = matterFinderOf(book);
-  const agentFor = agentForMatterInStore(db, people.truth);
+  const standing =
+    excludeAgent === undefined
+      ? undefined
+      : standingAgents(db).filter((a) => a.id !== excludeAgent);
+  const agentFor = agentForMatterInStore(db, people.truth, standing);
   return (refs: readonly string[], prefer?: string, ownerPick?: string) => {
     const v =
       (prefer !== undefined && prefer !== "" ? byId.get(prefer) : undefined) ??
@@ -506,11 +527,12 @@ async function prepareAgentChange(
   }
   if (c.data.matter !== undefined && c.data.matter !== "") {
     return {
-      taker: (await readTaker(agentService.db))(
-        c.data.steps ?? [],
-        c.data.matter,
-        c.data.agent
-      ),
+      taker: (
+        await readTaker(
+          agentService.db,
+          typeof ask.startedBy === "string" ? ask.startedBy : undefined
+        )
+      )(c.data.steps ?? [], c.data.matter, c.data.agent),
     };
   }
   return { blocked: await startBlockOf(agentService, c.data) };

@@ -269,7 +269,13 @@ async function waitForChange(
 export type AgentChangeSource =
   | { via: "connector" }
   | { via: "session" }
-  | { entry?: number | undefined; ref: string; via: "ask-life" };
+  | {
+      entry?: number | undefined;
+      ref: string;
+      /** The agent that asked for it on his words: a start never lands on it. */
+      startedBy?: string | undefined;
+      via: "ask-life";
+    };
 
 /**
  * Records his word as an ask of the agent service, then reports what the agent service did with it (JSON): a start's stages, each as its
@@ -325,6 +331,8 @@ export async function changeRegisteredAgent(
       confidence: "high",
       ...(source.via === "ask-life" &&
         source.entry !== undefined && { entry: source.entry }),
+      ...(source.via === "ask-life" &&
+        source.startedBy !== undefined && { startedBy: source.startedBy }),
     },
     askSpec.via,
     askSpec.why

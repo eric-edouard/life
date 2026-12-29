@@ -1,7 +1,10 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
-import { InstructionRequest } from "../../../memory/matters/instructions";
+import {
+  InstructionRequest,
+  refuseSendControl,
+} from "../../../memory/matters/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { applyInstruction } from "../../../memory/matters/matter-direct";
 import {
@@ -101,7 +104,7 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
   // Undone by a line that replaces or ends it, a matter it closed by his Undo: not destructive.
   access: "reversible",
   agentTool: { omit: ["via", "skillChange"] },
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: InstructionRequest.safeExtend({ skillChange: SkillChange.optional() }),
   isHisOnly: true,
   name: "apply_owner_instruction",
@@ -119,6 +122,16 @@ export const APPLY_OWNER_INSTRUCTION = sharedWrite({
     }
     if (r.via === "tap") {
       writeAuthorizationOf(caller);
+    }
+    if (caller.can.word === "agent") {
+      refuseSendControl(
+        [
+          ...(r.replaces ? [r.replaces] : []),
+          ...(r.alsoReplaces ?? []),
+          ...(r.restore ? [r.restore] : []),
+        ],
+        r.effect
+      );
     }
     const done = await applyInstruction(
       { ...r, said: caller.hisWords(said) },
@@ -162,7 +175,7 @@ export const INSTRUCTION_TOOLS = [READ_INSTRUCTIONS];
 // What he tells Life in a chat, only while the `told-life` source is on: off, nothing would read it.
 export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
   access: "reversible",
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: SaveOwnerWordsToMemoryInput,
   isHisOnly: true,
   isOffered: () => enabledSources().some((s) => s.toldLife),

@@ -29,6 +29,7 @@ import {
   readChatMarks,
 } from "../../host/messaging/chat-marks";
 import { TYPED_ONLY_REFUSAL } from "../../memory/owner-requests/request-submission";
+import { LEDGER } from "../../memory/store/memory-paths";
 import { OwnerChange } from "../../records/owner-change";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -44,7 +45,9 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   callAgentToolOf,
   fetchAtReadsOf,
+  handWords,
   listAgentTools,
+  on,
   seeding,
   setup,
 } from "../test-support/test-agent-service";
@@ -218,14 +221,14 @@ test("send-on-his-ask: `sendNow` is the main session's alone, on his words of th
   await expect(
     SUBMIT_REQUEST_FOR_OWNER.run(
       { ...card, said: "Tell Kit I'm on my way" },
-      callerForRole("worker", "Tell Kit I'm on my way")
+      await callerForRole("worker", "Tell Kit I'm on my way")
     )
   ).rejects.toThrow("only the main session sends at once");
   // The main session's route checks his words of a turn first: none open here, so nothing is asked.
   await expect(
     SUBMIT_REQUEST_FOR_OWNER.run(
       { ...card, said: "Tell Kit I'm on my way" },
-      callerForRole("main")
+      await callerForRole("main")
     )
   ).rejects.toThrow("acts only on a turn of his words");
   // On a turn, only his words of that very turn: no paraphrase, no earlier ask, nothing.
@@ -322,23 +325,39 @@ const REMINDER_TEST_MINUTES = 5;
 const MARGIN_TEST_HOURS = 6;
 const PAGE_HEAD = 80;
 
-/** A caller of the agent tool server: the main session, or a worker whose assignment holds his words `said` (none: Life opened it). */
-const callerForRole = (role: "main" | "worker", said?: string): WriteCaller =>
-  agentToolCallerOf(
-    agentService,
-    role === "main" ? ({ role: "main" } as never) : null,
-    { said } as never,
-    undefined,
-    {} as Caller
-  );
+/** A caller of the agent tool server: the main session, or a worker whose assignment was handed his words `said` (none: Life opened it). */
+async function callerForRole(
+  role: "main" | "worker",
+  said?: string
+): Promise<WriteCaller> {
+  if (role === "main") {
+    return agentToolCallerOf(
+      agentService,
+      { role: "main" } as never,
+      {} as never,
+      undefined,
+      {} as Caller
+    );
+  }
+  const worker = register(agentService, {
+    brief: `Test worker ${crypto.randomUUID()}`,
+    folder: dir,
+    runtime: "fake",
+  });
+  const s = on(agentService, worker);
+  if (said !== undefined) {
+    await handWords(agentService, s.id, said);
+  }
+  return agentToolCallerOf(agentService, null, s, undefined, {} as Caller);
+}
 
 describe("messaging switches and worker setting refusals", (): void => {
   test("messaging-switches-and-worker-refusals: keeps main-turn, non-blank words, and leaves confirmation checks", async (): Promise<void> => {
     const on = {
       changes: [{ key: "messaging.readReceipts", value: { whatsapp: true } }],
     };
-    const mainCaller = callerForRole("main");
-    const workerCaller = callerForRole("worker", "Draft my replies");
+    const mainCaller = await callerForRole("main");
+    const workerCaller = await callerForRole("worker", "Draft my replies");
     await expect(
       CHANGE_SETTING.run({ ...on, said: "Turn on read receipts" }, mainCaller)
     ).rejects.toThrow("Not done");
@@ -397,7 +416,7 @@ describe("messaging switches and worker setting writes", (): void => {
 
 describe("a worker's words on change_setting", (): void => {
   test("worker-settings-set-and-reset: a worker sets a setting on his words, then resets it on his words", async (): Promise<void> => {
-    const workerCaller = callerForRole(
+    const workerCaller = await callerForRole(
       "worker",
       "Remind me 5 minutes ahead. Later: Reset the reminder to default"
     );
@@ -457,7 +476,10 @@ describe("a worker's setting rests on its assignment's words", (): void => {
     try {
       await CHANGE_SETTING.run(
         { ...ask, said: "remind me 5 minutes ahead" },
-        callerForRole("worker", "Please remind me 5 minutes ahead from now on.")
+        await callerForRole(
+          "worker",
+          "Please remind me 5 minutes ahead from now on."
+        )
       );
       expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
         allowedBy: "remind me 5 minutes ahead",
@@ -468,14 +490,14 @@ describe("a worker's setting rests on its assignment's words", (): void => {
       await expect(
         CHANGE_SETTING.run(
           { ...ask, said: "Remind me 5 minutes ahead" },
-          callerForRole("worker", "Book the dentist for Tuesday")
+          await callerForRole("worker", "Book the dentist for Tuesday")
         )
       ).rejects.toThrow("quote his words from this assignment");
       // Work Life opened holds no words of his.
       await expect(
         CHANGE_SETTING.run(
           { ...ask, said: "Remind me 5 minutes ahead" },
-          callerForRole("worker")
+          await callerForRole("worker")
         )
       ).rejects.toThrow("this assignment holds no words of his");
     } finally {
@@ -487,7 +509,7 @@ describe("a worker's setting rests on its assignment's words", (): void => {
 
 describe("typed-only settings through a worker", (): void => {
   test("worker-typed-only-setting: a worker never changes a typed-only setting, for it can't show he typed the words; an ordinary one it does", async (): Promise<void> => {
-    const worker = callerForRole(
+    const worker = await callerForRole(
       "worker",
       "Show my screen on my phone and remind me 5 minutes ahead"
     );
@@ -526,18 +548,18 @@ describe("typed-only settings through a worker", (): void => {
 
 describe("worker MCP change_setting", (): void => {
   test("worker-mcp-change-setting: a registered worker calls change_setting over its MCP server with his words, and cannot pass confirmed or widen leaves", async (): Promise<void> => {
+    rmSync(LEDGER, { force: true });
+    seeding(agentService.db).run("delete from cursor");
     const testService = setup();
     const worker = register(testService.agentService, {
       brief: "Test brief: worker settings",
       folder: dir,
       runtime: "fake",
     });
-    seeding(testService.agentService.db).run(
-      "update assignment set said = ? where agent_id = ?",
-      [
-        "Read from March 2021. Draft my replies. And push cards 6 hours before their deadline",
-        worker,
-      ]
+    await handWords(
+      testService.agentService,
+      on(testService.agentService, worker).id,
+      "Read from March 2021. Draft my replies. And push cards 6 hours before their deadline"
     );
     const callWorker = (args: unknown): Promise<string> =>
       callAgentToolOf(testService, worker, "change_setting", args);
@@ -606,7 +628,7 @@ test("chat-marks-his-words: the agent tool server's change_local_chat_state writ
   const askLife = {
     acted: (a: unknown) => acted.push(a),
     byOf: (said?: string) => ({ from: "spoken", said: said ?? "" }),
-    can: callerForRole("main").can,
+    can: (await callerForRole("main")).can,
   } as never;
   try {
     await CHANGE_LOCAL_CHAT_STATE.run(
@@ -652,16 +674,16 @@ test("the reads beside an agent tool server open the tool pages of the shared wr
   expect(await fetchAtReads(worker, "ask/change_setting")).toContain(
     page.slice(0, PAGE_HEAD)
   );
-  const missed = await fetchAtReads(worker, "ask/correct_memory");
-  expect(missed).toContain("no page ask/correct_memory");
+  const missed = await fetchAtReads(worker, "ask/revoke_paired_app");
+  expect(missed).toContain("no page ask/revoke_paired_app");
   expect(missed).toContain("ask/change_setting");
   expect(missed).toContain("ask/submit_request_for_owner");
-  expect(missed).not.toContain("ask/delete_from_memory");
+  expect(missed).toContain("ask/correct_memory");
 });
 
 test("a deletion asks for his words as consent, which an answer he only tapped never is", async () => {
   const caller: WriteCaller = {
-    ...callerForRole("main"),
+    ...(await callerForRole("main")),
     hisWords: (_said, mode) => {
       throw new Error(`asked for ${mode}`);
     },
@@ -671,10 +693,10 @@ test("a deletion asks for his words as consent, which an answer he only tapped n
   ).rejects.toThrow("asked for consent");
 });
 
-test("worker-chat-marks-scoped: a worker muting spam logs from=agent, requires assignment words, and is refused non-notification marks", async () => {
+test("worker-chat-marks: a worker logs from=agent, requires assignment words, and has the main session's chat mark fields", async () => {
   const spamChat = "chat:whatsapp|spam1@s.whatsapp.net";
-  const assignmentWords = "Disable notifications for spam contacts";
-  const workerCaller = callerForRole("worker", assignmentWords);
+  const assignmentWords = "Disable notifications and pin spam contacts";
+  const workerCaller = await callerForRole("worker", assignmentWords);
   try {
     // Refuses words not quoting the assignment.
     await expect(
@@ -688,37 +710,28 @@ test("worker-chat-marks-scoped: a worker muting spam logs from=agent, requires a
       )
     ).rejects.toThrow("quote his words from this assignment");
 
-    // Allowed: batch notify off, mutedUntil, archived, filter.
+    // Allowed: notify and pin on his quoted words.
     await CHANGE_LOCAL_CHAT_STATE.run(
       {
         chats: [{ chat: spamChat }],
         notify: "off",
+        pinned: 1,
         said: assignmentWords,
       },
       workerCaller
     );
-    expect(readChatMarks().chats[spamChat]).toEqual({ notify: "off" });
+    expect(readChatMarks().chats[spamChat]).toEqual({
+      notify: "off",
+      pinned: 1,
+    });
     expect(
       rowsOf(OWNER_CHANGES, OwnerChange)
         .filter((c) => c.act === "chat-marks")
         .map((c) => [c.allowedBy, c.from, c.ref])
-    ).toEqual([[assignmentWords, "agent", spamChat]]);
-
-    // Refused for workers: pinned, markedUnread, hide, unhide, readInLifeThrough.
-    for (const forbidden of [
-      { chats: [{ chat: spamChat }], pinned: 1 },
-      { chats: [{ chat: spamChat }], markedUnread: true },
-      { chats: [{ chat: spamChat }], hide: ["msg:whatsapp|m1"] },
-      { chats: [{ chat: spamChat }], unhide: ["msg:whatsapp|m1"] },
-      { chats: [{ chat: spamChat, readInLifeThrough: "msg:whatsapp|m1" }] },
-    ]) {
-      await expect(
-        CHANGE_LOCAL_CHAT_STATE.run(
-          { ...forbidden, said: assignmentWords },
-          workerCaller
-        )
-      ).rejects.toThrow("workers may only change notify");
-    }
+    ).toEqual([
+      [assignmentWords, "agent", spamChat],
+      [assignmentWords, "agent", spamChat],
+    ]);
   } finally {
     for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES]) {
       rmSync(f, { force: true });

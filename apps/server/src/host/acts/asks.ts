@@ -98,6 +98,7 @@ export function asksFor(agent: string, cursor?: string, limit = PAGE) {
             id: a.id,
             quote: a.instruction.quote,
             spoke: a.instruction.at,
+            startedBy: a.after.startedBy,
           }
         : null;
     }

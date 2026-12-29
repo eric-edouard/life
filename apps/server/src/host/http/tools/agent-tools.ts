@@ -151,13 +151,16 @@ const BLOCK_KINDS = Object.keys(BLOCKS)
  */
 export const CHANGE_REGISTERED_AGENT = sharedWrite({
   access: "write",
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: RegisteredAgentChange,
   isHisOnly: true,
   name: "change_registered_agent",
   run: async ({ said, ...change }, caller) => {
     if (caller.agent !== undefined && change.agent === caller.agent) {
-      throw notDone("the main session never changes itself.");
+      throw notDone("an agent never changes itself.");
+    }
+    if (caller.can.word === "agent" && caller.isMainSession(change.agent)) {
+      throw notDone("only the owner changes the main session.");
     }
     const { context, ...keyed } = change;
     if (context !== undefined && change.action !== "start") {
@@ -172,11 +175,14 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
       change: keyed,
       words,
     });
+    const startedBy = caller.can.word === "agent" ? caller.agent : undefined;
     const done = await changeRegisteredAgent(
       { ...change, said: words },
       caller,
       WAIT_MS,
-      ref !== undefined ? { entry, ref, via: "ask-life" } : { via: "connector" }
+      ref !== undefined
+        ? { entry, ref, startedBy, via: "ask-life" }
+        : { via: "connector" }
     );
     if (["started", "done", "asked"].includes(done.state)) {
       caller.acted({
