@@ -65,11 +65,23 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         if kind == "chat.message" || request.content.categoryIdentifier == ChatMessageNotification.unreadCategory {
             Task {
-                let read = try? await Self.readWithRetry {
-                    try await Self.api.readChatNotification(
-                        pushId: pushId, chat: nil, for: target, timeout: Self.readBudgetSeconds)
+                var read: String?
+                var isRefused = false
+                do {
+                    read = try await Self.readWithRetry {
+                        try await Self.api.readChatNotification(
+                            pushId: pushId, chat: nil, for: target, timeout: Self.readBudgetSeconds)
+                    }
+                } catch {
+                    switch MCPError.of(error) {
+                    case .refused, .alreadyRemoved: isRefused = true
+                    default: break
+                    }
                 }
                 deliver { original in
+                    if isRefused {
+                        return original.silencedChatRefusal(life: paired, client: clientID)
+                    }
                     guard let read, let payload = try? ChatMessageNotificationPayload.parsed(read) else {
                         return original.stamped(life: paired, client: clientID)
                     }
@@ -256,7 +268,7 @@ extension UNNotificationContent {
             content.interruptionLevel = .passive
             content.sound = nil
             content.categoryIdentifier =
-                payload.canSend ? ChatMessageNotification.category : ChatMessageNotification.unreadCategory
+                payload.canSend ? ChatMessageNotification.readCategory : ChatMessageNotification.readReadonlyCategory
             content.userInfo[ChatMessageNotification.isPassiveKey] = true
         } else {
             content.categoryIdentifier =
@@ -270,6 +282,17 @@ extension UNNotificationContent {
         if let newest = payload.messages.last?.id {
             content.userInfo[ChatMessageNotification.newestIDKey] = newest
         }
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
+        return content
+    }
+
+    /// Authoritative refusal (hidden or deleted chat): never buzz with an active alert.
+    nonisolated fileprivate func silencedChatRefusal(life: URL?, client: String?) -> UNNotificationContent {
+        guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
+        content.interruptionLevel = .passive
+        content.sound = nil
+        content.userInfo[ChatMessageNotification.isPassiveKey] = true
         content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
         content.userInfo[OwnerRequestNotification.pairingKey] = client
         return content

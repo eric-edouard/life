@@ -159,7 +159,22 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         _ response: UNNotificationResponse,
         completionHandler completion: (UNNotificationContentExtensionResponseOption) -> Void
     ) {
-        guard let shown, OwnerRequestNotification.isSame(response.notification.request, as: shown) else {
+        guard let shown else {
+            completion(.doNotDismiss)
+            extensionContext?.performNotificationDefaultAction()
+            return
+        }
+        let incoming = response.notification.request
+        let isSameChat: Bool = {
+            guard let shownChat = ChatMessageNotification.payload(in: shown.content.userInfo),
+                let incomingChat = ChatMessageNotification.payload(in: incoming.content.userInfo)
+            else { return false }
+            let incomingLife = incoming.content.userInfo[OwnerRequestNotification.lifeKey] as? String
+            let incomingClient = incoming.content.userInfo[OwnerRequestNotification.pairingKey] as? String
+            return shownChat.pushId == incomingChat.pushId
+                && currentLife == incomingLife && currentClient == incomingClient
+        }()
+        guard isSameChat || OwnerRequestNotification.isSame(incoming, as: shown) else {
             completion(.doNotDismiss)
             extensionContext?.performNotificationDefaultAction()
             return

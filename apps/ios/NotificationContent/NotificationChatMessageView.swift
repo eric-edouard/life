@@ -27,7 +27,17 @@ struct NotificationChatMessageView: View {
                 .buttonStyle(.plain)
             }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                ForEach(payload.messages) { msg in
+                let dividerIndex: Int? =
+                    payload.unreadNewCount > 0 && payload.unreadNewCount < payload.messages.count
+                    ? payload.messages.count - payload.unreadNewCount : nil
+                ForEach(Array(payload.messages.enumerated()), id: \.element.id) { index, msg in
+                    if dividerIndex == index {
+                        Text("New messages")
+                            .font(.caption)
+                            .foregroundStyle(Palette.muted)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Metrics.Spacing.xs)
+                    }
                     bubbleRow(msg, look: look)
                 }
                 if let reaction = payload.reaction {

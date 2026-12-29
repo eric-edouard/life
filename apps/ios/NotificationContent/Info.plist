@@ -36,6 +36,8 @@
 				<string>life.thread.ended</string>
 				<string>life.chat.message</string>
 				<string>life.chat.message.readonly</string>
+				<string>life.chat.message.read</string>
+				<string>life.chat.message.read.readonly</string>
 			</array>
 			<key>UNNotificationExtensionDefaultContentHidden</key>
 			<true/>

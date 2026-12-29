@@ -164,7 +164,7 @@ extension LifeStore {
                     ref: submitted.ref, options: [OwnerComposedMessage.send], cardVersion: submitted.cardVersion)
                 let ended = await answer(request, for: paired, delivery: .sendNow)
                 let delivery = DraftDelivery(ended)
-                center.removeDeliveredNotifications(withIdentifiers: [pushId])
+                await Self.removeChatNotifications(named: [pushId])
                 switch delivery {
                 case .sent:
                     await postChatActionResult(
@@ -194,18 +194,21 @@ extension LifeStore {
             let change = ChatMarksChange(
                 .chats([.init(chatRef, readInLifeThrough: newestRef)]), markedUnread: false)
             _ = try? await api.changeLocalChatState(change)
+            if messaging.list.read.value == nil {
+                await messaging.list.refresh()
+            }
             let reach = messaging.list.read.value?.networkReach.first { $0.source == chatRef.source }
             let receiptsOn = reach.map { messaging.list.isOn(.readReceipts, in: $0) }
             if let act = ChatAct.read(newestRef, in: chatRef, isOn: receiptsOn, isTaken: reach?.takes[.readReceipts]) {
                 _ = try? await api.actInChat(act)
             }
-            center.removeDeliveredNotifications(withIdentifiers: [pushId])
+            await Self.removeChatNotifications(named: [pushId])
 
         case ChatMessageNotification.muteActionID:
             let until = Date.now.addingTimeInterval(3600)
             let change = ChatMarksChange(.chats([.init(chatRef)]), mutedUntil: .set(.until(until)))
             if (try? await api.changeLocalChatState(change)) != nil {
-                center.removeDeliveredNotifications(withIdentifiers: [pushId])
+                await Self.removeChatNotifications(named: [pushId])
                 let time = until.formatted(date: .omitted, time: .shortened)
                 await postChatActionResult(
                     pushId: pushId, chatRef: chatRef, title: "Muted until \(time)", subtitle: chatName,

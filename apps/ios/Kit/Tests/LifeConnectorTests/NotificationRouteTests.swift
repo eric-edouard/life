@@ -307,3 +307,31 @@ import Wire
     let reaction = try ChatMessageNotificationPayload.parsed(reactionJSON)
     #expect(ChatMessageNotification.formatted(reaction).body == "Reacted ❤️ to “See you at 8”")
 }
+
+@Test func foregroundRouterToastsSameBodyChatMessagesWithDistinctMessageIDs() {
+    var router = ForegroundNotificationRouter()
+    let now = Date(timeIntervalSince1970: 1_766_900_000)
+    let route = NotificationRoute.chatMessage(
+        pushId: "0123456789abcdef", chatRef: "chat:whatsapp|peer", life: nil, client: nil)
+    let context = ForegroundNotificationRouter.Context(
+        isOnMainThread: true, isChatDestinationVisible: false, isCardDestinationVisible: false,
+        isPendantVisible: false, isHostUpdatesVisible: false, isSpokenListeningToastShown: false,
+        didShowInlineRing: false)
+    let first = ForegroundNotificationRouter.Event(
+        identifier: "req-1", title: "Maya", subtitle: "WhatsApp", body: "Ok",
+        route: route, kind: "chat.message", cardRef: nil, cardVersion: "msg:whatsapp|1",
+        reminderID: nil, isLocalRing: false, isHeyLifeLocal: false, isMacReach: false,
+        isResultReplacement: false, isDraftReady: false, isPairingMismatched: false, isHiddenSubject: false)
+    let second = ForegroundNotificationRouter.Event(
+        identifier: "req-2", title: "Maya", subtitle: "WhatsApp", body: "Ok",
+        route: route, kind: "chat.message", cardRef: nil, cardVersion: "msg:whatsapp|2",
+        reminderID: nil, isLocalRing: false, isHeyLifeLocal: false, isMacReach: false,
+        isResultReplacement: false, isDraftReady: false, isPairingMismatched: false, isHiddenSubject: false)
+
+    let d1 = router.decide(first, context: context, now: now)
+    let d2 = router.decide(second, context: context, now: now.addingTimeInterval(5))
+    #expect(d1.toast != nil)
+    #expect(d2.toast != nil)
+    #expect(d1.suppression == nil)
+    #expect(d2.suppression == nil)
+}

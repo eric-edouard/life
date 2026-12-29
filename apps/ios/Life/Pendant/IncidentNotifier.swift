@@ -134,6 +134,14 @@ final class IncidentNotifier: NSObject {
         identifier: ChatMessageNotification.readonlyCategory,
         actions: [ChatMessageNotification.markReadAction, ChatMessageNotification.muteAction],
         intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+    private static let readChatCategory = UNNotificationCategory(
+        identifier: ChatMessageNotification.readCategory,
+        actions: [ChatMessageNotification.replyAction, ChatMessageNotification.muteAction],
+        intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+    private static let readReadonlyChatCategory = UNNotificationCategory(
+        identifier: ChatMessageNotification.readReadonlyCategory,
+        actions: [ChatMessageNotification.muteAction],
+        intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
     private static let mutedChatResultCategory = UNNotificationCategory(
         identifier: mutedChatResultCategoryID,
         actions: [ChatMessageNotification.unmuteAction],
@@ -181,7 +189,7 @@ final class IncidentNotifier: NSObject {
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.fixCategory,
             Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory,
             Self.reminderCategory, Self.unreadChatCategory, Self.chatCategory, Self.readonlyChatCategory,
-            Self.mutedChatResultCategory,
+            Self.readChatCategory, Self.readReadonlyChatCategory, Self.mutedChatResultCategory,
         ])
     }
 
@@ -425,6 +433,14 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let isHidden = isHiddenSubject?(route, info) == true
         if isHidden {
             center.removeDeliveredNotifications(withIdentifiers: [request.identifier])
+            return []
+        }
+        let isPassiveChat = info[ChatMessageNotification.isPassiveKey] as? Bool == true
+        // On Mac Catalyst, macOS invokes `willPresent` even while the app is unfocused/backgrounded: deliver native
+        // banners instead of routing to an unseen in-window toast (UI spec §4).
+        if PhoneServices.usesLocalChatNotifications, UIApplication.shared.applicationState != .active {
+            let isQuiet = isPassiveChat || content.interruptionLevel == .passive
+            return isQuiet ? [.banner, .list] : [.banner, .list, .sound]
         }
         let event = ForegroundNotificationRouter.Event(
             identifier: request.identifier,
@@ -434,7 +450,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             route: route,
             kind: info["kind"] as? String,
             cardRef: OwnerRequestNotification.shownRef(in: info),
-            cardVersion: OwnerRequestNotification.shownVersion(in: info),
+            cardVersion: (info[ChatMessageNotification.newestIDKey] as? String)
+                ?? OwnerRequestNotification.shownVersion(in: info),
             reminderID: ring?.id,
             isLocalRing: isLocalRing,
             isHeyLifeLocal: request.identifier == HeyLifeLocalFeedback.id,
@@ -454,7 +471,6 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             didShowInlineRing: didShowInlineRing
         )
         let decision = foregroundRouter.decide(event, context: context, now: .now)
-        let isPassiveChat = info[ChatMessageNotification.isPassiveKey] as? Bool == true
         if let toast = decision.toast, !isPassiveChat {
             presentForegroundToast?(toast)
         }

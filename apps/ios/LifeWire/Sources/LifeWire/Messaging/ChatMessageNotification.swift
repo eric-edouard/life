@@ -62,6 +62,10 @@ public enum ChatMessageNotification {
     public static let category = "life.chat.message"
     /// Upgraded category when the chat cannot send right now (`Mark as read`, `Mute for 1 hour`).
     public static let readonlyCategory = "life.chat.message.readonly"
+    /// Upgraded category when the message is already read and accepts replies (`Reply`, `Mute for 1 hour`).
+    public static let readCategory = "life.chat.message.read"
+    /// Upgraded category when the message is already read and cannot send (`Mute for 1 hour`).
+    public static let readReadonlyCategory = "life.chat.message.read.readonly"
 
     public static let replyActionID = "life.chat.reply"
     public static let markReadActionID = "life.chat.read"
