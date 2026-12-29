@@ -5,6 +5,7 @@ import com.ericedouard.life.onboarding.SetupWalk
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -193,7 +194,7 @@ class ReportedPendantTest {
         assertEquals(SetupWalk.Standing.Lit, withNoPendant.standing(SetupPage.Pendant))
     }
 
-    @Test fun storeMakesZeroCallsWhileConnectedHere() = kotlinx.coroutines.test.runTest {
+    @Test fun storeMakesZeroCallsWhileConnectedHere() = kotlinx.coroutines.runBlocking {
         var calls = 0
         val store = ReportedPendantStore(
             api = {
@@ -290,7 +291,7 @@ class ReportedPendantTest {
         assertEquals("Hello", stripped.passages.first().turns.first().text)
     }
 
-    @Test fun storeRefreshesWhenPairingChangesAndClearsOldState() = kotlinx.coroutines.test.runTest {
+    @Test fun storeRefreshesWhenPairingChangesAndClearsOldState() = kotlinx.coroutines.runBlocking {
         // C & H: Pairing change resets previous state and allows a fresh read on the new pairing.
         var currentPairing: String? = null
         var calls = 0
@@ -309,7 +310,7 @@ class ReportedPendantTest {
         assertEquals("pairing-new", store.state.value.pairingId)
     }
 
-    @Test fun storeConnectDisconnectInFlightAndBackgroundRelaunch() = kotlinx.coroutines.test.runTest {
+    @Test fun storeConnectDisconnectInFlightAndBackgroundRelaunch() = kotlinx.coroutines.runBlocking {
         val prefs = InMemoryPrefs()
         val now = 1_800_000_000_000L
         val fromPhoneA = ReportedPendant(
@@ -357,7 +358,7 @@ class ReportedPendantTest {
             pairingId = { "pairing-a" },
             prefs = prefs,
         )
-        val job = kotlinx.coroutines.launch { inFlightStore.refreshOnce(isConnectedHere = false) }
+        val job = launch { inFlightStore.refreshOnce(isConnectedHere = false) }
         started.await()
         inFlightStore.noteConnectedHere()
         release.complete(fromPhoneA)
