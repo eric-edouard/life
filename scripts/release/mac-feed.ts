@@ -84,6 +84,8 @@ export interface FeedFacts {
   /** The Mac app of the newest public release: older than that release when it changed nothing on the Mac. */
   published: string;
   runs: SigningRun[];
+  /** The newest of these builds ended because GitHub had no Mac for it: nothing was built, nothing failed. */
+  starvedRun?: number;
   tried: Omit<Tried, "version">;
   /** Production's own promoted version, undefined until its tag exists. */
   version: string | undefined;
@@ -91,10 +93,37 @@ export interface FeedFacts {
 
 export type FeedStep =
   | { do: "ask" | "give-up" | "nothing" | "public" | "wait" }
-  | { do: "take"; run: number };
+  | { do: "rerun" | "take"; run: number };
 
 /** `release.yml`'s run-name for these builds; a run's commit says which version it is, the app then confirms it. */
 export const SIGNING_TITLE = "Sign production for the Mac";
+
+/** This commit's builds, newest first. */
+const buildsOf = (runs: SigningRun[], commit: string) =>
+  runs
+    .filter(
+      (run) => run.displayTitle === SIGNING_TITLE && run.headSha === commit
+    )
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+const Jobs = z.object({
+  jobs: z.array(
+    z.object({ conclusion: z.string(), steps: z.array(z.unknown()) })
+  ),
+});
+/** GitHub cancels a job it finds no machine for before its first step. Any other unpassed job is a real failure. */
+export const isStarved = (answer: string): boolean => {
+  const unpassed = Jobs.parse(JSON.parse(answer)).jobs.filter(
+    ({ conclusion }) => !["skipped", "success"].includes(conclusion)
+  );
+  return (
+    unpassed.length > 0 &&
+    unpassed.every(
+      ({ conclusion, steps }) =>
+        conclusion === "cancelled" && steps.length === 0
+    )
+  );
+};
 
 /** The newest promoted version (`x.y.z`, z above 0) among a commit's tags: `x.y.0` is a public release's own. */
 export const promotedVersionOf = (tags: string[]): string | undefined =>
@@ -119,12 +148,7 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   if (now - tried.failedAt < pause) {
     return { do: "wait" };
   }
-  const runs = facts.runs
-    .filter(
-      (run) =>
-        run.displayTitle === SIGNING_TITLE && run.headSha === facts.commit
-    )
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const runs = buildsOf(facts.runs, facts.commit);
   if (runs.some((run) => run.status !== "completed")) {
     return { do: "wait" };
   }
@@ -134,6 +158,10 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   );
   if (built) {
     return { do: "take", run: built.databaseId };
+  }
+  // The same run again, as often as needed: a second attempt also asks for the other kind of Mac (`release.yml`).
+  if (facts.starvedRun !== undefined) {
+    return { do: "rerun", run: facts.starvedRun };
   }
   // Builds that failed before the last time it gave up no longer count: it asks for new ones.
   const failed = runs.filter(
@@ -256,13 +284,26 @@ const readFacts = async (
     readInfo(installed, "CFBundleVersion", run),
     readTried(feed, version),
   ]);
+  const signing = SigningRuns.parse(JSON.parse(runs));
+  const [newest] = buildsOf(signing, commit);
+  const isStarvedRun =
+    newest?.status === "completed" &&
+    newest.conclusion !== "success" &&
+    now() - Date.parse(newest.createdAt) < KEPT &&
+    isStarved(
+      await run([
+        ...["gh", "run", "view", String(newest.databaseId)],
+        ...["--json", "jobs"],
+      ])
+    );
   return {
     commit,
     installed: installedVersion,
     now: now(),
     offered: offeredVersionOf(offered),
     published: offeredVersionOf(publicFeed),
-    runs: SigningRuns.parse(JSON.parse(runs)),
+    runs: signing,
+    starvedRun: isStarvedRun ? newest.databaseId : undefined,
     tried,
     version,
   };
@@ -348,6 +389,10 @@ export const feedStep = async (
   if (step.do === "ask") {
     await ask(feed, facts, version);
     return { said: `asked for ${version}` };
+  }
+  if (step.do === "rerun") {
+    await feed.run(["gh", "run", "rerun", String(step.run), "--failed"]);
+    return { said: `GitHub had no Mac for ${version}: asked again` };
   }
   try {
     if (step.do !== "take") {

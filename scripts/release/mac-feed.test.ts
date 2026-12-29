@@ -10,6 +10,7 @@ import {
   feedEntryOf,
   feedStep,
   feedStepOf,
+  isStarved,
   promotedVersionOf,
   SIGNING_TITLE,
 } from "./mac-feed";
@@ -115,6 +116,45 @@ describe("mac-feed", () => {
     expect(
       feedStepOf(facts({ runs: [failed(4), ...old], tried: gaveUp }))
     ).toEqual({ do: "ask" });
+  });
+
+  it("mac-feed-no-mac-is-no-failure: a build GitHub had no Mac for runs again and never counts", () => {
+    // regression case: mac-feed-no-mac-is-no-failure
+    const job = (conclusion: string, steps: number) => ({
+      conclusion,
+      steps: Array.from({ length: steps }, () => ({})),
+    });
+    const answer = (...jobs: ReturnType<typeof job>[]) =>
+      JSON.stringify({ jobs });
+    expect(
+      isStarved(
+        answer(job("success", 9), job("skipped", 0), job("cancelled", 0))
+      )
+    ).toBe(true);
+    for (const real of [
+      answer(job("success", 9), job("failure", 7)),
+      answer(job("cancelled", 0), job("failure", 7)),
+      answer(job("cancelled", 12)),
+      answer(job("success", 9)),
+    ]) {
+      expect(isStarved(real)).toBe(false);
+    }
+    const runs = [failed(3), failed(2), failed(1)];
+    expect(feedStepOf(facts({ runs, starvedRun: 3 }))).toEqual({
+      do: "rerun",
+      run: 3,
+    });
+    // Already running again, or built since: nothing more to ask.
+    expect(
+      feedStepOf(
+        facts({ runs: [signing({ conclusion: "", status: "queued" })] })
+      )
+    ).toEqual({ do: "wait" });
+    expect(
+      feedStepOf(facts({ installed: "1.6.1", runs, starvedRun: 3 }))
+    ).toEqual({
+      do: "nothing",
+    });
   });
 
   it("changes where the archive comes from and never its signature", () => {
