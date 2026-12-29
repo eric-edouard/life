@@ -15,9 +15,12 @@ enum class PushKind(val wire: String, val title: String = "", val body: String =
     HOST_MOVING("hostMove.started", "Moving your Life", "Open Life to connect your new computer."),
     NOTIFICATIONS_TEST("notifications.test", "Notifications work", "This is how Life reaches you."),
     PENDANT_WAITS("voice.waiting", "Open Life", "Your Pendant has audio waiting to sync."),
+    CHAT_MESSAGE("chat.message", "New message", "Open Life to read it."),
 
     /** Cards answered or withdrawn elsewhere: their notifications go, nothing is shown. */
-    REMOVED("requestsForOwner.removed");
+    REMOVED("requestsForOwner.removed"),
+    /** Chat notifications read, muted, or dismissed elsewhere: their notifications go, nothing is shown. */
+    CHAT_MESSAGES_REMOVED("chat.messages.removed");
 
     enum class About { Card, Answer, Ask, Other }
 
@@ -33,8 +36,8 @@ enum class PushKind(val wire: String, val title: String = "", val body: String =
             CARD -> "card"
             ANSWERED, FAILED, HEARD -> "ask"
             APPOINTMENT, EXACT_ALERT -> "reminder"
-            COMPUTER_UPDATE, HOST_MOVING, PENDANT_WAITS -> "news"
-            NOTIFICATIONS_TEST, REMOVED -> "other"
+            COMPUTER_UPDATE, HOST_MOVING, PENDANT_WAITS, CHAT_MESSAGE -> "news"
+            NOTIFICATIONS_TEST, REMOVED, CHAT_MESSAGES_REMOVED -> "other"
         }
 }
 
@@ -48,7 +51,8 @@ data class Push(val kind: PushKind, val pushId: String? = null, val level: PushL
             val kind = PushKind.entries.firstOrNull { it.wire == data["kind"] } ?: return null
             val pushId = data["pushId"]?.takeIf(ID::matches)
             val removed = data["removed"].orEmpty().split(',').filter(ID::matches).toSet()
-            if (kind.isInThread && pushId == null || kind == PushKind.REMOVED && removed.isEmpty()) return null
+            if ((kind.isInThread || kind == PushKind.CHAT_MESSAGE) && pushId == null) return null
+            if ((kind == PushKind.REMOVED || kind == PushKind.CHAT_MESSAGES_REMOVED) && removed.isEmpty()) return null
             return Push(kind, pushId, PushLevel.entries.firstOrNull { it.wire == data["level"] }, removed)
         }
     }

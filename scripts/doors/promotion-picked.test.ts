@@ -1177,4 +1177,30 @@ describe("promotion rehearsal: hunk-scoped picks", () => {
     ).toEqual([replacement]);
     expect(filesOf(r, recheck.candidate ?? "")).not.toContain("post.md");
   });
+
+  it("replaces prior landed commits on an unscoped fixed cause when replace: true is passed", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    const wrongFix = await landReviewed(r, "wrong.md", "wrong approach");
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "same-cause", landed: [wrongFix], status: "fixed" },
+    ]);
+    const round2 = await failRecheck(r);
+    expect(round2.phase).toBe("repairing");
+
+    const rightFix = await landReviewed(r, "right.md", "right approach");
+    await coordinate(r, "thread-2", "repaired", [
+      { id: "same-cause", landed: [rightFix], replace: true, status: "fixed" },
+    ]);
+    const recheck = await step(r);
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    const cause = recheck.repair?.causes.find((c) => c.id === "same-cause");
+    expect(cause?.landed).toEqual([rightFix]);
+    expect("replace" in (cause ?? {})).toBe(false);
+    expect(filesOf(r, recheck.candidate ?? "")).not.toContain("wrong.md");
+    expect(git(r.trusted, "show", `${recheck.candidate ?? ""}:right.md`)).toBe(
+      "right approach"
+    );
+  });
 });
