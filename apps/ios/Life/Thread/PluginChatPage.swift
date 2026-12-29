@@ -251,8 +251,16 @@ struct PluginChatPage: View {
                             Menu {
                                 modelChoices
                             } label: {
-                                ChangeModelLabel()
+                                HStack(spacing: Metrics.Spacing.s) {
+                                    Glyph(.switchModel, size: 15)
+                                    Text("Change model").font(.lineStrong)
+                                }
+                                .foregroundStyle(Palette.fg)
+                                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                                .pillFill(Palette.tint)
+                                .contentShape(.capsule)
                             }
+                            // The system dims a menu that is off.
                             .buttonStyle(.plain)
                             .disabled(!canChangeModel)
                             .accessibilityIdentifier("plugin-chat-change-model")
@@ -489,23 +497,6 @@ private struct BudgetRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Budget, \(budget.text)")
-    }
-}
-
-private struct ChangeModelLabel: View {
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            Glyph(.switchModel, size: 15)
-            Text("Change model").font(.lineStrong)
-        }
-        .foregroundStyle(Palette.fg)
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: Metrics.tapTarget)
-        .pillFill(Palette.tint)
-        .contentShape(.capsule)
-        .opacity(isEnabled ? 1 : Metrics.Opacity.faded)
     }
 }
 
