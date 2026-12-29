@@ -21,6 +21,10 @@ Every automatic iPhone build takes a Mac from everyone else's work: 38 on 28 Dec
   "already has" when nothing for the phone changed, like `now mac`, whose code it shares.
 - **D4.** `now phone` is for the owner's own ask, never an agent's landing: otherwise the hour means nothing.
 
+- **D5.** The owner also asked for full use of the caches. GitHub's Swift build cache (2.4 GB; a check takes about 9 minutes
+  with it, 26 without) was gone on 29 Dec: Gradle's had grown from 1.2 to 2.7 GB, since main restores an older copy and saves
+  it again under each new key. Main now starts a new key from nothing; branches still restore the nearest copy.
+
 ## Checks
 
 `scripts/release/release-lanes.test.ts` and `release-eligibility.test.ts`, on the existing stand-in machine: 20 min after a
