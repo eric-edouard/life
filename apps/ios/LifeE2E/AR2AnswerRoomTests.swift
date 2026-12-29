@@ -96,7 +96,21 @@ import XCTest
             mediumEnd.frame.maxY, field.frame.minY + 2.0,
             "medium settled answer end (\(mediumEnd.frame.maxY)) must stay visible above composer (\(field.frame.minY))"
         )
+        // Grow the composer by several lines while at the bottom: last line of medium answer must stay visible.
+        let initialFieldHeight = field.frame.height
+        field.typeText("First extra line\nSecond extra line\nThird extra line\nFourth extra line")
+        comesToRest(mediumEnd)
+        XCTAssertGreaterThan(field.frame.height, initialFieldHeight + 20.0, "composer grew by several lines")
+        XCTAssertLessThanOrEqual(
+            mediumEnd.frame.maxY, field.frame.minY + 2.0,
+            "medium settled answer end (\(mediumEnd.frame.maxY)) must stay visible above grown composer (\(field.frame.minY))"
+        )
         keep("04b-medium-keyboard-open")
+        // Clear the draft so the next send starts clean.
+        let clearAll = field.value as? String ?? ""
+        if !clearAll.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: clearAll.count))
+        }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
         vanishes(app.keyboards.firstMatch, "keyboard closed after medium answer")
 

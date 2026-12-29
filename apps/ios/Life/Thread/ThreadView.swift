@@ -507,6 +507,7 @@ struct ThreadView: View, Equatable {
     private struct ScrollMetrics: Equatable {
         let isAtBottom: Bool
         let screensAbove: Int
+        let visibleHeight: CGFloat
         let viewportHeight: CGFloat
         let isScrolledFarUp: Bool
         let isUnreadAbove: Bool?
@@ -693,16 +694,17 @@ struct ThreadView: View, Equatable {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         // Single scroll owner (`docs/design/thread-scroll-acceptance.md` #1–#14): only `.bottom` anchors on size
-        // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming,
-        // rich visual rendering, or keyboard focus while scrolled up never jumps.
+        // changes (keyboard open, composer expansion). `.reading` keeps top anchoring so streaming, rich visual
+        // rendering, or keyboard focus while scrolled up never jumps; keyboard resize uses `isAnchoringViewportShrink`
+        // so `.defaultScrollAnchor(.bottom)` runs during the animation, and composer growth is followed in
+        // `onScrollGeometryChange`.
         .defaultScrollAnchor(
             (scrollState.anchorsBottomOnSizeChanges || isAnchoringViewportShrink) ? .bottom : .top,
             for: .sizeChanges
         )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            let atBottomForKeyboard = scrollState.isAtBottom || (!scrollState.hasUserScrolled && answerRoom.hasRoom)
-            if scrollState.shouldFollowViewportShrink(wasAtBottom: atBottomForKeyboard, viewportShrank: true),
-                !scrollState.anchorsBottomOnSizeChanges
+            if !scrollState.anchorsBottomOnSizeChanges,
+                scrollState.isAtBottom || (!scrollState.hasUserScrolled && answerRoom.hasRoom)
             {
                 isAnchoringViewportShrink = true
             }
@@ -753,7 +755,8 @@ struct ThreadView: View, Equatable {
             // pinned turn keeps its height, or the scroll view is too short for a moment and lets it drop.
             let insetHeight = fullHeight - geometry.contentInsets.top - geometry.contentInsets.bottom
             return ScrollMetrics(
-                isAtBottom: atBottom, screensAbove: above, viewportHeight: max(visibleHeight, insetHeight),
+                isAtBottom: atBottom, screensAbove: above, visibleHeight: visibleHeight,
+                viewportHeight: max(visibleHeight, insetHeight),
                 isScrolledFarUp: scrolledFarUp, isUnreadAbove: isUnreadAbove,
                 isUnreadOnScreen: unread.map { place.isOnScreen($0.first) } ?? false
             )
@@ -769,6 +772,12 @@ struct ThreadView: View, Equatable {
             }
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
+            }
+            if place.phase != .interacting, !scrollState.anchorsBottomOnSizeChanges, !isAnchoringViewportShrink,
+                before.visibleHeight > 0, metrics.visibleHeight < before.visibleHeight - 0.5,
+                before.isAtBottom || (!scrollState.hasUserScrolled && answerRoom.hasRoom)
+            {
+                place.scrollToBottom(animated: false)
             }
             // The viewport changes on each keyboard frame. Publish only actual scroll state changes.
             var next = scrollState

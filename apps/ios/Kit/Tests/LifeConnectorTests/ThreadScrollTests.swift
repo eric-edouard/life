@@ -143,27 +143,12 @@ import Testing
     #expect(state.mode == .bottom)
     #expect(state.anchorsBottomOnSizeChanges == true)
 
-    // Decide by what changed, not by when:
-    // 1. Keyboard opens immediately after a medium answer lands (0 ms wait, no drag): viewport shrank while at bottom
-    //    -> stay at bottom (#2/#7) without flipping .reading -> .bottom.
+    // Offline ask drops to .waiting and is answered later: stays .reading, never followed.
     var afterSend = ThreadScrollState()
     afterSend.applyJump(.sent(firstTurn))
-    #expect(afterSend.mode == .reading)
-    #expect(afterSend.anchorsBottomOnSizeChanges == false)
-    #expect(afterSend.shouldFollowViewportShrink(wasAtBottom: true, viewportShrank: true) == true)
-    #expect(afterSend.mode == .reading)
-
-    // 2. Late content growth (rich visual after 250 ms, late card): viewport did not shrink -> never auto-follow.
-    #expect(afterSend.shouldFollowViewportShrink(wasAtBottom: true, viewportShrank: false) == false)
-    #expect(afterSend.anchorsBottomOnSizeChanges == false)
-
-    // 3. Offline ask drops to .waiting and is answered later: stays .reading, never followed.
     afterSend.applyGeometry(isAtBottom: true, holdsAnswerRoom: false)
     #expect(afterSend.mode == .reading)
     #expect(afterSend.anchorsBottomOnSizeChanges == false)
-
-    // 4. Scrolled up when keyboard opens (wasAtBottom == false): never moves (#3).
-    #expect(afterSend.shouldFollowViewportShrink(wasAtBottom: false, viewportShrank: true) == false)
 
     // Inline question reply holds position without scrolling.
     state.applyJump(.hold)

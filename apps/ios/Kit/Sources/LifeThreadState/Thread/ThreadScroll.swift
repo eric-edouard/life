@@ -111,13 +111,6 @@ public struct ThreadScrollState: Equatable, Sendable {
         }
     }
 
-    /// True when the viewport shrank (keyboard / composer growth) while the user was at the bottom: stay at the
-    /// bottom even in `.reading` mode, without flipping to `.bottom` (so later content growth — streaming, rich
-    /// visuals after 250 ms, offline asks answered later — still never auto-follows).
-    public func shouldFollowViewportShrink(wasAtBottom: Bool, viewportShrank: Bool) -> Bool {
-        viewportShrank && wasAtBottom
-    }
-
     /// User began dragging the scroll view.
     public mutating func beginUserDrag() {
         hasUserScrolled = true
