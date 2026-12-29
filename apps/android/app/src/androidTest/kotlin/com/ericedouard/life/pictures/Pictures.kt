@@ -120,6 +120,8 @@ abstract class Pictures {
             "settings put global sysui_demo_allowed 1",
             "settings put system notification_cooldown_enabled 0",
         )) device.executeShellCommand(command)
+        // A slow start can raise "System UI isn't responding" before the setting above hides it.
+        device.wait(Until.findObject(By.res("android:id/aerr_wait")), 2_000L)?.click()
     }
 
     /** After each change of look: the status bar is drawn again, and forgets it. */
