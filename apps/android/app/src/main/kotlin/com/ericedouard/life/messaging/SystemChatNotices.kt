@@ -176,7 +176,7 @@ class ChatNoticeActions(
                 val delivery = DraftDelivery.of(state)
                 when {
                     delivery == DraftDelivery.Sent -> notices.appendSentReply(tap.pushId, text)
-                    delivery == DraftDelivery.MayHaveGone || (state as? ActionState.Failed)?.failure?.mayHaveHappened == true -> {
+                    delivery is DraftDelivery.MayHaveGone || (state as? ActionState.Failed)?.failure?.mayHaveHappened == true -> {
                         val appLabel = tap.networkLabel?.takeIf { it.isNotBlank() } ?: "The app"
                         notices.remove(setOf(tap.pushId))
                         notices.postResult(
