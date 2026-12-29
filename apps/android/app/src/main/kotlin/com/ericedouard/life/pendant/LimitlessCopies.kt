@@ -211,7 +211,7 @@ class LimitlessCopies(
         // How full it was before is no news of one just emptied.
         if (hasFreedSince) ask(device, LimitlessCommand.DeviceStatus, pages) { (it as? LimitlessMessage.Status)?.status?.storage }
         tellStorage()
-        if (now() - store.status.value.omi.batteryAt !in 0..BATTERY_EVERY_MILLIS) {
+        if (!store.status.value.isBatteryReadOnLink || now() - store.status.value.omi.batteryAt !in 0..BATTERY_EVERY_MILLIS) {
             attempt { device.battery() }.getOrNull()?.let {
                 store.batteryRead(OmiBattery(it, isCharging), now())
                 alerts.battery(it, isCharging)

@@ -723,14 +723,14 @@ class Store(private val context: Context) {
                 ?.let { runCatching { reportJson.decodeFromString<HeartbeatSchedule>(it) }.getOrNull() }
                 ?: HeartbeatSchedule()
         }
-        val recState = if (status.link.isUp) "recording" else "unknown"
         val decision = current.evaluate(
             connected = status.link.isUp || status.link == PendantLink.Resting,
-            recordingState = recState,
+            recordingState = status.reportedRecording(pendant.kind),
             writeFailure = status.failure == CopyFailure.CantSave,
             storageLow = (freeBytes ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES,
             nowMillis = nowMs,
             zoneId = zoneId,
+            hasBattery = status.hasLinkBattery,
         ) ?: return@withContext
         val upload = AndroidDeviceSignals.buildHeartbeat(
             reason = decision.reason,
@@ -741,6 +741,7 @@ class Store(private val context: Context) {
             nowMillis = nowMs,
             zoneId = zoneId,
             isLinked = pendant.chosen.value != null,
+            kind = pendant.kind,
         )
         val code = reportsApi.postHeartbeat(upload)
         if (code in 200..299) {

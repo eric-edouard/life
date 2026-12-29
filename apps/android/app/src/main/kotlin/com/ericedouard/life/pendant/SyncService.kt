@@ -254,11 +254,14 @@ class SyncService : Service() {
         }
     }
 
-    /** Sends capture-health heartbeats every 6 h, on zone change, or on pendant link/storage/write transitions (C155). */
+    /** Sends capture-health heartbeats every 6 h, on zone change, or on pendant link/storage/write/recording transitions or a level newly read (C155). */
     private suspend fun keepHeartbeat(store: Store) {
         scope.launch {
             store.pendant.status
-                .map { Triple(it.link, it.failure, (it.phoneFree ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES) }
+                .map {
+                    val isPhoneLow = (it.phoneFree ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES
+                    listOf(it.link, it.failure, isPhoneLow, it.recording, it.hasLinkBattery)
+                }
                 .distinctUntilChanged()
                 .collect { store.maybeSendHeartbeat() }
         }

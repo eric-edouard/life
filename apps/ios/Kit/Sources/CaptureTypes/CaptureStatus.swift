@@ -160,6 +160,9 @@ public struct CaptureStatus: Sendable, Equatable {
     public var linksUp = 0
     /// The link (`linksUp`) on which `firmwareRevision` was read: equal to `linksUp` once read on the link now up.
     public var firmwareReadOnLink: Int?
+    /// The link (`linksUp`) on which `batteryPercent` was read. A level from an earlier link stays on screen with its
+    /// time, but is never reported as the Pendant's level now.
+    public var batteryReadOnLink: Int?
     /// A live subscription alone does not prove that the phone is receiving audio.
     public var isOmiLive = false {
         didSet { if !isOmiLive { lastOmiAudioAt = nil } }
@@ -171,6 +174,11 @@ public struct CaptureStatus: Sendable, Equatable {
 
     /// The revision read on the link now up, `nil` until it is.
     public var currentLinkRevision: String? { firmwareReadOnLink == linksUp ? firmwareRevision : nil }
+    /// The level read on the link now up, `nil` until it is.
+    public var currentLinkBattery: Int? {
+        guard case .ready = connection, batteryReadOnLink == linksUp else { return nil }
+        return batteryPercent?.value
+    }
 }
 
 extension CaptureStatus {

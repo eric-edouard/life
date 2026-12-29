@@ -502,6 +502,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             status.lastContact = now()
             linkHasBatteryLevel = true
             status.batteryPercent = Observed(level, at: now())
+            status.batteryReadOnLink = status.linksUp
             if let current = session, current.isLetGoAwaitingBattery { await letGoTooOld(current.generation) }
         case .chargingStatus(let isCharging):
             guard !isOffLinkForFirmwareUpdate else { return }
@@ -1050,6 +1051,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             Self.batteryStateOfChargeRange.contains(soc)
         {
             status.batteryPercent = Observed(Int(soc), at: now())
+            status.batteryReadOnLink = status.linksUp
         }
         guard let state = battery.chargeState else { return }
         status.charging = Observed(battery.isCharging == true ? .charging : .unverified(state), at: now())
