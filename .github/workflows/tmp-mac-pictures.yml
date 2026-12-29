@@ -1,0 +1,36 @@
+name: Temporary Mac pictures
+on:
+  push:
+    branches: [ tmp/late-asks-pictures ]
+permissions:
+  contents: read
+jobs:
+  shoot:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: |
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o /tmp/x.zip
+          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  /tmp/x.zip" | shasum -a 256 -c
+          unzip -q /tmp/x.zip -d /tmp/x && echo /tmp/x/xcodegen/bin >> "$GITHUB_PATH"
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run ios:project
+      - run: >-
+          xcodebuild -project apps/ios/Life.xcodeproj -scheme Life -configuration Debug
+          -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath .build/dd
+          -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet
+      - run: bash tmp-shots/shoot.sh
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mac-pictures
+          path: out
+          retention-days: 3
