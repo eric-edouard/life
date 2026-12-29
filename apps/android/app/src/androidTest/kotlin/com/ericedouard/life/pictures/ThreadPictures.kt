@@ -86,6 +86,7 @@ class ThreadPictures : Pictures() {
         },
     ) {
         see("A light day")
+        scrollUp()
         see("Saturday")
     }
 
@@ -95,10 +96,10 @@ class ThreadPictures : Pictures() {
             MadeUpLife(mapOf(
                 "read_life_conversation" to MadeUpDay.thread(listOf(MadeUpDay.turn(
                     2, "08:31", "What is left for the party?",
-                    "Two things:\n```life:items\n[\"life:matter_aaaaaaaaaaaa\",\"life:matter_bbbbbbbbbbbb\"]\n```\n[What Inês wrote](life:msg:whatsapp|1)",
+                    "Two things:\n```life:items\n[\"life:matter_aaaaaaaaaaaa\",\"life:matter_bbbbbbbbbbbb\"]\n```\n[What Inês wrote](life:note:party-room)",
                 ))),
                 "read_matter" to """{"id":"matter_aaaaaaaaaaaa","name":"Theo’s birthday party","status":"moving"}""",
-                "fetch msg:whatsapp|1" to "Inês, WhatsApp, 14 Dec\nThe room is *4*4*1#, second floor.",
+                "fetch note:party-room" to "Inês, Note, 14 Dec\nThe room is *4*4*1#, second floor.",
             ))
         },
     ) {
@@ -160,7 +161,10 @@ class ThreadPictures : Pictures() {
         }), older = MadeUpDay.thread(day(1..10, "07")))
     }) {
         see("Errand 22")
-        repeat(8) { scrollUp() }
+        repeat(8) {
+            if (hasIcon("Reading earlier messages")) return@repeat
+            scrollUp()
+        }
         seeIcon("Reading earlier messages")
         val before = heightOf("Errand 11")
         waitUntilGone("Reading earlier messages")

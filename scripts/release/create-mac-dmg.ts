@@ -6,7 +6,7 @@ import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 
 import { withScratchDir } from "../shared/script-cli";
-import { detachDmg, verifyDmgVolumeLayout } from "./check-mac-dmg";
+import { detachDmg, verifyDmgVolumeLayout } from "./dmg-layout";
 import { finderLayout, stageFinderArt } from "./finder-layout";
 
 const image = (...args: string[]) =>
