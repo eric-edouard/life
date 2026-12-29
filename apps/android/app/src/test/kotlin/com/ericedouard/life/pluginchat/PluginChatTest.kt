@@ -1166,6 +1166,8 @@ class PluginChatTest {
         assertEquals(12L, state.messages[0].files[0].size)
         assertTrue(state.isReplying)
         assertEquals("Checking your list", stepLineText(state.step?.verb, state.step?.what))
+        assertEquals(PluginChatBudget(0.75f, "$7.50 left"), state.budget)
+        assertNull("a host that doesn't say", LifeAPI.json.decodeFromString<PluginChatState>(emptyStateJson()).budget)
         assertNull(state.deletion)
         assertNull(state.unavailable)
     }
@@ -1615,6 +1617,25 @@ class PluginChatTest {
         val hang = { _: HttpExchange -> silent.await(20, TimeUnit.SECONDS); Unit }
         try {
             whileSending("First words", mapOf("/plugin-chat/send" to hang, "/plugin-chat/stop" to hang, "/plugin-chat" to hang)) { model, _ ->
+                model.stop()
+                withTimeout(5_000L) { while (model.pendingSend != null) delay(20) }
+                assertEquals("First words", model.draftText)
+                assertFalse(model.isStopping)
+            }
+        } finally {
+            silent.countDown()
+        }
+    }
+
+    @Test
+    fun stopJustAfterASendWasAcceptedIsNotHeldByADeadStateRead() {
+        val silent = CountDownLatch(1)
+        val reading = CountDownLatch(1)
+        val hang = { _: HttpExchange -> reading.countDown(); silent.await(20, TimeUnit.SECONDS); Unit }
+        val accept = { exchange: HttpExchange -> exchange.answer(202) }
+        try {
+            whileSending("First words", mapOf("/plugin-chat/send" to accept, "/plugin-chat/stop" to accept, "/plugin-chat" to hang)) { model, _ ->
+                assertTrue(reading.await(5, TimeUnit.SECONDS))
                 model.stop()
                 withTimeout(5_000L) { while (model.pendingSend != null) delay(20) }
                 assertEquals("First words", model.draftText)
