@@ -46,8 +46,8 @@ class OmiCopies(
     /** Sends what waits; `isNew`: a copy just brought some. */
     private val upload: (isNew: Boolean) -> Unit,
     private val phoneFree: () -> Long,
-    private val wantedLight: () -> Int? = { null },
     private val now: () -> Long = System::currentTimeMillis,
+    private val wantedLight: () -> Int? = { null },
 ) {
     /** Copies all the ring holds. False when the Omi must be let go of to go on recording. */
     suspend fun copy(omi: OmiDevice, settled: () -> Unit): Boolean = copyResult(omi, settled).recordsWhileHeld
