@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.signInPINRef
+import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.ui.Pill
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.ChoiceSelector
@@ -123,13 +125,13 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
                 Signals(app, view, it)
             }
             if (network.integration?.canRemove == true) {
+                val isEnabled = app.isLifeReached != false
                 Pill(
                     "Remove ${network.label}",
                     primary = false,
-                    Modifier.fillMaxWidth().inset.padding(top = 12.dp),
-                    enabled = app.isLifeReached != false,
+                    Modifier.fillMaxWidth().inset.padding(top = 12.dp).alpha(if (isEnabled) 1f else 0.45f),
                 ) {
-                    app.pages.open(RemoveNetworkPage(source, network.label))
+                    if (isEnabled) app.pages.open(RemoveNetworkPage(source, network.label))
                 }
             }
         }

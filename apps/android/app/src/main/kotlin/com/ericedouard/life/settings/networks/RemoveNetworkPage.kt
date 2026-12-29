@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -22,9 +25,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.settings.inset
+import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.LifeSpinner
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.title
@@ -82,8 +85,8 @@ internal data class RemoveNetworkPage(val source: String, val label: String) : S
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Pill("Cancel", primary = false, Modifier.weight(1f)) { app.pages.back() }
-                                Pill("Remove", primary = true, Modifier.weight(1f), enabled = !isOffline) {
-                                    runRemove()
+                                Pill("Remove", primary = true, Modifier.weight(1f).alpha(if (isOffline) 0.45f else 1f)) {
+                                    if (!isOffline) runRemove()
                                 }
                             }
                         }
@@ -93,7 +96,7 @@ internal data class RemoveNetworkPage(val source: String, val label: String) : S
                                 Modifier.semantics { heading() },
                                 style = title(Brand.current.ink).copy(textAlign = TextAlign.Center),
                             )
-                            LifeSpinner()
+                            CircularProgressIndicator(Modifier.size(28.dp), color = Brand.current.muted, strokeWidth = 3.dp)
                         }
                         is Stage.Removed -> {
                             BasicText(
@@ -121,8 +124,8 @@ internal data class RemoveNetworkPage(val source: String, val label: String) : S
                                 current.message,
                                 style = body(Brand.current.muted).copy(textAlign = TextAlign.Center),
                             )
-                            Pill("Try again", primary = true, Modifier.fillMaxWidth(), enabled = !isOffline) {
-                                runRemove()
+                            Pill("Try again", primary = true, Modifier.fillMaxWidth().alpha(if (isOffline) 0.45f else 1f)) {
+                                if (!isOffline) runRemove()
                             }
                         }
                     }

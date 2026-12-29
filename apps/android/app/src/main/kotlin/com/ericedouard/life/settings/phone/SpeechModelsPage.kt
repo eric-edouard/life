@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -57,8 +58,9 @@ internal fun SpeechModelsRow(app: App, state: SettingsView.SpeechModelsState) {
                     BasicText("Speech", style = heading(Brand.current.ink))
                     BasicText("Off. Recordings wait.", style = small(Brand.current.muted))
                 }
-                Pill("Download", primary = true, enabled = app.isLifeReached != false) {
-                    app.pages.open(SpeechModelsPage)
+                val isEnabled = app.isLifeReached != false
+                Pill("Download", primary = true, Modifier.alpha(if (isEnabled) 1f else 0.45f)) {
+                    if (isEnabled) app.pages.open(SpeechModelsPage)
                 }
             }
         }
@@ -111,12 +113,13 @@ internal data object SpeechModelsPage : SettingsPlace {
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Pill("Not now", primary = false, Modifier.weight(1f)) { app.pages.back() }
+                            val canDownload = !isStarting && app.isLifeReached != false
                             Pill(
                                 if (isStarting) "Starting…" else "Download",
                                 primary = true,
-                                Modifier.weight(1f),
-                                enabled = !isStarting && app.isLifeReached != false,
+                                Modifier.weight(1f).alpha(if (canDownload) 1f else 0.45f),
                             ) {
+                                if (!canDownload) return@Pill
                                 scope.launch {
                                     isStarting = true
                                     failure = null

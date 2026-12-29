@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,10 +47,10 @@ import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.millisOfDay
 import com.ericedouard.life.settings.networks.HistoryEstimate
 import com.ericedouard.life.settings.networks.estimateHistory
+import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.LifeSpinner
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
@@ -262,14 +264,14 @@ internal data object HistoryPage : SettingsPlace {
                     when (val current = estState) {
                         EstState.Idle, EstState.Loading -> {
                             Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                                LifeSpinner()
+                                CircularProgressIndicator(Modifier.size(28.dp), color = Brand.current.muted, strokeWidth = 3.dp)
                             }
-                            Pill("Start reading", primary = true, Modifier.fillMaxWidth().inset.alpha(0.35f), enabled = false) {}
+                            Pill("Start reading", primary = true, Modifier.fillMaxWidth().inset.alpha(0.35f)) {}
                         }
                         EstState.Failed -> {
                             SoloCard("Life couldn’t work out the time and cost.")
-                            Pill("Try again", primary = true, Modifier.fillMaxWidth().inset.padding(top = 8.dp), enabled = !isOffline) {
-                                fetchEstimate(selectedDate)
+                            Pill("Try again", primary = true, Modifier.fillMaxWidth().inset.padding(top = 8.dp).alpha(if (isOffline) 0.45f else 1f)) {
+                                if (!isOffline) fetchEstimate(selectedDate)
                             }
                         }
                         is EstState.Loaded -> {
@@ -295,33 +297,33 @@ internal data object HistoryPage : SettingsPlace {
                                     val verb = if (est.countingSources.size == 1) "is" else "are"
                                     Said("${est.countingSources.joinToString(", ")} $verb still being counted, so it can take longer.")
                                 }
+                                val canStart = !isOffline && !isSaving
                                 Pill(
                                     if (isSaving) "Starting…" else "Start reading",
                                     primary = true,
-                                    Modifier.fillMaxWidth().inset.padding(top = 8.dp),
-                                    enabled = !isOffline && !isSaving,
-                                ) { save(selectedDate) }
+                                    Modifier.fillMaxWidth().inset.padding(top = 8.dp).alpha(if (canStart) 1f else 0.45f),
+                                ) { if (canStart) save(selectedDate) }
                             }
                         }
                     }
                 } else if (selectedDate != null && storedDate != null && selectedDate.isAfter(storedDate)) {
+                    val canSave = !isOffline && !isSaving
                     Said("Life skips older things it hasn’t read yet. What it already knows stays.")
                     Pill(
                         if (isSaving) "Saving…" else "Start from here",
                         primary = true,
-                        Modifier.fillMaxWidth().inset.padding(top = 8.dp),
-                        enabled = !isOffline && !isSaving,
-                    ) { save(selectedDate) }
+                        Modifier.fillMaxWidth().inset.padding(top = 8.dp).alpha(if (canSave) 1f else 0.45f),
+                    ) { if (canSave) save(selectedDate) }
                 } else {
                     Said("How far back Life reads messages, mail and notes. Pick a range to see time and cost.")
                 }
 
+                val canEdit = !isOffline && !isSaving
                 Pill(
                     if (isCustomDateOpen) "Hide date picker" else "Any date",
                     primary = false,
-                    Modifier.fillMaxWidth().inset.padding(top = 8.dp),
-                    enabled = !isOffline && !isSaving,
-                ) { isCustomDateOpen = !isCustomDateOpen }
+                    Modifier.fillMaxWidth().inset.padding(top = 8.dp).alpha(if (canEdit) 1f else 0.45f),
+                ) { if (canEdit) isCustomDateOpen = !isCustomDateOpen }
 
                 if (isCustomDateOpen) {
                     val pickerState = rememberDatePickerState(
@@ -340,8 +342,8 @@ internal data object HistoryPage : SettingsPlace {
                 }
 
                 if (storedDate != null) {
-                    Pill("Use default (The last 7 days)", primary = false, Modifier.fillMaxWidth().inset.padding(top = 8.dp), enabled = !isOffline && !isSaving) {
-                        save(null)
+                    Pill("Use default (The last 7 days)", primary = false, Modifier.fillMaxWidth().inset.padding(top = 8.dp).alpha(if (canEdit) 1f else 0.45f)) {
+                        if (canEdit) save(null)
                     }
                 }
                 failure?.let { Said(it, isProblem = true) }
