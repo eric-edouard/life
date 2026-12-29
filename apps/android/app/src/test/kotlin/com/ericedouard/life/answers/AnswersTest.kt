@@ -632,4 +632,46 @@ class AnswersTest {
         assertNull(answers.answer(proofMulti.answer(setOf("a", "b"))!!, proofMulti, DRAWN_DRAFT_FIELDS))
         assertEquals(3, call.requests.size)
     }
+
+    @Test fun cancelledOwnerCheckShowsReasonOnSameVersionHidesOnNextAndButtonWorksAgain() = runBlocking {
+        val call = says(done)
+        var shouldPass = false
+        val ownerCheck = OwnerCheck {
+            if (shouldPass) OwnerCheck.Outcome.Passed(System.currentTimeMillis())
+            else OwnerCheck.Outcome.NotPassed("You cancelled. Nothing was sent.")
+        }
+        val answers = Answers(
+            call = call,
+            records = InMemoryAnswerRecords(),
+            pairing = { "p1" },
+            scope = this,
+            check = ownerCheck,
+            unlock = HostUnlock { HostUnlock.Outcome.Cancelled },
+            pause = {},
+            beat = { awaitCancellation() },
+        )
+        val confirmV1 = card(
+            ref = "dec_confirm",
+            version = "v1",
+            options = """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]""",
+        )
+        val confirmV2 = card(
+            ref = "dec_confirm",
+            version = "v2",
+            options = """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]""",
+        )
+        answers.answer(confirmV1.answer(confirmV1.options.first())!!, confirmV1, DRAWN_DRAFT_FIELDS, cardNow = { confirmV1 })!!.join()
+        // Nothing left the phone, yet cardAnswer is recorded for v1 so RequestCard shows the failure.
+        assertEquals(0, call.requests.size)
+        assertNotNull(answers.cardAnswer("dec_confirm", "v1"))
+        val failed = answers.states.value["dec_confirm"] as? ActionState.Failed
+        assertEquals("You cancelled. Nothing was sent.", failed?.failure?.reason)
+        // A newer version v2 still hides v1's failure.
+        assertNull(answers.cardAnswer("dec_confirm", confirmV2.cardVersion))
+        // Tapping the same button again once the check passes sends cleanly.
+        shouldPass = true
+        answers.answer(confirmV1.answer(confirmV1.options.first())!!, confirmV1, DRAWN_DRAFT_FIELDS, cardNow = { confirmV1 })!!.join()
+        assertEquals(1, call.requests.size)
+        assertTrue(answers.states.value["dec_confirm"] is ActionState.Succeeded)
+    }
 }

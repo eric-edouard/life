@@ -321,7 +321,7 @@ struct CardFullScreenView: View {
             return []
         }
         let look = AskLook(requestForOwner: card)
-        let action = life.state(of: .answer(ref: ask.ref))
+        let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         return look.overflowAnswers.map { option in
             let isOutwardBlocked = life.isOutOfReach && SendTap.isOutwardAction(option, on: card)
@@ -448,7 +448,7 @@ struct CardFullScreenView: View {
         let title = look?.title(fallback: ask.title) ?? ask.title
         let outcome = outcome(of: ask)
         let state = itemState(of: ask, outcome: outcome)
-        let action = life.state(of: .answer(ref: ask.ref))
+        let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
         let isQueued = cards.isQueued(ask.ref)
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isInteractive = ask.isAnswerable && !isQueued && !isAnswered && !action.isRunning
@@ -576,7 +576,7 @@ struct CardFullScreenView: View {
         let ownerRequest = ask.requestForOwner
         let card = ownerRequest ?? ask.asked ?? keptRequest
         let look = card.map(AskLook.init)
-        let action = life.state(of: .answer(ref: ask.ref))
+        let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
         let isQueued = cards.isQueued(ask.ref)
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isShown = (ask.isAnswerable || isAnswered) && !isQueued
@@ -892,7 +892,7 @@ struct CardFullScreenView: View {
     /// What the header says of his answer (`AnswerOutcome.shown`). A stale live `computerHandoff` result never
     /// lingers in the header once the post-tap refresh confirms the wire handoff is gone.
     private func outcome(of ask: RequestThreadItem) -> AnswerOutcome? {
-        let action = life.state(of: .answer(ref: ask.ref))
+        let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
         let card = ask.requestForOwner ?? ask.asked ?? keptRequest
         let isClearedHandoff =
             !action.isRunning && liveAnswerResult(of: ask)?.computerHandoff != nil
@@ -1000,7 +1000,7 @@ struct CardFullScreenView: View {
     /// True only when `ask` is an open, unqueued, unsent, undiscarded outgoing send draft waiting on the owner.
     private func hasWaitingOutgoingDraft(for ask: RequestThreadItem) -> Bool {
         guard let ownerRequest = ask.requestForOwner else { return false }
-        let action = life.state(of: .answer(ref: ask.ref))
+        let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
         let isSendingInChat =
             ownerRequest.chatPage.map { messaging.sends($0).activeDraft(ownerRequest.ref) != nil } ?? false
         let isDiscarded = life.isDraftDiscarded(

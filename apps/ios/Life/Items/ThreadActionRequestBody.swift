@@ -32,7 +32,9 @@ struct ThreadActionRequestBody: View {
 
     private var look: AskLook { AskLook(requestForOwner: card) }
     private var title: String { look.title(fallback: info.title) }
-    private var action: ActionState<ActionProof> { life.state(of: .answer(ref: ask.ref)) }
+    private var action: ActionState<ActionProof> {
+        life.cardActionState(for: ask.ref, version: card.cardVersion)
+    }
     private var showsFullBody: Bool { !requiresExpandGate }
 
     private var isInteractive: Bool {

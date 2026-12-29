@@ -290,6 +290,35 @@ import XCTest
         }
     }
 
+    /// Drawn-card test: a cancelled Face ID / owner check shows its reason on the card, sends nothing, and leaves the
+    /// button working for the next tap.
+    func testCancelledOwnerCheckShowsReasonAndButtonWorksAgain() throws {
+        launch(
+            "AT1Plain",
+            extraArguments: Self.localeArgs + [
+                "-appearance", "Light", "-e2eOwnerCheckFailOnce", "You cancelled. Nothing was sent.",
+            ]
+        )
+        let ref = "dec_000000000095"
+        waitForThreadAndOpen(ref, label: "confirm card")
+        let confirm = element(AID.askAnswer(ref, "confirm"))
+        let decline = element(AID.askAnswer(ref, "decline"))
+        appears(confirm, "It's me button")
+        appears(decline, "Not me button")
+
+        // First tap: Face ID cancelled -> failure reason shows on card, button stays enabled, nothing sent.
+        confirm.tap()
+        let failure = element(AID.askFailure(ref))
+        appears(failure, "Cancelled reason on card", within: 5)
+        XCTAssertTrue(failure.label.contains("You cancelled"), "Expected 'You cancelled', got: \(failure.label)")
+        XCTAssertTrue(confirm.exists && confirm.isEnabled, "Button must stay enabled after cancelled check")
+        XCTAssertFalse(saying("Done").exists, "Nothing should have been sent on cancelled check")
+
+        // Second tap: Face ID passes -> sends and settles to green Done.
+        confirm.tap()
+        appears(saying("Done"), "Green Done after retry", within: 8)
+    }
+
     private func assertSameFrame(_ actual: CGRect, _ expected: CGRect, _ message: String) {
         XCTAssertEqual(actual.minX, expected.minX, accuracy: 1, "\(message) (minX)")
         XCTAssertEqual(actual.minY, expected.minY, accuracy: 1, "\(message) (minY)")

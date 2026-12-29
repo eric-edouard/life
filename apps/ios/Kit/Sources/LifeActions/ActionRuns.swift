@@ -175,9 +175,9 @@ public final class ActionRuns<Key: Hashable & Sendable> {
 
     /// Runs `request`, his answer on its card, as `perform` does. Held as the card's `runningAnswer` while in flight
     /// and kept as `cardAnswer(on: ref, version:)` after completion until `forgetAnswer`, `reconcileOpenCards`,
-    /// or `startOver`.
+    /// or `startOver`. Pass `tap: nil` for pre-send failures that never leave the phone.
     @discardableResult public func performAnswer(
-        _ request: AnswerRequest, under key: Key, tap: String,
+        _ request: AnswerRequest, under key: Key, tap: String? = nil,
         _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
     ) async -> Run {
         guard owners[key] == nil, book[key]?.isRunning != true else {

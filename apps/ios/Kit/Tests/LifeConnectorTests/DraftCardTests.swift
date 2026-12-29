@@ -521,3 +521,33 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     let failure = ActionFailure(MCPError.refused("Not done: this card changed since you saw it; read it again."))
     #expect(failure.reason == "This draft changed. Look at it again." && !failure.canTryAgain)
 }
+
+/// Pre-send failures (cancelled Face ID, out of reach, refused start) use `performAnswer(..., tap: nil)`:
+/// they record `cardAnswer` for the tapped version so the card shows the reason and stays retryable,
+/// while a newer version v2 still hides v1's failure.
+@MainActor @Test func preSendFailureShowsOnSameVersionHidesOnV2AndRetriesCleanly() async {
+    let runs = ActionRuns<String>()
+    let reqV1 = AnswerRequest(ref: "dec_confirm", options: ["confirm"], cardVersion: "v1")
+    await runs.performAnswer(reqV1, under: "dec_confirm", tap: nil) { emit in
+        emit(.started)
+        emit(.failed(ActionFailure(reason: "You cancelled. Nothing was sent.", retry: .allowed)))
+    }
+    #expect(runs.cardAnswer(on: "dec_confirm", version: "v1")?.request == reqV1)
+    #expect(runs.cardAnswer(on: "dec_confirm", version: "v2") == nil)
+    if case .failed(let failure, _) = runs["dec_confirm"] {
+        #expect(failure.reason == "You cancelled. Nothing was sent.")
+        #expect(failure.retry == .allowed)
+    } else {
+        Issue.record("Expected failed state on same version")
+    }
+    // Tapping again on v1 succeeds.
+    await runs.performAnswer(reqV1, under: "dec_confirm", tap: "tap-2") { emit in
+        emit(.started)
+        emit(.succeeded(.plain("ok")))
+    }
+    if case .succeeded = runs["dec_confirm"] {
+        // pass
+    } else {
+        Issue.record("Expected retry on v1 to succeed")
+    }
+}

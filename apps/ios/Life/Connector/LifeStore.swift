@@ -403,6 +403,13 @@ final class LifeStore {
 
     func state(of key: ActionKey) -> ActionState<ActionProof> { runs[key] ?? .idle }
 
+    /// The action state for `ref` scoped to `version`: returns `.idle` when the last answer belonged to another version,
+    /// while still showing same-version pre-send failures (`performAnswer(..., tap: nil)`).
+    func cardActionState(for ref: String, version: String?) -> ActionState<ActionProof> {
+        guard runs.cardAnswer(on: ref, version: version) != nil || version == nil else { return .idle }
+        return state(of: .answer(ref: ref))
+    }
+
     /// Forgets an action's result once the screen has shown it.
     func forget(_ key: ActionKey) {
         if case .answer(let ref) = key {

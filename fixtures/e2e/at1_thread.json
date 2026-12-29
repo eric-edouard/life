@@ -208,6 +208,62 @@
       "later": null,
       "ref": "dec_000000000094",
       "state": "needs_you"
+    },
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "card": {
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000001",
+        "clips": [],
+        "context": "Asked from the kitchen tablet.",
+        "deadline": null,
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "isWaitingOnOwner": true,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": [],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "confirm",
+            "label": "It’s me",
+            "outgoing": false,
+            "takes": null,
+            "verifiesOwner": true
+          },
+          {
+            "id": "decline",
+            "label": "Not me",
+            "outgoing": false,
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "pushId": "push-dec_000000000095",
+        "question": "Is it you asking for the alarm code?",
+        "recommended": "confirm",
+        "ref": "dec_000000000095",
+        "replaces": null,
+        "title": "Confirm it’s you"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000095",
+      "state": "needs_you"
     }
   ]
 }

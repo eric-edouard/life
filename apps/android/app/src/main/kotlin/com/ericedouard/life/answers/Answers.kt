@@ -493,7 +493,7 @@ class Answers(
     private suspend fun fail(request: AnswerRequest, failure: ActionFailure) {
         given[request.ref] = request
         succeededAt -= request.ref
-        runs.perform(request.ref) { emit ->
+        runs.performAnswer(request, request.ref, tap = null) { emit ->
             emit(ActionEvent.Started)
             emit(ActionEvent.Failed(failure))
         }

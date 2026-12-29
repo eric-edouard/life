@@ -158,9 +158,9 @@ class ActionRuns<Key : Any>(
     }
 
     /** `perform`, held as `runningAnswer` while in flight and kept in `cardAnswers` until `forgetAnswer`,
-     * `reconcileOpenCards`, or `startOver`. */
+     * `reconcileOpenCards`, or `startOver`. Pass `tap = null` for pre-send failures that never leave the phone. */
     suspend fun performAnswer(
-        request: AnswerRequest, key: Key, tap: String,
+        request: AnswerRequest, key: Key, tap: String? = null,
         succeeded: () -> Unit = {}, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
     ): Run {
         if (isHeld(key) || book[key]?.isRunning == true) return Run(book[key] ?: ActionState.Idle)
