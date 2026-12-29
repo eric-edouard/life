@@ -25,6 +25,7 @@ const facts = (over: Partial<FeedFacts> = {}): FeedFacts => ({
   offered: "1.6.0",
   published: "1.6.0",
   runs: [],
+  starved: [],
   tried: { askedAt: 0, failedAt: 0, failures: 0 },
   version: "1.6.1",
   ...over,
@@ -36,6 +37,7 @@ const tried = (over: Partial<FeedFacts["tried"]>) => ({
   ...over,
 });
 const signing = (over: Partial<SigningRun> = {}): SigningRun => ({
+  attempt: 1,
   conclusion: "success",
   startedAt: new Date(NOW - HOUR).toISOString(),
   databaseId: 7,
@@ -140,9 +142,17 @@ describe("mac-feed", () => {
       expect(isStarved(real)).toBe(false);
     }
     const runs = [failed(3), failed(2), failed(1)];
-    expect(feedStepOf(facts({ runs, starvedRun: 3 }))).toEqual({
+    expect(feedStepOf(facts({ runs, starved: [3] }))).toEqual({
       do: "rerun",
       run: 3,
+    });
+    // One left behind counts for nothing either: two real failures are two.
+    expect(feedStepOf(facts({ runs, starved: [1] }))).toEqual({ do: "ask" });
+    expect(feedStepOf(facts({ runs }))).toEqual({ do: "give-up" });
+    // GitHub reruns one run 50 times at most: then a new one.
+    const worn = { ...failed(3), attempt: 50 };
+    expect(feedStepOf(facts({ runs: [worn], starved: [3] }))).toEqual({
+      do: "ask",
     });
     // Already running again, or built since: nothing more to ask.
     expect(
@@ -151,7 +161,7 @@ describe("mac-feed", () => {
       )
     ).toEqual({ do: "wait" });
     expect(
-      feedStepOf(facts({ installed: "1.6.1", runs, starvedRun: 3 }))
+      feedStepOf(facts({ installed: "1.6.1", runs, starved: [3] }))
     ).toEqual({
       do: "nothing",
     });
@@ -270,8 +280,11 @@ const madeUpFeed = async (root: string, faults: Faults) => {
     if (line.startsWith("gh run list")) {
       return JSON.stringify(state.runs);
     }
-    if (line.startsWith("gh run view")) {
+    if (line.startsWith("gh run view 7 ")) {
       return state.jobs;
+    }
+    if (line.startsWith("gh run view")) {
+      return JSON.stringify({ jobs: [{ conclusion: "failure", steps: [{}] }] });
     }
     if (line.startsWith("git log")) {
       return "Faster search (#12)\n";

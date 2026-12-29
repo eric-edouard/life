@@ -52,9 +52,12 @@ const LISTED_WITHIN = 10 * MIN;
 /** GitHub keeps the build for a day: near its end, it is built again. */
 const KEPT = DAY - HOUR;
 const MAX_CHANGES = 40;
+/** GitHub reruns one run 50 times at most: a new one is asked for after that. */
+const MAX_ATTEMPTS = 50;
 
 const SigningRuns = z.array(
   z.object({
+    attempt: z.number(),
     conclusion: z.string(),
     /** Its latest attempt: a rerun keeps its first `createdAt`. */
     startedAt: z.string(),
@@ -85,8 +88,8 @@ export interface FeedFacts {
   /** The Mac app of the newest public release: older than that release when it changed nothing on the Mac. */
   published: string;
   runs: SigningRun[];
-  /** The newest of these builds ended because GitHub had no Mac for it: nothing was built, nothing failed. */
-  starvedRun?: number;
+  /** Those that ended because GitHub had no Mac for them: nothing was built, nothing failed. */
+  starved: number[];
   tried: Omit<Tried, "version">;
   /** Production's own promoted version, undefined until its tag exists. */
   version: string | undefined;
@@ -134,7 +137,7 @@ export const promotedVersionOf = (tags: string[]): string | undefined =>
 
 /** What this call does. Only the newest version counts: one overtaken before its build is never offered. */
 export const feedStepOf = (facts: FeedFacts): FeedStep => {
-  const { installed, now, offered, published, tried, version } = facts;
+  const { installed, now, offered, published, starved, tried, version } = facts;
   if (version === undefined || !isNewerVersion(version, published)) {
     return {
       do: isNewerVersion(published, offered) ? "public" : "nothing",
@@ -160,14 +163,21 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   if (built) {
     return { do: "take", run: built.databaseId };
   }
-  // The same run again, as often as needed: a second attempt also asks for the other kind of Mac (`release.yml`).
-  if (facts.starvedRun !== undefined) {
-    return { do: "rerun", run: facts.starvedRun };
+  // The same run again: its next attempt also asks for the other kind of Mac (`release.yml`).
+  const [newest] = runs;
+  if (
+    newest !== undefined &&
+    starved.includes(newest.databaseId) &&
+    newest.attempt < MAX_ATTEMPTS
+  ) {
+    return { do: "rerun", run: newest.databaseId };
   }
   // Builds that failed before the last time it gave up no longer count: it asks for new ones.
   const failed = runs.filter(
     (run) =>
-      run.conclusion !== "success" && Date.parse(run.startedAt) > tried.failedAt
+      run.conclusion !== "success" &&
+      !starved.includes(run.databaseId) &&
+      Date.parse(run.startedAt) > tried.failedAt
   );
   if (failed.length >= MAX_FAILURES) {
     return { do: "give-up" };
@@ -279,23 +289,23 @@ const readFacts = async (
     run([
       ...["gh", "run", "list", "--workflow", "release.yml", "--limit", "50"],
       ...["--event", "workflow_dispatch", "--json"],
-      "conclusion,startedAt,databaseId,displayTitle,headSha,status",
+      "attempt,conclusion,startedAt,databaseId,displayTitle,headSha,status",
     ]),
     readFile(join(dir, "appcast.xml"), "utf-8"),
     readInfo(installed, "CFBundleVersion", run),
     readTried(feed, version),
   ]);
   const signing = SigningRuns.parse(JSON.parse(runs));
-  const [newest] = buildsOf(signing, commit);
-  const isStarvedRun =
-    newest?.status === "completed" &&
-    newest.conclusion !== "success" &&
-    isStarved(
-      await run([
-        ...["gh", "run", "view", String(newest.databaseId)],
-        ...["--json", "jobs"],
-      ])
-    );
+  const unbuilt = buildsOf(signing, commit).filter(
+    (build) => build.status === "completed" && build.conclusion !== "success"
+  );
+  const starved: number[] = [];
+  for (const { databaseId } of unbuilt) {
+    const jobs = ["gh", "run", "view", String(databaseId), "--json", "jobs"];
+    if (isStarved(await run(jobs))) {
+      starved.push(databaseId);
+    }
+  }
   return {
     commit,
     installed: installedVersion,
@@ -303,7 +313,7 @@ const readFacts = async (
     offered: offeredVersionOf(offered),
     published: offeredVersionOf(publicFeed),
     runs: signing,
-    starvedRun: isStarvedRun ? newest.databaseId : undefined,
+    starved,
     tried,
     version,
   };
