@@ -78,46 +78,72 @@ class ThreadRulesTest {
     @Test fun answerRoomHeightRule() {
         val v = 600
         val p = 68
+        val edge = 12
         val gap = 28
         val thinking = 20
         // 1-line bubble (48), 10-line bubble (260), taller-than-screen bubble (720): thinking line starts at the same y.
         for (bubbleH in listOf(48, 260, 720)) {
-            val e = 1000 + bubbleH
-            val natural = e + gap + thinking
-            val h = ThreadAnswerRoom.contentHeight(natural, e, v, p)
-            val visibleTop = (h - v).coerceAtLeast(0)
-            assertEquals(p, e - visibleTop)
-            assertEquals(p + gap, (e + gap) - visibleTop)
-            assertTrue(ThreadAnswerRoom.hasRoom(natural, e, v, p))
+            val below = gap + thinking
+            val h = ThreadAnswerRoom.itemHeight(bubbleH + below, below, 0, v, p, edge)
+            val itemTop = (v - edge) - h
+            assertEquals(p, itemTop + bubbleH)
+            assertEquals(p + gap, itemTop + bubbleH + gap)
         }
         // Answer shorter, equal, and taller than the room.
-        val e = 1048
-        val fullRoom = e + v - p
-        assertEquals(fullRoom, ThreadAnswerRoom.contentHeight(fullRoom - 100, e, v, p))
-        assertTrue(ThreadAnswerRoom.hasRoom(fullRoom - 100, e, v, p))
-        assertEquals(fullRoom, ThreadAnswerRoom.contentHeight(fullRoom, e, v, p))
-        assertFalse(ThreadAnswerRoom.hasRoom(fullRoom, e, v, p))
-        assertEquals(fullRoom + 250, ThreadAnswerRoom.contentHeight(fullRoom + 250, e, v, p))
-        assertFalse(ThreadAnswerRoom.hasRoom(fullRoom + 250, e, v, p))
-        // Second snug bubble moves E down and keeps the same start below it.
-        val e2 = e + 12 + 48
-        val h2 = ThreadAnswerRoom.contentHeight(e2 + gap + thinking, e2, v, p)
-        assertEquals(p, e2 - (h2 - v))
+        val bubbleH = 48
+        val maxBelow = v - edge - p // 520
+        assertEquals(bubbleH + maxBelow, ThreadAnswerRoom.itemHeight(bubbleH + 100, 100, 0, v, p, edge))
+        assertEquals(bubbleH + maxBelow, ThreadAnswerRoom.itemHeight(bubbleH + maxBelow, maxBelow, 0, v, p, edge))
+        assertEquals(bubbleH + maxBelow + 250, ThreadAnswerRoom.itemHeight(bubbleH + maxBelow + 250, maxBelow + 250, 0, v, p, edge))
         // Keyboard shrinks viewport: answer fits -> bubble end stays at P; answer taller -> natural height wins.
         val vKey = 300
-        val shortNatural = e + 120
-        val hFit = ThreadAnswerRoom.contentHeight(shortNatural, e, vKey, p)
-        assertEquals(p, e - (hFit - vKey))
-        val tallNatural = e + 400
-        assertEquals(tallNatural, ThreadAnswerRoom.contentHeight(tallNatural, e, vKey, p))
-        assertFalse(ThreadAnswerRoom.hasRoom(tallNatural, e, vKey, p))
-        // No owner bubble: no room.
-        assertEquals(420, ThreadAnswerRoom.contentHeight(420, null, v, p))
-        assertFalse(ThreadAnswerRoom.hasRoom(420, null, v, p))
-        // Trailing-item form matches whole-content form for same item and subsequent items.
-        assertEquals(570, ThreadAnswerRoom.itemHeight(naturalItemHeight = 98, belowBubbleInLastItem = 48, belowBubbleBeforeLast = 0, viewportHeight = 600, sentEndInset = 68, bottomEdge = 12))
-        assertEquals(420, ThreadAnswerRoom.itemHeight(naturalItemHeight = 80, belowBubbleInLastItem = 80, belowBubbleBeforeLast = 100, viewportHeight = 600, sentEndInset = 68, bottomEdge = 12))
-        assertEquals(450, ThreadAnswerRoom.itemHeight(naturalItemHeight = 450, belowBubbleInLastItem = 450, belowBubbleBeforeLast = 100, viewportHeight = 600, sentEndInset = 68, bottomEdge = 12))
+        val hFit = ThreadAnswerRoom.itemHeight(bubbleH + 120, 120, 0, vKey, p, edge)
+        assertEquals(p, (vKey - edge) - hFit + bubbleH)
+        assertEquals(bubbleH + 400, ThreadAnswerRoom.itemHeight(bubbleH + 400, 400, 0, vKey, p, edge))
+        // Viewport <= 0: no room.
+        assertEquals(420, ThreadAnswerRoom.itemHeight(420, 420, 0, 0, p, edge))
+        // Tracker with 2+ rows between owner bubble (index 2) and last row (index 5): exact height, no layoutInfo reads.
+        val tracker = AnswerRoomTracker().apply {
+            ownerBubbleHeightPx = 50
+            recordRowHeight(2, 130) // 80 px below bubble in row 2
+            recordRowHeight(3, 90)  // middle row 3
+            recordRowHeight(4, 110) // middle row 4
+        }
+        assertEquals(280, tracker.belowBubbleBeforeLast(2, 5))
+        // Remaining room = 600 - 12 - 68 - 280 - 80 = 160 -> last row height = 80 + 160 = 240.
+        assertEquals(240, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast(2, 5), v, p, edge))
+        // Once middle rows + last row fill the screen, room is 0.
+        tracker.recordRowHeight(4, 350)
+        assertEquals(80, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast(2, 5), v, p, edge))
+    }
+
+    @Test fun tallOwnerBubbleDoesNotMarkVisibleAnswerAsUnreadAbove() {
+        // 10-line bubble (260 px) ends 68 px below top -> row.offset = -192; answer starts at -192 + 260 + 28 = +96.
+        assertEquals(UnreadStart.Above, unreadStartOf(rowOffset = -192, answerOffsetInRow = 0, viewportBottom = 600, slack = 48))
+        assertEquals(UnreadStart.OnScreen, unreadStartOf(rowOffset = -192, answerOffsetInRow = 288, viewportBottom = 600, slack = 48))
+        // Scrolled down past the answer start (-400 + 288 = -112 < -48): counts as Above.
+        assertEquals(UnreadStart.Above, unreadStartOf(rowOffset = -400, answerOffsetInRow = 288, viewportBottom = 600, slack = 48))
+    }
+
+    @Test fun answerRoomTrackerTimingAndStabilityAcrossStreamingAndKeyboard() {
+        val tracker = AnswerRoomTracker().apply { ownerBubbleHeightPx = 50 }
+        // Simulate 50 streamed chunks + 30 keyboard frames with 3 trailing rows: O(1) arithmetic, zero allocations/scroll reads.
+        tracker.recordRowHeight(56, 130)
+        tracker.recordRowHeight(57, 90)
+        tracker.recordRowHeight(58, 110)
+        val t0 = System.nanoTime()
+        var lastH = 0
+        for (chunk in 1..50) {
+            val natural = 40 + chunk * 12
+            lastH = ThreadAnswerRoom.itemHeight(natural, natural, tracker.belowBubbleBeforeLast(56, 59), 600, 68, 12)
+        }
+        assertEquals(640, lastH) // 40 + 600 = 640 exceeds remaining room
+        for (step in 1..30) {
+            val v = 700 - step * 10
+            ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast(56, 59), v, 68, 12)
+        }
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+        assertTrue("80 answer-room calculations took ${elapsedMs}ms (expected < 50ms)", elapsedMs < 50.0)
     }
 
     @Test fun wordsAreOfferedForAnEmptyFieldAlone() {

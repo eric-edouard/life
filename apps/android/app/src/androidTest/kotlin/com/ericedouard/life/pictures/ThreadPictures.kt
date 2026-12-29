@@ -155,44 +155,44 @@ class ThreadPictures : Pictures() {
         "answer-room-one-line-thinking", "Life", "One-line owner bubble with thinking indicator inside answer room.", Dark,
         life = {
             life(MadeUpDay.thread(day(1..8, "08") + listOf(
-                MadeUpDay.turn(9, "09:10", "Quick check on Tuesday?", answer = null) + mapOf(
+                MadeUpDay.turn(9, "09:39", "Quick check on Tuesday?", answer = null) + mapOf(
                     "askKey" to JsonPrimitive("ar-1"),
                     "progress" to buildJsonObject {
-                        put("verb", "Thinking")
-                        put("what", "")
-                        put("at", "2026-12-17T09:10:05.000Z")
+                        put("verb", "Reading")
+                        put("what", "your calendar")
+                        put("at", "2026-12-17T09:40:00.000Z")
                     },
                 ),
             )))
         },
     ) {
         see("Quick check on Tuesday?")
-        see("Thinking")
+        see("Reading your calendar")
     }
 
     @Test fun answerRoomTenLineThinking() = picture(
         "answer-room-ten-line-thinking", "Life", "Ten-line owner bubble whose end rests at the same y as a one-line bubble.", Dark,
         life = {
             life(MadeUpDay.thread(day(1..8, "08") + listOf(
-                MadeUpDay.turn(9, "09:10", TEN_LINES, answer = null) + mapOf(
+                MadeUpDay.turn(9, "09:39", TEN_LINES, answer = null) + mapOf(
                     "askKey" to JsonPrimitive("ar-10"),
                     "progress" to buildJsonObject {
-                        put("verb", "Thinking")
-                        put("what", "")
-                        put("at", "2026-12-17T09:10:05.000Z")
+                        put("verb", "Reading")
+                        put("what", "your calendar")
+                        put("at", "2026-12-17T09:40:00.000Z")
                     },
                 ),
             )))
         },
     ) {
-        see("Thinking")
+        see("Reading your calendar")
     }
 
     @Test fun answerRoomShortSettled() = picture(
         "answer-room-short-settled", "Life", "Short settled answer keeps answer room below the last owner bubble.", Dark,
         life = {
             life(MadeUpDay.thread(day(1..8, "08") + listOf(
-                MadeUpDay.turn(9, "09:10", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
+                MadeUpDay.turn(9, "09:39", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
             )))
         },
     ) {
@@ -202,22 +202,33 @@ class ThreadPictures : Pictures() {
     @Test fun answerRoomScrollBack() = picture(
         "answer-room-scroll-back", "Life", "After scrolling up and back to bottom, answer room persists.", Dark,
         life = {
-            life(MadeUpDay.thread(day(1..8, "08") + listOf(
-                MadeUpDay.turn(9, "09:10", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
+            life(MadeUpDay.thread(day(1..20, "08") + listOf(
+                MadeUpDay.turn(21, "09:39", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
             )))
         },
     ) {
         see("Tuesday is free after two")
-        repeat(6) { scrollUp() }
+        repeat(8) { scrollUp() }
         tapIcon("Scroll to bottom")
         see("Tuesday is free after two")
+    }
+
+    @Test fun answerRoomLongAnswer() = picture(
+        "answer-room-long-answer", "Life", "Long answer fills the screen so answer room shrinks to zero.", Dark,
+        life = {
+            life(MadeUpDay.thread(day(1..8, "08") + listOf(
+                MadeUpDay.turn(9, "09:39", "Plan the whole week for me?", LONG_ANSWER),
+            )))
+        },
+    ) {
+        see("move the paperwork")
     }
 
     @Test fun answerRoomKeyboardOpen() = picture(
         "answer-room-keyboard-open", "Life", "Keyboard open with short settled answer keeps bubble end at the same y.", Dark,
         life = {
             life(MadeUpDay.thread(day(1..8, "08") + listOf(
-                MadeUpDay.turn(9, "09:10", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
+                MadeUpDay.turn(9, "09:39", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
             )))
         },
     ) {
@@ -249,6 +260,15 @@ class ThreadPictures : Pictures() {
                 "Third, remind me to bring the charger, the folding umbrella, and the printed pass. " +
                 "Fourth, see if the corner bakery opens before seven so we can grab coffee on the way. " +
                 "Fifth, compare the two return trains on Friday evening and pick the calmer one."
+        const val LONG_ANSWER =
+            "Here is the full plan for the week.\n\n" +
+                "Monday starts with the morning standup and a quiet afternoon to wrap up the notes from last week.\n\n" +
+                "Tuesday has the dentist at ten and lunch with Morgan, so keep the evening open and move the errands to Wednesday.\n\n" +
+                "Wednesday is the long day at the shop. Pack something to eat the night before and leave early.\n\n" +
+                "Thursday is wide open for the paperwork and the call to the bank that has waited since the start of the month.\n\n" +
+                "Friday ends with the train at six. The tickets are booked and the bag still needs packing.\n\n" +
+                "Saturday is the walk by the lake, about three hours in total, with dry weather expected until evening.\n\n" +
+                "If the week fills up, move the paperwork to next Tuesday."
         val BOILER = MadeUpDay.turn(
             2, "08:31", "Did the landlord answer about the boiler?",
             "Yes, last night. Marta Lindqvist is sending someone on Friday between 9 and 11, and she asks if you’ll be home.",

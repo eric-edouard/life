@@ -590,21 +590,20 @@ private fun MessagesBody(
         }
     }
 
-    fun trailingRoomModifier(itemIndex: Int): Modifier =
-        if (lastOwnerIndex >= 0 && itemIndex == lastIndex) {
-            Modifier.answerRoom(
-                isSameItemAsOwner = lastOwnerIndex == itemIndex,
-                ownerListIndex = lastOwnerIndex,
-                lastListIndex = itemIndex,
-                list = listState,
-                tracker = answerRoom,
-                viewportHeight = { room.intValue - viewportBarsPx },
-                sentEndInset = { sentEndInsetPx },
-                bottomEdge = bottomEdgePx,
-            )
-        } else {
-            Modifier
-        }
+    val speakerGapPx = with(density) { design[DesignBasic.SpeakerGap].dp.roundToPx() }
+    fun rowRoomModifier(itemIndex: Int): Modifier = when {
+        lastOwnerIndex < 0 -> Modifier
+        itemIndex == lastIndex -> Modifier.answerRoom(
+            ownerIndex = lastOwnerIndex,
+            lastIndex = itemIndex,
+            tracker = answerRoom,
+            viewportHeight = { room.intValue - viewportBarsPx },
+            sentEndInset = { sentEndInsetPx },
+            bottomEdge = bottomEdgePx,
+        )
+        itemIndex in lastOwnerIndex..<lastIndex -> Modifier.reportHeight { h -> answerRoom.recordRowHeight(itemIndex, h + speakerGapPx) }
+        else -> Modifier
+    }
 
     Box(Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }, contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -623,7 +622,7 @@ private fun MessagesBody(
                 key = { index, msg -> msg.id.ifBlank { "msg-$index" } },
             ) { index, message ->
                 val isLastOwner = index == lastOwnerIndex
-                Box(trailingRoomModifier(index)) {
+                Box(rowRoomModifier(index)) {
                     if (message.isOwner) {
                         OwnerBubble(
                             message.text,
@@ -643,7 +642,7 @@ private fun MessagesBody(
             if (hasPendingBubble && pendingSend != null) {
                 val pendingIndex = messages.size
                 item(key = "pending-${pendingSend.id}") {
-                    Box(trailingRoomModifier(pendingIndex)) {
+                    Box(rowRoomModifier(pendingIndex)) {
                         OwnerBubble(
                             pendingSend.text,
                             Modifier.reportHeight(if (pendingIndex == lastOwnerIndex) { h -> answerRoom.ownerBubbleHeightPx = h } else null),
@@ -654,7 +653,7 @@ private fun MessagesBody(
 
             if (showLiveRow) {
                 item(key = "live-reply") {
-                    Box(trailingRoomModifier(lastIndex)) {
+                    Box(rowRoomModifier(lastIndex)) {
                         if (streamingReply.isNotEmpty()) {
                             MarkdownWords(streamingReply, isAnswer = true, isLive = true)
                         } else {

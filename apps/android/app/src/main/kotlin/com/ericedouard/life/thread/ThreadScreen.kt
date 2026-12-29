@@ -305,17 +305,21 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val unread = remember(lines, readThrough) { readThrough?.let { ThreadUnread.of(lines, it) } }
     val lifeLastSpokeAt = remember(lines) { ThreadUnread.lifeLastSpokeAt(lines) }
     val unreadIndex = unread?.let { threadListIndex(it.index, hasPeopleRow) }
+    val unreadQuestionHeightPx = remember(unread?.first) { mutableIntStateOf(0) }
+    val speakerGapPx = with(density) { design[DesignBasic.SpeakerGap].dp.roundToPx() }
     val slack = with(density) { 48.dp.roundToPx() }
-    val unreadStart by remember(list, unreadIndex) {
+    val unreadStart by remember(list, unreadIndex, unread, speakerGapPx) {
         derivedStateOf {
             val drawn = list.layoutInfo.visibleItemsInfo
             val row = drawn.firstOrNull { it.index == unreadIndex }
+            val unreadLine = unread?.let { lines.getOrNull(it.index) }
+            val answerOffset = if (unreadLine is Line.Turn && unreadLine.hasQuestion && unreadQuestionHeightPx.intValue > 0) {
+                unreadQuestionHeightPx.intValue + speakerGapPx
+            } else 0
             when {
                 unreadIndex == null || drawn.isEmpty() -> UnreadStart.Elsewhere
                 row == null -> if (unreadIndex < drawn.first().index) UnreadStart.Above else UnreadStart.Elsewhere
-                row.offset < -slack -> UnreadStart.Above
-                row.offset < list.layoutInfo.run { viewportEndOffset - afterContentPadding } -> UnreadStart.OnScreen
-                else -> UnreadStart.Elsewhere
+                else -> unreadStartOf(row.offset, answerOffset, list.layoutInfo.run { viewportEndOffset - afterContentPadding }, slack)
             }
         }
     }
@@ -446,16 +450,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             itemsIndexed(lines, key = { _, line -> line.key }, contentType = { _, line -> line is Line.Turn }) { index, line ->
                 val below = lines.getOrNull(index + 1)
                 val holdsAnswerRoom = lastOwnerIndex >= 0 && index == lines.lastIndex
+                val tracksTrailingRow = lastOwnerIndex in 0..<lines.lastIndex && index in lastOwnerIndex..<lines.lastIndex
                 Column(
                     Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth()
                         .animateItem()
+                        .reportHeight(if (tracksTrailingRow) { h -> answerRoom.recordRowHeight(index, h) } else null)
                         .then(
                             if (holdsAnswerRoom) {
                                 Modifier.answerRoom(
-                                    isSameItemAsOwner = lastOwnerIndex == index,
-                                    ownerListIndex = threadListIndex(lastOwnerIndex, hasPeopleRow),
-                                    lastListIndex = threadListIndex(index, hasPeopleRow),
-                                    list = list,
+                                    ownerIndex = lastOwnerIndex,
+                                    lastIndex = index,
                                     tracker = answerRoom,
                                     viewportHeight = { room.intValue - viewportBarsPx },
                                     sentEndInset = { sentEndInsetPx },
@@ -482,6 +486,14 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                 voiceBatcher.candidate(currentVoicePairing, turnRef.jobId, turnRef.turnIndex)
                             } else null
                             val timelineIndex = timelineIndexByKey[line.key] ?: -1
+                            val isLastOwner = index == lastOwnerIndex
+                            val isFirstUnread = unread?.index == index
+                            val onQuestionHeight: ((Int) -> Unit)? = if (isLastOwner || isFirstUnread) {
+                                { h ->
+                                    if (isLastOwner) answerRoom.ownerBubbleHeightPx = h
+                                    if (isFirstUnread) unreadQuestionHeightPx.intValue = h
+                                }
+                            } else null
                             Turn(
                                 line, app,
                                 isLatest = line.key == lastAsk,
@@ -499,7 +511,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                         }
                                     }
                                 },
-                                onQuestionHeight = if (index == lastOwnerIndex) { h -> answerRoom.ownerBubbleHeightPx = h } else null,
+                                onQuestionHeight = onQuestionHeight,
                                 drawn = keepBottom,
                             )
                         }
@@ -779,9 +791,6 @@ private fun gapBetween(above: Line, line: Line, model: ThreadModel) = remember(l
     }
 }.value ?: LocalDesign.current[DesignBasic.TurnGap].dp
 
-/** Where the oldest unread words start, against what he sees. */
-private enum class UnreadStart { Above, OnScreen, Elsewhere }
-
 /** More than a screen above the newest words. */
 private val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding }
 
@@ -870,10 +879,25 @@ private val LazyListLayoutInfo.belowPx: Int
 private val LazyListState.isAtBottom: Boolean
     get() = layoutInfo.run { (visibleItemsInfo.isEmpty() || visibleItemsInfo.last().index == totalItemsCount - 1) && belowPx <= NEAR_PX }
 
-/** Non-state holder updated in the layout phase so answer room causes zero recompositions per frame. */
+/** Non-state holder updated during measure so answer room runs with zero recompositions and zero `layoutInfo` reads. */
 internal class AnswerRoomTracker {
     var ownerBubbleHeightPx: Int = 0
     var hasRoom: Boolean = false
+    private val rowHeights = HashMap<Int, Int>()
+
+    fun recordRowHeight(index: Int, height: Int) {
+        rowHeights[index] = height
+    }
+
+    /** Total measured height between the bottom of the owner bubble at [ownerIndex] and the top of [lastIndex]. */
+    fun belowBubbleBeforeLast(ownerIndex: Int, lastIndex: Int): Int {
+        if (ownerIndex >= lastIndex) return 0
+        var total = ((rowHeights[ownerIndex] ?: 0) - ownerBubbleHeightPx).coerceAtLeast(0)
+        for (i in (ownerIndex + 1) until lastIndex) {
+            total += rowHeights[i] ?: 0
+        }
+        return total
+    }
 }
 
 internal fun Modifier.reportHeight(onHeight: ((Int) -> Unit)?): Modifier =
@@ -883,13 +907,10 @@ internal fun Modifier.reportHeight(onHeight: ((Int) -> Unit)?): Modifier =
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
 
-/** Extends the trailing row in the layout phase so the last owner bubble's bottom sits [sentEndInset] below the top of
- * [viewportHeight] while the answer fits; zero extra height once the content below the bubble fills the screen. */
+/** Extends the trailing row in the layout phase using tracker-recorded row heights (no `layoutInfo` snapshot reads). */
 internal fun Modifier.answerRoom(
-    isSameItemAsOwner: Boolean,
-    ownerListIndex: Int,
-    lastListIndex: Int,
-    list: LazyListState,
+    ownerIndex: Int,
+    lastIndex: Int,
     tracker: AnswerRoomTracker,
     viewportHeight: () -> Int,
     sentEndInset: () -> Int,
@@ -897,47 +918,25 @@ internal fun Modifier.answerRoom(
 ): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val v = viewportHeight()
-    val p = sentEndInset()
     val finalHeight = if (v <= 0) {
         tracker.hasRoom = false
         placeable.height
-    } else if (isSameItemAsOwner) {
-        val belowBubble = (placeable.height - tracker.ownerBubbleHeightPx).coerceAtLeast(0)
+    } else {
+        val belowInLast = if (ownerIndex == lastIndex) {
+            (placeable.height - tracker.ownerBubbleHeightPx).coerceAtLeast(0)
+        } else {
+            placeable.height
+        }
         val h = ThreadAnswerRoom.itemHeight(
             naturalItemHeight = placeable.height,
-            belowBubbleInLastItem = belowBubble,
-            belowBubbleBeforeLast = 0,
+            belowBubbleInLastItem = belowInLast,
+            belowBubbleBeforeLast = tracker.belowBubbleBeforeLast(ownerIndex, lastIndex),
             viewportHeight = v,
-            sentEndInset = p,
+            sentEndInset = sentEndInset(),
             bottomEdge = bottomEdge,
         )
         tracker.hasRoom = h > placeable.height
         h
-    } else {
-        val shown = list.layoutInfo.visibleItemsInfo
-        val ownerInfo = shown.firstOrNull { it.index == ownerListIndex }
-        val lastInfo = shown.firstOrNull { it.index == lastListIndex }
-        if (ownerInfo == null) {
-            // Owner bubble already scrolled above the viewport: rows under it exceed the screen.
-            tracker.hasRoom = false
-            placeable.height
-        } else {
-            val beforeLast = if (lastInfo != null) {
-                (lastInfo.offset - ownerInfo.offset - tracker.ownerBubbleHeightPx).coerceAtLeast(0)
-            } else {
-                (ownerInfo.size - tracker.ownerBubbleHeightPx).coerceAtLeast(0)
-            }
-            val h = ThreadAnswerRoom.itemHeight(
-                naturalItemHeight = placeable.height,
-                belowBubbleInLastItem = placeable.height,
-                belowBubbleBeforeLast = beforeLast,
-                viewportHeight = v,
-                sentEndInset = p,
-                bottomEdge = bottomEdge,
-            )
-            tracker.hasRoom = h > placeable.height
-            h
-        }
     }
     layout(placeable.width, finalHeight.coerceIn(constraints.minHeight, constraints.maxHeight)) {
         placeable.place(0, 0)

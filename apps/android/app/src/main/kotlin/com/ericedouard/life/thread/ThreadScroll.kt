@@ -19,17 +19,6 @@ object ThreadAnswerRoom {
     /** Distance below the visible top where the last owner bubble's bottom edge rests (one-line bubble + top gap). */
     const val SENT_END_INSET_DP: Float = 68f
 
-    /** Whole-content form: `max(naturalHeight, sentBubbleEnd + viewportHeight - sentEndInset)`. */
-    fun contentHeight(
-        naturalHeight: Int,
-        sentBubbleEnd: Int?,
-        viewportHeight: Int,
-        sentEndInset: Int,
-    ): Int {
-        if (sentBubbleEnd == null || viewportHeight <= 0) return naturalHeight
-        return maxOf(naturalHeight, sentBubbleEnd + viewportHeight - sentEndInset)
-    }
-
     /** Trailing-item form for `LazyColumn`: returns `naturalItemHeight` plus any remaining room needed below the last
      * owner bubble so its bottom sits [sentEndInset] below the visible top when scrolled to the bottom. */
     fun itemHeight(
@@ -44,15 +33,23 @@ object ThreadAnswerRoom {
         val roomNeeded = viewportHeight - bottomEdge - sentEndInset - belowBubbleBeforeLast - belowBubbleInLastItem
         return if (roomNeeded > 0) naturalItemHeight + roomNeeded else naturalItemHeight
     }
+}
 
-    fun hasRoom(
-        naturalHeight: Int,
-        sentBubbleEnd: Int?,
-        viewportHeight: Int,
-        sentEndInset: Int,
-    ): Boolean {
-        if (sentBubbleEnd == null || viewportHeight <= 0) return false
-        return sentBubbleEnd + viewportHeight - sentEndInset > naturalHeight
+/** Where the oldest unread answer starts, against what he sees. */
+internal enum class UnreadStart { Above, OnScreen, Elsewhere }
+
+/** Visibility of an unread row, counting from Life's answer start ([answerOffsetInRow]) when the row holds his bubble. */
+internal fun unreadStartOf(
+    rowOffset: Int,
+    answerOffsetInRow: Int,
+    viewportBottom: Int,
+    slack: Int,
+): UnreadStart {
+    val answerTop = rowOffset + answerOffsetInRow
+    return when {
+        answerTop < -slack -> UnreadStart.Above
+        answerTop < viewportBottom -> UnreadStart.OnScreen
+        else -> UnreadStart.Elsewhere
     }
 }
 
