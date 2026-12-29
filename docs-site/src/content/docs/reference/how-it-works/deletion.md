@@ -4,6 +4,7 @@ description: "Hides what the owner deletes everywhere in Life, by adding one rec
 code:
   - apps/server/src/core/settings.ts
   - apps/server/src/host/acts/deletion-door.ts
+  - apps/server/src/host/acts/pending-deletions.ts
   - apps/server/src/host/backups/backup.ts
   - apps/server/src/host/http/tools/memory-correction-tools.ts
   - apps/server/src/host/processes/archive.ts

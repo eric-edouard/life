@@ -3,6 +3,7 @@ title: Memory deletion
 description: How Life records a memory deletion, filters it on read, and leaves source copies unchanged.
 code:
   - apps/server/src/host/acts/deletion-door.ts
+  - apps/server/src/host/acts/pending-deletions.ts
   - apps/server/src/host/http/tools/memory-correction-tools.ts
   - apps/server/src/memory/corrections/deletions.ts
   - apps/server/src/memory/delete-from-memory.ts

@@ -31,7 +31,7 @@ You talk to Life in one running conversation on your iPhone, Android phone or Ma
 ## Follow up and stop
 
 - Send another message while Life is working to add to your question.
-- On iPhone, hold **Send** and choose **Queue** to send a message after the current answer.
+- On iPhone and Android, hold **Send** and choose **Queue** to send a follow-up message after the current answer. Queued messages survive app restarts.
 - Ask for parts in order, such as one result first and another after it, and each part appears as soon as it is ready.
 - Tap **Stop** to end the answer.
 - Answers can include places, photos, link cards, contacts to call, questions you answer with a tap, decision cards, a list of what Life changed, and interactive visuals.
