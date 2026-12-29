@@ -127,7 +127,7 @@ and [reported status](../apps/server/src/host/status/setup-steps.ts) before coun
 
 Check [iPhone order](../apps/ios/LifeWire/Sources/LifeWire/SetupPage.swift), [eligibility](../apps/ios/Kit/Sources/LifeOnboarding/SetupWalk.swift),
 [entry](../apps/ios/Life/Settings/PairingCard.swift), [permission controls](../apps/ios/Life/Onboarding/Day/DayPhonePages.swift),
-[microphone status](../apps/ios/Kit/Sources/LifeOnboarding/PhonePermission.swift) and [privacy](../apps/ios/Life/Onboarding/Day/VoiceAndChatsPages.swift)
+[microphone status](../apps/ios/Kit/Sources/LifeOnboarding/PhonePermission.swift) and [privacy](../apps/ios/Life/Onboarding/Day/DayRecordingPrivacy.swift)
 against [Android order](../apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/SetupPage.kt),
 [eligibility](../apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/SetupWalk.kt)
 and [entry](../apps/android/app/src/main/kotlin/com/ericedouard/life/onboarding/SetupScreen.kt).

@@ -27,7 +27,7 @@ extension Setup {
         if let found, found.isEmpty, step == .backup, explicit == nil, !isRecoveringKey,
             backupKey == nil, !isKeyUnread, backupRepository == nil, !startingBackup, !isBackupInFlight
         {
-            advance()
+            if backingIntoBackup { back() } else { advance() }
         }
     }
 

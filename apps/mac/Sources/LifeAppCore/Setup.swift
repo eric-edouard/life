@@ -63,9 +63,7 @@ public final class Setup {
         guard info.started else { return nil }
         if let key = unsavedKeyPage(info) { return key }
         if info.phonePaired { return nil }
-        if !defaults.bool(forKey: reachedEnd), let kept = savedStep(in: defaults),
-            kept != .computer, kept != .permissions
-        {
+        if !defaults.bool(forKey: reachedEnd), let kept = savedStep(in: defaults) {
             return kept
         }
         return .pair
@@ -359,6 +357,7 @@ public final class Setup {
     var inSourceFlow = false
     /// Where to return after finishing a Permissions detour opened from Sources (first-run or explicit Connect apps).
     var permissionReturnOrigin: PermissionReturnOrigin?
+    var backingIntoBackup = false
     var current: SetupStep
     private var polling: Task<Void, Never>?
 
@@ -1061,12 +1060,14 @@ public final class Setup {
 
     private func move(_ by: Int) {
         if let next = SetupStep.moved(from: step, by: by, live: live) {
+            backingIntoBackup = by < 0 && next == .backup
             explicit = nil
             keep(next)
         }
     }
 
     func keep(_ step: SetupStep) {
+        if step != .backup { backingIntoBackup = false }
         if step != .permissions {
             cancelSettingsReturn()
         } else {

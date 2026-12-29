@@ -210,6 +210,12 @@ import Wire
         #expect(setup.step == .messaging && setup.closingState == nil)
         #expect(Setup.startPage(replay.info, in: replay.defaults) == .messaging)
 
+        for saved in ["computer", "permissions"] {
+            replay.defaults.set(saved, forKey: Setup.keptStep)
+            setup.openPage(nil)
+            #expect(setup.step != .pair)
+        }
+
         // Upgraded started install with no cursor preserves prior behavior without replaying Apps.
         replay.defaults.removeObject(forKey: Setup.keptStep)
         #expect(Setup.startPage(replay.info, in: replay.defaults) == .pair)
@@ -295,6 +301,17 @@ import Wire
         #expect(previous != .backup)
         s1.back()
         #expect(s1.step == previous)
+
+        // On restart at Pair the folder list is unknown until Back opens Backup.
+        firstRun.defaults.set("pair", forKey: Setup.keptStep)
+        let restarted = firstRun.setup()
+        defer { restarted.pause() }
+        await restarted.refresh()
+        #expect(restarted.step == .pair)
+        restarted.back()
+        #expect(restarted.step == .backup)
+        await restarted.readFolders()
+        #expect(restarted.step == previous)
 
         // Settings explicit Backup keeps empty state.
         s1.openPage("backup")

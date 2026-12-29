@@ -4217,6 +4217,8 @@ test.skipIf(!browser)(
       await page.reload();
       await page.locator("[data-skip-sources]").click();
       await page.locator(".foot [data-pair-later]").waitFor();
+      await page.reload();
+      await page.locator(".foot [data-pair-later]").waitFor();
       await page.locator("#back").click();
       await passMessaging(page);
       await page.locator(".foot [data-pair-later]").waitFor();
@@ -4258,19 +4260,21 @@ test.skipIf(!browser)(
   15000
 );
 
-for (const standalone of [true, false]) {
+for (const cursor of ["sources", "backup", "recovery"]) {
+  const standalone = cursor !== "recovery";
   test.skipIf(!browser)(
     standalone
-      ? "Standalone backup keeps an unfinished Apps cursor"
+      ? `Standalone backup resumes from ${cursor}`
       : "Restart during first-run key recovery continues to Pair",
     async () => {
       if (!browser) return;
       const page = await newSetupPage(
         browser,
         undefined,
-        standalone ? "sources" : "backup"
+        standalone ? cursor : "backup"
       );
       let pending = !standalone;
+      let verified = false;
       try {
         page.setDefaultTimeout(4500);
         await page.route("**/app", (route) =>
@@ -4296,7 +4300,11 @@ for (const standalone of [true, false]) {
             if (args[1] === "start") pending = true;
             if (args[1] === "start" || args[1] === "unsaved-key")
               out = "sample-recovery-key";
-            if (args[1] === "key-saved") pending = false;
+            if (args[1] === "key-saved") {
+              pending = false;
+              verified = true;
+            }
+            if (args[1] === "check") out = JSON.stringify({ ready: verified });
           }
           return route.fulfill({ body: out + "\nexit: 0" });
         });
@@ -4312,7 +4320,13 @@ for (const standalone of [true, false]) {
         if (standalone) {
           await page.locator("#go", { hasText: "Show Life" }).waitFor();
           await page.goto(setup.url);
-          await page.locator("[data-skip-sources]").waitFor();
+          await page
+            .locator(
+              cursor === "sources"
+                ? "[data-skip-sources]"
+                : ".foot [data-pair-later]"
+            )
+            .waitFor();
         } else {
           await page.locator(".foot [data-pair-later]").waitFor();
         }

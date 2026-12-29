@@ -491,7 +491,7 @@ function go(by) {
   } else if (S.current === "pair") {
     enterPair(S.app);
   } else if (S.current === "backup") {
-    actions.readFolders();
+    actions.readFolders(false, by);
   } else if (S.current === "far") {
     startFarTimer();
   }

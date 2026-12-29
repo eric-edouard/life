@@ -360,7 +360,7 @@ export function createSetupActions(rawCtx) {
 
   /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him.
    * @param {boolean} [isQuiet] looked for again by itself: the page keeps what it says until a folder shows. */
-  async function readFolders(isQuiet = false) {
+  async function readFolders(isQuiet = false, direction = 1) {
     if (isBackupSet(S) || S.app?.backupKeyUnsaved === true) return;
     if (isQuiet && pageNow() - foldersReadAt < FOLDERS_AGAIN_MS) {
       return;
@@ -403,8 +403,8 @@ export function createSetupActions(rawCtx) {
       !isKeyUnread(S) &&
       (S.backupKey ?? "") === ""
     ) {
-      // Confirmed absence of cloud folders skips Backup automatically on first run.
-      go(1);
+      // Preserve Back even on the first folder check after a restart.
+      go(direction);
       return;
     }
     draw();

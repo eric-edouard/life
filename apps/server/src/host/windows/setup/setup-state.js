@@ -418,19 +418,16 @@ export function stepNow() {
     return "backup";
   }
   const all = live();
-  /** @type {string} */
-  let candidate;
-  if (
-    S.explicitStep !== "" &&
-    S.current === S.explicitStep &&
-    all.includes(S.explicitStep)
-  ) {
-    candidate = S.explicitStep;
-  } else {
-    const at = all.indexOf(S.current);
-    candidate = at !== -1 ? S.current : (all[0] ?? "pair");
-  }
-  return candidate;
+  if (all.includes(S.current)) return S.current;
+  // A separate visit can finish the saved page. Resume forward, as on Mac.
+  const at = FIRST_RUN_STEPS.indexOf(S.current);
+  return (
+    (at >= 0
+      ? FIRST_RUN_STEPS.slice(at + 1).find((id) => all.includes(id))
+      : undefined) ??
+    all[0] ??
+    "pair"
+  );
 }
 
 /** Whether the foot's one answer can't be pressed: one runs, Life stopped answering (closing the finished page needs no
