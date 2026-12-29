@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,14 +65,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.livevoice.LiveVoiceVoice
 import com.ericedouard.life.livevoice.readLiveVoiceSample
 import com.ericedouard.life.livevoice.readLiveVoiceVoices
-import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
@@ -94,7 +91,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Lists installed plugins from `read_settings.plugins`, each with its symbol, accent, and status. */
@@ -282,101 +278,53 @@ internal fun PluginDetailRows(
     }
 }
 
-/** Full-page voice picker for `SettingControl.Kind.Voice`: language button, horizontal filter chips, and LazyColumn up to 2,150+ voices. */
+/** The languages the picker filters by, how many voices each has, and a tick on the chosen one. */
 @Composable
-internal fun PluginVoicePickerPage(
-    app: App,
-    pluginId: String,
-    settingKey: String,
+internal fun PluginVoiceLanguageRows(
+    options: List<VoiceLanguageOption>,
+    selectedCode: String?,
+    padding: PaddingValues,
+    onPick: (String?) -> Unit,
 ) {
-    val model = app.store.settingsModel
-    WhileInFront { model.refresh() }
-    val view = model.view
-    val setting = view?.setting(settingKey)
-    val titleText = setting?.label ?: "Voice"
-
-    PageFrame(app, titleText, field = { AskForChange(app, SettingsAsk.home) }) { padding ->
-        if (view == null) {
-            SettingsColumn(padding) {
-                val problem = model.problem
-                Said(problem ?: "One moment", isProblem = problem != null)
-                if (problem != null) TryAgain(app, "Try again")
-            }
-        } else {
-            PluginVoicePickerBody(
-                view = view,
-                pluginId = pluginId,
-                settingKey = settingKey,
-                model = model,
-                api = app.store::api,
-                contentPadding = padding,
-                onOpenLanguages = { options, currentLanguage ->
-                    app.pages.open(
-                        PluginVoiceLanguagePage(
-                            options = options,
-                            selectedCode = currentLanguage,
-                            onPick = { picked ->
-                                PluginVoiceCache.setFilter(pluginId, VoiceFilter(language = picked))
-                                app.pages.back()
-                            },
-                        ),
-                    )
-                },
-            )
-        }
-    }
-}
-
-/** Language selection subpage opened from the voice picker's top language button. */
-internal class PluginVoiceLanguagePage(
-    private val options: List<VoiceLanguageOption>,
-    private val selectedCode: String?,
-    private val onPick: (String?) -> Unit,
-) : SettingsPlace {
-    @Composable
-    override fun Content(app: App) {
-        val brand = Brand.current
-        PageFrame(app, "Language") { padding ->
-            Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
-                LazyColumn(
-                    modifier = Modifier.widthIn(max = READING_WIDTH).fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = padding.calculateTopPadding() + 8.dp,
-                        bottom = padding.calculateBottomPadding() + 24.dp,
-                    ),
+    val brand = Brand.current
+    Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = READING_WIDTH).fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+        ) {
+            items(options, key = { it.code ?: "__any__" }) { option ->
+                val isChosen = option.code == selectedCode
+                val rowSemantics = Modifier.semantics(mergeDescendants = true) { selected = isChosen }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .clickable(role = Role.Button) { onPick(option.code) }
+                        .then(rowSemantics)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(options, key = { it.code ?: "__any__" }) { option ->
-                        val isChosen = option.code == selectedCode
-                        val rowSemantics = Modifier.semantics(mergeDescendants = true) { selected = isChosen }
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 54.dp)
-                                .clickable(role = Role.Button) { onPick(option.code) }
-                                .then(rowSemantics)
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                BasicText(
-                                    option.name,
-                                    style = body(brand.ink).copy(fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal),
-                                )
-                                option.subtitle?.let { sub ->
-                                    BasicText(sub, style = small(brand.muted))
-                                }
-                            }
-                            BasicText(option.count.toString(), style = small(brand.muted))
-                            if (isChosen) {
-                                Icon(
-                                    painterResource(R.drawable.ic_tick),
-                                    contentDescription = "Selected",
-                                    tint = brand.ink,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(
+                            option.name,
+                            style = body(brand.ink).copy(fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal),
+                        )
+                        option.subtitle?.let { sub ->
+                            BasicText(sub, style = small(brand.muted))
                         }
+                    }
+                    BasicText(option.count.toString(), style = small(brand.muted))
+                    if (isChosen) {
+                        Icon(
+                            painterResource(R.drawable.ic_tick),
+                            contentDescription = "Selected",
+                            tint = brand.ink,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
@@ -385,7 +333,7 @@ internal class PluginVoiceLanguagePage(
 }
 
 @Composable
-private fun PluginVoicePickerBody(
+internal fun PluginVoicePickerBody(
     view: SettingsView,
     pluginId: String,
     settingKey: String,

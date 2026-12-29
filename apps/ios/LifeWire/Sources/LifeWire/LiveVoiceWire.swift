@@ -168,8 +168,8 @@ public struct LiveVoiceVoice: Codable, Equatable, Hashable, Sendable, Identifiab
         name = try c.decode(String.self, forKey: .name)
         detail = try c.decodeIfPresent(String.self, forKey: .detail)
         language = try c.decodeIfPresent(String.self, forKey: .language)
-        gender = (try? c.decodeIfPresent(String.self, forKey: .gender)).flatMap { $0.flatMap(Gender.init(rawValue:)) }
-        pitch = (try? c.decodeIfPresent(String.self, forKey: .pitch)).flatMap { $0.flatMap(Pitch.init(rawValue:)) }
+        gender = try c.decodeIfPresent(String.self, forKey: .gender).flatMap(Gender.init(rawValue:))
+        pitch = try c.decodeIfPresent(String.self, forKey: .pitch).flatMap(Pitch.init(rawValue:))
         place = try c.decodeIfPresent(String.self, forKey: .place)
         age = try c.decodeIfPresent(Int.self, forKey: .age)
     }

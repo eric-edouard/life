@@ -237,6 +237,63 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }
 
+/** Full-page voice picker for `SettingControl.Kind.Voice`: language button, horizontal filter chips, and LazyColumn up to 2,150+ voices. */
+@Composable
+internal fun PluginVoicePickerPage(
+    app: App,
+    pluginId: String,
+    settingKey: String,
+) {
+    val model = app.store.settingsModel
+    WhileInFront { model.refresh() }
+    val view = model.view
+    val setting = view?.setting(settingKey)
+    val titleText = setting?.label ?: "Voice"
+
+    PageFrame(app, titleText, field = { AskForChange(app, SettingsAsk.home) }) { padding ->
+        if (view == null) {
+            SettingsColumn(padding) {
+                val problem = model.problem
+                Said(problem ?: "One moment", isProblem = problem != null)
+                if (problem != null) TryAgain(app, "Try again")
+            }
+        } else {
+            PluginVoicePickerBody(
+                view = view,
+                pluginId = pluginId,
+                settingKey = settingKey,
+                model = model,
+                api = app.store::api,
+                contentPadding = padding,
+                onOpenLanguages = { options, currentLanguage ->
+                    app.pages.open(
+                        PluginVoiceLanguagePage(
+                            options = options,
+                            selectedCode = currentLanguage,
+                            onPick = { picked ->
+                                PluginVoiceCache.setFilter(pluginId, VoiceFilter(language = picked))
+                                app.pages.back()
+                            },
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** Language selection subpage opened from the voice picker's top language button. */
+internal class PluginVoiceLanguagePage(
+    private val options: List<VoiceLanguageOption>,
+    private val selectedCode: String?,
+    private val onPick: (String?) -> Unit,
+) : SettingsPlace {
+    @Composable
+    override fun Content(app: App) {
+        PageFrame(app, "Language") { padding -> PluginVoiceLanguageRows(options, selectedCode, padding, onPick) }
+    }
+}
+
 /** What the pages of connected Lives read and open, from the app. */
 @Composable
 internal fun livesScene(app: App): LivesScene {
