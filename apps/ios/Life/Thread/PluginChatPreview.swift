@@ -41,7 +41,7 @@
                                 context: .init(usedTokens: 42000, maxTokens: 100000)),
                             settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false, now: .now)
                         MainSessionPill(
-                            isExpanded: .constant(true), collapsedMaxWidth: 200, expandedWidth: 320, openRoom: 480,
+                            isExpanded: .constant(true), roomWidth: 352, openRoom: 480,
                             openModelSettings: {}
                         )
                         .pillSurface(
@@ -56,7 +56,8 @@
                             session: session,
                             initialAttachments: previewAttachments,
                             demoThumbnails: previewThumbnails,
-                            demoStartsTalking: state == "dictating" ? $startsTalking : nil
+                            demoStartsTalking: state == "dictating" ? $startsTalking : nil,
+                            demoOpensPill: state.hasSuffix("Open")
                         )
                         .environment(demoDoor ?? OutsideThreadDoor())
                         .onAppear {
@@ -77,7 +78,8 @@
         private var activeSession: PluginChatSession? { session ?? makeSession() }
 
         private func makeSession() -> PluginChatSession? {
-            guard let chat = try? JSONDecoder().decode(PluginChat.self, from: Data(json.utf8)) else { return nil }
+            let chat: PluginChat
+            do { chat = try JSONDecoder().decode(PluginChat.self, from: Data(json.utf8)) } catch { return nil }
             let created = PluginChatSession(chat, target: Self.previewTarget)
             switch state {
             case "typing":
@@ -143,7 +145,7 @@
             let missing =
                 state == "unavailable" || state == "unavailableEmpty"
                 ? #""This plugin is no longer available.""# : "null"
-            let isReplying = state == "stream" || state == "thinking" || state == "lookup"
+            let isReplying = ["stream", "thinking", "lookup", "budgetThinkingOpen"].contains(state)
             let stepJSON: String =
                 switch state {
                 case "lookup": #"{"verb":"Looking up","what":"Thursday calendar"}"#
@@ -172,16 +174,24 @@
             {
                 messages = []
             }
+            let budget =
+                state.hasPrefix("budgetLow")
+                ? #"{"fraction":0.02,"text":"$0.20 left"}"#
+                : state.hasPrefix("budget") ? #"{"fraction":0.75,"text":"$7.50 left"}"# : "null"
             return """
                 {"name":"Side chat","model":\(activeModel),"models":[\(models)],
                 "switches":{"continueConversation":true,"knowsSituation":true,"accessToLife":false},
                 "messages":[\(messages.joined(separator: ","))],"isReplying":\(isReplying),
-                "step":\(stepJSON),"deletion":\(deletion),"unavailable":\(missing)}
+                "step":\(stepJSON),"budget":\(budget),"deletion":\(deletion),"unavailable":\(missing)}
                 """
         }
     }
 
     #Preview("Pill") { PluginChatPreview(state: "pill") }
+    #Preview("Budget") { PluginChatPreview(state: "budget") }
+    #Preview("Budget Open") { PluginChatPreview(state: "budgetOpen") }
+    #Preview("Budget While Replying") { PluginChatPreview(state: "budgetThinkingOpen") }
+    #Preview("Budget Nearly Empty") { PluginChatPreview(state: "budgetLowOpen") }
     #Preview("Empty") { PluginChatPreview(state: "empty") }
     #Preview("Typing") { PluginChatPreview(state: "typing") }
     #Preview("Dictating") { PluginChatPreview(state: "dictating") }

@@ -47,25 +47,12 @@ struct MainSessionPillHost: ViewModifier {
             .overlay(alignment: .top) {
                 if isVisible {
                     ZStack(alignment: .top) {
-                        if isExpanded {
-                            Color.clear
-                                .contentShape(.rect)
-                                .ignoresSafeArea()
-                                .onTapGesture {
-                                    Motion.animate(Motion.toast) { isExpanded = false }
-                                }
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityLabel("Dismiss session details")
-                            // Escape, on a keyboard: only while the thread shows, where Back has nothing to close.
-                            Button("Close") { Motion.animate(Motion.toast) { isExpanded = false } }
-                                .keyboardShortcut(.cancelAction)
-                                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
-                        }
+                        // Only while the thread shows, where Escape's Back has nothing to close.
+                        OpeningPillDismissal(isExpanded: $isExpanded, label: "Dismiss session details")
 
                         MainSessionPill(
                             isExpanded: $isExpanded,
-                            collapsedMaxWidth: collapsedMaxWidth,
-                            expandedWidth: expandedWidth,
+                            roomWidth: containerFrame.width,
                             openRoom: openRoom,
                             barButton: barButton,
                             openModelSettings: { door.openSettings(.ai(.agents), zoom: .system) }
@@ -77,15 +64,6 @@ struct MainSessionPillHost: ViewModifier {
                     .ignoresSafeArea(.container, edges: .top)
                 }
             }
-    }
-
-    private var collapsedMaxWidth: CGFloat {
-        max(140, containerFrame.width - 136)
-    }
-
-    private var expandedWidth: CGFloat {
-        let available = containerFrame.width > 0 ? containerFrame.width - Metrics.Spacing.l * 2 : 320
-        return min(max(available, 220), 340)
     }
 
     /// The most the open pill takes, the field below in sight: past it the agents scroll, between Life's row and a plugin's.
@@ -125,8 +103,7 @@ struct MainSessionPill: View {
     private static let ringsShown = 3
 
     @Binding var isExpanded: Bool
-    let collapsedMaxWidth: CGFloat
-    let expandedWidth: CGFloat
+    let roomWidth: CGFloat
     let openRoom: CGFloat
     /// The height of the round buttons beside it, which two rows fill.
     var barButton = Metrics.tapTarget
@@ -189,7 +166,6 @@ struct MainSessionPill: View {
         _ model: MainSessionPillPresentation, work: AgentWorkNow?, isExpanded: Bool, isOutOfReach: Bool,
         plugin: PluginChatSession?, now: Date
     ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: isExpanded ? 28 : barButton / 2, style: .continuous)
         let appears = reduceMotion ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
         return Group {
             if isExpanded {
@@ -213,10 +189,7 @@ struct MainSessionPill: View {
                 .appears(Motion.fade)
             }
         }
-        .frame(width: isExpanded ? expandedWidth : nil)
-        .glassEffect(.bar.interactive(), in: shape)
-        .frame(maxWidth: isExpanded ? expandedWidth : collapsedMaxWidth)
-        .motion(Motion.toast, value: isExpanded)
+        .openingPillGlass(isExpanded: isExpanded, roomWidth: roomWidth, barButton: barButton)
         .motion(Motion.toast, value: work)
         .motion(Motion.standard, value: model.isCompacting)
         .haptic(.impact(weight: .light), trigger: work?.running.count ?? 0)

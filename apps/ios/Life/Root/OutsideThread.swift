@@ -204,6 +204,8 @@ extension OutsideThread: TabbedPage {
     private(set) var searchFocusAsks = 0
     /// His words carried from Search to Messaging's own field; it takes them and leaves nil.
     var chatSearchWords: String?
+    /// The side chat's own pill is open (`PluginChatPage`): it closes before the page asks to go, and Escape closes it alone.
+    var isPluginChatPillOpen = false
     /// Queued settings place waiting for the first settings read on Mac cold-start deep links.
     var pendingSettingsPlace: SettingsPlace?
     var settingsPath: [SettingsStep] {
@@ -287,6 +289,7 @@ extension OutsideThread: TabbedPage {
             session.asksBeforeLeaving
         else { return false }
         guard modals.isEmpty else { return true }
+        isPluginChatPillOpen = false
         self.open(
             .leavePluginChat(session) { [weak self] in
                 guard let self, lifePath.last?.id == top.id else { return }
