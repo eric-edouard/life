@@ -145,3 +145,25 @@ test("a move between platforms rebuilds both, and manual rehearsal needs no tag"
   expect(manual.code).toBe(0);
   expect(readFileSync(out, "utf8")).toContain("mac=true\nwindows=true");
 });
+
+test("a build for the owner's Mac alone builds nothing else", () => {
+  using dir = testWorkspace();
+  const out = join(dir.path, "output");
+  writeFileSync(out, "");
+  const { code } = execSyncResult(
+    [process.execPath, join(import.meta.dir, "release-platforms.ts")],
+    {
+      env: {
+        ...process.env,
+        GITHUB_EVENT_NAME: "workflow_dispatch",
+        GITHUB_OUTPUT: out,
+        GITHUB_SHA: "a".repeat(40),
+        MAC_ONLY: "true",
+      },
+    }
+  );
+  expect(code).toBe(0);
+  expect(readFileSync(out, "utf8")).toBe(
+    "previous=\nmac=true\nwindows=false\n"
+  );
+});

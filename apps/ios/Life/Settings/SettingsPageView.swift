@@ -96,6 +96,7 @@ struct SettingsPageView: View {
         case .computerSetup: ComputerSetupPage()
         case .messagingNetworks: MessagingNetworksPage()
         case .messagingNetwork(let source): MessagingNetworkPage(source: source)
+        case .messageNotifications: MessageNotificationsPage()
         case .chatFilters: ChatFiltersPage()
         case .agents: AgentsPage()
         case .connectionDetails: ConnectionDetailsPage()
@@ -118,7 +119,8 @@ extension SettingsPath {
         case .area(let area), .defaults(let area): area.ask
         case .more(let area): area.ask
         case .ai: .aiUsage
-        case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport): .interruptions
+        case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport), .messageNotifications:
+            .interruptions
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide,
             .speechToText, .recordingPrivacy, .newVoices:
             .pendant

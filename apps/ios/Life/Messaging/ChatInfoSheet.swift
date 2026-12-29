@@ -55,8 +55,32 @@ struct ChatInfoSheet: View {
     }
 
     private func content(_ chat: ChatPageChat, members: [ChatInfoContent.Member]) -> some View {
-        let personDefault = networkNotify(chat.networks.first)
+        let settings = settingsRead.value
+        let onNetworks = chat.networks.filter { MessageNotificationsState.isOn(for: $0, in: settings) }
+        let offNetworks = chat.networks.filter { !MessageNotificationsState.isOn(for: $0, in: settings) }
+        let hasMessagesOn = !onNetworks.isEmpty
+        let offNames = offNetworks.map(NetworkName.name).joined(separator: ", ")
+        let notifyDetail: String =
+            if offNetworks.isEmpty {
+                "Messages and drafts"
+            } else if onNetworks.isEmpty {
+                offNames.isEmpty ? "Drafts only" : "Drafts only. \(offNames) messages are off"
+            } else {
+                "Messages and drafts. \(offNames) messages are off"
+            }
+        let draftDefault = networkNotify(chat.networks.first)
+        let personDefault: ChatNotify = hasMessagesOn ? .on : draftDefault
         let person = person(of: chat)
+        let chatDefault: ChatNotify =
+            if hasMessagesOn {
+                if chat.isGroup {
+                    MessageNotificationsState.groupLevel(in: settings).chatNotify
+                } else {
+                    person?.notify ?? .on
+                }
+            } else {
+                person.map { $0.notify ?? draftDefault } ?? draftDefault
+            }
         let hidden = settingsRead.value?.hiddenInLife
         let chatHidden =
             target.chatRef.map {
@@ -93,8 +117,8 @@ struct ChatInfoSheet: View {
             surface: .page,
             receiptNote: messaging.isUnpairedToSend || life.isOutOfReach
                 ? nil : readReceiptNote(page.readReceiptSources),
-            marks: page.marks.map(shown), person: person,
-            chatDefault: person.map { $0.notify ?? personDefault } ?? personDefault, personDefault: personDefault,
+            marks: page.marks.map(shown), notifyDetail: notifyDetail, person: person,
+            chatDefault: chatDefault, personDefault: personDefault,
             isMarkable: !life.isOutOfReach, offWhy: OutOfReachNotice.of(life.reach).messagingWords,
             failure: failure, isHiddenInLife: chatHidden, isPersonHiddenInLife: personHidden,
             showsHidden: page.showsHidden,

@@ -294,7 +294,7 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     }
     const clientId = c.get("auth").clientId;
     writeSatelliteHeartbeat(clientId, parsed.data, nowOf(), statusFile);
-    // The helper updates itself to this version, and only while this host's own update checks are on.
+    // The helper updates itself to this version, from the feed set on that Mac, and only while this host's own update checks are on.
     return c.json(
       {
         ok: true,

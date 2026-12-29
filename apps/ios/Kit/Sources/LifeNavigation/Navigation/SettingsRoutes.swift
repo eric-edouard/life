@@ -89,6 +89,8 @@ public enum SettingsPath: Hashable, Sendable {
     /// The steps that finish at the computer, its permissions among them.
     case computerSetup
     case messagingNetworks
+    /// Per-network incoming message notifications and group notification default.
+    case messageNotifications
     /// One messaging network, by its source.
     case messagingNetwork(String)
     case chatFilters

@@ -356,4 +356,44 @@ struct HiddenInLifeWireTests {
             SettingsView.HiddenInLife.isChatTargetHidden(
                 personStillHidden, target: .chat(chatRef), loadedChat: staleLoadedChat))
     }
+
+    @Test func hiddenChatAndPersonHideChatMessageNotifications() {
+        let hidden = SettingsView.HiddenInLife(
+            people: [.init(ref: "person:birch", name: "Birch")],
+            chats: [.init(ref: "chat:whatsapp|hidden", name: "Secret", source: "whatsapp")]
+        )
+        let byChatRoute = NotificationRoute.chatMessage(
+            pushId: "0123456789abcdef", chatRef: "chat:whatsapp|hidden", life: nil, client: nil)
+        #expect(
+            hidden.hidesNotification(
+                route: byChatRoute, userInfo: [ChatMessageNotification.chatRefKey: "chat:whatsapp|hidden"]))
+
+        let personPayloadJSON = #"""
+            {
+              "pushId": "fedcba9876543210",
+              "chatRef": "chat:whatsapp|direct",
+              "source": "whatsapp",
+              "networkLabel": "WhatsApp",
+              "name": "Birch",
+              "person": "person:birch",
+              "isGroup": false,
+              "unreadNewCount": 1,
+              "canSend": true,
+              "isAlreadyRead": false,
+              "messages": []
+            }
+            """#
+        let byPersonRoute = NotificationRoute.chatMessage(
+            pushId: "fedcba9876543210", chatRef: "chat:whatsapp|direct", life: nil, client: nil)
+        #expect(
+            hidden.hidesNotification(
+                route: byPersonRoute,
+                userInfo: [ChatMessageNotification.userInfoKey: personPayloadJSON]))
+
+        let visibleRoute = NotificationRoute.chatMessage(
+            pushId: "aaaaaaaaaaaaaaaa", chatRef: "chat:whatsapp|public", life: nil, client: nil)
+        #expect(
+            !hidden.hidesNotification(
+                route: visibleRoute, userInfo: [ChatMessageNotification.chatRefKey: "chat:whatsapp|public"]))
+    }
 }

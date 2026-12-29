@@ -1002,6 +1002,11 @@ test("read_chat_notification: phone/Mac reads compact rich context by pushId or 
   const byPushId = notifSchema.parse(
     JSON.parse(byPushIdRes.content[0]?.text ?? "{}")
   );
+  expectWire(
+    "read_chat_notification",
+    byPushIdRes.content[0]?.text ?? "{}",
+    true
+  );
   expect(byPushId.chatRef).toBe(benRef);
   expect(byPushId.pushId).toBe(benPushId);
   expect(byPushId.name).toBe("Ben");

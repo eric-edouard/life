@@ -45,11 +45,49 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     }
 
     func didReceive(_ notification: UNNotification) {
+        let content = notification.request.content
+        let incomingLife = content.userInfo[OwnerRequestNotification.lifeKey] as? String
+        let incomingClient = content.userInfo[OwnerRequestNotification.pairingKey] as? String
+
+        // Live append for incoming chat messages only when the same chat & pairing are already shown.
+        if let chatPayload = ChatMessageNotification.payload(in: content.userInfo) {
+            if let existing = shown {
+                let existingPayload = ChatMessageNotification.payload(in: existing.content.userInfo)
+                guard existingPayload?.pushId == chatPayload.pushId,
+                    currentLife == incomingLife, currentClient == incomingClient
+                else { return }
+            }
+            shown = notification.request
+            currentLife = incomingLife
+            currentClient = incomingClient
+            currentRequest = nil
+            var actions: [UNNotificationAction] = []
+            if chatPayload.canSend { actions.append(ChatMessageNotification.replyAction) }
+            if !chatPayload.isAlreadyRead { actions.append(ChatMessageNotification.markReadAction) }
+            actions.append(ChatMessageNotification.muteAction)
+            extensionContext?.notificationActions = actions
+            var pictures: [String: CGImage] = [:]
+            if let id = chatPayload.chatPicture?.oneID,
+                let image = UIImage(contentsOfFile: Party.Picture.file(id, in: AppGroup.pictures).path)?.cgImage
+            {
+                pictures[id] = image
+            }
+            let view = NotificationChatMessageView(
+                payload: chatPayload,
+                openLife: { [weak self] in self?.extensionContext?.performNotificationDefaultAction() },
+                measured: { [weak self] in self?.updatePreferredHeight() }
+            )
+            .environment(\.facePictures, pictures)
+            card.rootView = AnyView(view)
+            lastMeasuredWidth = 0
+            updatePreferredHeight()
+            return
+        }
+
         guard shown == nil else { return }
         shown = notification.request
-        let content = notification.request.content
-        currentLife = content.userInfo[OwnerRequestNotification.lifeKey] as? String
-        currentClient = content.userInfo[OwnerRequestNotification.pairingKey] as? String
+        currentLife = incomingLife
+        currentClient = incomingClient
         let ownerRequest = OwnerRequestNotification.card(in: content.userInfo)
         currentRequest = ownerRequest
         // A draft-ready notification keeps no card: Send, Edit… and Later, its words its title and body.
@@ -121,7 +159,22 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         _ response: UNNotificationResponse,
         completionHandler completion: (UNNotificationContentExtensionResponseOption) -> Void
     ) {
-        guard let shown, OwnerRequestNotification.isSame(response.notification.request, as: shown) else {
+        guard let shown else {
+            completion(.doNotDismiss)
+            extensionContext?.performNotificationDefaultAction()
+            return
+        }
+        let incoming = response.notification.request
+        let isSameChat: Bool = {
+            guard let shownChat = ChatMessageNotification.payload(in: shown.content.userInfo),
+                let incomingChat = ChatMessageNotification.payload(in: incoming.content.userInfo)
+            else { return false }
+            let incomingLife = incoming.content.userInfo[OwnerRequestNotification.lifeKey] as? String
+            let incomingClient = incoming.content.userInfo[OwnerRequestNotification.pairingKey] as? String
+            return shownChat.pushId == incomingChat.pushId
+                && currentLife == incomingLife && currentClient == incomingClient
+        }()
+        guard isSameChat || OwnerRequestNotification.isSame(incoming, as: shown) else {
             completion(.doNotDismiss)
             extensionContext?.performNotificationDefaultAction()
             return

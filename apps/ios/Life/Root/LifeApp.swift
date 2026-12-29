@@ -256,6 +256,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return false }
             return !PairingStamp(life: origin, client: client).isMismatched(self.life.pairedLife)
         }
+        capture.notifier.handleChatAction = { [weak self] actionID, userText, userInfo in
+            await self?.life.handleChatNotificationAction(
+                actionID: actionID, userText: userText, userInfo: userInfo)
+        }
+        life.messaging.keepPollingOffTab = PhoneServices.usesLocalChatNotifications
+        if PhoneServices.usesLocalChatNotifications {
+            life.messaging.onNotifiedChats = { [weak self] facts in
+                await self?.life.postLocalChatNotifications(for: facts)
+            }
+            life.messaging.onReceiptsDismissed = { [weak self] facts in
+                await self?.life.dismissLocalChatNotificationsIfRead(for: facts)
+            }
+        }
         let sync = sync
         AppDependencyManager.shared.add(dependency: sync)
         let life = life
@@ -659,6 +672,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
     ) async -> UIBackgroundFetchResult {
+        if case .chatMessagesRemoved(let gone)? = NotificationRoute(userInfo: userInfo) {
+            life.reportPushEvent(kind: "other", outcome: "deleted")
+            await LifeStore.removeChatNotifications(named: gone)
+            if !sync.feed.pushTokenRegistered { PhoneServices.registerForPush(application) }
+            return .newData
+        }
         if case .removed(let gone)? = NotificationRoute(userInfo: userInfo) {
             life.reportPushEvent(kind: "other", outcome: "deleted")
             await LifeStore.removeNotifications(named: gone)
@@ -666,6 +685,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             await life.refreshItems(sparingResults: true)
             await syncRings()
             if !sync.feed.pushTokenRegistered { PhoneServices.registerForPush(application) }
+            return .newData
+        }
+        if userInfo["kind"] as? String == "chat.message" {
+            life.reportPushEvent(kind: "chat", outcome: "received")
             return .newData
         }
         // An answer of Life's may have set or moved a reminder.

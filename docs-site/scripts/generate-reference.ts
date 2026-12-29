@@ -234,7 +234,7 @@ function generatePluginApi(): string {
     "",
     "| Direction | Message | Meaning and limits |",
     "| --- | --- | --- |",
-    "| Life asks | `liveVoice.start` `{ conversation, instructions, names, greets }` | Starts the provider session. Returns `{ speed }` (`0.7` to `1.5`, applied by the phone or Mac during playback) once ready to listen. Timeout: 20 s. |",
+    "| Life asks | `liveVoice.start` `{ conversation, instructions, names, greets }` | Starts the provider session. Returns `{ speed }` (`0.7` to `1.5`, applied by the phone or Mac during playback) once ready to listen. Timeout: 14 s. |",
     "| Life tells | `liveVoice.hear` `{ conversation, pcm }` | Notification (no `id`). 16 kHz mono PCM from the owner's microphone. Stdin write bounded at 2 s; stalling ends the conversation (`failed`). |",
     "| Life tells | `liveVoice.read` `{ conversation, text }` | Notification (no `id`). Words typed by the owner while the conversation is active. Stdin write bounded at 2 s. |",
     "| Life tells | `liveVoice.end` `{ conversation }` | Notification (no `id`). Close the provider connection immediately. |",

@@ -10,7 +10,7 @@ import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isObject } from "../../core/settings-schema";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-import { readCurrentSituation } from "../../memory/pages/situation-reads";
+import { readOwnerSituationNow } from "../../memory/pages/situation-reads";
 import { readPeople } from "../../memory/people/read-people";
 import { localTime } from "../../memory/time/zone-store";
 import { briefText } from "../../models/prompt-parts";
@@ -55,6 +55,8 @@ const CHECK_MS = 1_000;
 const NO_INPUT_MS = 10_000;
 const IDLE_WORD_MS = 5 * 60_000;
 const START_TIMEOUT_MS = 14_000;
+/** About two minutes of sound a phone has not read yet: past it the link is stalled. */
+const MAX_UNREAD_BYTES = 8 * 1024 * 1024;
 const INPUT_WRITE_TIMEOUT_MS = 2_000;
 const CONTEXT_TIMEOUT_MS = 1_500;
 const SAMPLE_TIMEOUT_MS = 15_000;
@@ -98,6 +100,7 @@ export interface LiveVoiceDeps {
   inputWriteTimeoutMs?: number;
   isOpenDraftCard?: (id: string) => boolean;
   isPaired?: (clientId: string) => boolean;
+  maxUnreadBytes?: number;
   noInputMs?: number;
   pluginsDir?: string;
   readContext?: () => Promise<LiveVoiceContext>;
@@ -259,18 +262,15 @@ function startFailureMessageOf(error: unknown): string {
   return "Could not start the voice conversation.";
 }
 
-async function defaultReadContext(): Promise<LiveVoiceContext> {
-  let basePrompt: string;
-  try {
-    basePrompt = briefText(LIVE_VOICE_PROMPT);
-  } catch {
-    basePrompt =
-      "You are the voice of Life. Pass every question or request to ask_life. Never invent answers.";
-  }
-
+/** What a voice is told when a conversation starts: its prompt, then what it may know of him (SECURITY.md). */
+export async function readLiveVoiceContext(): Promise<LiveVoiceContext> {
+  const basePrompt = briefText(LIVE_VOICE_PROMPT);
+  // The page alone: `readCurrentSituation` adds his sleep records, which never go to a voice provider.
+  const readSituation = async () =>
+    await Promise.resolve(readOwnerSituationNow());
   const [conversation, situation, people] = await Promise.all([
     withTimeout(readLifeConversation({}), CONTEXT_TIMEOUT_MS),
-    withTimeout(readCurrentSituation(), CONTEXT_TIMEOUT_MS),
+    withTimeout(readSituation(), CONTEXT_TIMEOUT_MS),
     withTimeout(readPeople(), CONTEXT_TIMEOUT_MS),
   ]);
 
@@ -285,11 +285,9 @@ async function defaultReadContext(): Promise<LiveVoiceContext> {
     infoParts.push(`Current date and time: ${clock().toISOString()}`);
   }
 
-  if (situation?.text !== undefined && situation.text.trim().length > 0) {
-    const summary = extractSituationSections(situation.text);
-    if (summary.length > 0) {
-      infoParts.push(`Current situation (Now and Coming up):\n${summary}`);
-    }
+  const summary = extractSituationSections(situation?.text ?? "");
+  if (summary.length > 0) {
+    infoParts.push(`Current situation (Now and Coming up):\n${summary}`);
   }
 
   if (conversation !== undefined && "items" in conversation) {
@@ -397,6 +395,7 @@ export function createLiveVoiceManager(
   const checkMs = deps.checkMs ?? CHECK_MS;
   const noInputMs = deps.noInputMs ?? NO_INPUT_MS;
   const idleWordMs = deps.idleWordMs ?? IDLE_WORD_MS;
+  const maxUnreadBytes = deps.maxUnreadBytes ?? MAX_UNREAD_BYTES;
   const startTimeoutMs = deps.startTimeoutMs ?? START_TIMEOUT_MS;
   const inputWriteTimeoutMs =
     deps.inputWriteTimeoutMs ?? INPUT_WRITE_TIMEOUT_MS;
@@ -405,7 +404,7 @@ export function createLiveVoiceManager(
   const secretsDir = deps.secretsDir;
   const isPaired = deps.isPaired ?? isPairedClient;
   const isOpenDraftCard = deps.isOpenDraftCard ?? defaultIsOpenDraftCard;
-  const readContext = deps.readContext ?? defaultReadContext;
+  const readContext = deps.readContext ?? readLiveVoiceContext;
   const askLife =
     deps.askLife ??
     (async (
@@ -444,6 +443,7 @@ export function createLiveVoiceManager(
     const encoder = new TextEncoder();
     let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
     let isEnded = false;
+    const hasEnded = () => isEnded;
     let isReady = false;
     const preReadyNotifications: { method: string; params: unknown }[] = [];
     let proc: LiveVoiceProcessHandle | undefined;
@@ -457,6 +457,10 @@ export function createLiveVoiceManager(
 
     const emit = (event: LiveVoiceEvent) => {
       if (isEnded || controller === undefined) return;
+      if ((controller.desiredSize ?? 1) <= 0) {
+        finish("failed", "The connection is too slow to talk.");
+        return;
+      }
       try {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       } catch {
@@ -548,15 +552,18 @@ export function createLiveVoiceManager(
     };
     active = session;
 
-    const body = new ReadableStream<Uint8Array>({
-      cancel() {
-        finish("owner");
+    const body = new ReadableStream<Uint8Array>(
+      {
+        cancel() {
+          finish("owner");
+        },
+        start(ctrl) {
+          controller = ctrl;
+          void runConversation();
+        },
       },
-      start(ctrl) {
-        controller = ctrl;
-        void runConversation();
-      },
-    });
+      new ByteLengthQueuingStrategy({ highWaterMark: maxUnreadBytes })
+    );
 
     async function runConversation(): Promise<void> {
       const target = resolveActivePlugin(pluginsDir, dataRoot, secretsDir);
@@ -566,6 +573,29 @@ export function createLiveVoiceManager(
       }
       const expectedPluginId = target.manifest.id;
       const expectedInstallId = target.installId;
+
+      /** Why this conversation may no longer run, or undefined while it may. */
+      const revokedReason = (): LiveVoiceEndReason | undefined => {
+        if (
+          (auth.expiresAt !== undefined &&
+            clock().getTime() >= auth.expiresAt * 1000) ||
+          !isPaired(auth.clientId)
+        ) {
+          return "owner";
+        }
+        const current = findEnabledLiveVoicePlugin(pluginsDir);
+        return current?.id === expectedPluginId &&
+          current.installId === expectedInstallId
+          ? undefined
+          : "off";
+      };
+
+      /** Switching a plugin off stops its process first: that is his act, not a failure. */
+      const failOrOff = (message: string): void => {
+        const revoked = revokedReason();
+        if (revoked === undefined) finish("failed", message);
+        else finish(revoked);
+      };
 
       const onAskLife = async (rawParams: unknown): Promise<unknown> => {
         if (isEnded) {
@@ -681,7 +711,7 @@ export function createLiveVoiceManager(
 
       const onExit = (): void => {
         if (!isEnded) {
-          finish("failed", "Voice plugin exited unexpectedly.");
+          failOrOff("Voice plugin exited unexpectedly.");
         }
       };
 
@@ -725,6 +755,12 @@ export function createLiveVoiceManager(
           },
           startTimeoutMs
         );
+        if (hasEnded()) return;
+        const revokedAtStart = revokedReason();
+        if (revokedAtStart !== undefined) {
+          finish(revokedAtStart);
+          return;
+        }
         const started = StartResultSchema.parse(rawStart);
         lastInputAt = clock().getTime();
         lastActivityAt = clock().getTime();
@@ -734,6 +770,8 @@ export function createLiveVoiceManager(
           handleNotification(buffered.method, buffered.params);
         }
         preReadyNotifications.length = 0;
+        // A buffered line may have ended it: `isEnded` changes inside the calls above.
+        if (hasEnded()) return;
 
         aliveTimer = setInterval(() => {
           emit({ kind: "alive" });
@@ -743,19 +781,9 @@ export function createLiveVoiceManager(
         checkTimer = setInterval(() => {
           if (isEnded) return;
           const nowMs = clock().getTime();
-          if (
-            (auth.expiresAt !== undefined && nowMs >= auth.expiresAt * 1000) ||
-            !isPaired(auth.clientId)
-          ) {
-            finish("owner");
-            return;
-          }
-          const current = findEnabledLiveVoicePlugin(pluginsDir);
-          if (
-            current?.id !== expectedPluginId ||
-            current.installId !== expectedInstallId
-          ) {
-            finish("off");
+          const revoked = revokedReason();
+          if (revoked !== undefined) {
+            finish(revoked);
             return;
           }
           if (nowMs - lastInputAt >= noInputMs) {
@@ -772,7 +800,7 @@ export function createLiveVoiceManager(
           conversation: id,
           reason: error instanceof Error ? error.message : String(error),
         });
-        finish("failed", startFailureMessageOf(error));
+        failOrOff(startFailureMessageOf(error));
       }
     }
 

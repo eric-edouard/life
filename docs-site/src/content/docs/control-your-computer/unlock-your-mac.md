@@ -24,7 +24,7 @@ Life does not test the password when you save it. The first unlock shows whether
 ## Unlock your Mac
 
 1. Open **Settings**, **Computer** while your Mac is awake and locked.
-2. Tap **Unlock** (on Android, **Unlock now**) and pass biometrics.
+2. Tap **Unlock** and pass biometrics.
 3. Your phone encrypts the password with a one-time key from your Mac. Life then types it into the lock screen.
 
 You can also tap **Unlock** from the screen viewer when your Mac is locked.

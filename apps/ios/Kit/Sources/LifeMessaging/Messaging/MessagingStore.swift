@@ -441,15 +441,22 @@ public final class MessagingStore {
         }
     }
 
-    /// On screen, poll on Messaging or refresh the badge on Life. Stop both in the background.
+    /// Keep `chat.changed` polling active off-tab and in background (Mac app, which receives no APNs).
+    public var keepPollingOffTab = false
+    /// Called when `chat.changed` delivers server-filtered `notify` facts (Mac Catalyst local notifications).
+    public var onNotifiedChats: (([ChatChanged]) async -> Void)?
+    /// Called when `chat.changed` delivers `receipt` or `marks` updates that may dismiss local Mac banners.
+    public var onReceiptsDismissed: (([ChatChanged]) async -> Void)?
+
+    /// On screen, poll on Messaging or refresh the badge on Life. Stop both in the background unless `keepPollingOffTab`.
     public func follow(_ visibility: LiveReadVisibility, tab: AppTab) {
         front = (visibility, tab)
         if !visibility.isOnScreen {
             prefetch?.cancel(); prefetch = nil
             event("background.budget", BackgroundBudgetMeter(.messaging).fields)
         }
-        let polls = visibility.isOnScreen && tab == .messaging
-        let badges = visibility.isOnScreen && tab != .messaging
+        let polls = keepPollingOffTab || (visibility.isOnScreen && tab == .messaging)
+        let badges = !keepPollingOffTab && visibility.isOnScreen && tab != .messaging
         if !polls {
             poll?.cancel()
             poll = nil
@@ -597,6 +604,16 @@ public final class MessagingStore {
 
     /// Typing stays local. Other changes refresh the list once per batch.
     func apply(_ facts: [ChatChanged]) async {
+        let notified = facts.filter { $0.notify != nil && $0.chat != nil }
+        if !notified.isEmpty, let onNotifiedChats {
+            Task { await onNotifiedChats(notified) }
+        }
+        let dismissals = facts.filter {
+            $0.chat != nil && ($0.changes.contains(.receipt) || $0.changes.contains(.marks))
+        }
+        if !dismissals.isEmpty, let onReceiptsDismissed {
+            Task { await onReceiptsDismissed(dismissals) }
+        }
         if facts.contains(where: { $0.changes.contains { ![.typing, .receipt, .networkReach].contains($0) } }) {
             prefetch?.cancel()
         }

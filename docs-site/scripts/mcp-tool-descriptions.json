@@ -109,7 +109,7 @@
   },
   "read_chat_notification": {
     "group": "Messages",
-    "summary": "Read compact message context for a chat notification by push id or chat ref."
+    "summary": "Read the sender, text and recent messages behind one incoming message notification on your phone or Mac."
   },
   "read_messaging_chat_page": {
     "group": "Messages",

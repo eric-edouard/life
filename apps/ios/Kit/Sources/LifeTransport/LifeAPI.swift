@@ -117,6 +117,10 @@ public protocol LifeAPI: Sendable {
     /// One appointment Life holds on `target`, by appointment id or push id (`read_life_calendar_appointment`).
     func readAppointment(_ key: AppointmentKey, for target: PairingTarget, timeout: TimeInterval?) async throws
         -> String
+    /// Compact rich notification context for one chat, by opaque `pushId` or `chat` ref (`read_chat_notification`).
+    func readChatNotification(
+        pushId: String?, chat: String?, for target: PairingTarget, timeout: TimeInterval?
+    ) async throws -> String
     /// Set the next actor on `target` to the owner when `isHis`, otherwise Life (`correct_memory`, `matter-holder`).
     func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget) async throws -> String
     /// Mark the matter done or dropped on `target`, ending all open steps (`correct_memory`, `outdated`).
@@ -575,6 +579,15 @@ public struct MCPLifeAPI: LifeAPI {
             case .appointment(let id): ["appointment": id]
             }
         return try await client.call("read_life_calendar_appointment", arguments, for: target, timeout: timeout)
+    }
+
+    public func readChatNotification(
+        pushId: String? = nil, chat: String? = nil, for target: PairingTarget, timeout: TimeInterval? = nil
+    ) async throws -> String {
+        var arguments: [String: String] = [:]
+        if let pushId { arguments["pushId"] = pushId }
+        if let chat { arguments["chat"] = chat }
+        return try await client.call("read_chat_notification", arguments, for: target, timeout: timeout)
     }
 
     public func removeOrRestoreLifeAppointment(

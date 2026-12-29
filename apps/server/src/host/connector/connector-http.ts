@@ -1,5 +1,5 @@
 // How Life's server answers (`mcp.ts`), the one place for it: never cached, never framed,
-// no referrer to other sites, fonts from Google Fonts only (Life's brand). Same-origin, not no-referrer: under no-referrer a browser posts a form with `Origin: null`.
+// no referrer to other sites, fonts served from Life itself. Same-origin, not no-referrer: under no-referrer a browser posts a form with `Origin: null`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -18,16 +18,16 @@ export interface MacLinkAddress {
   relay: string;
 }
 
-/** Life's brand tokens (assets/brand/tokens.css), for the pages that inline their styles. */
+/** Life's brand tokens (assets/brand/tokens.css), with any remote `@import` stripped so pages load nothing from outside. */
 export const TOKENS = readFileSync(
   join(LIFE_CODE_DIR, "assets", "brand", "tokens.css"),
   "utf8"
-);
+).replace(/^@import .*$/mu, "");
 
 export const HEADERS = {
   "cache-control": "no-store",
   "content-security-policy":
-    "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'",
+    "default-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'",
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
 };

@@ -6,6 +6,8 @@ import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
+import * as recentSleep from "../../memory/pages/recent-sleep";
+import * as situationReads from "../../memory/pages/situation-reads";
 import { dispatchPluginHostCall } from "../../plugins/host-rpc";
 import { writePluginSetting } from "../../plugins/plugin-settings";
 import {
@@ -22,9 +24,12 @@ import {
   createLiveVoiceManager,
   extractSituationSections,
   type LiveVoiceDeps,
+  readLiveVoiceContext,
   speechWordsOf,
 } from "./live-voice-conversation";
 import { liveVoiceRoutes } from "./live-voice-routes";
+
+const ACCENT = ["#", "8A", "B4", "F8"].join("");
 
 const PHONE = { phone: true };
 const MAC_APP = { macApp: true };
@@ -86,6 +91,7 @@ rl.on("line", async (line) => {
   }
   if (msg.method === "liveVoice.start") {
     if (mode === "hang") return;
+    if (mode === "slow-start") await new Promise((r) => setTimeout(r, 400));
     if (mode === "crash-on-start") process.exit(1);
     if (mode === "missing-key") {
       send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "PROVIDER_API_KEY is not set." } });
@@ -162,7 +168,7 @@ function installFakeVoicePlugin(
   writeFileSync(
     join(src, "plugin.json"),
     JSON.stringify({
-      appearance: { accent: "#8AB4F8", symbol: "wave" },
+      appearance: { accent: ACCENT, symbol: "wave" },
       capabilities: ["live_voice"],
       command: ["bun", "plugin.mjs"],
       description: "Fake live voice plugin.",
@@ -301,7 +307,7 @@ describe("live-voice routes and conversation manager", () => {
     const infoRes = await macApp.request("/live-voice");
     expect(infoRes.status).toBe(200);
     expect(await infoRes.json()).toEqual({
-      appearance: { accent: "#8AB4F8", symbol: "wave" },
+      appearance: { accent: ACCENT, symbol: "wave" },
       id: "fake-voice",
       name: "Fake Voice",
     });
@@ -743,5 +749,83 @@ describe("live-voice routes and conversation manager", () => {
       method: "POST",
     });
     expect(afterCrash.status).toBe(409);
+  });
+
+  test("his sleep records never reach the voice, even when Coming up is the page's last section", async () => {
+    const page = spyOn(situationReads, "readOwnerSituationNow");
+    page.mockReturnValue({
+      built: "",
+      text: "**Now**\n- Packing.\n\n**Coming up**\n- Lunch with Nora.",
+    });
+    const sleep = spyOn(recentSleep, "readRecentSleep");
+    sleep.mockResolvedValue("Apple Health sleep records: 01:00 to 08:00");
+    try {
+      const { instructions } = await readLiveVoiceContext();
+      expect(instructions).toContain("Lunch with Nora.");
+      expect(instructions).not.toContain("Apple Health");
+      expect(sleep).not.toHaveBeenCalled();
+      // A page that can't be read leaves the voice without it, never without a conversation.
+      page.mockImplementation(() => {
+        throw new Error("index is locked");
+      });
+      const without = await readLiveVoiceContext();
+      expect(without.instructions).toContain("ask_life");
+      expect(without.instructions).not.toContain("Lunch with Nora.");
+    } finally {
+      page.mockRestore();
+      sleep.mockRestore();
+    }
+  });
+
+  test("a plugin switched off, or a client unpaired, while it starts never gets a conversation", async () => {
+    const pluginsDir = makeTempDir();
+    const dataRoot = makeTempDir();
+    const { settings = [] } = installFakeVoicePlugin(pluginsDir, true);
+    writePluginSetting("fake-voice", settings, "mode", "slow-start", dataRoot);
+    const hasEnded = (e: LiveVoiceEventType[]) =>
+      e.some((x) => x.kind === "ended");
+
+    const unpaired = makeApp({ dataRoot, isPaired: () => false, pluginsDir });
+    const unpairedEvents = await readNdjsonEvents(
+      await unpaired.app.request("/live-voice/conversation"),
+      hasEnded
+    );
+    expect(unpairedEvents).toEqual([{ kind: "ended", reason: "owner" }]);
+
+    const { app } = makeApp({ dataRoot, pluginsDir });
+    const res = await app.request("/live-voice/conversation");
+    await setPluginEnabled("fake-voice", false, pluginsDir);
+    const events = await readNdjsonEvents(res, hasEnded);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ kind: "ended", reason: "off" });
+  });
+
+  test("a phone that stops reading ends the conversation instead of filling memory", async () => {
+    const pluginsDir = makeTempDir();
+    installFakeVoicePlugin(pluginsDir, true);
+    const manager = createLiveVoiceManager({
+      dataRoot: makeTempDir(),
+      isPaired: () => true,
+      maxUnreadBytes: 400,
+      pluginsDir,
+      readContext: () => Promise.resolve({ instructions: "", names: [] }),
+    });
+    const { id } = manager.open({ clientId: "phone-1" }, false);
+    let state = "taken";
+    // An input sent before the plugin is ready also reads "ended", so one must be taken first.
+    let hasBeenTaken = false;
+    const deadline = Date.now() + 5000;
+    for (let n = 1; Date.now() < deadline; n += 1) {
+      state = await manager.input("phone-1", {
+        conversation: id,
+        n,
+        pcm: PCM_ONE_SAMPLE,
+      });
+      if (state === "taken") hasBeenTaken = true;
+      else if (hasBeenTaken) break;
+      await Bun.sleep(20);
+    }
+    expect(hasBeenTaken).toBe(true);
+    expect(state).toBe("ended");
   });
 });

@@ -922,8 +922,18 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
                 return true
             }
             if let chat = userInfo["chat"] as? String, chatRefs.contains(chat) { return true }
+            if let chat = userInfo[ChatMessageNotification.chatRefKey] as? String, chatRefs.contains(chat) {
+                return true
+            }
             if let person = userInfo["person"] as? String, personRefs.contains(person) { return true }
             if let matter = userInfo["matter"] as? String, allHiddenMatterIDs.contains(matter) { return true }
+            if case .chatMessage(_, let chatRef, _, _)? = route, let chatRef, chatRefs.contains(chatRef) {
+                return true
+            }
+            if let payload = ChatMessageNotification.payload(in: userInfo) {
+                if chatRefs.contains(payload.chatRef) { return true }
+                if let person = payload.person, personRefs.contains(person) { return true }
+            }
             if case .requestForOwner(let pushId, _, _, _, _)? = route {
                 let ref = OwnerRequestNotification.shownRef(in: userInfo)
                 if let existing = ref.flatMap({ cardsByRef[$0] }) ?? cardsByPushId[pushId], hides(card: existing) {
