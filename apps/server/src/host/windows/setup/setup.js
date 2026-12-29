@@ -289,7 +289,7 @@ async function readState(quick = false) {
     S.app?.started === true &&
     S.app?.backupKeyUnsaved === true &&
     S.app?.moveParked !== true &&
-    (S.done === true || stepNow() !== "backup")
+    (S.done === true ? S.backupKey !== null : stepNow() !== "backup")
   ) {
     // A backup he stopped waiting for was made, or its key can be read again: recovery temporarily interrupts routing.
     interruptForKeyRecovery();

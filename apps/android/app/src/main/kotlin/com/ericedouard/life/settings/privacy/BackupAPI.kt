@@ -40,4 +40,6 @@ suspend fun LifeAPI.startHostBackup(folder: String): String {
 suspend fun LifeAPI.saidBackupKeyKept(keyId: String) {
     val reply = exchange("/backup/key-saved", body = buildJsonObject { put("keyId", keyId) }.toString(), isSecret = true)
     if (reply.code !in 200..299) throw LifeError.Failed(reply.text.ifBlank { "Life answered ${reply.code}." }, reply.code)
+    val status = failingAsLifeError { LifeAPI.json.decodeFromString<HostBackup>(reply.text) }
+    if (status.isKeyUnsaved) throw LifeError.Failed("Your computer still needs confirmation.", 409)
 }

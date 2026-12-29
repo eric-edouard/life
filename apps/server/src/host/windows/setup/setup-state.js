@@ -331,7 +331,8 @@ export const live = () => {
   const steps = FIRST_RUN_STEPS.filter(
     (id) =>
       id === explicitStep ||
-      (!isKnown(id) && (id !== "far" || isHistoryEligible() || S.current === "far"))
+      (!isKnown(id) &&
+        (id !== "far" || isHistoryEligible() || S.current === "far"))
   );
   if (started() && hasMissingScreenPermission()) {
     steps.splice(1, 0, "computer_screen");
@@ -369,7 +370,10 @@ export function nextStep() {
   if (S.recoveringKey === true) {
     return null;
   }
-  const current = stepNow();
+  const current =
+    S.explicitStep === "" && FIRST_RUN_STEPS.includes(S.current)
+      ? S.current
+      : stepNow();
   if (S.explicitStep !== "") {
     if (current === "sources") {
       return "messaging";

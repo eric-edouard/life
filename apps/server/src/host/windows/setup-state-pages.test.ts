@@ -981,7 +981,13 @@ describe("Windows onboarding handoff (revision 3)", () => {
       {
         howFarBack: {
           choices: [
-            { from: "2026-09-29", hours: 3, label: "3 months", pick: true, usd: 4.2 },
+            {
+              from: "2026-09-29",
+              hours: 3,
+              label: "3 months",
+              pick: true,
+              usd: 4.2,
+            },
             { from: "2025-12-29", hours: 10, label: "1 year" },
           ],
         },

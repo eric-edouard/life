@@ -131,9 +131,13 @@ describe("trayStepOf", () => {
     ) => trayStepOf("set-up-life", () => ({ ...done, ...state }));
     expect(stepOf({ phonePaired: false, started: false })).toBeUndefined();
     expect(stepOf({ phonePaired: false })).toBeUndefined();
-    expect(stepOf({ phonePaired: false, setupCursor: "sources" })).toBeUndefined();
+    expect(
+      stepOf({ phonePaired: false, setupCursor: "sources" })
+    ).toBeUndefined();
     expect(stepOf({ phonePaired: false, setupCursor: "done" })).toBeUndefined();
-    expect(stepOf({ isBackupKeyUnsaved: true, phonePaired: false })).toBeUndefined();
+    expect(
+      stepOf({ isBackupKeyUnsaved: true, phonePaired: false })
+    ).toBeUndefined();
     expect(stepOf({ needsSpeechRecheck: true })).toBe("langs");
     expect(stepOf({})).toBeUndefined();
     expect(

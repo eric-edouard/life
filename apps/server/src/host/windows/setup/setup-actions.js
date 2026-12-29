@@ -361,6 +361,7 @@ export function createSetupActions(rawCtx) {
   /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him.
    * @param {boolean} [isQuiet] looked for again by itself: the page keeps what it says until a folder shows. */
   async function readFolders(isQuiet = false) {
+    if (isBackupSet(S) || S.app?.backupKeyUnsaved === true) return;
     if (isQuiet && pageNow() - foldersReadAt < FOLDERS_AGAIN_MS) {
       return;
     }
@@ -382,7 +383,9 @@ export function createSetupActions(rawCtx) {
     if (out.code === 0) {
       const parsed = json(out.out);
       S.folders = isFolderList(parsed) ? parsed : [];
-      S.backupWhy = "";
+      S.backupWhy = isFolderList(parsed)
+        ? ""
+        : "Life couldn’t check your cloud folders. Try again.";
     } else {
       S.folders = [];
       S.backupWhy =
@@ -563,7 +566,9 @@ export function createSetupActions(rawCtx) {
     }
     if (args[0] === "init") {
       // Record the first post-init destination before dispatching fresh init; ignored until started.
-      await saveCursor("sources");
+      if (!(await saveCursor("sources"))) {
+        return "Life couldn’t save your place. Check that you can save files and try again.";
+      }
     }
     let begun = await command(args);
     if (begun.code !== 0 && args[0] === "init") {

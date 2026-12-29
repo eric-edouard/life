@@ -119,7 +119,7 @@ const captureOf = async (page: Page, name: string): Promise<void> => {
 
 /** Setup's own AI step on a computer already set up, as a reload finds it: opened from outside it is AI accounts. */
 const stayOnAiStep = async (page: Page): Promise<void> => {
-  await page.locator("h2.q", { hasText: "AI accounts" }).waitFor();
+  await page.locator("h2.q, [data-ai]").first().waitFor();
   await page.evaluate(() => {
     sessionStorage.setItem("step", "ai");
     sessionStorage.setItem("explicitStep", "ai");
@@ -756,7 +756,7 @@ for (const [id, name] of [
       if (!browser) {
         return;
       }
-      const page = await newSetupPage(browser);
+      const page = await newSetupPage(browser, undefined, "sources");
       let engine = "";
       let state = "waiting_on_user";
       const waiting = "Sample account needs its sign-in.";
@@ -790,13 +790,14 @@ for (const [id, name] of [
           }
           await route.fulfill({
             body:
-              args[0] === "sign-in" && args[2] !== "install"
-                ? "exit: 1"
-                : "{}\nexit: 0",
+              args[1] === "folders"
+                ? "[]\nexit: 0"
+                : args[0] === "sign-in" && args[2] !== "install"
+                  ? "exit: 1"
+                  : "{}\nexit: 0",
           });
         });
-        await page.goto(setupPageUrlOf(setup.url, "ai"));
-        await stayOnAiStep(page);
+        await page.goto(setup.url);
         await page.locator(`[data-ai="${id}"]`).click();
         if (id === "openrouter") {
           await page.locator("#go", { hasText: "Continue with" }).click();
@@ -816,6 +817,7 @@ for (const [id, name] of [
         expect(said.split(why).length - 1).toBe(1);
         await captureOf(page, `windows-f1-${id}-later`);
         await later.click();
+        await page.locator("[data-skip-sources]").click();
         await page.locator("h2.q", { hasText: "Now your phone" }).waitFor();
         await page.locator("[data-pair-later]:visible").first().click();
         await page.locator("h2.q", { hasText: "Life is running" }).waitFor();
@@ -1542,7 +1544,6 @@ test.skipIf(!browser)(
         "permission to send mail"
       );
       await page.locator("[data-skip-sources]").click();
-      await passMessaging(page);
       await page.locator("h2.q", { hasText: "Life is running" }).waitFor();
       expect(googleStarts).toEqual([]);
 
@@ -2946,7 +2947,7 @@ test.skipIf(!browser)(
     try {
       await page.locator("#go:enabled", { hasText: "Continue" }).click();
       await passMessaging(page);
-      const again = page.getByRole("button", { name: "Check again" });
+      const again = page.getByRole("button", { name: "Retry", exact: true });
       await again.waitFor();
       await captureOf(page, "windows-p2-far-reading");
       ai.howFarBack = {
@@ -4201,6 +4202,8 @@ test.skipIf(!browser)(
         const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
         calls.push(args);
         if (args[0] === "init") started = true;
+        if (args[1] === "folders")
+          return route.fulfill({ body: "[]\nexit: 0" });
         return route.fulfill({ body: "{}\nexit: 0" });
       });
       await page.goto(setup.url);
@@ -4208,6 +4211,9 @@ test.skipIf(!browser)(
       await page.locator("#name").fill("Sample Owner");
       await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator("[data-defer-ai]").click();
+      await page.locator("[data-skip-sources]").waitFor();
+      await page.reload();
+      await page.locator("[data-skip-sources]").click();
       await page.locator(".foot [data-pair-later]").waitFor();
       expect(await page.locator("[data-pair-later]").count()).toBe(1);
       expect(
