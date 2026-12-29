@@ -69,7 +69,6 @@ Read receipts and typing indicators are off for each network until you turn them
 | PostHog, in the EU | Your IP address, platform, errors, feature counts and setup steps, under random IDs | On | **Usage and diagnostics** in **Settings**, **Privacy**, **People and services**, or on the first setup screen |
 | Google, for the nightly report by email | The full report, from your own Google account to itself | Off | **Computer alerts** in **Settings**, **Interruptions**, **Alerts and wording** |
 | Your cloud storage | Encrypted backup files | Off | **Backup** in **Settings**, **Computer** |
-| Google Fonts | Your IP address, when you open the page that connects an assistant | On | No setting |
 
 Life's reports to PostHog leave out message text, names and email addresses.
 

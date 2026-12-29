@@ -944,9 +944,6 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
   snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, `OPENROUTER_API_KEY` and what must be signed in again (see "Where the data is").
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
-- The connector's sign-in page (`host/connector/oauth.ts`, where an assistant is paired) loads Life's font from Google
-  Fonts (its stylesheet starts with `assets/brand/tokens.css`, which imports it: `fonts.googleapis.com`, `fonts.gstatic.com`): the browser that opens it tells Google its IP address and
-  the font, nothing of his.
 - On Windows, installing a local speech model, or choosing cloud transcription (which needs voice recognition on the
   PC, off with `voice.speakers`), downloads managed Python from Astral
   (`releases.astral.sh` or `github.com`), frozen packages from PyPI (`pypi.org`, `files.pythonhosted.org`),
