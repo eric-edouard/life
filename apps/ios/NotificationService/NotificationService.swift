@@ -180,11 +180,11 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 }
             } catch {
                 return (
-                    ChatFace.drawn(name: payload.name, isGroup: payload.isGroup), "initial \(MCPError.of(error).kind)"
+                    DrawnFace.png(name: payload.name, isGroup: payload.isGroup), "initial \(MCPError.of(error).kind)"
                 )
             }
         }
-        return (ChatFace.drawn(name: payload.name, isGroup: payload.isGroup), "initial")
+        return (DrawnFace.png(name: payload.name, isGroup: payload.isGroup), "initial")
     }
     /// A banner waits no longer than this for a picture.
     private static let pictureSeconds: TimeInterval = 4

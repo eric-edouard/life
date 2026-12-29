@@ -363,7 +363,7 @@ targets:
     platform: iOS
     sources:
       - NotificationService
-      # The hues of a face with no picture (`ChatFace`).
+      # The hues of a face with no picture (`DrawnFace`).
       - Shared/Palette.swift
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift

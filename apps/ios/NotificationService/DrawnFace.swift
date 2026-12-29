@@ -4,8 +4,8 @@ import UIKit
 
 /// What stands in front of a chat's notification when Life has no picture of it: the app's own picture-less face (its
 /// hue, its initial, people for a group), drawn solid since iOS shows one image in light and dark alike.
-nonisolated enum ChatFace {
-    static func drawn(name: String, isGroup: Bool) -> Data {
+nonisolated enum DrawnFace {
+    static func png(name: String, isGroup: Bool) -> Data {
         let side = CGFloat(216)
         let light = UITraitCollection(userInterfaceStyle: .light)
         let hue = UIColor(Palette.faceHues[Palette.faceHueIndex(of: name)].color).resolvedColor(with: light)
