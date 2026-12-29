@@ -80,10 +80,13 @@ import com.ericedouard.life.livevoice.LiveVoiceBar
 import com.ericedouard.life.livevoice.LiveVoiceStatusBar
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LandedWords
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
+import com.ericedouard.life.ui.shows
 import com.ericedouard.life.ui.small
 
 /** Pure enablement and slot rules for [ComposerField], shared by Life's thread (`AskField`) and the side chat. */
@@ -126,12 +129,13 @@ internal object ComposerFieldRules {
 
 /**
  * Shared composer field: words, optional attach key, tray, dictation, Stop and Send.
- * Knows neither `app.thread` nor the side chat; callers pass values and callbacks.
+ * Knows neither `app.thread` nor the side chat; callers pass values and callbacks. `landedWords` is of `draft`, told by its caller what a dictation put there.
  * Each key keeps its own place so nothing moves under a second tap.
  */
 @Composable
-fun ComposerField(
+internal fun ComposerField(
     draft: TextFieldState,
+    landedWords: LandedWords,
     placeholder: String,
     modifier: Modifier = Modifier,
     dictation: Dictation? = null,
@@ -178,9 +182,10 @@ fun ComposerField(
                 Box(Modifier.weight(1f).padding(start = if (attachKey == null) 14.dp else 0.dp, top = 14.dp, bottom = 14.dp)) {
                     if (words.isEmpty()) BasicText(placeholder, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(
-                        draft, Modifier.fillMaxWidth().focusRequester(focusRequester).semantics { contentDescription = placeholder },
+                        draft, Modifier.fillMaxWidth().shows(landedWords).focusRequester(focusRequester).semantics { contentDescription = placeholder },
                         textStyle = body(brand.ink), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
                         cursorBrush = SolidColor(brand.ink), interactionSource = interactionSource,
+                        onTextLayout = { landedWords.layout = it }, scrollState = landedWords.scroll,
                     )
                 }
                 val reducedMotion = isReducedMotion
@@ -459,9 +464,14 @@ fun AskField(
         }
     }
 
+    val landedWords = rememberLandedWords(words.toString())
+    val fadesWords = !isReducedMotion
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
-        consumeDictationLanded(dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" }, onAutoSend = ::sendNow)
+        consumeDictationLanded(
+            dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" },
+            onInserted = { landedWords.land(it, draft.text.toString(), fadesWords) }, onAutoSend = ::sendNow,
+        )
     }
 
     val focus = remember { FocusRequester() }
@@ -480,6 +490,7 @@ fun AskField(
 
     ComposerField(
         draft = draft,
+        landedWords = landedWords,
         placeholder = shownPrompt,
         modifier = Modifier.composerInsets(),
         dictation = dictation,

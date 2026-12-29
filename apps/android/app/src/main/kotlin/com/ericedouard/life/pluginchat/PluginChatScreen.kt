@@ -119,6 +119,8 @@ import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
+import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.flow.filterNotNull
 import java.io.File
@@ -202,6 +204,8 @@ internal fun PluginChatScreen(
         if (model.send()) focus.clearFocus()
     }
 
+    val landedWords = rememberLandedWords(model.draft.text.toString())
+    val fadesWords = !isReducedMotion
     LaunchedEffect(dictationState?.landed?.id) {
         val engine = dictation ?: return@LaunchedEffect
         val landed = dictationState?.landed ?: return@LaunchedEffect
@@ -210,6 +214,7 @@ internal fun PluginChatScreen(
             landed = landed,
             draft = model.draft,
             expectedTarget = PLUGIN_CHAT_DICTATION_TARGET,
+            onInserted = { landedWords.land(it, model.draft.text.toString(), fadesWords) },
             onAutoSend = ::sendNow,
         )
     }
@@ -299,6 +304,7 @@ internal fun PluginChatScreen(
                             }
                             ComposerField(
                                 draft = model.draft,
+                                landedWords = landedWords,
                                 // Stop takes room beside Send: the whole phrase would be cut.
                                 placeholder = if (model.canStop) "Message" else PLUGIN_CHAT_PLACEHOLDER,
                                 dictation = dictation,
