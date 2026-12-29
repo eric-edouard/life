@@ -9,7 +9,7 @@ import { untracedOf } from "./merge-trace";
 import type { Io } from "./promotion-io";
 import type { PromotionState, RepairCause } from "./promotion-state";
 import { SHORT_SHA, save } from "./promotion-state";
-import { nextVersionOf, promotionTitleOf } from "./promotion-version";
+import { nextVersionsOf, promotionTitleOf } from "./promotion-version";
 
 /** The trailer a picked fix carries: the main commit it was picked from (publication.py and outgoing.ts read it). */
 const PICK_TRAILER = "Picked-from-main";
@@ -999,7 +999,7 @@ const pinCandidate = async (
       `untraced on main: ${untraced.map((c: { sha: string }): string => c.sha.slice(0, SHORT_SHA)).join(", ")}`
     );
   }
-  const version = nextVersionOf(io);
+  const { fromVersion, version } = nextVersionsOf(io);
   return save(io, {
     ...state,
     approval: undefined,
@@ -1007,6 +1007,7 @@ const pinCandidate = async (
     base: tips.production,
     branch: `promote/v${version}`,
     candidate: tips.main,
+    fromVersion,
     title: promotionTitleOf(version, commits.length),
     version,
     lastStart: io.now(),

@@ -125,7 +125,7 @@ describe("promotion rehearsal: verifier approval", () => {
     expect(held.note).toBe("awaiting approval");
     await step(r);
     expect(
-      r.agents.filter((a: string): boolean => a.startsWith("Approve"))
+      r.agents.filter((a: string): boolean => a.includes("\n[approve]\n"))
     ).toHaveLength(1);
     expect(r.runs.at(-1)?.branch).not.toBe(held.branch);
     // A self-approval without the approver's token, or a hand-written entry, grants nothing.
@@ -154,7 +154,7 @@ describe("promotion rehearsal: verifier approval", () => {
     expect((await step(r)).phase).toBe("approval");
     // The launched approver's own token approves exactly this candidate.
     const brief =
-      r.agents.find((a: string): boolean => a.startsWith("Approve")) ?? "";
+      r.agents.find((a: string): boolean => a.includes("\n[approve]\n")) ?? "";
     const token = APPROVAL_TOKEN.exec(brief)?.groups?.token ?? "";
     const approval = { candidate, note: "clear", reviewer: "astra", token };
     expect(await approve(r.common, approval)).toBe(
@@ -652,7 +652,7 @@ describe("promotion rehearsal: immediate combined recheck approval", () => {
     expect(hasPendingReport(held)).toBe(false);
     expect(r.runs).toHaveLength(runsBefore);
     const brief =
-      r.agents.find((a: string): boolean => a.startsWith("Approve")) ?? "";
+      r.agents.find((a: string): boolean => a.includes("\n[approve]\n")) ?? "";
     expect(brief).not.toBe("");
     const token = APPROVAL_TOKEN.exec(brief)?.groups?.token ?? "";
     await approve(r.common, {

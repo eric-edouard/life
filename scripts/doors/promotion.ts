@@ -65,7 +65,7 @@ import { followSpare, withdrawSpare } from "./promotion-spare";
 import type { PromotionState } from "./promotion-state";
 import { evidenceDirOf, readState, save, shortOf } from "./promotion-state";
 import { readSwiftReceipt, SWIFT_WAIT_MS } from "./promotion-swift";
-import { hasVersionTag } from "./promotion-version";
+import { hasVersionTag, promotionThreadTitleOf } from "./promotion-version";
 
 const MINUTE = 60_000;
 const DEFAULT_INTERVAL_MINUTES = 10;
@@ -76,7 +76,6 @@ const RUN_LOOKUP_MINUTES = 10;
 const RUN_LOOKUP_MS: number = RUN_LOOKUP_MINUTES * MINUTE;
 const UNCERTAIN_WRITE_MINUTES = 30;
 const UNCERTAIN_WRITE_MS: number = UNCERTAIN_WRITE_MINUTES * MINUTE;
-const TITLE_SHA = 9;
 const MAX_PUBLISH_RETRIES = 2;
 const MAX_RERUNS = 6;
 const JSON_INDENT = 2;
@@ -386,7 +385,7 @@ const requestApproval = async (
   const thread = await io
     .agent(
       approvalBriefOf(io, { base, candidate, token, ...scope }),
-      `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`,
+      promotionThreadTitleOf(pending, "approve test changes"),
       "approve"
     )
     .catch((error: unknown): string => `failed: ${String(error)}`);

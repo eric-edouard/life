@@ -634,6 +634,11 @@ describe("promotion rehearsal: versions", () => {
     await promoteNextBatch(r);
     expect(r.runs.at(-1)?.title).toBe("Promote v0.0.2 · 2 changes");
     expect(tags()).toBe("v0.0.2");
+    await landReviewed(r, "bad.md", "bad");
+    await failNextBatch(r);
+    expect(r.agents.at(-1)).toStartWith(
+      "Promote v0.0.2 → v0.0.3: repair round 1\n"
+    );
   });
 
   it("starts no batch while the promoted commit is untagged, so no version is taken twice", async () => {
@@ -666,7 +671,7 @@ describe("promotion rehearsal: versions", () => {
     advance(r, 1);
     await step(r);
     expect(
-      r.agents.filter((a: string): boolean => a.startsWith("Approve"))
+      r.agents.filter((a: string): boolean => a.includes("\n[approve]\n"))
     ).toHaveLength(1);
   });
 });

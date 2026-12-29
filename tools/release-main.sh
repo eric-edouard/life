@@ -281,6 +281,15 @@ watch_tests() {
   child check timeout -k 5 60 gh workflow run portable.yml --ref main -f group=linux -f title="$TESTS_TITLE" >/dev/null 2>&1 ||
     say "main tests: the run for ${tip:0:9} did not start"
 }
+# " (v1.7.4)" when $1 is the newest version's own commit, else " (v1.7.4 → next)": names a repair thread for the owner, who
+# can't read a commit id. Empty when the tags can't be read.
+version_step() {
+  local newest
+  newest=$(child check timeout -k 5 30 git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's|refs/tags/||' |
+    grep -E $'\tv[0-9]+\.[0-9]+\.[0-9]+$' | sort -t $'\t' -k 2 -V | tail -1)
+  [[ -n $newest ]] || return 0
+  [[ ${newest%%$'\t'*} == $1 ]] && print -r -- " (${newest##*$'\t'})" || print -r -- " (${newest##*$'\t'} → next)"
+}
 repair_tests() { # reads watch_tests' sha, url and thread; sets thread to the new one
   local started
   started=$(print -r -- "Main's own Linux tests (static, voice, server) are red at $sha: $url
@@ -298,7 +307,7 @@ on a commit holding your fixes, not when a PR merges: a fixed failure can uncove
 those are yours too. If main's tip stays red with nothing new landing, start one more yourself:
   gh workflow run portable.yml --ref main -f group=linux -f title='$TESTS_TITLE'
 Ask the owner only for a decision that is his, by mail, with the options." |
-    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Repair main's Linux tests at ${sha:0:9}" coordinate) && [[ -n $started ]] || {
+    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Repair main's Linux tests$(version_step $sha)" coordinate) && [[ -n $started ]] || {
     say "main tests red at ${sha:0:9}: no repair coordinator could start"; return 1 }
   thread=${started##*$'\n'}
   say "main tests red at ${sha:0:9}: repair coordinator started: $thread"
@@ -323,7 +332,7 @@ normal reviewed PR (CONTRIBUTING.md): the job releases the next head by itself. 
 you verified that version runs. If tools/release-main.sh status says RECOVERY FAILED, first put a working build back,
 then run the resume command it names, never a bare resume. A HELD line is the owner's own hold: leave it. Ask the owner only for a decision that is his (his data, money,
 what the product does), by mail, with the options; otherwise finish it yourself." |
-    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release at ${HEAD:0:9}" coordinate) &&
+    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release$(version_step $HEAD)" coordinate) &&
     say "$t repair builder started: $started" || { rm -f ${ST:?}/${t:?}.repair-at; say "$t repair builder could not start"; }
 }
 # Each promoted version reaches his Mac as an update he taps (his ruling of 29 Dec 2026): scripts/release/mac-feed.ts
