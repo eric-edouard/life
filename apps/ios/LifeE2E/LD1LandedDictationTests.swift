@@ -14,6 +14,17 @@ import XCTest
         film("Tell her the table is booked for eight, and that we are bringing the cake.", rounds: 3)
     }
 
+    internal func testLongSearchDictationKeepsTheKeyboardClosed() {
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = Self.long
+        launch("SR1", extraArguments: ["-e2eKeepAnimations", "YES"])
+        tap(AID.searchTab)
+        let search = app.textFields["Search your life"].firstMatch
+        appears(search, "search field")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        land("search", in: search, by: dictate, is: Self.long)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
     /// The same in a Settings field, which grows with its words on a page that scrolls.
     internal func testASettingsFieldKeepsItsWordsAndEndsOnTheNewOnes() {
         let pastThePage = Self.long + " " + Self.long

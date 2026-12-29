@@ -38,26 +38,16 @@ import UIKit
 
     /// The mask over `view` as its words now stand, their layout already made; nil once all are in.
     mutating func layer(for view: UITextView, at now: CFTimeInterval) -> CALayer? {
-        fresh.removeAll { $0.ends + RevealInk.fade <= now }
-        guard !fresh.isEmpty, let manager = view.textLayoutManager, let content = manager.textContentManager
+        guard let manager = view.textLayoutManager, let content = manager.textContentManager
         else { return nil }
-        let scale = max(view.traitCollection.displayScale, 1)
-        // Past the edges, for what a glyph draws outside its line.
-        // A field that scrolls: over all its words, so the mask stands still with them.
-        let area = view.isScrollEnabled ? view.bounds.union(CGRect(origin: .zero, size: view.contentSize)) : view.bounds
-        let whole = area.insetBy(dx: -RevealInk.overhang, dy: -RevealInk.overhang)
         let inset = view.textContainerInset
-        let mask = CALayer()
-        (mask.frame, mask.bounds.origin) = (whole, whole.origin)
-        let steady = CAShapeLayer()
-        (steady.frame, steady.bounds.origin, steady.fillRule) = (whole, whole.origin, .evenOdd)
-        let path = CGMutablePath()
-        path.addRect(whole)
-        for words in fresh {
+        let scale = max(view.traitCollection.displayScale, 1)
+        let area = view.isScrollEnabled ? view.bounds.union(CGRect(origin: .zero, size: view.contentSize)) : view.bounds
+        return layer(in: area, at: now) { words in
             guard let from = content.location(content.documentRange.location, offsetBy: words.range.location),
                 let to = content.location(from, offsetBy: words.range.length),
                 let range = NSTextRange(location: from, end: to)
-            else { continue }
+            else { return [] }
             var lines: [CGRect] = []
             manager.enumerateTextSegments(in: range, type: .standard, options: .rangeNotRequired) { _, frame, _, _ in
                 // On whole pixels, so words side by side leave no seam.
@@ -68,6 +58,32 @@ import UIKit
                 if line.width > 0, line.height > 0, line != lines.last { lines.append(line) }
                 return true
             }
+            return lines
+        }
+    }
+
+    mutating func layer(for field: UITextField, at now: CFTimeInterval) -> CALayer? {
+        layer(in: field.bounds, at: now) { words in
+            guard let from = field.position(from: field.beginningOfDocument, offset: words.range.location),
+                let to = field.position(from: from, offset: words.range.length),
+                let range = field.textRange(from: from, to: to)
+            else { return [] }
+            return field.selectionRects(for: range).map(\.rect).filter { !$0.isEmpty }
+        }
+    }
+
+    private mutating func layer(in area: CGRect, at now: CFTimeInterval, segments: (Fresh) -> [CGRect]) -> CALayer? {
+        fresh.removeAll { $0.ends + RevealInk.fade <= now }
+        guard !fresh.isEmpty else { return nil }
+        let whole = area.insetBy(dx: -RevealInk.overhang, dy: -RevealInk.overhang)
+        let mask = CALayer()
+        (mask.frame, mask.bounds.origin) = (whole, whole.origin)
+        let steady = CAShapeLayer()
+        (steady.frame, steady.bounds.origin, steady.fillRule) = (whole, whole.origin, .evenOdd)
+        let path = CGMutablePath()
+        path.addRect(whole)
+        for words in fresh {
+            let lines = segments(words)
             let width = lines.reduce(0) { $0 + $1.width }
             var passed: CGFloat = 0
             for line in lines {
