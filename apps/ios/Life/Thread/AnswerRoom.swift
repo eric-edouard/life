@@ -26,7 +26,7 @@ private struct ZeroHeight: Layout {
 }
 
 /// Non-observed flag written synchronously during SwiftUI layout on the main thread.
-final class AnswerRoomFlag: @unchecked Sendable {
+nonisolated final class AnswerRoomFlag: @unchecked Sendable {
     var hasRoom = false
 }
 
