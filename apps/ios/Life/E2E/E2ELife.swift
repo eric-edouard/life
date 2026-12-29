@@ -935,6 +935,7 @@ import SwiftUI
                     "tool": tool, "ref": ref, "options": options, "key": key ?? "",
                     "undo": arguments["undo"] as? Bool ?? false, "rate": arguments["rate"] as? String ?? "",
                     "person": arguments["person"] as? String ?? "", "revise": revise ?? "",
+                    "note": arguments["note"] as? String ?? "",
                     "cardVersion": arguments["cardVersion"] as? String ?? "",
                     "outcome": reply?.outcome ?? "unmatched",
                 ])

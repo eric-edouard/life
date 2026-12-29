@@ -41,7 +41,7 @@ class CardRulesTest {
         assertTrue(
             everyKind.first { card ->
                 card.group == AGENT_QUESTION && card.agent != null && card.draft == null && !card.isLifesOwn &&
-                    !card.takesNoWords && card.options.none { it.verifiesOwner || it.unlocksHost }
+                    !card.isSignIn && !card.isAdmin && card.options.none { it.verifiesOwner || it.unlocksHost }
             }.takesSomethingElse,
         )
         assertFalse(everyKind.first { it.isLifesOwn }.takesSomethingElse)

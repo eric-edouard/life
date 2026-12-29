@@ -402,8 +402,9 @@ import XCTest
         poll("answer_request_for_owner called for I called", within: 10) {
             self.calls().contains { call in
                 call["tool"] as? String == "answer_request_for_owner"
-                    && (call["args"] as? [String: Any])?["ref"] as? String == callRef
-                    && (call["args"] as? [String: Any])?["note"] as? String == "Left a voicemail"
+                    && call["ref"] as? String == callRef
+                    && (call["options"] as? [String]) == ["called"]
+                    && call["note"] as? String == "Left a voicemail"
             }
         }
         XCTAssertFalse(
@@ -426,11 +427,10 @@ import XCTest
         poll("answer_request_for_owner called for Something else", within: 10) {
             self.calls().contains { call in
                 guard call["tool"] as? String == "answer_request_for_owner",
-                    let args = call["args"] as? [String: Any],
-                    args["ref"] as? String == plainRef,
-                    args["note"] as? String == "Next Tuesday works"
+                    call["ref"] as? String == plainRef,
+                    call["note"] as? String == "Next Tuesday works"
                 else { return false }
-                let opts = args["options"] as? [String] ?? []
+                let opts = call["options"] as? [String] ?? []
                 return opts.isEmpty
             }
         }
