@@ -278,3 +278,33 @@ test("speech protects complete and unterminated key blocks including silent turn
     "[secret removed]",
   ]);
 });
+
+test("spoken assignments and code prompts span turns and Windows lines", () => {
+  for (const prompt of [
+    "Password is:",
+    "Mot de passe est :",
+    "Wi-Fi key is:",
+    "API key is =",
+    "Recovery key is:",
+  ]) {
+    expect(redactSpokenTurns([prompt, "fixture"])[1]).toBe("[secret removed]");
+    expect(redactSpokenSecrets(`${prompt}\r\nfixture`)).not.toContain(
+      "fixture"
+    );
+  }
+  for (const prompt of ["Your login code", "OTP:"]) {
+    const safe = redactSpokenSecrets(`${prompt}\r\n123456. Meet at noon`);
+    expect(safe).not.toContain("123456");
+    expect(safe).toEndWith("Meet at noon");
+  }
+});
+
+test("recovery headers of any case protect consecutive word lists", () => {
+  for (const label of ["Recovery Phrase", "SEED PHRASE", "Mnemonic Phrase"]) {
+    const text = `${label}:\r\nalpha bravo delta\r\njuniper amber lilac\r\nKeep this sentence.`;
+    for (const safe of [redact(text), redactSpokenSecrets(text)]) {
+      expect(safe).not.toMatch(/alpha|juniper/);
+      expect(safe).toEndWith("Keep this sentence.");
+    }
+  }
+});

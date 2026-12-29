@@ -16,8 +16,6 @@ const VERIFICATION =
 const CODE_LINE = /^[ \t]*(?:\d[ \t-]?){4,8}[ \t]*$/gm;
 const WIFI_QR =
   /\bWIFI:(?=(?:[TSHP]:))(?:\\[^\r\n]|[^\\;\r\n]|;(?!;))*(?:;;|$)/gim;
-const RECOVERY =
-  /\b(?:[Ss]eed|[Rr]ecovery|[Mm]nemonic)[ _-]phrase\b["']?[ \t]*[:=][^\r\n]*(?:\r?\n[ \t]*(?:[a-z]+[ \t]+){2,}[a-z]+[ \t]*(?=\r?$))+/gm;
 export const SECRET_LINE =
   /^.*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b.*$/gim;
 const SECRET_LABEL_NEXT_LINE =
@@ -27,18 +25,25 @@ const PREFIXED_SECRET =
 /** What stands for a line removed as a secret. */
 export const SECRET_LINE_REMOVED = "[line removed: looked like a secret]";
 
+const PHRASE = /(?:\b|_)(?:seed|recovery|mnemonic)[ _-]phrase\b/i;
+const WORD_LIST = /^[a-z]+(?:[ \t]+[a-z]+){2,}$/;
 const DIGIT = /\d{2}|\d[ -]\d/;
 const BARE_ASSIGNMENT = /[:=][ \t]*\r?$/;
 
 function redactCredentials(text: string) {
   const hasCode = VERIFICATION.test(text);
-  if (!hasCode && !CREDENTIAL.test(text)) return text;
+  if (!hasCode && !CREDENTIAL.test(text) && !PHRASE.test(text)) return text;
   const lines = (
     hasCode ? text.replace(CODE_LINE, SECRET_LINE_REMOVED) : text
   ).split("\n");
   let next = false;
+  let phrase = false;
   for (const [i, line] of lines.entries()) {
-    const label =
+    phrase =
+      PHRASE.test(line) ||
+      (phrase && ((next && line.trim() !== "") || WORD_LIST.test(line.trim())));
+    const label: boolean =
+      phrase ||
       CREDENTIAL.test(line) ||
       (hasCode &&
         VERIFICATION.test(line) &&
@@ -56,8 +61,7 @@ function redactCredentials(text: string) {
 export function redact(text: string): string {
   const blocks = text
     .replace(KEY_BLOCK, "[key block removed]")
-    .replace(WIFI_QR, "[secret removed]")
-    .replace(RECOVERY, SECRET_LINE_REMOVED);
+    .replace(WIFI_QR, "[secret removed]");
   return redactCredentials(blocks)
     .replace(SECRET_LABEL_NEXT_LINE, SECRET_LINE_REMOVED)
     .replace(SECRET_LINE, SECRET_LINE_REMOVED)
@@ -109,7 +113,7 @@ const INLINE_CODE = new RegExp(
 const LEADING_CODE = new RegExp(`^(\\s*)${CODE_VALUE.source}`);
 const CODE_PROMPT = new RegExp(`${SPOKEN_CODE.source}$`, "i");
 const SPOKEN_PASSWORD =
-  /(?:\b|_)(?:password|passwd|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|private[ _-]key|recovery[ _-]key|api[ _-]?key|token|client[ _-]?secret|secret[ _-]?key|wi-?fi key)\b["']?[ \t]*(?:[:=]|(?:is|est)\b)[ \t]*/i;
+  /(?:\b|_)(?:password|passwd|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|private[ _-]key|recovery[ _-]key|api[ _-]?key|token|client[ _-]?secret|secret[ _-]?key|wi-?fi key)\b["']?[ \t]*(?:[:=]|(?:is|est)\b(?:[ \t]*[:=])?)[ \t]*/i;
 const CARD_LABEL =
   /\b(?:card|carte|iban)(?: number)?[ \t]*(?:is|est|[:=])?[ \t]*$/i;
 
@@ -145,8 +149,6 @@ export function redactSpokenSecrets(text: string): string {
 }
 
 const END_KEY = /-----END [A-Z0-9 ]+-----/;
-const PHRASE = /(?:seed|recovery|mnemonic)[ _-]phrase/i;
-const WORD_LIST = /^[a-z]+(?:[ \t]+[a-z]+){2,}$/;
 
 /** Pass authorized turns in order before windowing. Each output keeps its original index, including silence. */
 export function redactSpokenTurns(texts: readonly string[]): string[] {
@@ -186,7 +188,7 @@ export function redactSpokenTurns(texts: readonly string[]): string[] {
       } else {
         pending = phrase ? "phrase" : "password";
       }
-    } else if (CODE_PROMPT.test(line)) {
+    } else if (CODE_PROMPT.test(line.trimEnd())) {
       pending = "code";
     }
     return spokenNumbersOf(
