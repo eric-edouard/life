@@ -65,6 +65,9 @@
           "kind": "fix"
         },
         {
+          "kind": "liveVoice"
+        },
+        {
           "kind": "setting"
         }
       ],

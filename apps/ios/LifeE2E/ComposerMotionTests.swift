@@ -178,6 +178,209 @@ import XCTest
         XCTAssertEqual(dictate.frame.midX, restingMicX, accuracy: 2)
     }
 
+    /// Unfocused composer with keyboard down: a short (~80 ms) tap on the microphone starts recording at once, keeps
+    /// the keyboard down, survives the layout/button transition, and lands words when stopped.
+    func testKeyboardDownTapStartsDictatingAtOnce() {
+        let final = "Recorded from rest"
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = final
+        launch("Steer", extraArguments: ["-e2eKeepAnimations", "YES"])
+        appears(dictate, "dictate key")
+        comesToRest(dictate)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+
+        let micCenter = dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        micCenter.press(forDuration: 0.08)
+        let stop = app.buttons["Stop dictating"]
+        appears(stop, "stop key", within: 3)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        Thread.sleep(forTimeInterval: 0.6)  // Under half a second holds no word.
+        stop.tap()
+        poll("words land after tap from rest") { self.field.value as? String == final }
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
+    /// Keyboard-closed mic press on pushed pages (request with draft, request without draft, matter): starts dictating
+    /// at once without opening the keyboard, lands words in that page's field, and a real owner change (leaving a
+    /// request page) stops an active run so words never leak to the main thread.
+    func testKeyboardDownTapStartsDictatingOnRequestAndMatterPages() {
+        let draftWords = "Make it shorter"
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = draftWords
+        launch("DR1", open: "life://open?ref=dec_000000000051", extraArguments: ["-e2eKeepAnimations", "YES"])
+        appears(text("Reply to Nora about firewood"), "draft request title")
+        appears(dictate, "draft request mic")
+        comesToRest(dictate)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.08)
+        let stop = app.buttons["Stop dictating"]
+        appears(stop, "stop key on draft request", within: 3)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        let reqShot = XCTAttachment(screenshot: app.screenshot())
+        (reqShot.name, reqShot.lifetime) = ("request-dictating-kb-closed", .keepAlways)
+        add(reqShot)
+        Thread.sleep(forTimeInterval: 0.6)
+        stop.tap()
+        let draftField = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Ask Life to change this draft'")
+        ).firstMatch
+        poll("words land in draft request field") { draftField.value as? String == draftWords }
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        app.terminate()
+
+        // Request without draft: starts with keyboard closed, and popping back to main stops the active run.
+        launch("RQ1", extraArguments: ["-e2eKeepAnimations", "YES"])
+        let row = element(AID.askRow("dec_000000000043"))
+        appears(row, "request row")
+        row.tap()
+        let viewReq = app.buttons["View request"].firstMatch
+        appears(viewReq, "View request button")
+        tapAtRest(viewReq)
+        appears(back, "request page")
+        appears(dictate, "request mic")
+        comesToRest(dictate)
+        dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.08)
+        appears(stop, "stop key on request without draft", within: 3)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        goBack("request page")
+        poll("leaving request page stops dictation") { !stop.exists && self.dictate.exists }
+        app.terminate()
+
+        // Matter page: starts with keyboard closed and lands words in the matter field.
+        let matterWords = "Check the quote"
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = matterWords
+        launch("P1", open: "life://open?ref=matter_aaaaaaaaaaaa", extraArguments: ["-e2eKeepAnimations", "YES"])
+        appears(back, "matter page")
+        appears(dictate, "matter mic")
+        comesToRest(dictate)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        dictate.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.08)
+        appears(stop, "stop key on matter", within: 3)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        let matterShot = XCTAttachment(screenshot: app.screenshot())
+        (matterShot.name, matterShot.lifetime) = ("matter-dictating-kb-closed", .keepAlways)
+        add(matterShot)
+        Thread.sleep(forTimeInterval: 0.6)
+        stop.tap()
+        let matterField = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Ask' AND identifier != 'dictation'")
+        ).firstMatch
+        poll("words land in matter field") { matterField.value as? String == matterWords }
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
+    /// Real owner changes (push, replace, pop, tab switch) clear typed words and stop active dictation so nothing
+    /// crosses from the main thread to a request or from one request to another.
+    func testOwnerChangesNeverLeakDraftOrDictationAcrossDestinations() {
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = "Never cross"
+        launch("RQ1", extraArguments: ["-e2eKeepAnimations", "YES"])
+        appears(field, "main field")
+
+        // 1. Typed words on MainThread must not cross into a pushed Request page.
+        tapAtRest(field)
+        keyboardComesUp("main keyboard")
+        app.typeText("Hello")
+        let clear = app.buttons["Clear text"].firstMatch
+        poll("typed words appear in main field") { clear.isHittable }
+        openCard("dec_000000000043")
+        appears(back, "request page")
+        let reqField = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'Ask Life'")
+        ).firstMatch
+        appears(reqField, "request field")
+        XCTAssertNotEqual(reqField.value as? String, "Hello", "typed words must not cross to request")
+        XCTAssertFalse(clear.isHittable, "Clear button must not carry over to request")
+
+        // 2. Active dictation on a Request page stops when replaced by another Request page.
+        let stop = app.buttons["Stop dictating"]
+        tapAtRest(dictate)
+        appears(stop, "dictation started on request 43", within: 3)
+        openCard("dec_000000000042")
+        poll("replacing request stops active dictation") { !stop.exists && self.dictate.exists }
+
+        // 3. Active dictation on a Request page stops when popping back to MainThread.
+        tapAtRest(dictate)
+        appears(stop, "dictation started on request 42", within: 3)
+        goBack("request 42")
+        poll("popping request stops active dictation") { !stop.exists && self.dictate.exists }
+
+        // 4. Active dictation on MainThread stops when opening a Request page.
+        tapAtRest(dictate)
+        appears(stop, "dictation started on main", within: 3)
+        openCard("dec_000000000043")
+        appears(back, "request 43 opened")
+        poll("pushing request stops main dictation") { !stop.exists && self.dictate.exists }
+        goBack("request 43")
+
+        // 5. Active dictation on MainThread stops on tab switch.
+        tapAtRest(dictate)
+        appears(stop, "dictation started before tab switch", within: 3)
+        tap(AID.messagingTab)
+        tap(AID.lifeTab)
+        poll("tab switch stops active dictation") { !stop.exists && self.dictate.exists }
+    }
+
+    /// Pressing the mic's left edge or 4 pt left of its 38 pt frame starts dictation with the keyboard closed on
+    /// Request, Matter, and Main thread (including at the largest accessibility text size), while tapping the text
+    /// still opens the keyboard and neighbour buttons (Clear, Send) still receive their own taps.
+    func testMicLeftEdgeAndBufferStartDictationAndNeighborsStillWork() {
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = "Edge tap works"
+        let stop = app.buttons["Stop dictating"]
+        let cancel = app.buttons["Cancel dictation"]
+
+        for (label, scenario, link, extraArgs) in [
+            ("RequestWithDraft", "DR1", "life://open?ref=dec_000000000051" as String?, ["-e2eKeepAnimations", "YES"]),
+            ("Matter", "P1", "life://open?ref=matter_aaaaaaaaaaaa" as String?, ["-e2eKeepAnimations", "YES"]),
+            (
+                "RequestWithDraft-AX5", "DR1", "life://open?ref=dec_000000000051" as String?,
+                [
+                    "-e2eKeepAnimations", "YES", "-UIPreferredContentSizeCategoryName",
+                    "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge",
+                ]
+            ),
+        ] {
+            launch(scenario, open: link, extraArguments: extraArgs)
+            appears(dictate, "\(label) mic")
+            comesToRest(dictate)
+
+            // 1. Visual left edge of the 38 pt mic slot (maxX - 36) starts dictation, keyboard stays closed.
+            let visualLeft = dictate.coordinate(withNormalizedOffset: CGVector(dx: 1.0, dy: 0.5))
+                .withOffset(CGVector(dx: -36, dy: 0))
+            visualLeft.press(forDuration: 0.08)
+            appears(stop, "\(label) visual-left-edge starts dictation", within: 3)
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "\(label) visual-left-edge must not open keyboard")
+            if cancel.isHittable { cancel.tap() } else { stop.tap() }
+            poll("\(label) mic back after visual-left-edge", within: 5) { self.dictate.exists && !stop.exists }
+
+            // 2. 4 pt left of the 38 pt visual mic slot (maxX - 42, inside the 8 pt text-side buffer) starts
+            //    dictation, keyboard stays closed.
+            comesToRest(dictate)
+            let fourPtLeft = dictate.coordinate(withNormalizedOffset: CGVector(dx: 1.0, dy: 0.5))
+                .withOffset(CGVector(dx: -42, dy: 0))
+            fourPtLeft.press(forDuration: 0.08)
+            appears(stop, "\(label) 4pt-left buffer starts dictation", within: 3)
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "\(label) 4pt-left buffer must not open keyboard")
+            if cancel.isHittable { cancel.tap() } else { stop.tap() }
+            poll("\(label) mic back after 4pt-left", within: 5) { self.dictate.exists && !stop.exists }
+
+            // 3. Tapping the text area itself still opens the keyboard, and Clear / Send neighbours still work.
+            if label == "RequestWithDraft" {
+                let reqField = app.descendants(matching: .any).matching(
+                    NSPredicate(format: "label CONTAINS 'Ask Life to change this draft'")
+                ).firstMatch
+                appears(reqField, "draft request field")
+                reqField.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+                keyboardComesUp("request keyboard on text tap")
+                app.typeText("Hello")
+                let clear = app.buttons["Clear text"].firstMatch
+                let send = app.buttons["Send"].firstMatch
+                appears(clear, "Clear neighbour button")
+                appears(send, "Send neighbour button")
+                clear.tap()
+                poll("Clear neighbour clears text", within: 5) { !clear.isHittable }
+            }
+            app.terminate()
+        }
+    }
+
     /// Dragging up on the microphone or dragging away from Send never sends; explicit Send still sends once.
     func testDraggingMicOrSendNeverSends() {
         let final = "Dragged words"

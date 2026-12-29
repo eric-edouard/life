@@ -19,7 +19,7 @@ Life's relays carry encrypted traffic they cannot read, except Live Activities o
 | Web relay | Assistants and public links reach your computer | No |
 | Push relay | Notifications | Only Live Activities on iPhone |
 
-Your web address, `<name>.hostedbyme.app`, is public: every certificate is listed in public logs. Choose a name that does not identify you if that matters. Life checks those logs about once a day for a certificate it did not request. A false one could go unnoticed until that check succeeds.
+Your web address, `<name>.hostedbyme.app`, is public: every certificate is listed in public logs. Choose a name that does not identify you if that matters. Life checks those logs once a day for a certificate it did not request, and retries hourly if a check fails. A false one could go unnoticed until that check succeeds.
 
 ## What each app can do
 

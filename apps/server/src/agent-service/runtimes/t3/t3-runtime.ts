@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 
 import { providerFamilyOf } from "../../../agent-service-reads/agent-choices";
 import {
@@ -8,6 +8,7 @@ import {
   linkRootSession,
   setTurnRecipients,
 } from "../../../core/agent-acts";
+import { readJsonIfThere } from "../../../core/files";
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
@@ -17,6 +18,7 @@ import {
 } from "../../../core/model-selection";
 import {
   LIFE_SKILLS,
+  LIFE_STATE_DIR,
   lifeSkillFileOf,
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
@@ -25,6 +27,7 @@ import { WINDOWS, isMac, isOwnLife } from "../../../core/platform";
 import { settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { briefText } from "../../../models/prompt-parts";
+import { payments } from "../../../payments/backend";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
 import type {
   Agent,
@@ -386,6 +389,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   const dirtyThreads = new Set<string>();
   /** Latest known T3 run id of a warm main-session thread, to detect unexpected post-turn runs before rearming. */
   const lastKnownRuns = new Map<string, string>();
+  /** Offered dynamic tool state last seen by a warm thread (`tools.listChanged` is false, so changes require unload). */
+  const lastToolStates = new Map<string, string>();
+  const currentToolState = (): string =>
+    `${JSON.stringify(readJsonIfThere(join(LIFE_STATE_DIR, "plugins", "state.json")) ?? null)}|${payments() ? "1" : "0"}`;
   const titles = new Map<string, string>();
 
   /**
@@ -448,6 +455,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         client.close();
         dirtyThreads.clear();
         lastKnownRuns.clear();
+        lastToolStates.clear();
         running = undefined;
         for (const abort of [...suggestionAborts.values()]) {
           abort();
@@ -504,6 +512,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       dirtyThreads.delete(threadId);
       lastKnownRuns.delete(threadId);
+      lastToolStates.delete(threadId);
       return true;
     } catch (error) {
       dirtyThreads.add(threadId);
@@ -633,8 +642,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     await syncLiveSettings(r);
     const projectId = projectIdOf(agent.folder);
     const modelSelection = await selectionForTurn(r.client, agent, projectId);
+    const toolStateNow = currentToolState();
     if (ref !== null) {
       await unloading.get(ref);
+      if (
+        isNew !== true &&
+        lastToolStates.has(ref) &&
+        lastToolStates.get(ref) !== toolStateNow
+      ) {
+        dirtyThreads.add(ref);
+      }
       // Detect unexpected post-turn runs outside the suggestion window before reusing a warm thread.
       if (isNew !== true && lastKnownRuns.has(ref) && !dirtyThreads.has(ref)) {
         try {
@@ -666,6 +683,9 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     const usedBackup = modelSelection.instanceId !== agent.selection.instanceId;
     if (usedBackup) {
       agent.recordBackup?.(modelSelection);
+    }
+    if (ref !== null) {
+      lastToolStates.set(ref, toolStateNow);
     }
     const stopRenewing = renewPiRoute(modelSelection.model);
     const run = await runT3Turn(

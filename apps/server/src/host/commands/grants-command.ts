@@ -1,6 +1,6 @@
 import { Command } from "commander";
 
-import { clearVoiceLiveActivityTokens } from "../../phone-push/voice-server-push";
+import { clearRevokedPhonePush } from "../../phone-push/voice-server-push";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,
@@ -59,11 +59,17 @@ export function addPairedAppsSubcommands(parent: Command, slot: ExitSlot) {
         const wasPhone = isPairedPhoneClient(client);
         const revoked = revokePairedApp(client, opts.said, "terminal");
         if (wasPhone) {
-          await clearVoiceLiveActivityTokens(client, {
-            clearAsks: !hasPairedPhone(),
-          });
+          await clearRevokedPhonePush(
+            revoked.removed,
+            revoked.forgottenTokens,
+            hasPairedPhone()
+          );
         }
-        return printJson(revoked);
+        return printJson({
+          client: revoked.client,
+          name: revoked.name,
+          revoked: true,
+        });
       }),
     { required: ["--said <words>", "--yes"] }
   );

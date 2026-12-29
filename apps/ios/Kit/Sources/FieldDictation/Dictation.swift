@@ -28,7 +28,8 @@ public struct DictationRun: Sendable {
 public final class Dictation {
     public enum Phase: Equatable { case rest, starting, listening, writing }
 
-    /// Which field it is in: only a composer keeps a recording that brought no words.
+    /// Which field it is in: both message fields and ordinary `.field` inputs keep non-sending empty/failed
+    /// recordings for Retry, while only `.field` allows an armed empty Send.
     public enum Target: Sendable { case composer, field }
 
     /// What a recording says, and who heard it.
@@ -126,6 +127,7 @@ public final class Dictation {
     /// Live destination reader for shared composers, checked when arming Send and again when consuming `landed`.
     public var liveDestination: (@MainActor () -> String?)?
     private let refused: @MainActor () -> Bool
+    private let now: @Sendable () -> Date
     /// The current run; a task of any other changes nothing.
     var run: Int = 0
     private var starting: Task<Void, Never>?
@@ -136,13 +138,17 @@ public final class Dictation {
     private var sendDestination: String?
     private var lastConsumedLandedID: UUID?
     private var disarmedLandedID: UUID?
+    private var problemCreatedAt: Date?
+    private var problemTarget: String?
+    private var priorSavedProblem: (problem: Problem, recoveryID: UUID?, createdAt: Date?, target: String?)?
 
     /// `words` uses the selected transcriber; `refused` reads whether the microphone was refused.
     public init(
         begin: @escaping Begin, words: @escaping Words,
-        refused: @escaping @MainActor () -> Bool
+        refused: @escaping @MainActor () -> Bool,
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
-        (self.begin, self.words, self.refused) = (begin, words, refused)
+        (self.begin, self.words, self.refused, self.now) = (begin, words, refused, now)
         isRefused = refused()
     }
 
@@ -171,10 +177,19 @@ public final class Dictation {
         guard phase == .rest else { return }
         run += 1
         let current = run
-        (problem, levels, runStarted, sampledAt, isRefused, isSending, sendDestination) = (
-            nil, [], .now, .now, refused(), false, nil
+        if let existing = problem, existing.hasSavedAudio {
+            priorSavedProblem = (existing, activeRecoveryID, problemCreatedAt, problemTarget)
+        } else {
+            priorSavedProblem = nil
+        }
+        (
+            problem, activeRecoveryID, problemCreatedAt, problemTarget, levels, runStarted, sampledAt, isRefused,
+            isSending, sendDestination
+        ) = (
+            nil, nil, nil, nil, [], .now, .now, refused(), false, nil
         )
         guard !isRefused else {
+            priorSavedProblem = nil
             problem = .refused
             return
         }
@@ -227,6 +242,7 @@ public final class Dictation {
     /// Ends the run (also before the microphone opened: it closes as soon as it does): its words are asked once.
     public func pause() {
         guard phase == .starting || phase == .listening else { return }
+        priorSavedProblem = nil
         let current = run
         phase = .writing
         // The final goes at once: whatever is still heard ahead of it only stands in its way.
@@ -299,6 +315,7 @@ public final class Dictation {
     /// Explicit user cancel or discard: closes any active microphone, clears the problem, and deletes all pending
     /// recovery files for this target from disk.
     public func cancel() {
+        priorSavedProblem = nil
         if let id = activeRecoveryID {
             recoveryStore?.delete(id: id)
             activeRecoveryID = nil
@@ -306,15 +323,32 @@ public final class Dictation {
         if let recoveryTarget {
             recoveryStore?.deleteAll(forTarget: recoveryTarget)
         }
-        problem = nil
+        (problem, problemCreatedAt, problemTarget) = (nil, nil, nil)
         stopTasks()
+    }
+
+    /// Aborts a tap-start interrupted by the system (`takenAway()`), deleting only this newly started run's own
+    /// recovery file (never earlier saved dictations) and restoring any Retry banner that was visible before the tap.
+    public func abortInterruptedStart() {
+        guard phase == .starting || phase == .listening else { return }
+        if opened != nil, let id = activeRecoveryID {
+            recoveryStore?.delete(id: id)
+            activeRecoveryID = nil
+        }
+        stopTasks()
+        if let saved = priorSavedProblem {
+            (problem, activeRecoveryID, problemCreatedAt, problemTarget) = (
+                saved.problem, saved.recoveryID, saved.createdAt, saved.target
+            )
+            priorSavedProblem = nil
+        }
     }
 
     /// Suspends active recording/tasks on navigation or routing change WITHOUT deleting unlanded recovery audio on disk.
     public func suspend(clearProblem: Bool = false) {
         if clearProblem {
-            problem = nil
-            activeRecoveryID = nil
+            priorSavedProblem = nil
+            (problem, activeRecoveryID, problemCreatedAt, problemTarget) = (nil, nil, nil, nil)
         }
         stopTasks()
     }
@@ -335,18 +369,38 @@ public final class Dictation {
 
     /// Called by the field ONLY after `landed.words` has actually been inserted into the destination draft.
     public func confirmLanded(_ recoveryID: UUID?) {
+        priorSavedProblem = nil
         guard let recoveryID else { return }
         recoveryStore?.delete(id: recoveryID)
         if activeRecoveryID == recoveryID {
             activeRecoveryID = nil
+            problemCreatedAt = nil
+            problemTarget = nil
         }
+    }
+
+    /// Drops an in-memory saved-audio problem once it has aged past `DictationRecoveryStore.keptFor` (7 days).
+    public func pruneExpiredProblem() {
+        guard let problem, problem.hasSavedAudio, let createdAt = problemCreatedAt else { return }
+        guard now().timeIntervalSince(createdAt) > DictationRecoveryStore.keptFor else { return }
+        if let id = activeRecoveryID {
+            recoveryStore?.delete(id: id)
+        }
+        (self.problem, activeRecoveryID, problemCreatedAt, problemTarget) = (nil, nil, nil, nil)
     }
 
     /// Surfaces an unlanded on-disk recovery recording (e.g. after app relaunch) with Try again and Discard, without
     /// ever auto-uploading it.
-    public func restorePendingRecovery(id: UUID, pcm: Data) {
+    public func restorePendingRecovery(id: UUID, pcm: Data, createdAt: Date? = nil) {
         guard phase == .rest, problem == nil, !pcm.isEmpty else { return }
+        let recordedAt = createdAt ?? now()
+        if now().timeIntervalSince(recordedAt) > DictationRecoveryStore.keptFor {
+            recoveryStore?.delete(id: id)
+            return
+        }
         activeRecoveryID = id
+        problemCreatedAt = recordedAt
+        problemTarget = recoveryTarget
         problem = .notWrittenRetry(pcm)
     }
 
@@ -358,10 +412,16 @@ public final class Dictation {
 
     /// The problem line's link.
     public func fix(openSettings: () -> Void) {
+        pruneExpiredProblem()
+        if let problemTarget, problemTarget != recoveryTarget {
+            (problem, activeRecoveryID, problemCreatedAt, self.problemTarget) = (nil, nil, nil, nil)
+            return
+        }
         switch problem {
         case .notReached(let audio), .hostFailed(_, let audio), .localUnavailable(let audio),
             .notWrittenRetry(let audio):
             guard phase == .rest else { return }
+            priorSavedProblem = nil
             run += 1
             let current = run
             (problem, phase) = (nil, .writing)
@@ -388,14 +448,15 @@ public final class Dictation {
     }
 
     func land(_ written: Written, audio: Data, isRetry: Bool = false) {
-        guard target == .field || !written.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard (target == .field && isSending) || !written.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
             if !isRetry, audio.count < Self.quietlyDroppedBytes {
                 // Accidental quick stop with nothing heard: quietly return to rest instead of alarming.
                 if let recoveryID = activeRecoveryID {
                     recoveryStore?.delete(id: recoveryID)
                     activeRecoveryID = nil
                 }
-                (phase, isSending, sendDestination) = (.rest, false, nil)
+                (phase, isSending, sendDestination, problemCreatedAt, problemTarget) = (.rest, false, nil, nil, nil)
                 return
             }
             fail(audio.isEmpty ? .notWritten : .notWrittenRetry(audio))
@@ -403,15 +464,24 @@ public final class Dictation {
         }
         let recoveryID: UUID? = activeRecoveryID
         let armedDestination: String? = sendDestination
-        (phase, landed, isSending, sendDestination) = (
+        (phase, landed, isSending, sendDestination, problemCreatedAt, problemTarget) = (
             .rest,
             Landed(written, sends: isSending, sendDestination: armedDestination, recoveryID: recoveryID),
             false,
+            nil,
+            nil,
             nil
         )
     }
 
     func fail(_ problem: Problem) {
+        if problem.hasSavedAudio {
+            if problemCreatedAt == nil { problemCreatedAt = now() }
+            problemTarget = recoveryTarget
+        } else {
+            problemCreatedAt = nil
+            problemTarget = nil
+        }
         (self.problem, phase, isSending, sendDestination) = (problem, .rest, false, nil)
     }
 }

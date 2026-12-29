@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 import { currentAssignmentOf } from "../../agent-service-reads/agent-service-read";
-import { clock, DAY, HOUR, MIN } from "../../core/clock";
+import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
 import { ASK_TOLD, OWNER_REQUEST_ANSWERED } from "../../events/events";
@@ -122,6 +122,7 @@ test("W11c: a blocked runtime starts no turn, so no try is spent; his answer wak
   await wakeDue(agentService);
   expect(turns(id)).toHaveLength(1);
   fake.blocked = undefined;
+  advance(15 * SECOND);
   await wakeDue(agentService);
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
 });

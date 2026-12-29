@@ -25,7 +25,9 @@ final class DictationCapture {
         (self.sync, self.mic, self.opened, self.ended) = (sync, mic, opened, ended)
     }
 
-    private static func ms(from start: Date, to end: Date = .now) -> Int { Int(end.timeIntervalSince(start) * 1000) }
+    nonisolated private static func ms(from start: Date, to end: Date = .now) -> Int {
+        Int(end.timeIntervalSince(start) * 1000)
+    }
 
     /// Runs optional local preflight, asks for the microphone, then opens it, unless the caller
     /// went away meanwhile. `ended` is told once the microphone closed on its own (the cap, a call, the microphone
@@ -37,8 +39,14 @@ final class DictationCapture {
         atLimit: (@MainActor () -> Void)? = nil, ended: @escaping @MainActor () -> Void
     ) async throws -> DictationCapture {
         let tapped = Date.now
+        var stepAt = tapped
         if let preflight { try await preflight() }
-        guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
+        let preflightMs = Self.ms(from: stepAt)
+        stepAt = .now
+        if AVAudioApplication.shared.recordPermission != .granted {
+            guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
+        }
+        let permMs = Self.ms(from: stepAt)
         let opened = ContinuousClock.now
         try Task.checkCancellation()
         let cap = Duration.milliseconds(capMillis)
@@ -47,16 +55,33 @@ final class DictationCapture {
             mic: try MicCapture(encoding: encoding, journalURL: journalURL, capMillis: capMillis),
             opened: opened, cap: cap, ended: ended)
         sync?.dictation = ObjectIdentifier(capture)
+        let sessionMs: Int
+        let engineMs: Int
         do {
             try Task.checkCancellation()
             guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
+            stepAt = .now
             capture.lease = try await AudioSessionOwner.shared.takeAsync(.recording) { [weak capture] in
                 capture?.stopOnItsOwn()
             }
+            sessionMs = Self.ms(from: stepAt)
+            // If an interruption (call, Siri, playback) landed between taking the lease and starting the engine,
+            // `stopOnItsOwn` already began closing — never open the microphone with nobody left to stop it.
+            guard capture.closing == nil else { throw CancellationError() }
+            stepAt = .now
             try await capture.mic.startAsync { [weak capture] in capture?.stopOnItsOwn() }
+            engineMs = Self.ms(from: stepAt)
+            if capture.closing != nil {
+                capture.mic.halt()
+                throw CancellationError()
+            }
         } catch {
             do { _ = try await capture.finish() } catch {
                 // The start's own error is the one worth throwing.
+            }
+            if let activeLease = capture.lease {
+                capture.lease = nil
+                await AudioSessionOwner.shared.releaseAsync(activeLease)
             }
             throw error
         }
@@ -64,7 +89,15 @@ final class DictationCapture {
             do { try await Task.sleep(until: opened + cap, clock: .continuous) } catch { return }
             if !Task.isCancelled { capture?.stopOnItsOwn(notify: atLimit) }
         }
-        appEvent("dictation.opened", ["ms": "\(Self.ms(from: tapped))"])
+        appEvent(
+            "dictation.opened",
+            [
+                "ms": "\(Self.ms(from: tapped))",
+                "preflightMs": "\(preflightMs)",
+                "permMs": "\(permMs)",
+                "sessionMs": "\(sessionMs)",
+                "engineMs": "\(engineMs)",
+            ])
         return capture
     }
 

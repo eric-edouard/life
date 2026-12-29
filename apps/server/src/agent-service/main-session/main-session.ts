@@ -86,7 +86,11 @@ import {
 } from "../store/thread-writes";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
-import { carriedOf, sessionForAsk } from "./main-session-fresh";
+import {
+  carriedOf,
+  missedExchangesOf,
+  sessionForAsk,
+} from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask, SteeredTurnEntry } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
@@ -415,7 +419,8 @@ export const sayOnAsk = (
 /** His words of ask `ask` on entry `entry`, as its turn counts them (`hisWordsIn`). */
 const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
   ask: askScopeOfAsk(ask.key, entry),
-  isSpoken: ask.spoken !== undefined,
+  isLive: ask.input === "live",
+  isSpoken: ask.spoken !== undefined || ask.input === "live",
   isPress: ask.press !== undefined,
   isTap:
     (ask.press !== undefined && ask.words === "") ||
@@ -824,12 +829,24 @@ async function runMainAsk(
         );
         // Any new main-session ask supersedes the previous turn's ephemeral prompt suggestion.
         rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+        const carried = isFresh
+          ? carriedOf(db, entry, message.interruptedEntries)
+          : move !== null
+            ? missedExchangesOf(
+                db,
+                a.id,
+                a.runtime,
+                session,
+                entry,
+                message.interruptedEntries
+              )
+            : "";
         const run = await answerNow(
           db,
           runtime,
           agent,
           session,
-          `${moved}${isFresh ? carriedOf(db, entry, message.interruptedEntries) : ""}${digest.text}${message.text}`,
+          `${moved}${carried}${digest.text}${message.text}`,
           (u) => {
             heard.hear(u);
             // A step ended: what the runtime refused before may go in now (`steerIntoTurn`).

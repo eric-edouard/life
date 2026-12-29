@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { log } from "../../core/log";
@@ -6,12 +7,16 @@ import { errorOf } from "../../core/log-line";
 import {
   dryImportFolder,
   exportSourceOf,
+  extractZipExport,
   isMemoryImport,
   keepExport,
   NOT_AN_EXPORT,
 } from "../../memory/intake/imports";
 import { lockedWhenFree } from "../../memory/store/memory-lock";
-import { ExportRefused } from "../../sources/assistants/assistants-unpack";
+import {
+  ExportRefused,
+  openZipArchive,
+} from "../../sources/assistants/assistants-unpack";
 import {
   continueAssistantImport,
   importAssistantExport,
@@ -103,10 +108,36 @@ async function runImport(
   }
   const source =
     asked !== undefined && asked !== "" ? undefined : exportSourceOf(path);
+  const isZip =
+    asked === undefined && source === undefined && (await isZipFile(path));
+  if (isZip) {
+    const dir = mkdtempSync(join(tmpdir(), "life-wa-zip-"));
+    try {
+      const found = await extractZipExport(path, dir, {
+        openZip: openZipArchive,
+      });
+      if (found !== null) {
+        if (isDry) {
+          return await dryImportFolder(found.path, found.source);
+        }
+        requireSetUp();
+        if (!isMemoryImport(found.source)) {
+          return (await keepExport(found.path, found.source)).isRefused ? 2 : 0;
+        }
+        const summary = await lockedWhenFree(() =>
+          importData(found.path, found.source)
+        );
+        say(JSON.stringify(summary));
+        return summary.failed > 0 ? 1 : 0;
+      }
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
   if (
     (asked !== undefined && asked !== "") ||
     source?.exports.judgeable !== undefined ||
-    (await isZipFile(path))
+    isZip
   ) {
     if (!isDry) {
       return await judged(() => importAssistantExport(path, asked));

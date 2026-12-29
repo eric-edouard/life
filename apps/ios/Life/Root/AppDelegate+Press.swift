@@ -88,7 +88,8 @@ extension AppDelegate {
                     let clip = await audio.clip(
                         at: press.at, previous: press.previous,
                         held: {
-                            sync.isDictatingNow || (try await library.isQuiet(overlapping: $0))
+                            if sync.isDictatingNow { return true }
+                            return try await library.isQuiet(overlapping: $0)
                         }), pairing == pressPairing
                 else { return }
                 let maySend: @Sendable () -> Bool = {

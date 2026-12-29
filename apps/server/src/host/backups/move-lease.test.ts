@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   ActiveHostLease,
+  checkHostTakeover,
   clearParkedState,
   isLeaseOwnedElsewhere,
   isMoveParked,
@@ -125,5 +126,50 @@ describe("move-lease", () => {
         "2026-12-25T17:00:00.000Z"
       )
     ).toBe(false);
+  });
+
+  test("checkHostTakeover allows own lease or remote URL and parks on another active host", () => {
+    const dir = makeTemp();
+    const repo = join(dir, "Life backup", "restic");
+    const myId = readOrCreateHostId(dir);
+
+    expect(checkHostTakeover({ machineDir: dir, repository: repo })).toEqual({
+      stopped: false,
+    });
+    expect(
+      checkHostTakeover({
+        machineDir: dir,
+        repository: "s3:example.invalid/life",
+      })
+    ).toEqual({ stopped: false });
+
+    writeActiveHostLease(repo, {
+      hostId: myId,
+      platform: "darwin",
+      state: "active",
+      updatedAt: "2026-12-29T01:00:00.000Z",
+      version: 1,
+    });
+    expect(checkHostTakeover({ machineDir: dir, repository: repo })).toEqual({
+      stopped: false,
+    });
+    expect(isMoveParked(dir)).toBe(false);
+
+    writeActiveHostLease(repo, {
+      hostId: "bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
+      platform: "win32",
+      state: "active",
+      updatedAt: "2026-12-29T01:05:00.000Z",
+      version: 1,
+    });
+    expect(
+      checkHostTakeover({ machineDir: dir, repository: repo })
+    ).toMatchObject({ reason: "taken_over", stopped: true });
+    expect(isMoveParked(dir)).toBe(true);
+
+    expect(checkHostTakeover({ machineDir: dir, repository: repo })).toEqual({
+      reason: "parked",
+      stopped: true,
+    });
   });
 });

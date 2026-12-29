@@ -52,12 +52,22 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import { notifyPluginEvent } from "../../plugins/loader";
-import { settlePluginAction } from "../../plugins/plugin-actions";
-import { settlePluginApproval } from "../../plugins/plugin-state";
+import {
+  isPendingPluginAction,
+  settlePluginAction,
+} from "../../plugins/plugin-actions";
+import {
+  isPendingPluginApproval,
+  settlePluginApproval,
+} from "../../plugins/plugin-state";
 import {
   addDirectoryEntryByHisWord,
   addOrganizationPersonByHisWord,
 } from "../acts/change-directory-entry";
+import {
+  isPendingDeletion,
+  settlePendingDeletion,
+} from "../acts/pending-deletions";
 import {
   changeRegisteredAgent,
   WAIT_MS,
@@ -472,8 +482,13 @@ function createAnswerStepReporter(
 
 async function settlePluginApprovalSafe(
   ref: string,
-  options: readonly string[]
+  options: readonly string[],
+  via: Extract<Answered["via"], "ask" | "connector">,
+  isOwnerApp: boolean
 ) {
+  if (via !== "connector" || !isOwnerApp) {
+    return;
+  }
   try {
     await settlePluginApproval(ref, options);
   } catch (error) {
@@ -484,15 +499,32 @@ async function settlePluginApprovalSafe(
 async function settlePluginActionSafe(
   ref: string,
   options: readonly string[],
-  via: Extract<Answered["via"], "ask" | "connector">
+  via: Extract<Answered["via"], "ask" | "connector">,
+  isOwnerApp: boolean
 ) {
-  if (via !== "connector") {
+  if (via !== "connector" || !isOwnerApp) {
     return;
   }
   try {
     await settlePluginAction(ref, options);
   } catch (error) {
     log("run.error", { ...errorOf(error), step: "plugins.settle-action" });
+  }
+}
+
+async function settlePendingDeletionSafe(
+  ref: string,
+  options: readonly string[],
+  via: Extract<Answered["via"], "ask" | "connector">,
+  isOwnerApp: boolean
+) {
+  if (via !== "connector" || !isOwnerApp) {
+    return;
+  }
+  try {
+    await settlePendingDeletion(ref, options);
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "deletion.settle-pending" });
   }
 }
 
@@ -519,6 +551,18 @@ async function answer(
   const answerId = Symbol(ref);
   const known = questionOf(ref);
   const proposed = known ?? readAll().get(ref);
+  const ownerApp = via === "connector" && isOwnersApp(call);
+  if (
+    !ownerApp &&
+    (isPendingPluginApproval(ref) || isPendingPluginAction(ref))
+  ) {
+    throw notDone("Approve or deny this plugin in Life on your phone or Mac.");
+  }
+  if (!ownerApp && isPendingDeletion(ref)) {
+    throw notDone(
+      "Confirm or cancel this deletion in Life on your phone or Mac."
+    );
+  }
   if (
     proposed?.draft?.replacesMessage !== undefined &&
     !isOwnerComposedMessage(proposed) &&
@@ -639,8 +683,14 @@ async function answer(
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
-    await settlePluginApprovalSafe(ref, asRead.options);
-    await settlePluginActionSafe(ref, asRead.options, via);
+    await settlePluginApprovalSafe(ref, asRead.options, via, isOwnersApp(call));
+    await settlePluginActionSafe(ref, asRead.options, via, isOwnersApp(call));
+    await settlePendingDeletionSafe(
+      ref,
+      asRead.options,
+      via,
+      isOwnersApp(call)
+    );
     void notifyPluginEvent({
       at: at(),
       entityId: ref,

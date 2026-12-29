@@ -167,6 +167,8 @@ final class LifeStore {
     @ObservationIgnored private var lastLiveActivityStartToken: String?
     /// Live Activity tokens Life hasn't taken yet (`sendLiveActivityTokens`): the latest of each activity.
     @ObservationIgnored private var unsentActivityTokens: [(askId: UUID?, hex: String)] = []
+    /// Pending clear of Live Activity tokens on Life when iOS disabled Live Activities while offline.
+    @ObservationIgnored private var needsClearLiveActivityTokens = false
     /// A message he approved began to go: what comes back hears how it ended (`SendLiveActivity`).
     @ObservationIgnored var sendBegan: (() -> (ActionState<ActionProof>) -> Void)?
     /// Since when the newest reads have found Life out of reach.
@@ -1129,6 +1131,7 @@ final class LifeStore {
     /// revocable OAuth client. A short background wake is enough. One Life didn't take is kept, the latest of each
     /// activity, and goes once Life is back (`sendLiveActivityTokens`): without it his computer can't move it on.
     internal func setLiveActivityToken(_ hex: String, askId: UUID?) async {
+        needsClearLiveActivityTokens = false
         if askId == nil { lastLiveActivityStartToken = hex }
         unsentActivityTokens.removeAll { $0.askId == askId }
         unsentActivityTokens.append((askId, hex))
@@ -1145,8 +1148,31 @@ final class LifeStore {
         }
     }
 
+    /// Clears this phone's Live Activity tokens on Life (`DELETE /live-activity-token`) when Live Activities are off
+    /// in iPhone Settings, so Life stops sending their text through the push relay and Apple. Retries on reconnect.
+    internal func clearLiveActivityTokens() async {
+        lastLiveActivityStartToken = nil
+        unsentActivityTokens = []
+        needsClearLiveActivityTokens = true
+        guard pairedOrigin != nil else { return }
+        let taskID = Awake()
+        taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-clear") { taskID.end() }
+        defer { taskID.end() }
+        do {
+            try await api.clearLiveActivityTokens()
+            needsClearLiveActivityTokens = false
+            appEvent("life_activity.tokens_cleared", [:])
+        } catch {
+            appEvent("life_activity.tokens_clear_failed", ["error": "\(error)"])
+        }
+    }
+
     /// Sends again the activity tokens Life didn't take: before the asks that wait, so the first state of each has its way.
     func sendLiveActivityTokens() async {
+        if needsClearLiveActivityTokens {
+            await clearLiveActivityTokens()
+            return
+        }
         for (askId, hex) in unsentActivityTokens { await setLiveActivityToken(hex, askId: askId) }
     }
 

@@ -56,6 +56,15 @@ export interface StyleSample {
 export const draftKeyOf = (source: string, chat: string, text: string) =>
   `${source}|${chat}|${text.trim()}`;
 
+/** A sent draft keyed by its network send id (e.g. `gmail:<id>`). */
+export const sendIdKeyOf = (id: string) => `id:${id.trim()}`;
+
+/** An email's body without its leading subject line (`mail.ts` / `gmail-archive.ts` prepend `${subject}\n`). */
+export const mailBodyOf = (text: string): string => {
+  const nl = text.indexOf("\n");
+  return (nl === -1 ? text : text.slice(nl + 1)).trim();
+};
+
 /**
  * Memoized canonical chat-key resolver per source (`readChatKeyOf`, e.g. folding WhatsApp `@lid` to its phone JID).
  * Safe against unreadable stores: falls back to the raw chat key.
@@ -80,26 +89,50 @@ export function canonicalChatResolver(
   };
 }
 
-/** Whether a message matches a Life-sent draft in `sent`, under either its raw or canonical chat key. */
+/** Whether a message matches a Life-sent draft in `sent`, under its sendId, raw/canonical chat key, or mail recipient+body. */
 export function isSentDraft(
   sent: ReadonlySet<string>,
   source: string,
   chat: string,
   text: string,
-  canonicalChatOf?: (source: string, chat: string) => string
+  canonicalChatOf?: (source: string, chat: string) => string,
+  mail?: { recipients?: readonly string[]; sendId?: string }
 ): boolean {
   if (sent.size === 0) {
     return false;
+  }
+  if (
+    mail?.sendId !== undefined &&
+    mail.sendId !== "" &&
+    sent.has(sendIdKeyOf(mail.sendId))
+  ) {
+    return true;
   }
   if (sent.has(draftKeyOf(source, chat, text))) {
     return true;
   }
   const canonical = canonicalChatOf?.(source, chat);
-  return (
+  if (
     canonical !== undefined &&
     canonical !== chat &&
     sent.has(draftKeyOf(source, canonical, text))
-  );
+  ) {
+    return true;
+  }
+  if (kindOf(source) === "mail" && (mail?.recipients?.length ?? 0) > 0) {
+    const body = mailBodyOf(text);
+    for (const recipient of mail?.recipients ?? []) {
+      const addr = recipient.trim().toLowerCase();
+      if (
+        addr !== "" &&
+        (sent.has(draftKeyOf("mail", addr, text)) ||
+          sent.has(draftKeyOf("mail", addr, body)))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -124,13 +157,16 @@ export const sampleMessagesOf = (
     .filter(
       (e) =>
         !(
-          e.phoneCall ||
-          e.isReaction ||
-          e.bulk ||
+          e.phoneCall !== undefined ||
+          e.isReaction === true ||
+          e.bulk === true ||
           isLifeOutput(e) ||
           e.source === AGENT_WORD ||
           (e.fromMe &&
-            isSentDraft(sent, e.source, e.chat, e.text, canonicalChatOf))
+            isSentDraft(sent, e.source, e.chat, e.text, canonicalChatOf, {
+              recipients: e.recipients,
+              sendId: e.sendId,
+            }))
         ) && e.text.trim() !== ""
     )
     .map((e) => ({

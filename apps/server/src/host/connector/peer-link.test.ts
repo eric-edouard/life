@@ -205,4 +205,82 @@ describe("peer-link", () => {
     await handlePeerConnection(repDup.connection, leoId, dir);
     expect(PeerAck.parse(JSON.parse(repDup.written())).ok).toBe(false);
   });
+
+  test("declined frame requires matching open outbound ask and rejects unknown, settled, unpaired, or paused peers", async () => {
+    const dir = makeDir();
+    const peerId = peerIdOf("peer-decline-link");
+    recordPairedPeer(
+      { endpointId: peerId, name: "Mina", trust: "ask_first" },
+      dir
+    );
+
+    // Refused: no matching open outbound ask.
+    const unknown = fakeConnection(
+      JSON.stringify({
+        exchangeId: "pex_missing",
+        kind: "declined",
+        reason: "declined",
+      })
+    );
+    await handlePeerConnection(unknown.connection, peerId, dir);
+    expect(PeerAck.parse(JSON.parse(unknown.written())).ok).toBe(false);
+
+    // Allowed: matching open outbound ask settles exchange and enqueues declined inbox item.
+    appendPeerExchange(
+      {
+        at: "2026-12-25T10:00:00.000Z",
+        direction: "outbound",
+        exchangeId: "pex_open_decline",
+        kind: "ask",
+        peerId,
+        peerName: "Mina",
+        text: "Free tomorrow?",
+      },
+      dir
+    );
+    const valid = fakeConnection(
+      JSON.stringify({
+        exchangeId: "pex_open_decline",
+        kind: "declined",
+        reason: "declined",
+      })
+    );
+    await handlePeerConnection(valid.connection, peerId, dir);
+    expect(PeerAck.parse(JSON.parse(valid.written()))).toEqual({
+      id: "pex_open_decline",
+      ok: true,
+    });
+    expect(readPendingPeerInbox(dir)).toMatchObject([
+      {
+        exchangeId: "pex_open_decline",
+        kind: "declined",
+        peerId,
+        reason: "declined",
+      },
+    ]);
+
+    // Refused: duplicate declined frame on already-settled exchange.
+    const dup = fakeConnection(
+      JSON.stringify({
+        exchangeId: "pex_open_decline",
+        kind: "declined",
+        reason: "declined",
+      })
+    );
+    await handlePeerConnection(dup.connection, peerId, dir);
+    expect(PeerAck.parse(JSON.parse(dup.written())).ok).toBe(false);
+
+    // Refused: paused peer closes with 403 before reading a byte.
+    setPeerPaused(peerId, true, dir);
+    const paused = fakeConnection(
+      JSON.stringify({
+        exchangeId: "pex_open_decline",
+        kind: "declined",
+        reason: "declined",
+      })
+    );
+    await handlePeerConnection(paused.connection, peerId, dir);
+    expect(paused.readAccepted()).toBe(false);
+    expect(paused.closed[0]?.code).toBe(403n);
+  });
 });
