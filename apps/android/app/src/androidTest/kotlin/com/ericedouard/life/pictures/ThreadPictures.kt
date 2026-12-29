@@ -129,9 +129,12 @@ class ThreadPictures : Pictures() {
         Thread.sleep(11_000)
         write("Remind me to take the car to the pool")
         tapIcon("Send")
-        // The toast lies over his newest message.
+        // The toast lies over his newest message, once a read failed too: the thread uncovered reads at once.
+        tap("Messaging")
+        tap("Life")
         swipeAway("Your computer isn’t answering")
         see("Don’t send")
+        see("Remind me to take the car to the pool")
     }
 
     @Test fun suggestion() = picture(

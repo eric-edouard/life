@@ -11,6 +11,8 @@ public enum Metrics {
     public static let replyHeaderRoom: CGFloat = 56
     /// The same for "Pendant button pressed" above it: its line and the gap under it.
     public static let pressLineRoom: CGFloat = 28
+    /// The same for "Waiting for a connection" and "Don’t send" under it, so the words they are about show too.
+    public static let waitingRoom: CGFloat = 76
 
     /// The state dot beside a status word.
     public static let dot: CGFloat = 9

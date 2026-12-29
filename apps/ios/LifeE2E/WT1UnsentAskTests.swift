@@ -26,6 +26,7 @@ import XCTest
         askLife(Self.words)
         appears(text("Waiting for a connection"), "his words wait")
         appears(app.buttons["Don’t send"], "Don’t send")
+        poll("his words over it") { text(Self.words).isHittable && app.buttons["Don’t send"].isHittable }
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "waiting-row-\(appearance.lowercased())"
         shot.lifetime = .keepAlways
