@@ -12,8 +12,8 @@ struct PrivacyPage: View {
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.openURL) private var openURL
-    @State private var refreshedClient: String?
-    @State private var retry = 0
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var activity = PrivacyActivityRead()
 
     /// Life's published privacy policy, the same page its App Store listing names.
     private static let policy = URL(string: "https://hostedbyme.app/privacy")
@@ -32,14 +32,20 @@ struct PrivacyPage: View {
                 ReadWait(state: settingsRead[""])
             }
         }
-        .task(id: retry) { await refreshActivity() }
+        .task(id: scenePhase == .active ? activity.attempt : nil) {
+            if scenePhase == .active { await refreshActivity() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { activity.invalidate() }
+        }
         .onChange(of: life.isOutOfReach) { _, offline in
             if offline {
-                refreshedClient = nil
+                activity.disconnect()
             } else {
-                retry += 1
+                activity.reconnect()
             }
         }
+        .onDisappear { activity.invalidate() }
         .id(life.pairedClientID)
         .task {
             async let integrations: Void = life.refreshIntegrations()
@@ -49,11 +55,12 @@ struct PrivacyPage: View {
     }
 
     private func refreshActivity() async {
-        refreshedClient = nil
-        guard let client = life.pairedClientID, await life.rereadSettings(),
-            !Task.isCancelled, !life.isOutOfReach, life.pairedClientID == client
-        else { return }
-        refreshedClient = client
+        guard let client = life.pairedClientID else { return }
+        let started = activity.begin()
+        let answered = await life.rereadSettings()
+        activity.finish(
+            started, client: client, current: life.pairedClientID,
+            succeeded: answered && !Task.isCancelled && scenePhase == .active && !life.isOutOfReach)
     }
 
     @ViewBuilder private func map(_ view: SettingsView, _ sources: [DataSource]?) -> some View {
@@ -76,9 +83,9 @@ struct PrivacyPage: View {
     @ViewBuilder private func rows(_ view: SettingsView, _ sources: [DataSource]?) -> some View {
         let on = sources?.count(where: \.isOn)
         let current =
-            refreshedClient != nil && refreshedClient == life.pairedClientID
+            scenePhase == .active && activity.refreshedClient != nil && activity.refreshedClient == life.pairedClientID
             && !life.isOutOfReach && settingsRead[""].phase == .loaded
-        RecentAIActivity(activity: current ? view.aiOverview?.privacy : nil) { retry += 1 }
+        RecentAIActivity(activity: current ? view.aiOverview?.privacy : nil) { activity.invalidate() }
 
         row("Data sources", on.map { $0 == 1 ? "1 source on" : "\($0) sources on" } ?? "Unknown", .sources)
         row("About you", "Profile, language, people", .aboutYou)
