@@ -57,7 +57,7 @@ struct Dictating: ViewModifier {
                 let isContinuing = isSharedRun && run.dictation.phase != .rest
                 configure(suspending: !isContinuing)
                 if !isContinuing { restorePendingRecovery() }
-                if listens { run.start(text: text, focused: focused) }
+                if listens { run.start(text: text, isFocused: focused?.wrappedValue ?? false) }
             }
             .onChange(of: ownsRun) { _, active in
                 guard active else { return }

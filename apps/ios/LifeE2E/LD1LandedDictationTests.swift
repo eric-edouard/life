@@ -27,7 +27,9 @@ import XCTest
         let before = words.value as? String ?? ""
         // The page behind the sheet has its own field and microphone.
         let key = app.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier == ''")).firstMatch
-        land("settings", in: words, by: key, is: before + " " + Self.long)
+        land("settings-1", in: words, by: key, is: before + " " + Self.long)
+        // Past what the page shows.
+        land("settings-2", in: words, by: key, is: before + " " + Self.long + " " + Self.long)
     }
 
     private static let long = (1...30).map { "Sentence \($0) goes on a little." }.joined(separator: " ")

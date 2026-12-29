@@ -118,7 +118,7 @@ struct AskComposer<Plus: View>: View {
             if let problem = dictation.problem {
                 ComposerErrorCard {
                     run.problemLine(problem) {
-                        run.fix(problem, text: text, focused: focused)
+                        run.fix(problem, text: text, isFocused: focused.wrappedValue)
                     }
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
@@ -379,7 +379,7 @@ struct AskComposer<Plus: View>: View {
 
     private func startDictation() {
         isDictationShown = true
-        run.start(text: text, focused: focused)
+        run.start(text: text, isFocused: focused.wrappedValue)
     }
 
     // Keep both keys in the same slot. Inserting a new key while the bar changes height

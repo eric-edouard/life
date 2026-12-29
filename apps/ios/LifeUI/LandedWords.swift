@@ -125,9 +125,19 @@ final class LandedWordsProbe: UIView {
     /// A short way glides; a longer one is a jump, for gliding would rush words past him.
     private func scrollToEnd() {
         guard let field, field.text == landed?.text, let rest = rest(in: field) else { return }
+        if lines == .max { showEndOnPage(of: field) }
         let way = abs(rest.y - field.contentOffset.y)
         guard way > 1 else { return }
         field.setContentOffset(CGPoint(x: 0, y: rest.y), animated: moves && way < rest.height)
+    }
+
+    /// A field as tall as its words never scrolls: the page it stands on does.
+    private func showEndOnPage(of field: UITextView) {
+        guard let landed, let end = field.position(from: field.beginningOfDocument, offset: NSMaxRange(landed.range)),
+            let page = sequence(first: field as UIView, next: \.superview).dropFirst()
+                .lazy.compactMap({ $0 as? UIScrollView }).first
+        else { return }
+        page.scrollRectToVisible(page.convert(field.caretRect(for: end), from: field), animated: moves)
     }
 
     /// Where the field stands with the words' end in sight, and its height once it has grown: moved only as far as that needs,
