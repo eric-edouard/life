@@ -120,52 +120,38 @@ public enum ChatMessageNotification {
             picture: Party.Picture(id: id))
     }
 
-    /// Section 2 shared notification copy (title, subtitle, body) across iPhone, Watch, and Mac.
-    public static func formatted(
-        _ payload: ChatMessageNotificationPayload
-    ) -> (title: String, subtitle: String, body: String) {
-        let title = payload.name
-        let subtitle =
-            payload.unreadNewCount > 1
-            ? "\(payload.networkLabel) · \(payload.unreadNewCount) new messages"
-            : payload.networkLabel
+    /// "Nora on WhatsApp": whose chat, and in which app.
+    public static func title(of payload: ChatMessageNotificationPayload) -> String {
+        let parts = [payload.name, payload.networkLabel]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return parts.isEmpty ? "New message" : parts.joined(separator: " on ")
+    }
 
-        // Reaction newer than messages takes lead when present.
+    /// The notification's words on iPhone, Watch and Mac: whose chat, and the newest message alone. A banner cuts what is
+    /// long, so nothing older comes before it; the expanded view has the rest.
+    public static func formatted(_ payload: ChatMessageNotificationPayload) -> (title: String, body: String) {
+        let title = title(of: payload)
+        // A reaction newer than the messages is the news.
         if let reaction = payload.reaction {
             let quote = reaction.onText.map { " to “\(clipped($0, max: 60))”" } ?? ""
             let line =
                 payload.isGroup
                 ? "\(reaction.senderName) reacted \(reaction.emoji)\(quote)"
                 : "Reacted \(reaction.emoji)\(quote)"
-            return (title, subtitle, line)
+            return (title, line)
         }
-
-        let incoming = payload.messages.filter { !$0.fromMe }
-        let shown = incoming.isEmpty ? Array(payload.messages.suffix(1)) : Array(incoming.suffix(3))
-        guard !shown.isEmpty else {
-            return (title, subtitle, "New message")
+        // An answered call is no news: Life never notifies one.
+        guard let newest = payload.messages.last(where: { !$0.fromMe && $0.call?.missed != false }) else {
+            return (title, "New message")
         }
-
-        if shown.count == 1, let only = shown.first {
-            let firstLine = line(for: only, isGroup: payload.isGroup, maxChars: nil)
-            if let translation = only.translatedText?.trimmingCharacters(in: .whitespacesAndNewlines),
-                !translation.isEmpty, translation != only.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            {
-                return (title, subtitle, "\(firstLine)\n\(translation)")
-            }
-            return (title, subtitle, firstLine)
-        }
-
-        let lines = shown.enumerated().map { idx, msg in
-            let isNewest = idx == shown.count - 1
-            return line(for: msg, isGroup: payload.isGroup, maxChars: isNewest ? nil : 40)
-        }
-        return (title, subtitle, lines.joined(separator: "\n"))
+        let words = line(for: newest, isGroup: payload.isGroup)
+        guard let translation = newest.translatedText?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !translation.isEmpty, translation != newest.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        else { return (title, words) }
+        return (title, "\(words)\n\(translation)")
     }
 
-    private static func line(
-        for m: ChatMessageNotificationPayload.Message, isGroup: Bool, maxChars: Int?
-    ) -> String {
+    private static func line(for m: ChatMessageNotificationPayload.Message, isGroup: Bool) -> String {
         let prefix = isGroup && !m.fromMe ? "\(m.senderName): " : ""
         let trimmed = m.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let content: String
@@ -194,8 +180,7 @@ public enum ChatMessageNotification {
         } else {
             content = "New message"
         }
-        let full = "\(prefix)\(content)"
-        return maxChars.map { clipped(full, max: $0) } ?? full
+        return prefix + content
     }
 
     private static func clipped(_ s: String, max: Int) -> String {
