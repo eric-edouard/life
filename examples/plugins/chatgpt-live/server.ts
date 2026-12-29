@@ -189,11 +189,6 @@ function normalizeVoiceId(voiceId: string): string {
   return OPENAI_REALTIME_VOICES.some((v) => v.id === lower) ? lower : "marin";
 }
 
-type BunWebSocketConstructor = new (
-  url: string,
-  options?: { headers?: Record<string, string> }
-) => WebSocket;
-
 export class ChatGPTLiveSession {
   private activeAudioContentIndex = 0;
   private activeAudioItemId: string | undefined;
@@ -363,8 +358,7 @@ export class ChatGPTLiveSession {
 
   private connectSocket(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const WsCtor = WebSocket as unknown as BunWebSocketConstructor;
-      const ws = new WsCtor(this.wsUrl(), {
+      const ws = new WebSocket(this.wsUrl(), {
         headers: { Authorization: `Bearer ${this.apiKey}` },
       });
       ws.binaryType = "arraybuffer";

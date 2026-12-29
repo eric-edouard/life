@@ -22,6 +22,17 @@ afterEach(() => {
   }
 });
 
+function asRecord(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return {};
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    out[k] = v;
+  }
+  return out;
+}
+
 async function waitFor(
   condition: () => boolean,
   timeoutMs = 2_000
@@ -103,7 +114,7 @@ describe("chatgpt-live plugin", () => {
         message(ws, raw) {
           const parsed: unknown = JSON.parse(String(raw));
           if (typeof parsed !== "object" || parsed === null) return;
-          const msg = Object.fromEntries(Object.entries(parsed));
+          const msg = asRecord(parsed);
           clientMessages.push(msg);
           if (msg.type === "session.update") {
             ws.send(
@@ -167,15 +178,12 @@ describe("chatgpt-live plugin", () => {
 
     const updateMsg = clientMessages.find((m) => m.type === "session.update");
     expect(updateMsg).toBeDefined();
-    const sessionCfg = updateMsg?.session as Record<string, unknown>;
+    const sessionCfg = asRecord(updateMsg?.session);
     expect(sessionCfg.type).toBe("realtime");
     expect(sessionCfg.model).toBe(REALTIME_MODEL);
-    const audioCfg = sessionCfg.audio as Record<
-      string,
-      Record<string, unknown>
-    >;
-    expect(audioCfg.output?.voice).toBe("cedar");
-    expect(audioCfg.input?.transcription).toEqual({
+    const audioCfg = asRecord(sessionCfg.audio);
+    expect(asRecord(audioCfg.output).voice).toBe("cedar");
+    expect(asRecord(audioCfg.input).transcription).toEqual({
       language: "fr",
       model: "gpt-4o-mini-transcribe",
       prompt: "Nora, Sam",
@@ -305,12 +313,12 @@ describe("chatgpt-live plugin", () => {
         clientMessages.some(
           (m) =>
             m.type === "conversation.item.create" &&
-            (m.item as { call_id?: string })?.call_id === "call_bad_json"
+            asRecord(m.item).call_id === "call_bad_json"
         ) &&
         clientMessages.some(
           (m) =>
             m.type === "conversation.item.create" &&
-            (m.item as { call_id?: string })?.call_id === "call_bad_type"
+            asRecord(m.item).call_id === "call_bad_type"
         )
     );
     expect(askedLife).toHaveLength(0);
@@ -371,7 +379,7 @@ describe("chatgpt-live plugin", () => {
       notifications.some(
         (n) =>
           n.method === "liveVoice.sound" &&
-          (n.params as { pcm: string }).pcm === buildSoftTickPcm()
+          asRecord(n.params).pcm === buildSoftTickPcm()
       )
     );
 
@@ -388,9 +396,8 @@ describe("chatgpt-live plugin", () => {
       clientMessages.some(
         (m) =>
           m.type === "conversation.item.create" &&
-          (m.item as { call_id?: string; type?: string })?.call_id ===
-            "call_1" &&
-          (m.item as { type?: string })?.type === "function_call_output"
+          asRecord(m.item).call_id === "call_1" &&
+          asRecord(m.item).type === "function_call_output"
       )
     ).toBe(true);
 
@@ -425,8 +432,7 @@ describe("chatgpt-live plugin", () => {
       notifications.some(
         (n) =>
           n.method === "liveVoice.said" &&
-          (n.params as { text: string }).text ===
-            "Your train is still booked for 10:15."
+          asRecord(n.params).text === "Your train is still booked for 10:15."
       )
     );
     // Advance 300 ms into the ~870 ms playback (at 1.15x speed): still buffered!
@@ -495,7 +501,8 @@ describe("chatgpt-live plugin", () => {
       port: 0,
       websocket: {
         message(ws, raw) {
-          const msg = JSON.parse(String(raw)) as { type?: string };
+          const parsed: unknown = JSON.parse(String(raw));
+          const msg = asRecord(parsed);
           if (msg.type === "session.update") {
             ws.send(JSON.stringify({ type: "session.updated" }));
           } else if (msg.type === "response.create") {
@@ -538,7 +545,8 @@ describe("chatgpt-live plugin", () => {
       port: 0,
       websocket: {
         message(ws, raw) {
-          const msg = JSON.parse(String(raw)) as { type?: string };
+          const parsed: unknown = JSON.parse(String(raw));
+          const msg = asRecord(parsed);
           if (msg.type === "session.update") {
             ws.send(
               JSON.stringify({
