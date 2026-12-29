@@ -2808,15 +2808,12 @@
             "type": "string",
             "format": "uuid"
           },
-          "isPhoneDictation": {
-            "type": "boolean"
-          },
           "startedAt": {
             "type": "string",
             "format": "date-time"
           }
         },
-        "required": ["endedAt", "id", "isPhoneDictation", "startedAt"]
+        "required": ["endedAt", "id", "startedAt"]
       },
       "Switches": {
         "type": "object",
@@ -2971,9 +2968,8 @@
           },
           "source": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "\"playback\" or \"dictation\", from the phone"
+            "enum": ["playback"],
+            "description": "\"playback\", from the phone"
           },
           "startedAt": {
             "type": "string",

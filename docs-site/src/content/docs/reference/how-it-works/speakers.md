@@ -61,7 +61,7 @@ Speaker identification is on by default and runs on the computer. Voice measurem
 
    A sample with two voices would describe neither. Turns that overlap another speaker are left out. A word that seems to last more than 3 seconds is cut around, because it often hides speech that was not transcribed.
 
-   The longest turns come first, each at most 30 seconds. A block touched by a quiet range, such as a dictation, is not sampled at all.
+   The longest turns come first, each at most 30 seconds. A block touched by a quiet range, such as out-loud playback, is not sampled at all.
 
 3. **Voice measurement** (Voice server): A local model turns each clean turn into 192 numbers. Similar voices give similar numbers.
 

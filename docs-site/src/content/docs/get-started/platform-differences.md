@@ -41,6 +41,4 @@ Memory, messaging, voice and agents work on Mac and Windows, with an iPhone or a
 | Live progress on the lock screen | Live Activities | Ongoing notification |
 | Recovery key in the phone's cloud keychain | Yes, with iCloud Keychain on | No |
 
-Android lists **“Hey Life” questions**, **Upload reminder** and **Light brightness**, but does not use them yet.
-
 Next: [Privacy and security overview](../privacy-and-security/overview.md).

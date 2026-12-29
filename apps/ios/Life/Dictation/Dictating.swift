@@ -2,7 +2,6 @@ import AVFAudio
 import Accessibility
 import AudioPipeline
 import FieldDictation
-import Library
 import LifeThreadState
 import LifeUI
 import ServerAPI
@@ -22,7 +21,6 @@ struct Dictating: ViewModifier {
     /// disappearing never suspends an in-flight dictation owned by the stack.
     var isSharedRun = false
 
-    @Environment(\.library) private var library
     @Environment(LifeReachability.self) private var reachability: LifeReachability?
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
@@ -122,7 +120,7 @@ struct Dictating: ViewModifier {
             },
             apple: { try await AppleSpeechDictation.live.hear(pcm16kMono: $0) })
         let capture: Dictation.Begin = DictationCapture.run(
-            library: library, sync: sync,
+            sync: sync,
             recovery: target != .field
                 ? .init(store: .shared, target: { [weak run] in run?.dictation.recoveryTarget })
                 : nil,

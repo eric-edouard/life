@@ -1,7 +1,14 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { readCursor } from "../../agent-service-reads/agent-service-read";
+import {
+  agentInRole,
+  readCursor,
+} from "../../agent-service-reads/agent-service-read";
 import { lastTurnsOf } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  HELD_FOR,
+  holdingTurnStart,
+} from "../../agent-service-reads/main-turn-hold";
 import { clock, daysBefore, iso, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -224,6 +231,7 @@ export async function checkPendingOwnerRequests(
   if (due.length > 0) {
     const followUps = followUpsOf(db, due, cards.owners);
     const moment = await ownerMomentNow(now);
+    const main = agentInRole(db, "main")?.id;
     for (const d of due) {
       const isRecorded = await gateCardOrRetry(
         d,
@@ -231,6 +239,7 @@ export async function checkPendingOwnerRequests(
           isFollowUp: followUps.has(d.id),
           readHisAsk: () => hisAskOf(agentService, d),
           isStandingAsk: () => isStandingAskCard(db, d),
+          mayWait: d.agent !== main && holdingTurnStart(db, now) !== null,
         },
         moment,
         now
@@ -313,6 +322,16 @@ const isSameHold = (d: SubmittedRequestForOwner, v: GateVerdict, now: Date) =>
   Date.parse(d.delivered.until) <= Date.parse(v.until);
 
 /**
+ * Whether card `d`'s first look can wait for the main session's running turn, which keeps it out of his thread meanwhile
+ * (`deliveryOf`: it shows by itself 10 minutes after it was asked). Not a new version of a card he may already see, nor
+ * one whose time would run out first.
+ */
+const isFirstLookToWait = (d: SubmittedRequestForOwner, now: Date) =>
+  d.delivered === undefined &&
+  d.revises === undefined &&
+  Date.parse(d.deadline) - now.getTime() > HELD_FOR;
+
+/**
  * The gate on one card `d`, from the card, his words, his level and his moment as they are now, never from what an
  * earlier look stored: a payment card whose evidence went is sent back, any other gets `gateVerdictOf`'s verdict.
  */
@@ -322,6 +341,8 @@ async function gateCard(
     isFollowUp: boolean;
     readHisAsk: () => ReturnType<typeof hisAskOf>;
     isStandingAsk: () => boolean;
+    /** The main session is answering him, and this card is not its own. */
+    mayWait: boolean;
   },
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
@@ -338,6 +359,14 @@ async function gateCard(
   );
   const preferences = readPreferences();
   const askedAt = new Date(d.at);
+  const effects = effectsOf(instructions, askedAt);
+  if (
+    asked.mayWait &&
+    isFirstLookToWait(d, now) &&
+    effects.effect !== "interrupt"
+  ) {
+    return;
+  }
   const replyAt = replyAtOf(d.draft, askedAt);
   const hisAsk = asked.readHisAsk();
   const isHisAsk =
@@ -363,7 +392,7 @@ async function gateCard(
         now: clock(),
         ...(d.push === undefined ? {} : { push: d.push }),
         ...(replyAt === undefined ? {} : { replyAt }),
-        ...effectsOf(instructions, askedAt),
+        ...effects,
       });
   if (isSameHold(d, v, now)) {
     return;

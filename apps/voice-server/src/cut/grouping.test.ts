@@ -8,6 +8,7 @@ import {
   events,
   heartbeatReasons,
   heartbeats,
+  quietRanges,
   sources,
   timelineSpans,
   transcriptionJobs,
@@ -21,7 +22,6 @@ import type { Inputs } from "../reads/conversation-state";
 import { conversationStates } from "../reads/conversation-state";
 import { feed } from "../reads/feed";
 import { services } from "../services";
-import { addQuietRange, PHONE_DICTATION } from "../store/quiet-ranges";
 import { markDirty } from "../store/sources";
 import { setSwitches } from "../store/switches";
 import {
@@ -446,14 +446,16 @@ test("kind: silent once every job over it is transcribed with no words", async (
   expect(live().map((c) => c.kind)).toEqual(["silent"]);
 });
 
-test("kind: the phone's copy of its own dictation never makes a conversation dictation", async () => {
-  // The phone already left that audio out; what the Pendant sent over it is someone else's.
-  addQuietRange(env.db, {
-    endedAt: new Date(at(400)).toISOString(),
-    id: randomUUID(),
-    source: PHONE_DICTATION,
-    startedAt: new Date(at(-10)).toISOString(),
-  });
+test("kind: a retired phone-dictation row already in quiet_ranges never makes a conversation dictation", async () => {
+  env.db
+    .insert(quietRanges)
+    .values({
+      endedAt: new Date(at(400)),
+      id: randomUUID(),
+      source: "dictation",
+      startedAt: new Date(at(-10)),
+    })
+    .run();
   await timeline(100, [span(0, [0, 300], [[0, 60]])]);
   expect(live().map((c) => c.kind)).toEqual(["conversation"]);
 });

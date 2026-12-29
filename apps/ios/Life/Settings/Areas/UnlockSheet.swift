@@ -89,7 +89,7 @@ struct UnlockSheet: View {
             } else {
                 UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
                 words("Your iPhone has the key", "Not tried yet. The first unlock shows if the password is right.")
-                Button("Unlock your computer") {
+                Button("Unlock") {
                     Task { _ = await life.unlockHostOutcome() }
                     close()
                 }
@@ -108,7 +108,7 @@ struct UnlockSheet: View {
                     "Unlock is on",
                     (state.isUntried ? "Not tried yet. " : "")
                         + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
-                Button("Unlock your computer") {
+                Button("Unlock") {
                     Task { _ = await life.unlockHostOutcome() }
                     close()
                 }
