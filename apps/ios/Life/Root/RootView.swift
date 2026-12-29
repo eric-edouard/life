@@ -1284,7 +1284,7 @@ struct RootView: View {
                 return
             }
             let request = AnswerRequest(
-                ref: edit.ref, options: option.map { [$0] } ?? [], cardVersion: edit.cardVersion, note: trimmed)
+                ref: edit.ref, options: option.map { [$0] } ?? [], note: trimmed, cardVersion: edit.cardVersion)
             cards.finishCardAnswer(edit.ref)
             isAsking = false
             let target = life.pairedLife

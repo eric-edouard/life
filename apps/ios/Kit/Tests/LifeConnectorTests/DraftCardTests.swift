@@ -677,11 +677,11 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(agentQuestion.takesSomethingElse == true)
     #expect(
         SendTap.delivery(
-            for: AnswerRequest(ref: "dec_x", options: [], cardVersion: "v1", note: "Free words"),
+            for: AnswerRequest(ref: "dec_x", options: [], note: "Free words", cardVersion: "v1"),
             on: agentQuestion) == .queueIfOutOfReach)
     #expect(
         SendTap.delivery(
-            for: AnswerRequest(ref: "dec_x", options: ["called"], cardVersion: "v1", note: "Spoke to Sara"),
+            for: AnswerRequest(ref: "dec_x", options: ["called"], note: "Spoke to Sara", cardVersion: "v1"),
             on: agentQuestion) == .queueIfOutOfReach)
 
     // 7. "Something else" is absent on every excluded kind: draft, Life's own, sign-in, admin, Face ID, unlock.
