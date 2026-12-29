@@ -22,12 +22,16 @@ const stepSchema = z.object({
   id: z.string().optional(),
   if: z.string().optional(),
   run: z.string().optional(),
+  "timeout-minutes": z.number().optional(),
   with: z.record(z.string(), z.unknown()).optional(),
 });
 
 const portableWorkflowSchema = z.object({
   jobs: z.object({
-    check: z.object({ steps: z.array(stepSchema) }),
+    check: z.object({
+      steps: z.array(stepSchema),
+      "timeout-minutes": z.number(),
+    }),
     compare: z.object({ steps: z.array(stepSchema) }),
     failed: z.object({ steps: z.array(stepSchema) }),
     plan: z.object({
@@ -187,6 +191,19 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     expect(runChecks?.run).toContain(
       '--base "$SCOPE_BASE" --head "$SCOPE_HEAD"'
     );
+  });
+
+  // Regression case swift-cache-timeout-trap: main's uncached Swift check ran out of its job's 30 minutes, which cancels
+  // the job, so it never saved the cache the next one needed (29 Dec 2026).
+  it("ends the checks early enough for the job to save what they built", async () => {
+    const { jobs } = portableWorkflowSchema.parse(
+      YAML.parse(await Bun.file(".github/workflows/portable.yml").text())
+    );
+    const runChecks = jobs.check.steps.find((step) => step.id === "run-checks");
+    expect(
+      jobs.check["timeout-minutes"] - (runChecks?.["timeout-minutes"] ?? 0)
+    ).toBeGreaterThanOrEqual(10);
+    expect(runChecks?.["timeout-minutes"]).toBeGreaterThanOrEqual(40);
   });
 
   // Regression case hosted-mac-base-recheck: a failed Mac check took a second Mac for 30 minutes (23 Dec 2026).

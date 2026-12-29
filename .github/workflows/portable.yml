@@ -380,6 +380,9 @@ jobs:
         run: bun scripts/gates/swift-cache-mtimes.ts restore
       - id: run-checks
         name: Run synthetic checks
+        # Ends before the job does: a job out of time is cancelled and saves no Swift build cache, so without a cache main
+        # ran out of time again and again and never saved one (29 Dec). A step out of time fails, and what it built is saved.
+        timeout-minutes: 45
         env:
           COMPARE_BASE: ${{ needs.plan.outputs.base }}
           GROUP: ${{ matrix.group }}
@@ -477,7 +480,7 @@ jobs:
       group: ${{ matrix.concurrencyGroup || format('unbounded-{0}-check-{1}', github.run_id, matrix.group) }}
       queue: max
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 55
     outputs:
       saved_swift_build_key: ${{ steps.save-swift-cache.outcome == 'success' && steps.prepare-swift-cache.outputs.cache_key || '' }}
     steps: *checks
