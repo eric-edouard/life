@@ -239,6 +239,27 @@ export async function removeDemoSimulator(
   await run(["xcrun", "simctl", "delete", udid]).catch(() => undefined);
 }
 
+/** The host PID for the app XCTest launched on this simulator. */
+export async function readSimulatorAppPid(
+  udid: string,
+  bundleId: string,
+  signal: AbortSignal
+) {
+  const list = await execOk(
+    ["xcrun", "simctl", "spawn", udid, "launchctl", "list"],
+    { signal, group: true, timeout: 10_000 }
+  );
+  const pid = list
+    .split("\n")
+    .find((line) => line.includes(`UIKitApplication:${bundleId}[`))
+    ?.trim()
+    .split(/\s+/u)[0];
+  if (pid === undefined || !/^\d+$/u.test(pid)) {
+    throw new Error("missing simulator app pid");
+  }
+  return pid;
+}
+
 /** Waits for an already-booting `udid` to finish booting. Cold CI VMs need more headroom than local Macs. */
 export const bootStatus = (udid: string) =>
   execOk(["xcrun", "simctl", "bootstatus", udid], {

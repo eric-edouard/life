@@ -555,11 +555,11 @@ release_phone() {
     news=$(print -r -- $titles | plain_notes $ST/phone.notes-error) ||
       say "phone notes: the plain words failed, the titles stand in: $(tail -1 $ST/phone.notes-error)"
     [[ -n $news ]] || news=$(print -r -- $titles | sed -E 's/^#[0-9]+ /- /')
-    # 185 min hold every wait inside (phone-ci-archive.ts, phone-archive.ts, heavy.sh). Unset: GitHub's queue 15 min
-    # and compile + launch gate 60, the handoff 15, memory 15, this Mac's own archive 30 + launch gate 25, and signing
-    # 25. With the compile command (LIFE_PHONE_COMPILE): its 40, GitHub's 15, 60 and download 5, one handoff 15, then
-    # signing and export 25 (160 min). A shorter bound kills a build that would deliver.
-    out=$(child "$t" timeout -k 30 11100 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
+    # 201 min hold every wait inside (phone-ci-archive.ts, phone-archive.ts, heavy.sh). Unset: GitHub's queue 15 min
+    # and compile + launch and chat checks 68, the handoff 15, memory 15, this Mac's own archive 30 + launch and chat checks 33, and signing
+    # 25. With the compile command (LIFE_PHONE_COMPILE): its 48, GitHub's 15, 68 and download 5, one handoff 15, then
+    # signing and export 25 (176 min). A shorter bound kills a build that would deliver.
+    out=$(child "$t" timeout -k 30 12060 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     no_mac=$(print -r -- $out | sed -n 's/^PHONE_NO_MAC //p')
@@ -586,6 +586,7 @@ release_phone() {
 Life tries again by itself. No action is needed from you." }
     else
       local outcome=failed reason="build failed"
+      [[ $out =~ 'Chat too slow: [0-9]+ instructions, [^[:cntrl:]]+' ]] && reason=${MATCH:0:510}
       [[ $out == *OTA_* ]] && reason="download verification failed"
       [[ $out == *OTA_ROLLBACK_OK* ]] && outcome=restored
       [[ $out == *OTA_RECOVERY_FAILED* ]] && outcome=recovery

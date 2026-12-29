@@ -21,6 +21,7 @@ import {
   timedStep,
   withScratchDir,
 } from "../shared/script-cli";
+import { checkChatSpeed } from "./phone-speed-check";
 
 // Verifies that the optimised (Release) iPhone app opens paired on made-up data and stays open under a 1 MB
 // main-thread stack (matching real iPhone hardware, unlike simulators' default 8 MB).
@@ -323,6 +324,7 @@ const simBuildCommand = (simDerived: string, packages: string): string[] => [
   "ARCHS=arm64",
   "ONLY_ACTIVE_ARCH=YES",
   "DEBUG_INFORMATION_FORMAT=dwarf",
+  "ENABLE_TESTABILITY=YES", // LifeE2E imports LifeUI with @testable.
   "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG",
   "COMPILER_INDEX_STORE_ENABLE=NO",
   "SWIFT_TREAT_WARNINGS_AS_ERRORS=NO",
@@ -408,7 +410,8 @@ const verifyPhoneLaunch = async ({
       throw new Error(`Expected simulator app at ${builtApp}`);
     }
 
-    return await withScratchDir("life-launch-gate-", async (scratch) => {
+    let cancelled: NodeJS.Signals | undefined;
+    const n = await withScratchDir("life-launch-gate-", async (scratch) => {
       const appCopy = join(scratch, "Life.app");
       const e2eDir = join(scratch, "e2e");
       await cp(builtApp, appCopy, { recursive: true });
@@ -463,7 +466,13 @@ const verifyPhoneLaunch = async ({
       }
 
       const cleanup = { done: false };
+      let speed: AbortController | undefined;
       const onSignal = (signal: NodeJS.Signals): void => {
+        if (speed) {
+          cancelled = signal;
+          speed.abort();
+          return;
+        }
         if (!cleanup.done) {
           cleanup.done = true;
           destroySimulatorSync(udid);
@@ -506,7 +515,7 @@ const verifyPhoneLaunch = async ({
           "YES",
         ];
 
-        return await timedStep(
+        const calls = await timedStep(
           `paired launch (${MAIN_STACK_BYTES / 1024}K stack)`,
           () =>
             runPairedLaunchCheck({
@@ -516,16 +525,36 @@ const verifyPhoneLaunch = async ({
               udid,
             })
         );
-      } finally {
-        for (const s of STOP_SIGNALS) {
-          process.off(s, onSignal);
+        const slowdown = await timedStep("heavy chat", () => {
+          speed = new AbortController();
+          return checkChatSpeed({
+            stop: speed,
+            build: simBuildCommand(simDerived, packages),
+            bundleId,
+            ios,
+            scratch,
+            simDerived,
+            udid,
+          });
+        });
+        if (slowdown !== undefined) {
+          throw new LaunchCheckFailed(slowdown);
         }
+        return calls;
+      } finally {
         if (!cleanup.done) {
           cleanup.done = true;
           await destroySimulator(udid);
         }
+        for (const s of STOP_SIGNALS) {
+          process.off(s, onSignal);
+        }
       }
     });
+    if (cancelled !== undefined) {
+      process.kill(process.pid, cancelled);
+    }
+    return n;
   });
 
 if (import.meta.main) {
