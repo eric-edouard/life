@@ -1,0 +1,330 @@
+package com.ericedouard.life.livevoice
+
+import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.settings.SettingControl
+import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.MainSessionAct
+import com.ericedouard.life.thread.WireEntry
+import java.io.IOException
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveVoiceSessionTest {
+
+    private class FakeAudio(var startResult: AudioStartResult = AudioStartResult.Started) : LiveVoiceAudio {
+        var startedCount = 0
+        var stoppedCount = 0
+        var flushCount = 0
+        var lastSpeed: Double? = null
+        val playedChunks = CopyOnWriteArrayList<ByteArray>()
+        private var pcmCallback: ((ByteArray, Float) -> Unit)? = null
+        private var endCallback: (() -> Unit)? = null
+
+        override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
+            startedCount++
+            if (startResult != AudioStartResult.Started) return startResult
+            pcmCallback = onPcm
+            endCallback = onSystemEnd
+            return AudioStartResult.Started
+        }
+
+        override fun setSpeed(speed: Double) {
+            lastSpeed = speed
+        }
+
+        override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) {
+            playedChunks += pcm24k
+            onLevel(0.6f)
+        }
+
+        override fun flushPlayback() {
+            flushCount++
+        }
+
+        override fun stop() {
+            stoppedCount++
+            pcmCallback = null
+            endCallback = null
+        }
+
+        fun emitMic(bytes: ByteArray, rms: Float = 0.5f) {
+            pcmCallback?.invoke(bytes, rms)
+        }
+
+        fun triggerSystemEnd() {
+            endCallback?.invoke()
+        }
+    }
+
+    private data class PostedInput(val conversation: String, val n: Int, val pcmSize: Int?, val text: String?)
+
+    private class ScriptedTransport : LiveVoiceTransport {
+        var available: LiveVoiceInfo? = LiveVoiceInfo("gemini-live", "Gemini Live")
+        var checkError: Throwable? = null
+        val posted = CopyOnWriteArrayList<PostedInput>()
+        val endedConversations = CopyOnWriteArrayList<String>()
+        var failNextInputOnce = false
+        var return409OnInput = false
+        var lastGreets: Boolean? = null
+
+        private val streamOpen = CompletableDeferred<Unit>()
+        private var eventSink: ((LiveVoiceEvent) -> Unit)? = null
+        private val streamDone = CompletableDeferred<Unit>()
+
+        override suspend fun checkAvailable(): LiveVoiceInfo? {
+            checkError?.let { throw it }
+            return available
+        }
+
+        override suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
+            lastGreets = greets
+            eventSink = onEvent
+            streamOpen.complete(Unit)
+            streamDone.await()
+        }
+
+        override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?): Boolean {
+            posted += PostedInput(conversation, n, pcm?.size, text)
+            if (failNextInputOnce) {
+                failNextInputOnce = false
+                throw IOException("lost reply")
+            }
+            return !return409OnInput
+        }
+
+        override suspend fun endConversation(conversation: String) {
+            endedConversations += conversation
+        }
+
+        suspend fun awaitOpen() = streamOpen.await()
+        fun emit(event: LiveVoiceEvent) { eventSink?.invoke(event) }
+        fun closeStream() { streamDone.complete(Unit) }
+    }
+
+    @Test fun parsesAllWireEventKindsAndSkipsUnknown() {
+        assertEquals(LiveVoiceEvent.Ready("lv_1", 1.15), parseLiveVoiceEventLine("""{"kind":"ready","conversation":"lv_1","speed":1.15}"""))
+        assertEquals(LiveVoiceEvent.Alive, parseLiveVoiceEventLine("""{"kind":"alive"}"""))
+        assertEquals(LiveVoiceEvent.Heard("Did Nora answer"), parseLiveVoiceEventLine("""{"kind":"heard","text":"Did Nora answer"}"""))
+        assertEquals(LiveVoiceEvent.Said("Let me look."), parseLiveVoiceEventLine("""{"kind":"said","text":"Let me look."}"""))
+        val sound = parseLiveVoiceEventLine("""{"kind":"sound","pcm":"AAA="}""") as? LiveVoiceEvent.Sound
+        assertNotNull(sound)
+        assertEquals(2, sound!!.pcm.size)
+        assertEquals(LiveVoiceEvent.Interrupted, parseLiveVoiceEventLine("""{"kind":"interrupted"}"""))
+        assertEquals(LiveVoiceEvent.Asked(1, "Did Nora answer about dinner?"), parseLiveVoiceEventLine("""{"kind":"asked","ask":1,"words":"Did Nora answer about dinner?"}"""))
+        assertEquals(LiveVoiceEvent.Step(1, "Reading your messages"), parseLiveVoiceEventLine("""{"kind":"step","ask":1,"text":"Reading your messages"}"""))
+        assertEquals(LiveVoiceEvent.Answered(1), parseLiveVoiceEventLine("""{"kind":"answered","ask":1}"""))
+        assertEquals(LiveVoiceEvent.Ended("goodbye", "Ended."), parseLiveVoiceEventLine("""{"kind":"ended","reason":"goodbye","message":"Ended."}"""))
+        assertNull(parseLiveVoiceEventLine("""{"kind":"future_event","foo":1}"""))
+        assertNull(parseLiveVoiceEventLine("   "))
+    }
+
+    @Test fun parsesLiveVoiceActAndWireEntryStartsLiveVoice() {
+        val reply = AskResult.parse("""{"kind":"reply","entry":42,"text":"Sure, let's talk.","acts":[{"kind":"liveVoice"}]}""")
+        assertTrue(reply is AskResult.Reply)
+        assertTrue(MainSessionAct.LiveVoice in (reply as AskResult.Reply).acts)
+
+        val entry = LifeAPI.json.decodeFromString<WireEntry>(
+            """{"id":42,"at":"2026-12-29T01:00:00Z","words":"switch to voice","answer":"Sure.","startsLiveVoice":true}""",
+        )
+        assertTrue(entry.startsLiveVoice)
+    }
+
+    @Test fun parsesSettingsPluginsAndVoiceControl() {
+        val obj = LifeAPI.json.parseToJsonElement(
+            """
+            {
+              "sections": [{"id": "plugins", "title": "Plugins"}],
+              "settings": [
+                {
+                  "key": "plugin.gemini-live.voice",
+                  "label": "Voice",
+                  "section": "plugins",
+                  "control": {"kind": "voice"},
+                  "value": "aoede",
+                  "default": "aoede",
+                  "isChanged": false
+                }
+              ],
+              "plugins": [
+                {
+                  "id": "gemini-live",
+                  "name": "Gemini Live",
+                  "description": "Talk with Life out loud using Google Gemini.",
+                  "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
+                  "isEnabled": true,
+                  "isPendingApproval": false
+                }
+              ]
+            }
+            """.trimIndent(),
+        ).jsonObject
+        val view = SettingsView.of(obj)
+        assertEquals(1, view.plugins.size)
+        assertEquals("gemini-live", view.plugins.first().id)
+        assertEquals("wave", view.plugins.first().appearance?.symbol)
+        assertEquals(SettingControl.Kind.Voice, view.setting("plugin.gemini-live.voice")?.control?.kind)
+    }
+
+    @Test fun fullScriptWithBargeInMuteLateSoundLostPostAndSilence() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val transport = ScriptedTransport()
+        val audio = FakeAudio()
+        var refreshes = 0
+        var activeEvents = mutableListOf<Boolean>()
+        var now = 1_000L
+
+        val session = LiveVoiceSession(
+            scope = backgroundScope,
+            transport = transport,
+            audio = audio,
+            onRefreshThread = { refreshes++ },
+            onActiveChanged = { activeEvents += it },
+            ioDispatcher = dispatcher,
+            nowMs = { now },
+            sleepMs = { ms -> now += ms; kotlinx.coroutines.delay(ms) },
+        )
+
+        // Presence refresh works, and transient errors change nothing.
+        session.refreshAvailability()
+        assertTrue(session.state.value.isAvailable)
+        transport.checkError = LifeError.Unreachable
+        session.refreshAvailability()
+        assertTrue(session.state.value.isAvailable)
+        transport.checkError = null
+
+        // Tap starts mic immediately and buffers audio before `ready`.
+        session.start(greets = true)
+        assertEquals(1, audio.startedCount)
+        assertEquals(LiveVoiceState.Phase.Connecting, session.state.value.phase)
+        audio.emitMic(ByteArray(LiveVoiceSession.MIN_PCM_POST_BYTES) { 1 })
+        runCurrent()
+        transport.awaitOpen()
+        assertEquals(true, transport.lastGreets)
+
+        // Lost reply on first post retries the SAME n = 1 once and succeeds.
+        transport.failNextInputOnce = true
+        transport.emit(LiveVoiceEvent.Ready("lv_1", 1.15))
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(LiveVoiceState.Phase.Active, session.state.value.phase)
+        assertEquals(1.15, audio.lastSpeed!!, 0.001)
+        assertEquals(2, transport.posted.size)
+        assertEquals(1, transport.posted[0].n)
+        assertEquals(1, transport.posted[1].n)
+        assertEquals(LiveVoiceSession.MIN_PCM_POST_BYTES, transport.posted[1].pcmSize)
+
+        // Owner words, ask, step, Life words, sound, and barge-in interruption.
+        transport.emit(LiveVoiceEvent.Heard("Did Nora answer about dinner?"))
+        assertEquals(LiveVoiceState.Speaker.Owner, session.state.value.speaker)
+        assertEquals("Did Nora answer about dinner?", session.state.value.words)
+
+        transport.emit(LiveVoiceEvent.Asked(1, "Did Nora answer about dinner?"))
+        assertEquals(1, refreshes)
+        transport.emit(LiveVoiceEvent.Step(1, "Reading your messages"))
+        transport.emit(LiveVoiceEvent.Said("Let me look."))
+        assertEquals(LiveVoiceState.Speaker.Life, session.state.value.speaker)
+        assertEquals("Let me look.", session.state.value.words)
+
+        val pcmDown = Base64.getDecoder().decode("AAA=")
+        transport.emit(LiveVoiceEvent.Sound(pcmDown))
+        assertEquals(1, audio.playedChunks.size)
+
+        // Barge-in flushes playback immediately.
+        val flushesBefore = audio.flushCount
+        transport.emit(LiveVoiceEvent.Interrupted)
+        assertEquals(flushesBefore + 1, audio.flushCount)
+
+        transport.emit(LiveVoiceEvent.Answered(1))
+        assertEquals(2, refreshes)
+
+        // Typed text goes to POST /live-voice/input as `text`.
+        assertTrue(session.sendText("Nguyen, with a y"))
+        advanceTimeBy(100)
+        runCurrent()
+        assertEquals("Nguyen, with a y", transport.posted.last().text)
+        assertEquals(2, transport.posted.last().n)
+
+        // Mute drops mic PCM and sends empty heartbeat every 3 s across 25 s of silence with `alive`.
+        session.toggleMute()
+        assertTrue(session.state.value.isMuted)
+        val countBeforeSilence = transport.posted.size
+        repeat(5) {
+            transport.emit(LiveVoiceEvent.Alive)
+            advanceTimeBy(5_000)
+            runCurrent()
+        }
+        assertTrue("Still active after 25 s of silence", session.state.value.isLive)
+        val heartbeats = transport.posted.drop(countBeforeSilence)
+        assertTrue("Mute heartbeats sent", heartbeats.size >= 7)
+        assertTrue("Heartbeats carry neither pcm nor text", heartbeats.all { it.pcmSize == null && it.text == null })
+
+        // Ended with message closes cleanly and shows message once; late sound after end is dropped.
+        transport.emit(LiveVoiceEvent.Ended("goodbye", "Ended."))
+        runCurrent()
+        assertFalse(session.state.value.isLive)
+        assertEquals("Ended.", session.state.value.notice)
+        val playedAtEnd = audio.playedChunks.size
+        transport.emit(LiveVoiceEvent.Sound(pcmDown))
+        assertEquals("Late sound must not play after end", playedAtEnd, audio.playedChunks.size)
+        assertEquals(listOf(true, false), activeEvents)
+        transport.closeStream()
+    }
+
+    @Test fun micPermissionRefusedShowsHelpAndDoesNotOpenStream() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val transport = ScriptedTransport()
+        val audio = FakeAudio(startResult = AudioStartResult.PermissionRefused)
+        val session = LiveVoiceSession(
+            scope = backgroundScope,
+            transport = transport,
+            audio = audio,
+            ioDispatcher = dispatcher,
+        )
+
+        session.start()
+        assertFalse(session.state.value.isLive)
+        assertTrue(session.state.value.isPermissionRefused)
+        assertEquals(LiveVoiceSession.PERMISSION_NOTICE, session.state.value.notice)
+    }
+
+    @Test fun systemEndStopsPlaybackAndNotifiesServer() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val transport = ScriptedTransport()
+        val audio = FakeAudio()
+        val session = LiveVoiceSession(
+            scope = backgroundScope,
+            transport = transport,
+            audio = audio,
+            ioDispatcher = dispatcher,
+        )
+
+        session.start()
+        runCurrent()
+        transport.awaitOpen()
+        transport.emit(LiveVoiceEvent.Ready("lv_sys", 1.0))
+        runCurrent()
+
+        audio.triggerSystemEnd()
+        runCurrent()
+        assertFalse(session.state.value.isLive)
+        assertEquals(listOf("lv_sys"), transport.endedConversations)
+        assertNull(session.state.value.notice)
+        transport.closeStream()
+    }
+}
