@@ -138,9 +138,10 @@ Models return JSON that zod validates; every quote is checked against its source
   install (`passedAt === null` and `failedWhy === null`), `chat-sync` runs the one-room join proof itself on the first invited
   claimed portal, recording pass or fail via `recordPortalJoinProof` and healing bridges (re-checking `portal-joins.json` before
   recording pass so a concurrent `--fail` always wins). A `--fail` or failed automatic proof closes the gate and turns double
-  puppeting off everywhere until explicitly passed by hand (`bun life chat-sync join-proof` or `double-puppet`). Once open, a
-  failed join by `chat-sync` is skipped by code for that room alone: not retried while it is still an invite (a restart tries it
-  once more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
+  puppeting off everywhere until explicitly passed by hand (`bun life chat-sync join-proof` or `double-puppet`). Once open,
+  portals join one at a time, 12 s apart (the homeserver refuses joins sent together), and a failed
+  join by `chat-sync` is skipped by code for that room alone: not retried while it is still an invite (a restart tries it once
+  more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
 - Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else

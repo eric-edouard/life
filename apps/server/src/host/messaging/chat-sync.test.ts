@@ -93,6 +93,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   const deps: ChatSyncDeps = {
     chatsOfFiles: () => [],
     copyNowDir: join(dir, "copy-now"),
+    elapsed: () => 0,
     files: () => new Map(),
     imessageTyping: () => Promise.resolve(undefined),
     index: () => ({ isDone: true }),
@@ -543,7 +544,9 @@ describe("chat sync 9", (): void => {
     const answers: ((a: SyncAnswer) => void)[] = [];
     const invited = ["!line-room"];
     const joins: string[] = [];
+    let at = 0;
     const m = made({
+      elapsed: () => (at += 60_000),
       invited: () => invited,
       join: (room) => {
         joins.push(room);
@@ -551,7 +554,10 @@ describe("chat sync 9", (): void => {
           ? Promise.reject(new Error("made-up refusal"))
           : Promise.resolve();
       },
-      sync: () => new Promise<SyncAnswer>((resolve) => answers.push(resolve)),
+      sync: () =>
+        new Promise<SyncAnswer>((resolve) => {
+          answers.push(resolve);
+        }),
     });
     stops.push(startChatSync(m.deps));
     const answer = async (nextBatch: string): Promise<void> => {
@@ -631,6 +637,69 @@ describe("chat sync 10", (): void => {
     invited.push("!not-allowed");
     joinInvitedPortals(deps, joined);
     expect(m.joins).toHaveLength(1000);
+  });
+});
+
+describe("chat sync joins, paced", (): void => {
+  // 1.7.0's first start sent 174 joins at once into a restarting homeserver: all were refused, and none tried again.
+  test("portal-joins-one-at-a-time: rooms waiting for the gate join one by one, never faster than the homeserver takes them", async (): Promise<void> => {
+    const answers: ((a: SyncAnswer) => void)[] = [];
+    const invited = Array.from({ length: 20 }, (_, i) => `!portal-${i}`);
+    let at = 0;
+    const joinedAt: number[] = [];
+    const joins: string[] = [];
+    const m = made({
+      elapsed: () => at,
+      invited: () => invited,
+      join: (room) => {
+        joins.push(room);
+        joinedAt.push(at);
+        return Promise.resolve();
+      },
+      sync: () =>
+        new Promise<SyncAnswer>((resolve) => {
+          answers.push(resolve);
+        }),
+    });
+    const deps = {
+      ...m.deps,
+      sources: () =>
+        m.deps.sources().map((source) => ({
+          ...source,
+          messaging: {
+            ...source.messaging,
+            chatOfRoom: (room: string) => room,
+          },
+        })),
+    };
+    recordPortalJoinProof(
+      { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
+      deps.portalJoins
+    );
+    stops.push(startChatSync(deps));
+    const answer = async (): Promise<void> => {
+      while (answers.length === 0) {
+        await Bun.sleep(1);
+      }
+      answers.shift()?.({ next_batch: "made-up" });
+      await Bun.sleep(1);
+    };
+    // Every second an answer, as in a busy minute.
+    for (let second = 0; second < 60; second += 1) {
+      await answer();
+      at += 1000;
+    }
+    expect(joinedAt).toStrictEqual([0, 12_000, 24_000, 36_000, 48_000]);
+    for (let i = 0; i < 20; i += 1) {
+      at += 30_000;
+      await answer();
+    }
+    expect(joins).toStrictEqual(invited);
+    for (const [i, joined] of joinedAt.entries()) {
+      expect(joined - (joinedAt[i - 1] ?? -12_000)).toBeGreaterThanOrEqual(
+        12_000
+      );
+    }
   });
 });
 

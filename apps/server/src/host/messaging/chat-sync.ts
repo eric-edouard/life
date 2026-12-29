@@ -82,6 +82,8 @@ export interface ChatSyncDeps {
     refs: ReadonlySet<string>
   ) => { chat: string; source: SourceName }[];
   copyNowDir: string;
+  /** Milliseconds on a clock no correction moves, for spacing the joins. */
+  elapsed: () => number;
   /** Whether someone types in iMessage chat `chat` (`readImessageTyping`): undefined when it can't be read. */
   imessageTyping: (chat: string) => Promise<boolean | undefined>;
   /** What Life read off files, by ref (`readFiles`). */
@@ -163,6 +165,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
       return d && "read" in d ? (d.read?.(filesReadSince()) ?? []) : [];
     }),
   copyNowDir: COPY_NOW_DIR,
+  elapsed: () => performance.now(),
   files: readFiles,
   imessageTyping: (chat) =>
     typingSource()?.messaging?.readTyping?.(chat) ?? Promise.resolve(false),
@@ -510,10 +513,10 @@ export function expireTyping(db: Database, deps: ChatSyncDeps): void {
 }
 
 /**
- * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
- * never joined) once the portal joins gate is open, tried once while still invited (`tried`); none, ever, while it is
- * closed. The invites are read at the homeserver, so those from before the gate opened are joined too. A failed join
- * is skipped for that room alone and not retried while it is still an invite (a stale invite to a torn-down portal
+ * Joins the next of his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other
+ * invite is never joined) once the portal joins gate is open, tried once while still invited (`tried`); none, ever,
+ * while it is closed. One a call: a first pass can hold hundreds, and the homeserver refuses joins sent together. The
+ * invites are read at the homeserver, so those from before the gate opened are joined too. A failed join is skipped for that room alone and not retried while it is still an invite (a stale invite to a torn-down portal
  * keeps failing); the gate and double puppeting stay as they are for every other room. A restart forgets `tried`, so
  * such a room is tried once more per run.
  */
@@ -542,12 +545,14 @@ export function joinInvitedPortals(
   const sources = deps.sources();
   const invited = new Set(deps.invited());
   pruneTriedInvites(tried, invited);
-  const portals = [...invited].filter(
+  const room = [...invited].find(
     (r) => !tried.has(r) && chatOfRoom(sources, r) !== undefined
   );
+  if (room === undefined) {
+    return;
+  }
   if (!isPortalJoinGateOpen(gate)) {
-    const [room] = portals;
-    if (room === undefined || proofInFlightFor.has(tried)) {
+    if (proofInFlightFor.has(tried)) {
       return;
     }
     tried.add(room);
@@ -595,12 +600,10 @@ export function joinInvitedPortals(
     })();
     return;
   }
-  for (const room of portals) {
-    tried.add(room);
-    deps.join(room).catch((error: unknown) => {
-      log("run.error", { ...errorOf(error), room, step: "chat-sync.join" });
-    });
-  }
+  tried.add(room);
+  deps.join(room).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), room, step: "chat-sync.join" });
+  });
 }
 
 /**
@@ -806,6 +809,8 @@ export const IMESSAGE_TYPING_EVERY_MS = 5000;
 const REACH_EVERY_MS = 30_000;
 /** How long the `/sync` loop waits after a failed call, or while he has no homeserver account. */
 const SYNC_RETRY_MS = 30_000;
+/** How often one portal is joined at most: Synapse takes one join per 10 s of a user (`rc_joins.local`). */
+const JOIN_EVERY_MS = 12_000;
 /** How often an in-place store's files are stat'ed, and the fallback beside it. */
 const IN_PLACE_STAT_MS = 500;
 const IN_PLACE_FALLBACK_MS = 5000;
@@ -853,6 +858,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
 
   // The service lock owns this producer; each long poll publishes its own outcome.
   const tried = new Set<string>();
+  let joinedAt = Number.NEGATIVE_INFINITY;
   const syncJob = supervisedJob({
     every: SYNC_RETRY_MS,
     isQuietWhileFailing: true,
@@ -861,7 +867,10 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));
       if (!isStopped && answer) {
         applySyncAnswer(db, deps, answer);
-        joinInvitedPortals(deps, tried);
+        if (deps.elapsed() - joinedAt >= JOIN_EVERY_MS) {
+          joinInvitedPortals(deps, tried);
+          joinedAt = deps.elapsed();
+        }
       }
       return Boolean(answer);
     },
