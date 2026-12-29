@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import { Hono } from "hono";
 
@@ -28,6 +28,7 @@ import { serve } from "./http/server";
 import { nonHostRole } from "./platform/host-role";
 import {
   ensureValidAccessToken,
+  SATELLITE_ROOT,
   satellitePaths,
   writeSatelliteConfig,
   writeSatelliteToken,
@@ -292,6 +293,23 @@ describe("nonHostRole & server-side host service guards", () => {
     expect(await runSatelliteCli(["unpair"], hostSat)).toBe(0);
     expect(existsSync(satellitePaths(hostSat).config)).toBe(false);
     expect(nonHostRole(hostDir, true)).toBeUndefined();
+  });
+
+  test("live-jobs-stopped-by-a-test: an unpair that may not touch this Mac's job tells the other computer nothing and keeps the pairing", async () => {
+    const asked = spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("no network in this test")
+    );
+    writeSampleHelper(dirname(SATELLITE_ROOT));
+    try {
+      await expect(runSatelliteCli(["unpair"])).rejects.toThrow(
+        /would change the Life running on this Mac/
+      );
+      expect(asked).not.toHaveBeenCalled();
+      expect(existsSync(satellitePaths(SATELLITE_ROOT).config)).toBe(true);
+    } finally {
+      asked.mockRestore();
+      rmSync(SATELLITE_ROOT, { force: true, recursive: true });
+    }
   });
 
   test("automatic revocation (including real serve() with empty sign-in list) keeps config.json, stays helper, and reports reauth_required", async () => {

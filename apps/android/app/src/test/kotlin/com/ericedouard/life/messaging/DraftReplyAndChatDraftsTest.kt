@@ -421,6 +421,16 @@ class DraftReplyAndChatDraftsTest {
         assertTrue(DraftBarState.Control.TRY_AGAIN in handEditedState.controls)
     }
 
+    @Test fun aFailedSendLifeHoldsOffersTryAgainAfterARestart() {
+        val failed = draft().copy(failedSend = RequestForOwner.NotSent("2026-12-29T18:34:22Z", canRetry = true, reason = "WhatsApp isn't connected right now"))
+        fun bar(d: ChatPageDraft, action: ActionState = ActionState.Idle, tapped: String? = null, isUnsure: Boolean = false) =
+            chatDraftBarState(DraftFootSlot("dec_1", draft = d), action, tapped, "send", ChatSends(FakeDoor()), isUnsure = isUnsure)
+        assertEquals(DraftBarState.NotSent("Not sent: WhatsApp isn't connected right now"), bar(failed))
+        assertEquals(DraftBarState.Open(), bar(draft()))
+        assertEquals("never beside a send that may have gone", DraftBarState.MayHaveGone, bar(failed, isUnsure = true))
+        assertEquals(DraftBarState.Sending, bar(failed, ActionState.Running(), "send"))
+    }
+
     @Test fun uncertainDraftStaysMayHaveGoneAfterStopHoldingAndReopen() {
         val sends = ChatSends(FakeDoor())
         val d = draft(ref = "dec_unsure", version = "v1")

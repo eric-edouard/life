@@ -765,7 +765,7 @@ test("stopped-bridge-ends-the-wait: a bridge that stays stopped or signed out en
   // Nothing answers for the bridge.
   const stopped = await sendSized(1_000_000_000, { blockMs: 100 });
   expect(stopped.answer).toContain("may have gone");
-  expect(stopped.answer).toContain("fake bridge not answering");
+  expect(stopped.answer).toContain("fake isn't connected right now");
   expect(stopped.ms).toBeLessThan(20_000);
   let asked = 0;
   let states: string[] = [];

@@ -61,6 +61,7 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.cards.notSentLine
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
@@ -190,7 +191,12 @@ internal fun GroupedThreadRequestRow(
         ThreadRequestPresentation.Row -> ask.title ?: ask.question ?: ask.ref
     }
     val deadline = card.deadline
+    val states by app.store.answers.states.collectAsStateWithLifecycle()
+    val unsure by app.store.answers.unsureSends.collectAsStateWithLifecycle()
+    val notSent = card.notSentLine(states[ask.ref], app.store.answers.answerGiven(ask.ref), unsure)
     val subtitle = when {
+        // What went wrong comes before when it is due.
+        notSent != null -> notSent
         deadline != null -> "Due ${clock.deadline(deadline)}"
         presentation is ThreadRequestPresentation.InlineDraft ->
             presentation.reason?.let(ThreadNotification::plainPreview) ?: "To ${presentation.recipientName} on ${presentation.channelName}"
@@ -205,7 +211,6 @@ internal fun GroupedThreadRequestRow(
     }
 
     val verb = ThreadRequestPresentation.verb(ask, presentation)
-    val states by app.store.answers.states.collectAsStateWithLifecycle()
     val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
     val reducedMotion = isReducedMotion
     val expandProgress by animateFloatAsState(
@@ -240,7 +245,7 @@ internal fun GroupedThreadRequestRow(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(title, style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (!subtitle.isNullOrBlank()) {
-                            BasicText(subtitle, style = small(brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            BasicText(subtitle, style = small(if (notSent != null) brand.flag else brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Box(contentAlignment = Alignment.CenterEnd) {

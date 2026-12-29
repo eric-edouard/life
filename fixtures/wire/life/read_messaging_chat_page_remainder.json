@@ -12,6 +12,7 @@
   "isRevisable": true,
   "isPayment": false,
   "isRecipientGuessed": false,
+  "failedSend": null,
   "handEditedAt": null,
   "matter": null,
   "multiSelect": false,
