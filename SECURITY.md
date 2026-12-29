@@ -986,7 +986,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   During Move, Life keeps any previous local backup key in memory while it claims the host lease and clears the parked
   marker. If either step fails, Life tries to restore the previous bytes or remove the newly created key. A crash or
   failed rollback can leave the incoming key in place. If only the marker removal fails, the cloud lease can already
-  name this computer as active. Retry on this computer. Keep a separate copy of the recovery key.
+  name this computer as active. Resume refuses an older local copy when this computer’s active lease identifies
+  different Life or Voice snapshots. Retry the restore on this computer. Keep a separate copy of the recovery key.
+  Resume and restore stop on an unreadable lease. Restore checks for ownership changes again before replacing
+  the key. Cloud sync delays and changes after that check can still hide a competing claim.
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
 - On Windows, installing a local speech model, or choosing cloud transcription (which needs voice recognition on the
   PC, off with `voice.speakers`), downloads managed Python from Astral

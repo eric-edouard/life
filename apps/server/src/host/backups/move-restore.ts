@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { clock, HOUR } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
@@ -35,6 +36,7 @@ import {
   findLatestCompleteSnapshot,
   locateExportRoot,
   MoveError,
+  readLeaseForClaim,
   quiesceHostWriters,
   repositoryPathOf,
   resolveResticBinary,
@@ -49,14 +51,13 @@ import {
   relayAddressOf,
   unpackMoveHandoffFromRepo,
 } from "./move-handoff";
-import type { LeasePlatform } from "./move-lease";
+import type { ActiveHostLease, LeasePlatform } from "./move-lease";
 import {
   clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
   hasParkedMarker,
   isOtherHostActive,
-  readActiveHostLease,
   readOrCreateHostId,
   readParkedState,
   writeActiveHostLease,
@@ -173,7 +174,7 @@ async function verifyRestoreAccess(
   install: Install,
   deps: MoveDeps
 ) {
-  const existingLease = readActiveHostLease(repository);
+  const existingLease = readLeaseForClaim(repository);
   if (isOtherHostActive(existingLease, hostId) && options.takeover !== true) {
     throw new MoveError(
       "active_elsewhere",
@@ -223,10 +224,19 @@ async function verifyRestoreAccess(
     "voice",
     runExec
   );
-  return { key, lifeSnap, resticBin, resticEnv, runExec, voiceSnap };
+  return {
+    existingLease,
+    key,
+    lifeSnap,
+    resticBin,
+    resticEnv,
+    runExec,
+    voiceSnap,
+  };
 }
 
 function commitRestoredHost(args: {
+  existingLease: ActiveHostLease | undefined;
   hostId: string;
   install: Install;
   key: string;
@@ -239,6 +249,14 @@ function commitRestoredHost(args: {
   rewriteBackupSettingForTarget(args.install.state, args.repository);
   const path = backupKeyPath(args.install.state);
   const previous = readLocalKey(path);
+  if (
+    !isDeepStrictEqual(readLeaseForClaim(args.repository), args.existingLease)
+  ) {
+    throw new MoveError(
+      "restore_failed",
+      "The backup changed during the move. Check which computer is active and try again."
+    );
+  }
   // The outer swap preserves secrets, so it cannot undo this replacement.
   writePrivate(path, args.key);
   try {
@@ -386,8 +404,15 @@ export async function restoreFromMove(
   }
 
   emitMoveProgress(deps, 0, "verifying", "Unlocking your backup");
-  const { key, lifeSnap, resticBin, resticEnv, runExec, voiceSnap } =
-    await verifyRestoreAccess(options, hostId, repository, install, deps);
+  const {
+    existingLease,
+    key,
+    lifeSnap,
+    resticBin,
+    resticEnv,
+    runExec,
+    voiceSnap,
+  } = await verifyRestoreAccess(options, hostId, repository, install, deps);
 
   const restoreTmp = mkdtempSync(join(tmpdir(), "life-move-restore-"));
   let swap: MoveSwapHandle | undefined;
@@ -462,6 +487,7 @@ export async function restoreFromMove(
 
     emitMoveProgress(deps, 3, "committing", "Finishing up on this computer");
     restoredAt = commitRestoredHost({
+      existingLease,
       hostId,
       install,
       key,

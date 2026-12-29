@@ -25,7 +25,7 @@ import {
   readComputerHandoff,
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
-import { isMoveParked } from "../backups/move-lease";
+import { hasParkedMarker } from "../backups/move-lease";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { runningImport } from "../integrations/unfinished-imports";
@@ -248,7 +248,7 @@ export function readStartupSetupState(
     speechToRecheck() !== undefined;
   return {
     isBackupKeyUnsaved: isBackupKeyUnsaved(),
-    moveParked: isMoveParked(),
+    moveParked: hasParkedMarker(machineDir),
     needsSpeechRecheck,
     phonePaired,
     setupCursor: readSetupCursor(machineDir),

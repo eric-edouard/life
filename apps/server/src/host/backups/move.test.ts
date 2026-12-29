@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { releasePath, takeOwned } from "../../core/lock";
-import { MACHINE_DIR } from "../../core/platform";
+import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 import * as secret from "../../core/secret";
 import { OWNER_WRITES } from "../../core/write-allowlists";
 import { nightly } from "../night/nightly";
@@ -28,6 +28,7 @@ import {
 } from "../processes/voice";
 import { appAnswer } from "../status/app-answer";
 import { supervisorOf } from "../windows/supervisor-loop";
+import { backup } from "./backup";
 import { stage } from "./export";
 import type { MoveDeps } from "./move";
 import {
@@ -43,6 +44,7 @@ import {
   waitForSupervisedStop,
 } from "./move";
 import {
+  checkHostTakeover,
   isMoveParked,
   isMovePreparing,
   isMoveRestoring,
@@ -593,9 +595,9 @@ describe("Move recovery key rollback", () => {
         machineDir
       );
     }
-    const run = () =>
+    const run = (duringRestore?: () => void, takeover = false) =>
       restoreFromMove(
-        { folder, key: "incoming" },
+        { folder, key: "incoming", takeover },
         {
           exec: fakeExec,
           install,
@@ -605,6 +607,7 @@ describe("Move recovery key rollback", () => {
           restore: () => {
             mkdirSync(install.data, { recursive: true });
             writeFileSync(marker, "restored");
+            duringRestore?.();
             return Promise.resolve({
               files: 1,
               kept: null,
@@ -625,8 +628,18 @@ describe("Move recovery key rollback", () => {
     ]) {
       const { key, repo, marker, machineDir, run } = fixture(previous);
       const lease = leasePathOf(repo);
-      mkdirSync(lease);
-      await expect(run()).rejects.toThrow();
+      const write = secret.writePrivate;
+      const spy = spyOn(secret, "writePrivate").mockImplementation(
+        (path, value) => {
+          write(path, value);
+          if (path === key && value === "incoming") mkdirSync(lease);
+        }
+      );
+      try {
+        await expect(run()).rejects.toThrow();
+      } finally {
+        spy.mockRestore();
+      }
       expect(isMoveRestoring(machineDir)).toBe(false);
       expect(existsSync(key) ? readFileSync(key) : undefined).toEqual(previous);
       expect(
@@ -654,6 +667,116 @@ describe("Move recovery key rollback", () => {
     expect(isMoveRestoring(machineDir)).toBe(false);
   });
 
+  test("failed unpark blocks stale Resume on both computers but permits restore retry", async () => {
+    const { repo, machineDir, run, marker } = fixture(Buffer.from("prior"));
+    const other = makeTemp();
+    const hostId = readOrCreateHostId(other);
+    const parkedAt = "2026-12-26T00:00:00.000Z";
+    writeParkedState({ hostId, parkedAt, repository: repo, version: 1 }, other);
+    writeActiveHostLease(repo, {
+      hostId,
+      platform: "win32",
+      state: "parked",
+      updatedAt: parkedAt,
+      version: 1,
+    });
+    const path = parkedStatePath(machineDir);
+    const saved = readFileSync(path);
+    rmSync(path);
+    mkdirSync(path);
+    await expect(run()).rejects.toThrow();
+    const claimed = readActiveHostLease(repo);
+    expect(claimed?.hostId).toBe(readOrCreateHostId(machineDir));
+    expect(
+      checkHostTakeover({ machineDir: other, repository: repo }).stopped
+    ).toBe(true);
+    await expect(resumeMove({ machineDir: other })).rejects.toMatchObject({
+      code: "active_elsewhere",
+    });
+    expect(
+      checkHostTakeover({ machineDir: makeTemp(), repository: repo })
+    ).toMatchObject({ reason: "taken_over", stopped: true });
+    rmSync(path, { recursive: true });
+    for (const contents of ["damaged", saved]) {
+      writeFileSync(path, contents);
+      await expect(
+        resumeMove({ machineDir, readBackupRepository: () => repo })
+      ).rejects.toMatchObject({ code: "parked_damaged" });
+      expect(checkHostTakeover({ machineDir, repository: repo }).stopped).toBe(
+        true
+      );
+      expect(readActiveHostLease(repo)).toEqual(claimed);
+    }
+    await run();
+    expect(readFileSync(marker, "utf8")).toBe("restored");
+    expect(checkHostTakeover({ machineDir, repository: repo }).stopped).toBe(
+      false
+    );
+  });
+
+  test("Resume preserves matching retries and refuses a different Voice snapshot", async () => {
+    const { repo, machineDir } = fixture(Buffer.from("prior"));
+    const active = {
+      hostId: readOrCreateHostId(machineDir),
+      platform: "darwin",
+      state: "active",
+      updatedAt: "2026-12-26T00:00:00.000Z",
+      version: 1,
+    } as const;
+    writeActiveHostLease(repo, { ...active, voiceSnapshotId: "new-voice" });
+    await expect(resumeMove({ machineDir })).rejects.toMatchObject({
+      code: "parked_damaged",
+    });
+    writeActiveHostLease(repo, active);
+    await resumeMove({ machineDir, stateDir: makeTemp() });
+    expect(isMoveParked(machineDir)).toBe(false);
+  });
+
+  test("unreadable ownership cannot be replaced by Resume or restore", async () => {
+    const { repo, machineDir, run } = fixture(Buffer.from("prior"));
+    for (const invalid of ["{", '{"version":2}']) {
+      writeFileSync(leasePathOf(repo), invalid);
+      await expect(resumeMove({ machineDir })).rejects.toMatchObject({
+        code: "restore_failed",
+      });
+      await expect(run()).rejects.toMatchObject({ code: "restore_failed" });
+      expect(readFileSync(leasePathOf(repo), "utf8")).toBe(invalid);
+    }
+  });
+
+  test("takeover cannot overwrite a lease that changed during restore", async () => {
+    const { repo, marker, key, run } = fixture(Buffer.from("prior"));
+    const lease = leasePathOf(repo);
+    const active = {
+      hostId: "previous-host",
+      platform: "win32",
+      state: "active",
+      updatedAt: "2026-12-26T00:00:00.000Z",
+      version: 1,
+    } as const;
+    for (const state of ["active", "parked", "lost", "unreadable"] as const) {
+      writeActiveHostLease(repo, active);
+      const change = () => {
+        if (state === "lost") return rmSync(lease);
+        if (state === "unreadable") return writeFileSync(lease, "{");
+        writeActiveHostLease(repo, { ...active, hostId: "newer-owner", state });
+      };
+      const spy = spyOn(secret, "writePrivate");
+      try {
+        await expect(run(change, true)).rejects.toMatchObject({
+          code: "restore_failed",
+        });
+        expect(spy).not.toHaveBeenCalledWith(key, "incoming");
+      } finally {
+        spy.mockRestore();
+      }
+      expect(readActiveHostLease(repo)?.hostId).toBe(
+        state === "lost" || state === "unreadable" ? undefined : "newer-owner"
+      );
+      expect(readFileSync(marker, "utf8")).toBe("prior");
+    }
+  });
+
   test("refuses a directory, link or dangling link without touching its target", async () => {
     const { key, marker, run } = fixture();
     mkdirSync(key);
@@ -675,13 +798,13 @@ describe("Move recovery key rollback", () => {
     const { key, repo, marker, machineDir, run } = fixture(
       Buffer.from("prior-key")
     );
-    mkdirSync(leasePathOf(repo));
     const write = secret.writePrivate;
     const failure = new Error("rollback blocked");
     const spy = spyOn(secret, "writePrivate").mockImplementation(
       (path, value) => {
         if (path === key && typeof value !== "string") throw failure;
         write(path, value);
+        if (path === key) mkdirSync(leasePathOf(repo));
       }
     );
     try {
@@ -1388,7 +1511,15 @@ describe("restoreFromMove", () => {
         },
       });
       expect(voiceStates.server).toBe("parked");
-      expect(stoppedJobs.length).toBeGreaterThanOrEqual(3);
+      expect(WINDOWS ? stoppedJobs.length === 0 : stoppedJobs.length >= 3).toBe(
+        true
+      );
+      const exec = spyOn(
+        { run: () => Promise.reject(new Error("unexpected backup")) },
+        "run"
+      );
+      expect(await backup({ exec })).toMatchObject({ state: "failed" });
+      expect(exec).not.toHaveBeenCalled();
 
       const ran = await voiceRun("server");
       expect(ran.state).toBe("refused");
@@ -1735,11 +1866,13 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
   test("stale move-preparing / move-restoring gate is ignored by Windows supervisor-loop while live gate stops children", async () => {
     const machineDir = makeTemp("life-b1-win-");
     let suppressed = false;
+    let moveParked = false;
     const started: string[] = [];
     const stopped: string[] = [];
     const sup = supervisorOf({
       app: () =>
         Promise.resolve({
+          moveParked,
           nightlyEveryMinutes: 30,
           phonePaired: true,
           restartAfterSeconds: 5,
@@ -1791,6 +1924,16 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
     expect(suppressed).toBe(false);
     await sup.reconcile();
     expect(started).toEqual(["gateway", "watch", "gateway", "watch"]);
+
+    const beforePark = started.length;
+    const running = stopped.length;
+    moveParked = true;
+    await sup.reconcile();
+    sup.nightly();
+    expect(stopped).toHaveLength(running + 2);
+    expect(started).toHaveLength(beforePark);
+    moveParked = false;
+    await sup.reconcile();
 
     // whileAllStopped stops every supervised child before running a move task, then reconciles after.
     const countBefore = stopped.length;
