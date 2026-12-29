@@ -43,9 +43,9 @@ const call = async (bearer: string, name: string, args: object) => {
 test("only the first paired reporting answer wins, including two refusals", async () => {
   const app = await his();
   const read = async () =>
-    JSON.parse((await call(app, "read_settings", {})).text) as {
-      reportingUnanswered?: boolean;
-    };
+    z
+      .object({ reportingUnanswered: z.boolean() })
+      .parse(JSON.parse((await call(app, "read_settings", {})).text));
   const answer = (value: boolean) => ({
     changes: ["reporting.analytics", "reporting.diagnostics"].map((key) => ({
       key,
