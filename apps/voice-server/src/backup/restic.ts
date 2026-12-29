@@ -8,9 +8,11 @@
 
 import { constants, existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN, SECOND } from "@life/server/src/core/clock";
+import { appMachineDir } from "@life/server/src/core/helper-environment";
 import {
   interpretResticBackup,
   isLocalRepository,
@@ -69,12 +71,12 @@ const reportMissingAudio = (db: Db, missingAudio: number): void => {
 
 /** Read-only check for local park marker or active-host lease owned by another host (keeps voice-server free of core/paths). */
 function isVoiceHostTakenOver(repository: string): boolean {
-  const machineDir = process.env.LIFE_MACHINE_DIR;
-  if (
-    machineDir !== undefined &&
-    machineDir !== "" &&
-    existsSync(join(machineDir, "move-parked.json"))
-  ) {
+  const machineDir =
+    process.env.LIFE_MACHINE_DIR !== undefined &&
+    process.env.LIFE_MACHINE_DIR !== ""
+      ? process.env.LIFE_MACHINE_DIR
+      : appMachineDir(process.platform, process.env, homedir());
+  if (existsSync(join(machineDir, "move-parked.json"))) {
     return true;
   }
   if (!isLocalRepository(repository)) {
@@ -82,7 +84,10 @@ function isVoiceHostTakenOver(repository: string): boolean {
   }
   try {
     const raw: unknown = JSON.parse(
-      readFileSync(join(dirname(repository), "active-host.json"), "utf8")
+      readFileSync(
+        join(dirname(resolve(repository)), "active-host.json"),
+        "utf8"
+      )
     );
     if (
       typeof raw !== "object" ||
@@ -90,16 +95,14 @@ function isVoiceHostTakenOver(repository: string): boolean {
       !("state" in raw) ||
       !("hostId" in raw) ||
       raw.state !== "active" ||
-      typeof raw.hostId !== "string"
+      typeof raw.hostId !== "string" ||
+      raw.hostId === ""
     ) {
-      return false;
-    }
-    if (machineDir === undefined || machineDir === "") {
       return false;
     }
     const idFile = join(machineDir, "host-id");
     if (!existsSync(idFile)) {
-      return false;
+      return true;
     }
     return readFileSync(idFile, "utf8").trim() !== raw.hostId;
   } catch {
