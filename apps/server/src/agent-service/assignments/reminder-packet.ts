@@ -20,7 +20,7 @@ import { saidOnEntry } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
-import { PrePromptCancelled } from "../contracts/contract";
+import { NothingToRun } from "../contracts/contract";
 import { eventsDataOf } from "../contracts/wake-rule";
 import { eventsOfLook } from "../store/reminder-writes";
 import { lookingAt } from "./reminder-assignment";
@@ -72,12 +72,12 @@ export async function readReminderPacket(
   const r =
     s.reminder_id === null ? undefined : reminderById(db, s.reminder_id);
   if (!r) {
-    throw new PrePromptCancelled("the reminder is gone");
+    throw new NothingToRun("the reminder is gone");
   }
   // `settle_reminder` would refuse every outcome: never a paid turn for that.
   const due = lookingAt(r, now);
   if (due === undefined) {
-    throw new PrePromptCancelled("nothing of it waits to be judged");
+    throw new NothingToRun("nothing of it waits to be judged");
   }
   const zone = zoneOfReminder(r);
   const here = zonedAt(now, zone);

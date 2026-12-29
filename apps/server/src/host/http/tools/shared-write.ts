@@ -111,6 +111,7 @@ export function writeAuthorizationOf(
  * `reminders` agent's: Life's reads and `settle_reminder` alone.
  */
 export type AgentToolRole =
+  | "plugin_chat"
   | "host_update"
   | "main"
   | "peers"

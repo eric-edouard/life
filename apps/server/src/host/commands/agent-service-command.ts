@@ -1,7 +1,33 @@
 import { Command } from "commander";
 
+import { readPluginSecrets } from "../../plugins/plugin-secrets";
+import { listInstalledPlugins } from "../../plugins/plugin-state";
 import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";
+
+function readChatPlugin(installId?: string, dir?: string) {
+  const on = listInstalledPlugins(dir).filter(
+    (p) => p.enabled && p.error === undefined && p.chat !== undefined
+  );
+  const p = on[0];
+  if (
+    on.length !== 1 ||
+    !p?.chat ||
+    p.installId === undefined ||
+    p.id === undefined ||
+    p.name === undefined ||
+    (installId !== undefined && p.installId !== installId)
+  )
+    return undefined;
+  return { id: p.id, name: p.name, chat: p.chat, installId: p.installId };
+}
+
+/** Host-side chat plugin reader wired when the agent service opens; keeps `agent-service` free of `plugins/` imports. */
+export const hostChatPlugins = {
+  readKey: (plugin: { chat: { secret: string }; id: string }) =>
+    readPluginSecrets(plugin.id)[plugin.chat.secret] ?? "",
+  readPlugin: (installId?: string) => readChatPlugin(installId),
+};
 /**
  * Builds `life agent-service`: the helper kept running by the app, `life agent-service report-line '<json>'` which posts a line for
  * the nightly report's Agents section, and `life agent-service t3-pair`, his own T3 app's pairing credential

@@ -171,6 +171,12 @@ export const queueSentBacks = (
   }
 };
 
+/** Card `d` dated for the gate by when it was asked: a draft's revision keeps the old card's `at`, which names an earlier turn (any other's `at` is its own). */
+const askedNowOf = (d: SubmittedRequestForOwner): SubmittedRequestForOwner =>
+  d.draft !== undefined && d.revises !== undefined && d.shownAt !== undefined
+    ? { ...d, at: d.shownAt }
+    : d;
+
 /** How long a card whose gating failed waits before the next try. */
 const RETRY_AFTER = 15 * MIN;
 
@@ -209,10 +215,11 @@ export async function checkPendingOwnerRequests(
     return;
   }
   const standing = standingStampOf(now, telling);
-  const due =
+  const due = (
     heldReadOn.get(db) === standing
       ? toCome.filter((d) => deliveryOf(d, now).state === "pending")
-      : toCome;
+      : toCome
+  ).map(askedNowOf);
   let isEachRecorded = true;
   if (due.length > 0) {
     const followUps = followUpsOf(db, due, cards.owners);

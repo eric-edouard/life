@@ -515,6 +515,7 @@ private struct MacShell<Root: View, Detail: View>: View {
     }
 
     private func settings() {
+        if door.askToLeavePluginChat(then: { [weak door] in door?.open(.settings(nil), zoom: .system) }) { return }
         if let index = settingsIndex {
             door.keepPages(index + 1, in: tab)
         } else {

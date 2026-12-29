@@ -75,8 +75,19 @@ export const agentToolRoleOf = (
   return power === "reads" ? "reader" : "worker";
 };
 
+/** Whether agent `a` may use its reads door alone, and only on a thread opened with lookup: the side chat. */
+export const isReadsDoorOnly = (a: AgentRow | null): boolean =>
+  a?.role === "plugin_chat";
+
 /** What each agent tool server role may do (`Caller.can`): the role policy, one row per role; a new role is one row. */
 export const capabilitiesOfRole: Record<AgentToolRole, CallerCapabilities> = {
+  plugin_chat: {
+    actsOnHisTurnOnly: false,
+    isHisRead: false,
+    requiresSaid: false,
+    word: "agent",
+    writesQuietLine: false,
+  },
   host_update: {
     actsOnHisTurnOnly: false,
     isHisRead: false,

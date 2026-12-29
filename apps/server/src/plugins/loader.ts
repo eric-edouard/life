@@ -485,6 +485,11 @@ async function reconcile(
         throw new Error(
           `manifest id "${manifest.id}" does not match folder "${id}"`
         );
+      if (!manifest.command) {
+        drop(id);
+        result.loaded.push(id);
+        continue;
+      }
       const settings = readPluginSettings(id, manifest.settings ?? []);
       const secrets = readPluginSecrets(id);
       inputs = JSON.stringify([installId, settings, secrets]);

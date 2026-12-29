@@ -3,17 +3,18 @@ title: Plugin API
 description: Plugin manifest, JSON-RPC methods, host calls, error codes and minimal examples. Generated from code.
 ---
 
-A Life plugin is a local folder under `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest and a stdio JSON-RPC 2.0 subprocess (`command`). Life checks for changes every three seconds and never fetches plugins over the network.
+A Life plugin is a local folder under `$LIFE_STATE_DIR/plugins/<id>/` with a `plugin.json` manifest and an optional stdio JSON-RPC 2.0 subprocess (`command`). Life checks for changes every three seconds and never fetches plugins over the network.
 
 ## Manifest (`plugin.json`)
 
-Every plugin declares `id` (matching its folder name and runtime `id`), `name`, and `command`.
+Every plugin declares `id` (matching its folder name and runtime `id`), `name`, and at least one of `command` or `chat`.
 
 | Field | Required | Format and limits |
 | --- | --- | --- |
 | `id` | Yes | Matches `^[a-z0-9][a-z0-9-]{0,39}$` (1 to 40 chars). Cannot match a built-in source name on install. |
 | `name` | Yes | Display name, 1 to 80 characters. |
-| `command` | Yes | Non-empty argv array for a stdio JSON-RPC 2.0 subprocess, such as `["bun", "server.ts"]`. Path-qualified `command[0]` must stay inside the plugin folder; bare names resolve via `PATH`. |
+| `chat` | Without a command | HTTPS `url`, `secret` from `permissions.secrets`, initial `model` and optional fixed `request` fields. See [Side chat](../how-its-built/agents/plugins.md#a-separate-chat). |
+| `command` | Without chat | Non-empty argv array for a stdio JSON-RPC 2.0 subprocess, such as `["bun", "server.ts"]`. Path-qualified `command[0]` must stay inside the plugin folder; bare names resolve via `PATH`. |
 | `capabilities` | No | Up to 10 values. When present, Life refuses registrations outside this list; `host.submitCard`, `host.setAnnotation` and `host.deleteAnnotation` always require their capability to be listed. |
 | `events` | No | Up to 4 subscribed domain events: `day.closed`, `draft.created`, `exchange.settled`, `message.received`. |
 | `permissions` | No | Optional `dataDir` (boolean, default `true`), `memoryRead` (up to 10 scopes), `network` (up to 20 strings, 1 to 120 chars each, informational only), and `secrets` (up to 20 keys matching `^[A-Z][A-Z0-9_]{0,63}$`). |
@@ -26,6 +27,7 @@ Every plugin declares `id` (matching its folder name and runtime `id`), `name`, 
 | --- | --- |
 | `actions` | Propose card-gated actions (`actions.propose`), submit proactive cards (`host.submitCard`), and execute once on owner approval (`actions.execute`). |
 | `annotations` | Attach and remove read-time entity annotations via `host.setAnnotation` and `host.deleteAnnotation`. |
+| `chat` | Offer a separate chat using the model host in the manifest. |
 | `events` | Receive domain notifications (`events.notify`). |
 | `payments` | Supply payments when exactly one provider is registered (`payments.between`, `payments.readSync`). |
 | `source` | Ingest records as a data source (`source.sync`, `source.newest`). |

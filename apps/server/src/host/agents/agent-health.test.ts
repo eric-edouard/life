@@ -14,6 +14,7 @@ afterAll(() => setSystemTime());
 
 const fine: HealthFacts = {
   amber: [],
+  cannotRun: null,
   failedInARow: 0,
   notStarted: null,
   runtime: "claude",

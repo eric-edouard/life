@@ -7,6 +7,7 @@ import {
   runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { latestMoveOf } from "../../agent-service-reads/move-read";
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { writeJson } from "../../core/files";
 import { AGENT_CHOICES } from "../../core/paths";
 import { setSettings } from "../../core/settings";
@@ -72,6 +73,12 @@ test("a blocked runtime refuses the switch once, never retried", async () => {
   expect(agentChangeOf(t.agentService.db, m?.ask ?? "")?.error).toBeTruthy();
   await followRuntimeSettings(t.agentService);
   expect(moveOf()?.ask).toBe(m?.ask ?? "");
+  // He changed a setting, so no answer tells him: his thread does, once.
+  expect(
+    threadEntriesAskedIn(t.agentService.db, "", "9999").map((e) => e.answer)
+  ).toEqual([
+    "“Ask Life” couldn’t switch to Claude, so it stays on OpenRouter. Claude can’t run on your computer right now.",
+  ]);
 });
 
 // His built-in defaults fill what he left unset at each start, never a move: a catalog that changes under no setting of
@@ -195,4 +202,41 @@ test("followRuntimeSettings moves every active roleless worker to defaultSelecti
     { agent_id: "w_default", to_runtime: "codex" },
     { agent_id: "w_override", to_runtime: "codex" },
   ]);
+});
+
+// Regression case worker-setting-refused-told: a worker's switch refused by another move was marked seen and never told.
+test("worker-setting-refused-told: a worker or main busy with another move is told once; one already on its way there is not", async () => {
+  const { db } = t.agentService;
+  t.agentService.runtimes.codex = claude.runtime;
+  await followRuntimeSettings(t.agentService);
+  const main = agent().id;
+  for (const id of ["w_busy", "w_going"]) {
+    seeding(db).run(
+      "insert into agent(id, brief, runtime, folder, status, name, created_at) values (?, 'b', 'claudeAgent', '/tmp', 'active', ?, '2026-12-21T00:00:00.000Z')",
+      [id, id]
+    );
+  }
+  const underWay = (ask: string, id: string, to: string, matter?: string) => {
+    seeding(db).run(
+      "insert into move(ask, agent_id, assignment_id, to_runtime, asked_at) values (?, ?, ?, ?, '2026-12-21T00:00:00.000Z')",
+      [ask, id, matter ?? null, to]
+    );
+    seeding(db).run(
+      "insert into agent_change(ask, agent_id, applied_at) values (?, ?, '2026-12-21T00:00:00.000Z')",
+      [ask, id]
+    );
+  };
+  underWay("busy", "w_busy", "pi", "asg_other");
+  underWay("going", "w_going", "codex");
+  underWay("main_going", main, "codex");
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "codex", model: "m" } },
+  });
+  await followRuntimeSettings(t.agentService);
+  await followRuntimeSettings(t.agentService);
+  expect(threadEntriesAskedIn(db, "", "9999").map((e) => e.answer)).toEqual([
+    "“w_busy” couldn’t switch to Codex, so it stays on Claude. A move is already under way.",
+  ]);
+  expect(latestMoveOf(db, { agent: "w_going" })?.ask).toBe("going");
+  expect(moveOf()?.ask).toBe("main_going");
 });

@@ -123,6 +123,7 @@
     "thread",
     "ui"
   ],
+  "pluginchat": ["connector", "shell", "ui"],
   "press": ["connector", "spokenask", "thread"],
   "push": [
     "answers",
@@ -155,6 +156,7 @@
     "pairing",
     "pendant",
     "people",
+    "pluginchat",
     "press",
     "push",
     "screen",
@@ -255,6 +257,7 @@
     "onboarding",
     "pairing",
     "pendant",
+    "pluginchat",
     "push",
     "screen",
     "settings",

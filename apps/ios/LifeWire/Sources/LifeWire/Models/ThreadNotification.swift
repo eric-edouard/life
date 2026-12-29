@@ -14,6 +14,8 @@ public struct ThreadNotification: Sendable, Equatable {
     public static let open = "life.thread.open"
     /// A reminder's ring: Done, Later and Reply.
     public static let reminderCategory = "life.reminder"
+    /// An incoming chat message push (`ALERTS`, `apps/push-relay/apns-request.ts`).
+    public static let chatMessageCategory = "life.chat.message.unread"
     public static let done = "life.reminder.done"
     public static let later = "life.reminder.later"
     /// Where the service extension keeps the ring a notification shows (JSON), so its Done answers that ring and no other.
@@ -313,37 +315,27 @@ public struct ThreadNotification: Sendable, Equatable {
     /// Where a tapped answer stands.
     public enum Standing: Sendable, Equatable { case received, notSent, closed, alreadyAnswered, stopped, failed }
 
-    /// Strips fenced blocks and lightweight Markdown markers for crisp lock-screen display.
-    internal static func plainPreview(of markdown: String) -> String {
+    /// Markdown as plain words on one line, for a surface that draws a few clipped lines: a banner, a card's preview.
+    /// Fenced blocks and tables are left out.
+    public static func plainPreview(of markdown: String) -> String {
         var lines: [String] = []
         var inFence: Bool = false
         for raw in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
-            let trimmed: String = raw.trimmingCharacters(in: .whitespaces)
+            var text: String = raw.trimmingCharacters(in: .whitespaces)
             // A table's pipes say nothing on a banner.
-            if trimmed.hasPrefix("|") { continue }
-            if trimmed.hasPrefix("```") {
+            if text.hasPrefix("|") { continue }
+            if text.hasPrefix("```") {
                 inFence.toggle()
                 continue
             }
-            if inFence || trimmed.isEmpty { continue }
-            var text: String = trimmed
-            // Convert `[label](url)` -> `label`
-            while let openBracket = text.firstIndex(of: "["),
-                let closeBracket = text[openBracket...].firstIndex(of: "]"),
-                text.index(after: closeBracket) < text.endIndex,
-                text[text.index(after: closeBracket)] == "(",
-                let closeParen = text[text.index(after: closeBracket)...].firstIndex(of: ")")
-            {
-                let label: String = .init(text[text.index(after: openBracket)..<closeBracket])
-                text.replaceSubrange(openBracket...closeParen, with: label)
-            }
-            text = text.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "")
-                .replacingOccurrences(of: "`", with: "")
+            if inFence || text.isEmpty { continue }
             while text.hasPrefix("#") || text.hasPrefix(">") || text.hasPrefix("- ") || text.hasPrefix("* ") {
                 text.removeFirst(text.hasPrefix("- ") || text.hasPrefix("* ") ? 2 : 1)
                 text = text.trimmingCharacters(in: .whitespaces)
             }
-            if !text.isEmpty { lines.append(text) }
+            let words = try? AttributedString(
+                markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+            lines.append(words.map { String($0.characters) } ?? text)
         }
         return lines.joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }

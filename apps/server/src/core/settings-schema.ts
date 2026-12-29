@@ -53,14 +53,23 @@ export const PayWith = z
 export type PayWith = z.infer<typeof PayWith>;
 
 /**
- * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
- * go out from Messaging (chat acts, `host/messaging/chat-acts.ts`). Set from his phone alone
- * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`, Settings’ Read receipts and typing). Each key's default is
- * here, never in a reader: no network, so a network left out is off.
+ * Default notification level for group chats with no per-chat override (`messaging.groupNotifications`).
+ * shortcut: `"mentions"` deferred until `ChatMessage` and source readers populate incoming `mentionsMe`.
+ */
+export const GroupNotifications = z.enum(["all", "quiet", "off"]);
+export type GroupNotifications = z.infer<typeof GroupNotifications>;
+
+/**
+ * His chat signals and message notification controls per network (a source's name): whether his read receipts
+ * (`readReceipts`) and his typing (`typing`) go out from Messaging (`host/messaging/chat-acts.ts`), whether incoming
+ * messages notify (`messageNotifications`), and the default level for group chats (`groupNotifications`). Each key's
+ * default is here, never in a reader: no network, so a network left out is off.
  */
 export const MessagingSignals = z
   .object({
     agentReplies: z.boolean().default(false),
+    groupNotifications: GroupNotifications.default("all"),
+    messageNotifications: z.partialRecord(SourceName, z.boolean()).default({}),
     readReceipts: z.partialRecord(SourceName, z.boolean()).default({}),
     typing: z.partialRecord(SourceName, z.boolean()).default({}),
   })

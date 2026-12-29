@@ -672,25 +672,18 @@ export const isReplacedBySendOf = (sent: Shaped, other: Shaped) =>
  * push still to come or not: the new card is delivered with no push (he asked for the change, he is looking at it),
  * stamped when its line is written: it keeps the old card's `at`, so only this line says when it reached his thread.
  * One a registered agent (`agent`) replaced by itself is news to him: a hold already over shows it at once and leaves its
- * push to the gate. A draft for a draft stays silent: it keeps the old card's `at`, which names another turn.
+ * push to the gate, read from that line's instant (`askedNowOf`).
  */
 export const revisionDeliveryOf = (
   revised: SubmittedRequestForOwner | undefined,
-  {
-    agent,
-    draft,
-    id,
-  }: Pick<SubmittedRequestForOwner, "agent" | "id"> & { draft?: StoredDraft },
+  { agent, id }: Pick<SubmittedRequestForOwner, "agent" | "id">,
   now: Date
 ): Delivered[] => {
   if (!(revised && isVisibleToOwner(revised, now))) {
     return [];
   }
   const at = clock().toISOString();
-  const isAgentsOwn =
-    agent !== undefined &&
-    revised.revision === undefined &&
-    !(revised.draft !== undefined && draft !== undefined);
+  const isAgentsOwn = agent !== undefined && revised.revision === undefined;
   return [
     {
       at,

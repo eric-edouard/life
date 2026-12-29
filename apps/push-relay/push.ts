@@ -167,6 +167,8 @@ export type LifeActivityPush = z.infer<typeof LifeActivityPush>;
 export const Push = z.discriminatedUnion("kind", [
   alertSchemaOf("requestForOwner.new"),
   alertSchemaOf("calendar.added"),
+  // Incoming message notification for a chat: `pushId` is an opaque HMAC of the canonical chat ref, zero private text.
+  alertSchemaOf("chat.message"),
   // A local exact alert rule matched an incoming event: its id is an opaque HMAC of the alert id, zero private text.
   alertSchemaOf("exactAlert.matched"),
   alertSchemaOf("thread.heard"),
@@ -180,6 +182,13 @@ export const Push = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("notifications.test") }).strict(),
   // An alert about nothing to name: the Pendant's audio waits for the app.
   z.object({ kind: z.literal("voice.waiting") }).strict(),
+  // Background: chat notifications dismissed on another device, read, or muted. Opaque chat pushIds only.
+  z
+    .object({
+      kind: z.literal("chat.messages.removed"),
+      removed: z.array(pushId).min(1).max(100),
+    })
+    .strict(),
   // Background: the app reads his open requests at once (its badge follows from what it reads), or collects what is ready. Apple
   // holds a 4 KB payload, hence the cap on what one removal carries.
   z

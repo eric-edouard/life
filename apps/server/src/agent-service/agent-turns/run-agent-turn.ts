@@ -24,7 +24,11 @@ import type { TurnOutcome } from "../../records/registered-agent";
 import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import { clearEndedAssignmentWork } from "../assignments/assignment-writes";
 import type { Run, RunEnd } from "../contracts/contract";
-import { PrePromptCancelled, SessionLive } from "../contracts/contract";
+import {
+  NothingToRun,
+  PrePromptCancelled,
+  SessionLive,
+} from "../contracts/contract";
 import { runtimeFor } from "../runtimes/runtime-for";
 import {
   activeTurnCredentialOf,
@@ -227,6 +231,8 @@ export interface RunAgentTurnOptions {
 export type RunAgentTurnResult =
   | { kind: "busy" }
   | {
+      /** Nothing was left to run (`NothingToRun`): not a refusal of its agent. */
+      isMoot?: true;
       kind: "refused";
       reason: "cancelled" | "session_live";
       refusal?: PrePromptRefusal;
@@ -252,6 +258,8 @@ interface Ending {
   end: RunEnd;
   isOwnFailure?: boolean;
   ownerLine?: string;
+  /** Why Life refused it, kept for the move it was the first turn of (`SettleOptions.refusedFor`). */
+  refusedFor?: string;
 }
 
 /** What he reads when his agent choices refused work on his standing ask (`scopeRefusalOf` names instances and refs). */
@@ -263,13 +271,17 @@ const settleWith = async (
   agentService: AgentService,
   context: TurnContext,
   turn: number,
-  { end, isOwnFailure, ownerLine }: Ending
+  { end, isOwnFailure, ownerLine, refusedFor }: Ending
 ): Promise<RunAgentTurnResult> => {
   const settleInTx =
     context.mode === "ask"
       ? await context.prepareSettleInTx(end, isOwnFailure)
       : undefined;
-  await settleAgentTurn(agentService, turn, end, { ownerLine, settleInTx });
+  await settleAgentTurn(agentService, turn, end, {
+    ownerLine,
+    refusedFor,
+    settleInTx,
+  });
   return { end, kind: "settled", turn };
 };
 
@@ -369,6 +381,7 @@ async function settleOutOfScopeTurn(
   const tellAsk = await readFailedStandingAsk(db, turn, false);
   const settled = await settleWith(agentService, options.context, turn, {
     end: { ok: false, why: outOfScope },
+    refusedFor: NOT_ALLOWED,
     ...(tellAsk && { ownerLine: NOT_ALLOWED }),
   });
   if (
@@ -411,6 +424,7 @@ async function handleTurnError(
       ...(error instanceof PrePromptCancelled && error.refusal !== undefined
         ? { refusal: error.refusal }
         : {}),
+      ...(error instanceof NothingToRun && { isMoot: true as const }),
       why: error.message || "cancelled",
     };
   }
@@ -423,7 +437,13 @@ async function handleTurnError(
     });
   }
   return await settleWith(agentService, options.context, turn, {
-    end: { ok: false, why: errorOf(error).error },
+    end: {
+      ok: false,
+      why:
+        options.agent.role === "plugin_chat"
+          ? "Chat ended."
+          : errorOf(error).error,
+    },
     isOwnFailure: true,
   });
 }

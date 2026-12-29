@@ -130,6 +130,7 @@ class SystemStandIns(
         } else {
             ScreenLink.THREAD_LINK
         }
+        PushKind.CHAT_MESSAGE -> "life://open?screen=messaging"
         else -> ScreenLink.THREAD_LINK
     }
 

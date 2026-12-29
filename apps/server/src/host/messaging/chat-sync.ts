@@ -50,7 +50,11 @@ import type { ChatChangedFact } from "./chat-changes";
 import { CHANGES_FILE_ID, CHAT_CHANGES_SCHEMA } from "./chat-changes";
 import { drainChanged } from "./chat-fold";
 import { readChatLeases } from "./chat-leases";
-import { chatOf } from "./chat-marks";
+import { CHAT_MARKS, CHAT_READ_THROUGH, chatOf } from "./chat-marks";
+import {
+  messageNotifyControllerOf,
+  messageNotifyDepsNow,
+} from "./message-notify";
 import { readLandedChats } from "./message-translations";
 import type { NetworkReach } from "./network-reach";
 import { networkReachesOf, recordNetworkReaches } from "./network-reach";
@@ -87,6 +91,8 @@ export interface ChatSyncDeps {
   join: (room: string) => Promise<unknown>;
   /** The chats his phone has open: chat ref → when its `watch` lease lapses (`readChatLeases`). */
   leases: () => Record<string, number>;
+  /** Deterministic incoming message notification controller (push + Mac Catalyst notify facts + dismissal). */
+  messageNotify?: ReturnType<typeof messageNotifyControllerOf>;
   /** The names `users` show in `room`. */
   namesOf: (room: string, users: string[]) => string[];
   now: () => number;
@@ -164,6 +170,9 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
       : Promise.reject(new Error("no homeserver account"));
   },
   leases: readChatLeases,
+  messageNotify: messageNotifyControllerOf(
+    messageNotifyDepsNow(messagingSources)
+  ),
   namesOf: (room, users) => memberNamesOf(room, users),
   now: (): number => clock().getTime(),
   owner: OWNER,
@@ -193,6 +202,13 @@ export function openChatChanges(path: string) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openWritable(path);
   db.run(CHAT_CHANGES_SCHEMA);
+  // Idempotent upgrade for existing chat-changes.sqlite files created before `notify` was added.
+  const cols = db
+    .query<{ name: string }, []>("pragma table_info(changes)")
+    .all();
+  if (!cols.some((c) => c.name === "notify")) {
+    db.run("alter table changes add column notify text");
+  }
   db.query("insert or ignore into cursors values (?, ?)").run(
     CHANGES_FILE_ID,
     crypto.randomUUID()
@@ -221,7 +237,7 @@ export function recordChatChanges(
 ): void {
   const at = new Date(deps.now()).toISOString();
   const add = db.prepare(
-    "insert into changes (at, chat, source, changes, typing, newest, readThrough) values (?, ?, ?, ?, ?, ?, ?)"
+    "insert into changes (at, chat, source, changes, typing, newest, readThrough, notify) values (?, ?, ?, ?, ?, ?, ?, ?)"
   );
   db.transaction((): void => {
     alsoWrite();
@@ -233,7 +249,8 @@ export function recordChatChanges(
         JSON.stringify(f.changes),
         f.typing ? JSON.stringify(f.typing) : null,
         f.newest ? JSON.stringify(f.newest) : null,
-        f.readThrough ? JSON.stringify(f.readThrough) : null
+        f.readThrough ? JSON.stringify(f.readThrough) : null,
+        f.notify ?? null
       );
     }
     db.query(
@@ -363,6 +380,11 @@ export function applySyncAnswer(
     writeTypingRows(db, deps, facts);
     setCursor(db, MATRIX_SYNC, answer.next_batch);
   });
+  if (facts.some((f) => f.changes.includes("receipt"))) {
+    void deps.messageNotify?.checkDismissals().catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "chat-sync.notify-dismiss" });
+    });
+  }
   for (const s of asks) {
     askCopy(deps.copyNowDir, s);
   }
@@ -573,7 +595,7 @@ export function inPlacePass(
   db: Database,
   deps: ChatSyncDeps,
   s: IndexedSource
-): string[] {
+): { arrived: string[]; edited: string[]; receipts: string[] } {
   const arrived = changedPass(db, deps, [s]);
   const prints = s.messaging.inPlace?.() ?? new Map<string, string>();
   const stored = new Map(
@@ -589,19 +611,27 @@ export function inPlacePass(
   );
   const moved = [...prints].filter(([c, p]) => stored.get(c)?.print !== p);
   if (moved.length === 0) {
-    return arrived;
+    return { arrived, edited: [], receipts: [] };
   }
   const throughs = s.messaging.readThrough(moved.map(([c]) => c));
   const facts: Omit<ChatChangedFact, "at">[] = [];
+  const edited: string[] = [];
+  const receipts: string[] = [];
   const rows = moved.map(([chat, print]) => {
     const t = readThroughFactOf(s.name, throughs.get(chat));
     const was = stored.get(chat);
     const through = JSON.stringify([t, throughs.get(chat)?.unread ?? null]);
     if (was) {
       const isReceipt = was.through !== through;
+      const ref = chatRefOf(s.name, chat);
+      if (isReceipt) {
+        receipts.push(ref);
+      } else {
+        edited.push(ref);
+      }
       facts.push({
         changes: [isReceipt ? "receipt" : "edit"],
-        chat: chatRefOf(s.name, chat),
+        chat: ref,
         source: s.name,
         ...(isReceipt ? { readThrough: t } : {}),
       });
@@ -617,7 +647,7 @@ export function inPlacePass(
       );
     }
   });
-  return arrived;
+  return { arrived, edited, receipts };
 }
 
 /** The files Life read by code, voice notes' words among them, by ref (a photo's description shows on no chat page). */
@@ -780,12 +810,51 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
     }
   })();
 
+  const notifyForChats = (
+    refs: readonly string[],
+    changeKind: "edit" | "message"
+  ): void => {
+    const controller = deps.messageNotify;
+    if (!controller || refs.length === 0) {
+      return;
+    }
+    void controller
+      .onChatsMoved(refs)
+      .then((approved) => {
+        if (isStopped || approved.size === 0) {
+          return;
+        }
+        const facts: Omit<ChatChangedFact, "at">[] = [...approved].map(
+          ([chat, notify]) => ({
+            changes: [changeKind],
+            chat,
+            notify,
+            source: chatOf(chat).source,
+          })
+        );
+        recordChatChanges(db, deps, facts);
+      })
+      .catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "chat-sync.notify" });
+      });
+  };
+  const dismissSoon = (): void => {
+    const controller = deps.messageNotify;
+    if (!controller) {
+      return;
+    }
+    void controller.checkDismissals().catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "chat-sync.notify-dismiss" });
+    });
+  };
+
   const changed = supervisedJob({
     every: MIN,
     name: "chat-sync.changed",
     persistRuns: false,
     run: (): void => {
-      changedPass(db, deps, deps.sources());
+      const moved = changedPass(db, deps, deps.sources());
+      notifyForChats(moved, "message");
       indexSoon();
     },
   }).run;
@@ -836,6 +905,19 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
         await translated();
       },
     }),
+    // Cross-device dismissal: reads in Life, "Mark as read" from a notification, and new mutes/archives.
+    ...foldersOf([CHAT_READ_THROUGH, CHAT_MARKS]).map((f) =>
+      onFileChange({
+        debounceMs: 50,
+        fallbackMs: MIN,
+        job: "chat-sync.notify-dismiss",
+        ...f,
+        run: (): Promise<void> => {
+          dismissSoon();
+          return Promise.resolve();
+        },
+      })
+    ),
     // ponytail: the in-place stores are those on at start; a source turned on later is read at the next restart.
     ...deps.sources().flatMap((s) =>
       s.messaging.inPlace
@@ -844,7 +926,13 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
               every: IN_PLACE_FALLBACK_MS,
               name: `chat-sync.in-place.${s.name}`,
               run: (): void => {
-                inPlacePass(db, deps, s);
+                const res = inPlacePass(db, deps, s);
+                notifyForChats(res.arrived, "message");
+                // In-place edits cover reactions on iMessage/WhatsApp.
+                notifyForChats(res.edited, "edit");
+                if (res.receipts.length > 0) {
+                  dismissSoon();
+                }
                 indexSoon();
               },
             });
@@ -885,8 +973,13 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   const reaches = setInterval(reach, REACH_EVERY_MS);
   reach();
   indexSoon();
+  // Seed on first run or run bounded 5-minute startup catch-up without blocking sync.
+  void deps.messageNotify?.startupCatchUp().catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "chat-sync.notify-startup" });
+  });
   return (): void => {
     isStopped = true;
+    deps.messageNotify?.stop();
     clearInterval(typing);
     clearInterval(readTyping);
     clearInterval(reaches);

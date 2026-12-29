@@ -62,6 +62,14 @@ import com.ericedouard.life.location.FixStore
 import com.ericedouard.life.location.LocationSwitch
 import com.ericedouard.life.maclink.AppMacLink
 import com.ericedouard.life.maclink.KeystoreSeal
+import com.ericedouard.life.messaging.ChatNoticeActions
+import com.ericedouard.life.messaging.ChatNotificationPayload
+import com.ericedouard.life.messaging.ReadReceipt
+import com.ericedouard.life.messaging.ReadTo
+import com.ericedouard.life.messaging.SystemChatNotices
+import com.ericedouard.life.messaging.changeChatMarks
+import com.ericedouard.life.messaging.readChatNotification
+import com.ericedouard.life.messaging.sendReadReceipt
 import com.ericedouard.life.onboarding.PermissionRefusals
 import com.ericedouard.life.onboarding.SetupStore
 import com.ericedouard.life.pairing.Half
@@ -175,6 +183,7 @@ import com.ericedouard.life.voice.QuietRangesAPI
 import com.ericedouard.life.voice.RecordingPlayCoordinator
 import com.ericedouard.life.voice.RecordingsAPI
 import com.ericedouard.life.voice.VOICE_SAMPLE_DIR
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -217,8 +226,11 @@ class Store(private val context: Context) {
     val wording = NotificationWordingStore(prefs).resetWith { clear() }
     /** Already-cached face bitmap lookup supplied by `App` while running (C165); never blocks. */
     @Volatile var faceBitmap: ((Party) -> Bitmap?)? = null
+    /** Already-cached chat picture bitmap lookup by picture id, supplied by `App` while running. */
+    @Volatile var chatPictureBitmap: ((String) -> Bitmap?)? = null
     val standIns = SystemStandIns(context, wording) { pairing.load() }.resetWith { clear() }
     private val cardNotices = SystemCardNotices(context, standIns, wording, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }.resetWith { clear() }
+    val chatNotices = SystemChatNotices(context, pictureBitmap = { chatPictureBitmap?.invoke(it) }) { pairing.load() }.resetWith { clear() }
     private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }.resetWith { clear() }
     private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
@@ -964,6 +976,8 @@ class Store(private val context: Context) {
     @Volatile var showInFront: (suspend () -> Boolean)? = null
     /** The app's foreground push router, while it runs (`PushWake.onForegroundPush`). */
     @Volatile var onForegroundPush: (suspend (Push) -> Boolean)? = null
+    /** The app's foreground chat notification router, while it runs. */
+    @Volatile var onForegroundChat: (suspend (Push, ChatNotificationPayload) -> Boolean)? = null
     val pushWake by lazy {
         PushWake(
             standIns, cardNotices, { pushToken.isOfPairing() }, { showInFront?.invoke() == true },
@@ -972,6 +986,11 @@ class Store(private val context: Context) {
             readAppointment = { push -> api()?.let { tellPushedAppointment(it, push) } == true },
             onForegroundPush = { push -> onForegroundPush?.invoke(push) == true },
             onHostMoving = { hostMove.markMoving() },
+            readChatNotification = { push -> api()?.let { tellPushedChat(it, push) } == true },
+            postChatStandIn = { push ->
+                push.pushId?.let { chatNotices.postStandIn(it, push.level ?: PushLevel.ACTIVE) }
+            },
+            removeChatNotifications = { ids -> chatNotices.remove(ids) },
             onTimeout = { push ->
                 reportProgress(
                     com.ericedouard.life.settings.phone.PhoneReport.pushEvent(
@@ -1033,6 +1052,57 @@ class Store(private val context: Context) {
         if (pairing.load()?.pairingId != api.pairingId) return false
         standIns.postAppointment(push, appointment)
         return true
+    }
+
+    /** Reads a pushed incoming chat message (`read_chat_notification`) and routes to foreground toast or MessagingStyle shade. */
+    suspend fun tellPushedChat(api: LifeAPI, push: Push): Boolean {
+        val pushId = push.pushId ?: return false
+        val payload = attempt { api.readChatNotification(pushId = pushId) }.getOrElse { error ->
+            if (error is LifeError.Refused) {
+                chatNotices.remove(setOf(pushId))
+                return true
+            }
+            return false
+        }
+        if (pairing.load()?.pairingId != api.pairingId) return false
+        if (onForegroundChat?.invoke(push, payload) == true) return true
+        chatNotices.post(payload, level = push.level ?: PushLevel.ACTIVE)
+        return true
+    }
+
+    /** Reply, Mark as read, Mute 1h, and Unmute actions from incoming chat notifications. */
+    val chatNoticeActions by lazy {
+        ChatNoticeActions(
+            pairing = { pairing.load()?.pairingId },
+            isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
+            notices = chatNotices,
+            sendReply = { card -> answers.askAndSendTyped(card, isReachable = { network.isThere }) },
+            markRead = { chatRef, newest ->
+                val activeApi = api() ?: return@ChatNoticeActions false
+                val markedInLife = attempt {
+                    activeApi.changeChatMarks(
+                        listOf(ReadTo(chatRef.description, newest?.description)),
+                        "markedUnread",
+                        JsonPrimitive(false),
+                    )
+                }.isSuccess
+                if (markedInLife && newest != null) {
+                    attempt { activeApi.sendReadReceipt(ReadReceipt(chatRef.description, newest.description)) }
+                }
+                markedInLife
+            },
+            setMutedUntil = { chatRef, until ->
+                val activeApi = api() ?: return@ChatNoticeActions false
+                attempt {
+                    activeApi.changeChatMarks(
+                        listOf(ReadTo(chatRef, null)),
+                        "mutedUntil",
+                        until?.let(::JsonPrimitive) ?: JsonNull,
+                    )
+                }.isSuccess
+            },
+            clock = chatNotices::clock,
+        )
     }
 
     /** Stop on a running ask (C113) and Remove on an added appointment (C114). */
@@ -1168,9 +1238,10 @@ class Store(private val context: Context) {
         )
     }
 
-    /** Cancels delivered card and thread answer notifications (used after hiding an item in Life, #5468). */
+    /** Cancels delivered card, chat, and thread answer notifications (used after hiding an item in Life, #5468). */
     fun clearDeliveredNotifications() {
         cardNotices.clear()
+        chatNotices.clear()
         notices.clearAnswers()
     }
 
@@ -1244,6 +1315,13 @@ class Store(private val context: Context) {
 
     init {
         scope.launch { siteSignInProfile.eraseIfMarked() }
+        scope.launch(Dispatchers.IO) {
+            val waiting = outbox.count
+            if (waiting > 0) {
+                pendant.change { it.copy(queued = waiting) }
+                UploadWorker.start(context, now = false)
+            }
+        }
     }
 
     /** Persisted bounded LRU of visual resting heights (digests + integer dp heights only, zero HTML/PII). */

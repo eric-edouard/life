@@ -63,3 +63,25 @@ export const FILE_TOOLS: readonly string[] = [
   "read",
   "write",
 ];
+
+// Fail closed when another read is added. A read may run a command or contact a different computer.
+export const CHAT_LOOKUPS: readonly string[] = [
+  "search",
+  "fetch",
+  "read_day",
+  "read_current_situation",
+  "read_people_and_organizations",
+  "read_area_page_by_area_or_project",
+  "read_chat_history",
+  "read_places_visited",
+  "read_observation",
+  "read_memory_changes",
+  "read_matters",
+  "read_matter",
+  "read_pending_owner_requests",
+  "read_open_todo_items",
+  "read_life_calendar_appointment",
+  "search_chat_messages",
+  "read_calendar",
+  "read_payments",
+];

@@ -4,6 +4,7 @@ import { constants, createGzip } from "node:zlib";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
+import { CHAT_LOOKUPS } from "../../core/agent-tool-wire";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
@@ -78,6 +79,7 @@ const MAX_PLUGIN_ERROR_CHARS = 2000;
 const instructions = () => briefText("connector-instructions.v4");
 
 export interface BuildServerOptions {
+  onlyLifeLookups?: boolean;
   excludeTools?: readonly string[];
   /** The main session's reads: the only agent's that hold his conversation with Life (`read_life_conversation`). */
   isMainSession?: true;
@@ -129,6 +131,7 @@ export function buildServer(
   if (options?.isMainSession) {
     server.isMainSession = true;
   }
+  server.onlyLifeLookups = options?.onlyLifeLookups;
   server.excludeTools = new Set([
     ...(options?.excludeTools ?? []),
     ...(mode === "reads" && !server.isMainSession
@@ -136,8 +139,10 @@ export function buildServer(
       : []),
   ]);
   for (const t of CONNECTOR_TOOLS) {
-    tool(server, t);
+    if (options?.onlyLifeLookups !== true || CHAT_LOOKUPS.includes(t.name))
+      tool(server, t);
   }
+  if (options?.onlyLifeLookups === true) return server;
   registerEvents(server);
   for (const pt of registeredPluginTools()) {
     if (BUILT_IN_TOOL_NAMES.has(pt.name)) {

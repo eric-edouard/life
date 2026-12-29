@@ -12,6 +12,28 @@
     "kind": "calendar.added",
     "pushId": "0123456789abcdef"
   },
+  "chat.message": {
+    "aps": {
+      "alert": {
+        "body": "Open Life to read it.",
+        "title": "New message"
+      },
+      "content-available": 1,
+      "mutable-content": 1,
+      "category": "life.chat.message.unread",
+      "thread-id": "life-chat-message",
+      "sound": "default"
+    },
+    "kind": "chat.message",
+    "pushId": "9f2c41d07ab35e68"
+  },
+  "chat.messages.removed": {
+    "aps": {
+      "content-available": 1
+    },
+    "kind": "chat.messages.removed",
+    "removed": ["9f2c41d07ab35e68", "0123456789abcdef"]
+  },
   "exactAlert.matched": {
     "aps": {
       "alert": {

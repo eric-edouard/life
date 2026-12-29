@@ -22,6 +22,7 @@ Ask Life may also speak first. When you open the phone app, it may show one shor
 - Steer or stop Ask Life: send a follow-up while it is working, or tap Stop.
 - Follow work: while background agents run, the **Life** tab shows a progress ring for each running turn, up to three, with a short step. Tap it to open **Working on**.
 - Manage agents: ask Life to add or rename an agent, or to move a matter or an agent to another AI.
+- Know when one can't run: Life tells you once, in the chat and with a notification, when an agent can't run or a move you asked for fails, and why. An agent gets about ten minutes to recover first.
 - Stop a background agent: open its agent page in the Life app (iPhone, Android or Mac), tap **Stop** and confirm. Tap **Start again** later to resume it, or change its AI, model and thinking effort from the same page.
 
 ## What Life blocks, and what it cannot stop

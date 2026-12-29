@@ -593,8 +593,7 @@ extension View {
             }
         }
     }
-    /// Marks the waiting outgoing draft on a request page so `PageShell` can reveal it on arrival and offer
-    /// its jump pill when scrolled away.
+    /// Marks the waiting outgoing draft on a request page so `PageShell` can offer its jump pill when scrolled away.
     func isWaitingDraftTarget(_ isTarget: Bool) -> some View {
         backgroundPreferenceValue(DraftContextEnd.self) { end in
             Color.clear.anchorPreference(key: WaitingDraftBounds.self, value: .bounds) {

@@ -37,6 +37,10 @@ class LifeAPI(private val client: MCPClient, val pairingId: String, internal val
     internal suspend fun <T> watch(path: String, idleSeconds: Long, refusal: String, read: (Response) -> T): T =
         client.watch(pairingId, path, idleSeconds, refusal, read)
 
+    /** One long-lived stream over any owner pairing (`MCPClient.stream`). */
+    internal suspend fun <T> stream(path: String, idleSeconds: Long, read: (Response) -> T): T =
+        client.stream(pairingId, path, idleSeconds, refusal = null, read = read)
+
     /** What happened of `event` past `cursor`, held up to `waitMillis` (`MCPClient.poll`). */
     internal suspend fun poll(event: String, cursor: String?, waitMillis: Long): String = client.poll(pairingId, event, cursor, waitMillis)
 

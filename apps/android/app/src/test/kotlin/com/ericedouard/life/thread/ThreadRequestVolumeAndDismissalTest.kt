@@ -128,6 +128,11 @@ class ThreadRequestVolumeAndDismissalTest {
         val longPres = ThreadRequestPresentation.evaluate(longDraft, longDraft.ref) as ThreadRequestPresentation.InlineDraft
         assertTrue(longPres.needsExpansionBeforeApproval)
 
+        // The collapsed preview is a few plain lines: Markdown's marks never show in it.
+        val marked = askItem(choiceCard(context = "**Changed:** see [the *new* plan](life:matter_1).\n\n*Mail, 7 Dec*\n\n" + "Birch note. ".repeat(40)))
+        val markedPres = ThreadRequestPresentation.evaluate(marked, marked.ref) as ThreadRequestPresentation.InlineAction
+        assertTrue(markedPres.collapsedPreview.startsWith("Changed: see the new plan. Mail, 7 Dec Birch note."))
+
         // Proof-bound review file stays on row.
         val proofCard = askItem(choiceCard(reviewFiles = listOf(RequestForOwner.ReviewFile(index = 0, id = "rf1", name = "invoice.pdf", mime = "application/pdf"))))
         assertEquals(ThreadRequestPresentation.Row, ThreadRequestPresentation.evaluate(proofCard, proofCard.ref))

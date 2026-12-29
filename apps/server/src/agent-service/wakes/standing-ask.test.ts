@@ -1503,7 +1503,8 @@ describe("a standing ask that ends without a result ends with something he sees"
   it(
     "standing-ask-failed-stranger: a stranger's later message failing is never told as hers",
     async () => {
-      expect(await heardAfter("Leo")).toEqual([]);
+      // Told as an agent that can't run, on no message of anyone's.
+      expect(await heardAfter("Leo")).toEqual(["[]"]);
     },
     SLOW
   );

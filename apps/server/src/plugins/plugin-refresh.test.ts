@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -32,6 +33,7 @@ import {
   registerPendingPluginAction,
   settlePluginAction,
 } from "./plugin-actions";
+import { createSubprocessPlugin } from "./plugin-process";
 import { setPluginSecret, unsetPluginSecret } from "./plugin-secrets";
 import { writePluginSetting } from "./plugin-settings";
 import {
@@ -376,11 +378,20 @@ for (const stop of ["revocation", "stdout closing", "host exit"])
     writeFileSync(
       file,
       [
-        'process.on("SIGTERM",()=>{});const child=Bun.spawn([process.execPath,"-e","process.on(\'SIGTERM\',()=>{});setInterval(()=>{},1000)"],{stdout:"ignore"});\n',
+        'process.on("SIGTERM",()=>{});',
+        'let closeStdout=async()=>{(await import("node:fs")).closeSync(1);};',
+        'if(process.platform==="win32"){',
+        'const {dlopen,FFIType}=await import("bun:ffi");',
+        'const k=dlopen("kernel32.dll",{GetStdHandle:{args:[FFIType.u32],returns:FFIType.ptr},SetHandleInformation:{args:[FFIType.ptr,FFIType.u32,FFIType.u32],returns:FFIType.i32},CloseHandle:{args:[FFIType.ptr],returns:FFIType.i32}}).symbols;',
+        "const raw=k.GetStdHandle(0xfffffff5);",
+        'const out=typeof raw==="bigint"?Number(raw):raw;',
+        "if(out){k.SetHandleInformation(out,1,0);closeStdout=()=>{k.CloseHandle(out);};}",
+        "}",
+        'const child=Bun.spawn([process.execPath,"-e","process.on(\'SIGTERM\',()=>{});setInterval(()=>{},1000)"],{stdout:"ignore",windowsHide:true});\n',
         readFileSync(file, "utf8")
           .replace(
             "const req=JSON.parse(line);",
-            'const req=JSON.parse(line);if(req.params?.args?.closeOutput){(await import("node:fs")).closeSync(1);return;}'
+            "const req=JSON.parse(line);if(req.params?.args?.closeOutput){await closeStdout();return;}"
           )
           .replace("pid:process.pid", "pid:process.pid,child:child.pid"),
       ].join("")
@@ -517,3 +528,42 @@ for (const stop of ["host exit", "worker termination"])
       }
     }
   });
+
+test("isolated runDir keeps install folder unlocked, enforces real authority and cleans up on close", async () => {
+  const src = fixture();
+  const file = join(src, "server.mjs");
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "pid:process.pid",
+      "pid:process.pid,cwd:process.cwd()"
+    )
+  );
+  const installed = installPluginFromDir(src);
+  const installedDir = realpathSync(join(dir, "probe"));
+  const manifest = PluginManifest.parse(
+    JSON.parse(readFileSync(join(installedDir, "plugin.json"), "utf8"))
+  );
+  const { handle, plugin } = await createSubprocessPlugin(
+    manifest,
+    installedDir,
+    join(LIFE_STATE_DIR, "plugin-data", "probe"),
+    {},
+    installed.installId,
+    {}
+  );
+  let runCwd: string | undefined;
+  try {
+    const answer = z
+      .object({ cwd: z.string() })
+      .parse(await plugin.tools?.[0]?.run({}));
+    runCwd = answer.cwd;
+    expect(runCwd).not.toBe(installedDir);
+    expect(existsSync(runCwd)).toBe(true);
+    await setPluginEnabled("probe", false);
+    await expect(plugin.tools?.[0]?.run({})).rejects.toThrow();
+  } finally {
+    handle.close();
+  }
+  expect(existsSync(runCwd)).toBe(false);
+});

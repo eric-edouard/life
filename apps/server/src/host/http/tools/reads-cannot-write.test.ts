@@ -59,6 +59,7 @@ const MESSAGING = new Map<string, Record<string, unknown>>([
     "read_messaging_chat_page",
     { chat: chatRefOf("whatsapp", BEN), watch: true },
   ],
+  ["read_chat_notification", { chat: chatRefOf("whatsapp", BEN) }],
 ]);
 
 /** One file as its size, mtime and digest. */

@@ -5,12 +5,19 @@ import { z } from "zod";
  * Siri's included), `reminders` (reserved: judges his reminders that wait for an event or a good moment, one assignment
  * each, never his to pick, move or stop). Every other agent is a worker, with no role.
  */
-export const AgentRole = z.enum(["main", "peers", "reminders", "host_update"]);
+export const AgentRole = z.enum([
+  "main",
+  "peers",
+  "reminders",
+  "host_update",
+  "plugin_chat",
+]);
 
 export type AgentRole = z.infer<typeof AgentRole>;
 
 /** User-facing names of standing roles whose brief is Life's own system prompt. */
 export const ROLE_NAMES: Record<AgentRole, string> = {
+  plugin_chat: "Plugin chat",
   host_update: "Life update",
   main: "Ask Life",
   peers: "Peer Link",

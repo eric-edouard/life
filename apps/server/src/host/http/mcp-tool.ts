@@ -552,6 +552,7 @@ export const compiledToolOf = <S extends z.ZodObject>({
  */
 export interface LifeServer {
   /** Tools omitted when building a narrowed server (e.g. narrow `/reads` roles). */
+  onlyLifeLookups?: boolean;
   excludeTools?: ReadonlySet<string>;
   /** Serves the main session, whose own conversation his Ask Life thread is. */
   isMainSession?: true;
@@ -798,25 +799,26 @@ export function tool<S extends z.ZodObject>(
         .finally(() => clearInterval(heartbeat));
       await flush();
       const body = result.content.map((c) => c.text).join("");
-      logMcpCall({
-        args,
-        authInfo: ctx.http?.authInfo,
-        body,
-        cost: () => {
-          const { system, user } = process.cpuUsage(cpu);
-          return {
-            cpuMs: Math.round((system + user) / 1000),
-            ...laps.counters(),
-          };
-        },
-        name,
-        read: annotations.readOnlyHint,
-        reader: caller.reader,
-        result,
-        started,
-        steps,
-        traceId,
-      });
+      if (server.onlyLifeLookups !== true)
+        logMcpCall({
+          args,
+          authInfo: ctx.http?.authInfo,
+          body,
+          cost: () => {
+            const { system, user } = process.cpuUsage(cpu);
+            return {
+              cpuMs: Math.round((system + user) / 1000),
+              ...laps.counters(),
+            };
+          },
+          name,
+          read: annotations.readOnlyHint,
+          reader: caller.reader,
+          result,
+          started,
+          steps,
+          traceId,
+        });
       return result;
     }
   );

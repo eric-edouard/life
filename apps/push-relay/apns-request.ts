@@ -316,13 +316,23 @@ export const apnsPusherFrom = (
 
 /** The words an alert shows, per kind: the one place they live (a card's own text is written by the phone, from the connector). */
 const ALERTS: Record<
-  Exclude<Push["kind"], "requestsForOwner.removed" | "voice.ready">,
+  Exclude<
+    Push["kind"],
+    "chat.messages.removed" | "requestsForOwner.removed" | "voice.ready"
+  >,
   { body: string; category?: string; thread?: string; title: string }
 > = {
   "calendar.added": {
     body: "Added to your calendar",
     category: "life.calendar",
     title: "Life",
+  },
+  // Incoming chat message: fixed generic fallback words; NotificationService rewrites from `read_chat_notification`.
+  "chat.message": {
+    body: "Open Life to read it.",
+    category: "life.chat.message.unread",
+    thread: "life-chat-message",
+    title: "New message",
   },
   // A local exact alert match: fixed generic words, zero private text leaves the Mac.
   "exactAlert.matched": {
@@ -495,6 +505,12 @@ export const apnsRequestOf = (
     // Its phone is most likely as old: one that isn't knows no such activity, and its notification stands in.
     return liveActivityOf(asLifeActivity(push), topic, true);
   }
+  if (push.kind === "chat.messages.removed") {
+    return backgroundOf(topic, {
+      kind: "chat.messages.removed",
+      removed: push.removed,
+    });
+  }
   if (push.kind === "requestsForOwner.removed") {
     return backgroundOf(topic, { removed: push.removed });
   }
@@ -508,7 +524,7 @@ export const apnsRequestOf = (
     body: JSON.stringify({
       aps: {
         alert: { body, title },
-        ...(push.kind === "requestForOwner.new"
+        ...(push.kind === "requestForOwner.new" || push.kind === "chat.message"
           ? { "content-available": 1 }
           : {}),
         "mutable-content": 1,

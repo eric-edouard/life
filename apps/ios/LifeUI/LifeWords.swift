@@ -21,6 +21,7 @@ struct InlineFaces {
     var code: UIFont
     var color: UIColor
     var draftDestinations: Set<String> = []
+    var allowsLinks = true
 }
 
 extension NSMutableAttributedString {
@@ -94,7 +95,7 @@ extension [Inline] {
     func styled(_ faces: InlineFaces) -> NSMutableAttributedString {
         reduce(into: NSMutableAttributedString()) { text, run in
             var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: faces.color]
-            let isBold = run.isBold || { if case .life = run.link { true } else { false } }()
+            let isBold = run.isBold || (faces.allowsLinks && { if case .life = run.link { true } else { false } }())
             attributes[.font] =
                 run.isCode
                 ? faces.code
@@ -103,21 +104,23 @@ extension [Inline] {
             if run.isStrikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             let linkBlue = Palette.faceHues.first { $0.name == "sky" }?.color ?? Palette.ai
             var arrowColor: UIColor?
-            switch run.link {
-            case .web, .system:
-                attributes[.link] = run.link?.opening(name: run.text)
-                let color = UIColor(linkBlue)
-                attributes[.foregroundColor] = color
-                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                arrowColor = color
-            case .life(let ref, _) where faces.draftDestinations.contains(ref):
-                break
-            case .life:
-                attributes[.link] = run.link?.opening(name: run.text)
-                attributes[.foregroundColor] = UIColor(Palette.ai)
-                attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                arrowColor = UIColor(Palette.ai)
-            case nil: break
+            if faces.allowsLinks {
+                switch run.link {
+                case .web, .system:
+                    attributes[.link] = run.link?.opening(name: run.text)
+                    let color = UIColor(linkBlue)
+                    attributes[.foregroundColor] = color
+                    attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                    arrowColor = color
+                case .life(let ref, _) where faces.draftDestinations.contains(ref):
+                    break
+                case .life:
+                    attributes[.link] = run.link?.opening(name: run.text)
+                    attributes[.foregroundColor] = UIColor(Palette.ai)
+                    attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                    arrowColor = UIColor(Palette.ai)
+                case nil: break
+                }
             }
             text.append(NSAttributedString(string: run.text, attributes: attributes))
             if let arrowColor, let url = attributes[.link] {

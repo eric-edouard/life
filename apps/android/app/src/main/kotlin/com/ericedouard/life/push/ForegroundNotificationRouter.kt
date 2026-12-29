@@ -16,13 +16,14 @@ class ForegroundNotificationRouter(private val dedupeWindow: Duration = Duration
         data class RequestForOwner(val pushId: String, val cardRef: String? = null) : Route
         data class Appointment(val pushId: String) : Route
         data class ExactAlert(val pushId: String) : Route
+        data class ChatMessage(val pushId: String, val chatRef: String, val newestMessageId: String? = null) : Route
         data object Pendant : Route
         data object HostUpdate : Route
         data object HostMove : Route
         data object Removed : Route
     }
 
-    enum class ToastKind { DraftReady, Card, Reminder, HeyLife, Appointment, ExactAlert, Pendant, HostUpdate, Other }
+    enum class ToastKind { DraftReady, Card, Reminder, HeyLife, Appointment, ExactAlert, ChatMessage, Pendant, HostUpdate, Other }
 
     data class Event(
         val identifier: String,
@@ -39,6 +40,7 @@ class ForegroundNotificationRouter(private val dedupeWindow: Duration = Duration
         val isMacReach: Boolean = false,
         val isResultReplacement: Boolean = false,
         val isDraftReady: Boolean = false,
+        val isQuiet: Boolean = false,
         val isPairingMismatched: Boolean = false,
         val isHiddenSubject: Boolean = false,
     )
@@ -46,6 +48,8 @@ class ForegroundNotificationRouter(private val dedupeWindow: Duration = Duration
     data class Context(
         val isOnMainThread: Boolean = false,
         val isChatDestinationVisible: Boolean = false,
+        val isMessagingListVisible: Boolean = false,
+        val visibleChatRef: String? = null,
         val isCardDestinationVisible: Boolean = false,
         val isPendantVisible: Boolean = false,
         val isHostUpdatesVisible: Boolean = false,
@@ -133,6 +137,16 @@ class ForegroundNotificationRouter(private val dedupeWindow: Duration = Duration
                 val key = "exactAlert:${route.pushId}"
                 if (!markIfNew(key, now)) return Decision.DUPLICATE
                 Decision(shouldPlaySystemSound = false, toast = makeToast(event, key, ToastKind.ExactAlert))
+            }
+            is Route.ChatMessage -> {
+                val dedupeKey = "chat:${route.pushId}:${route.newestMessageId.orEmpty()}"
+                if (!markIfNew(dedupeKey, now)) return Decision.DUPLICATE
+                if (event.isQuiet) return Decision.SILENT
+                val isVisibleInline = context.isMessagingListVisible ||
+                    context.isChatDestinationVisible ||
+                    (context.visibleChatRef != null && context.visibleChatRef == route.chatRef)
+                val toast = if (isVisibleInline) null else makeToast(event, "chat:${route.pushId}", ToastKind.ChatMessage)
+                Decision(shouldPlaySystemSound = false, toast = toast)
             }
             Route.Removed -> Decision.SILENT
             null -> {

@@ -554,6 +554,8 @@ describe("apns-wire-fixtures-route", (): void => {
     }
     const samples: RelayPush[] = [
       { kind: "calendar.added", pushId: calendarId },
+      { kind: "chat.message", pushId: cardId },
+      { kind: "chat.messages.removed", removed: [cardId, calendarId] },
       { kind: "exactAlert.matched", pushId: calendarId },
       { kind: "hostMove.started" },
       { kind: "hostUpdate.available" },

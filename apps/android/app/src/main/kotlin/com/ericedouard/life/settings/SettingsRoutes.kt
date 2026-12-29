@@ -66,6 +66,7 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object ComputerSleep : SettingsPath
     /** Instructions he replaced or ended. */
     @Serializable data object History : SettingsPath
+    @Serializable data object MessageNotifications : SettingsPath
     @Serializable data object MessagingNetworks : SettingsPath
     @Serializable data object OwnerVoice : SettingsPath
     @Serializable data object RecordingPrivacy : SettingsPath

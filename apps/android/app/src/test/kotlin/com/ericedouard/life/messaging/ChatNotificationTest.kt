@@ -1,0 +1,315 @@
+package com.ericedouard.life.messaging
+
+import com.ericedouard.life.answers.ActionFailure
+import com.ericedouard.life.answers.ActionProof
+import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.AnswerResult
+import com.ericedouard.life.answers.ChatAnswerEnd
+import com.ericedouard.life.answers.HisClock
+import com.ericedouard.life.answers.PushLevel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.ZoneOffset
+
+private class FakeChatNotices : ChatNotices {
+    data class ResultPost(
+        val pushId: String,
+        val chatRef: String,
+        val title: String,
+        val body: String,
+        val isActive: Boolean,
+        val unmuteTap: ChatNoticeTap?,
+    )
+
+    val posted = mutableListOf<ChatNotificationPayload>()
+    val sending = mutableListOf<Pair<String, String>>()
+    val appended = mutableListOf<Pair<String, String>>()
+    val results = mutableMapOf<String, ResultPost>()
+    val active = mutableSetOf<String>()
+
+    override fun post(payload: ChatNotificationPayload, level: PushLevel, silent: Boolean) {
+        posted += payload
+        active += payload.pushId
+    }
+
+    override fun postStandIn(pushId: String, level: PushLevel) {
+        active += pushId
+    }
+
+    override fun showSending(pushId: String, chatRef: String, replyText: String) {
+        sending += pushId to replyText
+    }
+
+    override fun appendSentReply(pushId: String, replyText: String) {
+        appended += pushId to replyText
+    }
+
+    override fun postResult(
+        pushId: String,
+        chatRef: String,
+        title: String,
+        body: String,
+        isActive: Boolean,
+        unmuteTap: ChatNoticeTap?,
+    ) {
+        results[pushId] = ResultPost(pushId, chatRef, title, body, isActive, unmuteTap)
+    }
+
+    override fun remove(pushIds: Set<String>) {
+        active -= pushIds
+    }
+
+    override fun removeResult(pushId: String) {
+        results.remove(pushId)
+    }
+
+    override fun clear() {
+        active.clear()
+        results.clear()
+    }
+}
+
+class ChatNotificationTest {
+    private fun msg(
+        kind: String = "text",
+        text: String = "",
+        senderName: String = "Ben",
+        fromMe: Boolean = false,
+        mediaLabel: String? = null,
+        translatedText: String? = null,
+        voiceDurationMs: Long? = null,
+        call: ChatNotificationCall? = null,
+        unavailable: ChatMessage.Unavailable? = null,
+    ) = ChatNotificationMessage(
+        at = "2026-12-28T10:00:00Z",
+        call = call,
+        fromMe = fromMe,
+        id = "msg:whatsapp|1",
+        kind = kind,
+        mediaLabel = mediaLabel,
+        senderName = senderName,
+        text = text,
+        translatedText = translatedText,
+        unavailable = unavailable,
+        voiceDurationMs = voiceDurationMs,
+    )
+
+    private fun payload(
+        isGroup: Boolean = false,
+        messages: List<ChatNotificationMessage> = emptyList(),
+        reaction: ChatNotificationReaction? = null,
+        unreadNewCount: Int = 1,
+    ) = ChatNotificationPayload(
+        canSend = true,
+        chatRef = "chat:whatsapp|c1",
+        isGroup = isGroup,
+        messages = messages,
+        name = if (isGroup) "Weekend" else "Nora",
+        networkLabel = "WhatsApp",
+        pushId = "0123456789abcdef",
+        reaction = reaction,
+        source = "whatsapp",
+        unreadNewCount = unreadNewCount,
+    )
+
+    @Test fun `section 2 formats text, media, voice, sticker, file, link, call, unavailable, reaction and translation`() {
+        assertEquals("WhatsApp", ChatNotificationCopy.subtitle(payload(unreadNewCount = 1)))
+        assertEquals("WhatsApp · 3 new messages", ChatNotificationCopy.subtitle(payload(unreadNewCount = 3)))
+
+        assertEquals("See you at 8", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(text = "See you at 8")))))
+        assertEquals("Ben: See you at 8", ChatNotificationCopy.summaryBody(payload(isGroup = true, messages = listOf(msg(text = "See you at 8")))))
+
+        assertEquals("Photo", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "photo")))))
+        assertEquals("Photo: At the beach", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "photo", text = "At the beach")))))
+        assertEquals("Ben: Photo: At the beach", ChatNotificationCopy.summaryBody(payload(isGroup = true, messages = listOf(msg(kind = "photo", text = "At the beach")))))
+
+        assertEquals(
+            "Voice message: I’m running late",
+            ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "voice", text = "I’m running late")))),
+        )
+        assertEquals(
+            "Voice message, 0:24",
+            ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "voice", voiceDurationMs = 24_000L)))),
+        )
+        assertEquals(
+            "Voice message",
+            ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "voice")))),
+        )
+
+        assertEquals("😊 Sticker", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "sticker", mediaLabel = "😊 Sticker")))))
+        assertEquals("File: Contract.pdf", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "file", mediaLabel = "File: Contract.pdf")))))
+        assertEquals("Link: Page title", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "link", text = "https://example.com/article", mediaLabel = "Link: Page title")))))
+        assertEquals("Location", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "location")))))
+
+        assertEquals("Missed call", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(kind = "call", call = ChatNotificationCall(missed = true, video = false))))))
+        assertEquals("Ben: Missed video call", ChatNotificationCopy.summaryBody(payload(isGroup = true, messages = listOf(msg(kind = "call", call = ChatNotificationCall(missed = true, video = true))))))
+
+        assertEquals(
+            "View-once photo",
+            ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(unavailable = ChatMessage.Unavailable("photo", "view-once"))))),
+        )
+
+        assertEquals(
+            "On arrive\nWe are arriving",
+            ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(text = "On arrive", translatedText = "We are arriving")))),
+        )
+
+        assertEquals(
+            "Reacted ❤️ to “See you at 8”",
+            ChatNotificationCopy.summaryBody(payload(reaction = ChatNotificationReaction("2026-12-28T10:01:00Z", "❤️", "See you at 8", "Nora"))),
+        )
+        assertEquals(
+            "Ben reacted ❤️ to “See you at 8”",
+            ChatNotificationCopy.summaryBody(payload(isGroup = true, reaction = ChatNotificationReaction("2026-12-28T10:01:00Z", "❤️", "See you at 8", "Ben"))),
+        )
+    }
+
+    @Test fun `multiple messages summary shows last 3 with earlier 2 clipped at 40 chars`() {
+        val longA = "a".repeat(50)
+        val longB = "b".repeat(50)
+        val newest = "This is the newest message and stays full length even past forty characters"
+        val summary = ChatNotificationCopy.summaryBody(
+            payload(messages = listOf(msg(text = "ignored"), msg(text = longA), msg(text = longB), msg(text = newest))),
+        )
+        val lines = summary.split("\n")
+        assertEquals(3, lines.size)
+        assertTrue(lines[0].length <= 40 && lines[0].endsWith("…"))
+        assertTrue(lines[1].length <= 40 && lines[1].endsWith("…"))
+        assertEquals(newest, lines[2])
+    }
+
+    @Test fun `reply action sends via typed-card path, appends on Sent, and posts chat-result on failure or MayHaveGone`() = runBlocking {
+        val notices = FakeChatNotices()
+        val sent = mutableListOf<OwnerComposedMessage>()
+        val tap = ChatNoticeTap("p1", ChatNoticeTap.Kind.REPLY, "0123456789abcdef", "chat:whatsapp|c1", "msg:whatsapp|9", "WhatsApp")
+
+        val actionsOk = ChatNoticeActions(
+            pairing = { "p1" },
+            isLocked = { false },
+            notices = notices,
+            sendReply = { card ->
+                sent += card
+                ChatAnswerEnd.Answered(
+                    "r1",
+                    ActionState.Succeeded(
+                        ActionProof.Answered(
+                            AnswerResult(
+                                ref = "r1",
+                                kind = "answered",
+                                send = AnswerResult.Send(state = AnswerResult.SendState.SENT),
+                            ),
+                        ),
+                    ),
+                )
+            },
+            markRead = { _, _ -> true },
+            setMutedUntil = { _, _ -> true },
+            clock = { HisClock(ZoneOffset.UTC, is24Hour = true) },
+            pause = {},
+        )
+        actionsOk.handle(tap, "On my way")
+        assertEquals(1, sent.size)
+        assertEquals("On my way", sent[0].draft.text)
+        assertEquals("whatsapp", sent[0].draft.channel)
+        assertEquals("c1", sent[0].draft.to)
+        assertEquals(listOf("0123456789abcdef" to "On my way"), notices.sending)
+        assertEquals(listOf("0123456789abcdef" to "On my way"), notices.appended)
+        assertTrue(notices.results.isEmpty())
+
+        val actionsFailed = ChatNoticeActions(
+            pairing = { "p1" },
+            isLocked = { false },
+            notices = notices,
+            sendReply = { ChatAnswerEnd.NotAsked("WhatsApp is signed out.") },
+            markRead = { _, _ -> true },
+            setMutedUntil = { _, _ -> true },
+            clock = { HisClock(ZoneOffset.UTC, is24Hour = true) },
+            pause = {},
+        )
+        notices.active += "0123456789abcdef"
+        actionsFailed.handle(tap, "Hello")
+        assertFalse("0123456789abcdef" in notices.active)
+        val failResult = notices.results["0123456789abcdef"]
+        assertNotNull(failResult)
+        assertEquals("Not sent", failResult?.title)
+        assertTrue(failResult?.body?.contains("You wrote: “Hello”") == true)
+        assertTrue(failResult?.isActive == true)
+
+        val actionsUnsure = ChatNoticeActions(
+            pairing = { "p1" },
+            isLocked = { false },
+            notices = notices,
+            sendReply = {
+                ChatAnswerEnd.Answered(
+                    "r2",
+                    ActionState.Failed(ActionFailure("Timed out", isRetryAllowed = false, mayHaveHappened = true)),
+                )
+            },
+            markRead = { _, _ -> true },
+            setMutedUntil = { _, _ -> true },
+            clock = { HisClock(ZoneOffset.UTC, is24Hour = true) },
+            pause = {},
+        )
+        actionsUnsure.handle(tap, "Maybe")
+        val unsureResult = notices.results["0123456789abcdef"]
+        assertEquals("May have gone", unsureResult?.title)
+        assertEquals("It may have gone. WhatsApp didn’t confirm it.", unsureResult?.body)
+    }
+
+    @Test fun `mark as read and mute 1h and unmute route cleanly and never wipe chat-result on remove`() = runBlocking {
+        val notices = FakeChatNotices()
+        notices.active += "0123456789abcdef"
+        var readCalled: Pair<ChatRef, MessageRef?>? = null
+        val mutedCalls = mutableListOf<Pair<String, String?>>()
+        val fixedNow = Instant.parse("2026-12-28T14:00:00Z")
+        val actions = ChatNoticeActions(
+            pairing = { "p1" },
+            isLocked = { false },
+            notices = notices,
+            sendReply = { ChatAnswerEnd.OutOfReach },
+            markRead = { chat, msg -> readCalled = chat to msg; true },
+            setMutedUntil = { chat, until -> mutedCalls += chat to until; true },
+            clock = { HisClock(ZoneOffset.UTC, is24Hour = true) },
+            now = { fixedNow },
+            pause = {},
+        )
+
+        actions.handle(ChatNoticeTap("p1", ChatNoticeTap.Kind.MARK_READ, "0123456789abcdef", "chat:whatsapp|c1", "msg:whatsapp|9"))
+        assertEquals(ChatRef("whatsapp", "c1"), readCalled?.first)
+        assertEquals(MessageRef("whatsapp", "9"), readCalled?.second)
+        assertFalse("0123456789abcdef" in notices.active)
+
+        notices.active += "0123456789abcdef"
+        actions.handle(ChatNoticeTap("p1", ChatNoticeTap.Kind.MUTE_1H, "0123456789abcdef", "chat:whatsapp|c1"))
+        assertEquals(listOf("chat:whatsapp|c1" to "2026-12-28T15:00:00Z"), mutedCalls)
+        val muteNotice = notices.results["0123456789abcdef"]
+        assertNotNull(muteNotice)
+        assertEquals("Muted until 15:00", muteNotice?.title)
+        assertFalse(muteNotice?.isActive == true)
+        assertEquals(ChatNoticeTap.Kind.UNMUTE, muteNotice?.unmuteTap?.kind)
+
+        // Removing chat notification never wipes chat-result notice!
+        notices.remove(setOf("0123456789abcdef"))
+        assertNotNull(notices.results["0123456789abcdef"])
+
+        actions.handle(muteNotice!!.unmuteTap!!)
+        assertEquals("chat:whatsapp|c1" to null, mutedCalls.last())
+        assertNull(notices.results["0123456789abcdef"])
+    }
+
+    @Test fun `chat info notify detail matches section 1_4`() {
+        val labels = mapOf("whatsapp" to "WhatsApp", "line" to "LINE")
+        assertEquals("Messages and drafts", chatNotifyDetail(listOf("whatsapp"), labels, mapOf("whatsapp" to true)))
+        assertEquals("Drafts only. WhatsApp messages are off", chatNotifyDetail(listOf("whatsapp"), labels, mapOf("whatsapp" to false)))
+        assertEquals(
+            "Messages and drafts. LINE messages are off",
+            chatNotifyDetail(listOf("whatsapp", "line"), labels, mapOf("whatsapp" to true, "line" to false)),
+        )
+    }
+}
