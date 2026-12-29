@@ -274,8 +274,7 @@ class PluginsPictures : Pictures() {
                 "default": false,
                 "now": "Off",
                 "isChanged": false,
-                "rules": [],
-                "info": {"explanation": "Enable or disable GitHub.", "default": "false", "affects": []}
+                "rules": []
               },
               {
                 "key": "plugin.weather._enabled",
@@ -286,8 +285,7 @@ class PluginsPictures : Pictures() {
                 "default": false,
                 "now": "${if (weatherOn) "On" else "Off"}",
                 "isChanged": $weatherOn,
-                "rules": [],
-                "info": {"explanation": "Enable or disable Weather.", "default": "false", "affects": []}
+                "rules": []
               },
               {
                 "key": "plugin.weather._chats",
@@ -298,8 +296,7 @@ class PluginsPictures : Pictures() {
                 "default": "",
                 "now": "None",
                 "isChanged": false,
-                "rules": [],
-                "info": {"explanation": "Chats Weather can see.", "default": "", "affects": []}
+                "rules": []
               },
               {
                 "key": "plugin.weather.units",
@@ -314,8 +311,7 @@ class PluginsPictures : Pictures() {
                   {"label": "Celsius", "value": "celsius"},
                   {"label": "Fahrenheit", "value": "fahrenheit"}
                 ],
-                "rules": [],
-                "info": {"explanation": "Temperature units.", "default": "celsius", "affects": []}
+                "rules": []
               },
               {
                 "key": "plugin.flights._enabled",
@@ -326,8 +322,7 @@ class PluginsPictures : Pictures() {
                 "default": false,
                 "now": "${if (flightsOn) "On" else "Off"}",
                 "isChanged": $flightsOn,
-                "rules": [],
-                "info": {"explanation": "Enable or disable Flights.", "default": "false", "affects": []}
+                "rules": []
               }
             ]
         """.trimIndent()

@@ -58,12 +58,7 @@
       "default": false,
       "now": "Off",
       "isChanged": false,
-      "rules": [],
-      "info": {
-        "explanation": "Enable or disable GitHub.",
-        "default": "false",
-        "affects": []
-      }
+      "rules": []
     },
     {
       "key": "plugin.weather._enabled",
@@ -74,12 +69,7 @@
       "default": false,
       "now": "On",
       "isChanged": true,
-      "rules": [],
-      "info": {
-        "explanation": "Enable or disable Weather.",
-        "default": "false",
-        "affects": []
-      }
+      "rules": []
     },
     {
       "key": "plugin.weather._chats",
@@ -90,12 +80,7 @@
       "default": "",
       "now": "None",
       "isChanged": false,
-      "rules": [],
-      "info": {
-        "explanation": "Chats Weather can see.",
-        "default": "",
-        "affects": []
-      }
+      "rules": []
     },
     {
       "key": "plugin.weather.units",
@@ -110,11 +95,7 @@
         { "label": "Celsius", "value": "celsius" },
         { "label": "Fahrenheit", "value": "fahrenheit" }
       ],
-      "info": {
-        "explanation": "Temperature units.",
-        "default": "celsius",
-        "affects": []
-      }
+      "rules": []
     },
     {
       "key": "plugin.flights._enabled",
@@ -125,12 +106,7 @@
       "default": false,
       "now": "Off",
       "isChanged": false,
-      "rules": [],
-      "info": {
-        "explanation": "Enable or disable Flights.",
-        "default": "false",
-        "affects": []
-      }
+      "rules": []
     }
   ]
 }
