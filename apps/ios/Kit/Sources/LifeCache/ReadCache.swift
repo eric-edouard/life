@@ -92,13 +92,15 @@ public struct ReadCache: Sendable {
     // A cached settings answer must neither retain AI attempts nor validate a stripped answer as current.
     private func offlineData(_ data: Data, key: String) -> Data? {
         guard key == "read_settings" else { return data }
-        guard var settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        guard var overview = settings["aiOverview"] as? [String: Any],
-            overview.removeValue(forKey: "privacy") != nil
-        else { return data }
-        settings["aiOverview"] = overview
-        settings["version"] = nil
-        return try? JSONSerialization.data(withJSONObject: settings)
+        do {
+            guard var settings = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            guard var overview = settings["aiOverview"] as? [String: Any],
+                overview.removeValue(forKey: "privacy") != nil
+            else { return data }
+            settings["aiOverview"] = overview
+            settings["version"] = nil
+            return try JSONSerialization.data(withJSONObject: settings)
+        } catch { return nil }
     }
 
     private func encoded(_ text: String, key: String) -> Data? {
