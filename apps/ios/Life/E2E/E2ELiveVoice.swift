@@ -21,7 +21,7 @@
             guard ProcessInfo.processInfo.environment["E2E_LIVE_VOICE"] == "1" else { return }
             life.liveVoiceInfo = demoInfo
             life.liveVoiceDemoDriver = (ScriptedLiveVoiceNetwork(), ScriptedLiveVoiceAudio())
-            life.liveVoiceDemoVoices = demoVoices
+            life.liveVoiceVoices.demo = demoVoices
         }
     }
 #endif

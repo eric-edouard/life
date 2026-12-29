@@ -9,7 +9,9 @@ import SwiftUI
 struct PluginPage: View {
     let pluginID: String
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var actions
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(LiveVoiceVoices.self) private var voices
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var failure: String?
@@ -96,12 +98,12 @@ struct PluginPage: View {
                     pluginFieldRow(setting, pluginName: name)
                 }
             }
-            .disabled(life.isOutOfReach)
+            .disabled(reachability.isOutOfReach)
         }
         .task(id: "\(pluginID):\(isOn):\(hasVoiceField)") {
             guard hasVoiceField, isOn else { return }
             do {
-                _ = try await life.refreshLiveVoiceVoices()
+                try await voices.refresh()
             } catch {
                 // Quietly keep the row without a value until voices load.
             }
@@ -159,7 +161,7 @@ struct PluginPage: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 SettingsRowButton(
                     title: label,
-                    detail: life.liveVoiceName(for: setting.value.text),
+                    detail: voices.name(for: setting.value.text),
                     id: AID.settingsRow(setting.key)
                 ) {
                     door.openSettings(.pluginVoice(pluginID: pluginID, settingKey: setting.key), zoom: .system)
@@ -199,7 +201,7 @@ struct PluginPage: View {
     private func save(_ setting: Setting, to value: SettingValue) {
         failure = nil
         Task {
-            let result = await life.changeSetting(setting, to: value, confirmed: false)
+            let result = await actions.changeSetting(setting, to: value, confirmed: false)
             if let refusal = result.refusal {
                 failure = refusal
             }

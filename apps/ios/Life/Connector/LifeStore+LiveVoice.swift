@@ -20,13 +20,13 @@ extension LifeStore {
 
     /// Loads the remembered `GET /live-voice` presence for the active pairing target on launch or pairing change.
     func restoreRememberedLiveVoice(for target: PairingTarget) {
-        liveVoiceVoices = []
+        liveVoiceVoices.clear()
         liveVoiceInfo = LiveVoicePresenceCache().read(for: target)
     }
 
     /// Clears remembered live voice presence and voice list when unpaired.
     func clearRememberedLiveVoice() {
-        liveVoiceVoices = []
+        liveVoiceVoices.clear()
         liveVoiceInfo = nil
     }
 
@@ -54,37 +54,6 @@ extension LifeStore {
                 playbackQuiet.setPlaying(isPlaying)
             }
         )
-    }
-
-    /// Lists voices for the enabled live voice plugin (`GET /live-voice/voices`).
-    func readLiveVoiceVoices() async throws -> [LiveVoiceVoice] {
-        #if DEBUG
-            if let demoVoices = liveVoiceDemoVoices {
-                return demoVoices
-            }
-        #endif
-        guard let target = pairedTarget, let connector = api as? MCPLifeAPI else { return [] }
-        return try await connector.liveVoiceVoices(for: target)
-    }
-
-    /// Refreshes the in-memory voice list for the enabled live voice plugin (`GET /live-voice/voices`).
-    @discardableResult
-    func refreshLiveVoiceVoices() async throws -> [LiveVoiceVoice] {
-        let loaded = try await readLiveVoiceVoices()
-        liveVoiceVoices = loaded
-        return loaded
-    }
-
-    /// Returns the human-readable voice name for a stored voice id, or nil until known (never a raw id).
-    func liveVoiceName(for id: String?) -> String? {
-        guard let id, !id.isEmpty else { return nil }
-        return liveVoiceVoices.first { $0.id.lowercased() == id.lowercased() }?.name
-    }
-
-    /// Fetches one voice's WAV sample (`GET /live-voice/voices/:id/sample`).
-    func readLiveVoiceSample(voiceId: String) async throws -> Data {
-        guard let target = pairedTarget, let connector = api as? MCPLifeAPI else { return Data() }
-        return try await connector.liveVoiceSample(voiceId: voiceId, for: target)
     }
 
     /// Checks whether a thread entry should start live voice on notification tap (flagged and under 60 s old).

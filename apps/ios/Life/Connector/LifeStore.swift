@@ -32,13 +32,11 @@ final class LifeStore {
     let unlock: UnlockStore
     /// Live voice plugin presence (`GET /live-voice`), remembered per paired Life so frame 0 is right.
     var liveVoiceInfo: LiveVoiceInfo?
-    /// In-memory voice list for the enabled live voice plugin (`GET /live-voice/voices`), shared by PluginPage and PluginVoicePage.
-    var liveVoiceVoices: [LiveVoiceVoice] = []
+    @ObservationIgnored lazy var liveVoiceVoices = LiveVoiceVoices(life: self)
     /// Active live voice conversation state machine.
     let liveVoiceSession = LiveVoiceSession()
     #if DEBUG
         @ObservationIgnored var liveVoiceDemoDriver: (network: any LiveVoiceNetwork, audio: any LiveVoiceAudio)?
-        @ObservationIgnored var liveVoiceDemoVoices: [LiveVoiceVoice]?
     #endif
 
     var hostExchange: HostUpdates.Exchange? {

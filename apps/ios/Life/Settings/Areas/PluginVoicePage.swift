@@ -12,13 +12,12 @@ struct PluginVoicePage: View {
     let pluginID: String
     let settingKey: String
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var actions
+    @Environment(LiveVoiceVoices.self) private var voices
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var isLoading = false
     @State private var failure: String?
     @State private var player = VoiceSamplePlayer()
-
-    private var voices: [LiveVoiceVoice] { life.liveVoiceVoices }
 
     private var plugin: SettingsView.PluginSummary? {
         settings.value?.plugins.first { $0.id == pluginID }
@@ -55,13 +54,13 @@ struct PluginVoicePage: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, Metrics.Spacing.s)
                 }
-                if isLoading && voices.isEmpty {
+                if isLoading && voices.all.isEmpty {
                     Spinner(size: .regular)
                         .foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, Metrics.Spacing.l)
                 } else {
-                    ForEach(voices) { voice in
+                    ForEach(voices.all) { voice in
                         voiceRow(voice)
                     }
                 }
@@ -124,12 +123,12 @@ struct PluginVoicePage: View {
     }
 
     private func loadVoices() async {
-        isLoading = voices.isEmpty
+        isLoading = voices.all.isEmpty
         defer { isLoading = false }
         do {
-            _ = try await life.refreshLiveVoiceVoices()
+            try await voices.refresh()
         } catch {
-            if voices.isEmpty {
+            if voices.all.isEmpty {
                 failure = "Could not load voices."
             }
         }
@@ -143,7 +142,7 @@ struct PluginVoicePage: View {
         failure = nil
         player.play(
             voiceID: voice.id,
-            fetch: { try await life.readLiveVoiceSample(voiceId: voice.id) },
+            fetch: { try await voices.sample(of: voice.id) },
             onFailure: { failure = "Could not play this voice." }
         )
     }
@@ -151,7 +150,7 @@ struct PluginVoicePage: View {
     private func select(_ voice: LiveVoiceVoice) {
         if let setting {
             Task {
-                let result = await life.changeSetting(setting, to: .string(voice.id), confirmed: false)
+                let result = await actions.changeSetting(setting, to: .string(voice.id), confirmed: false)
                 if let refusal = result.refusal {
                     failure = refusal
                 }

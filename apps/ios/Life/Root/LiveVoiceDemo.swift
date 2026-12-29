@@ -15,7 +15,7 @@
             CommandLine.arguments.drop { $0 != "-liveVoiceDemo" }.dropFirst().first
         }
 
-        @Environment(LifeStore.self) private var life
+        @Environment(LiveVoiceVoices.self) private var voices
         @State private var text = ""
         @State private var attachments: [AskAttachment] = []
         @FocusState private var focused: Bool
@@ -39,10 +39,7 @@
             .background(Palette.bg.ignoresSafeArea())
             .preferredColorScheme(CatalogView.scheme)
             .onAppear {
-                life.liveVoiceDemoVoices = E2ELiveVoice.demoVoices
-                if state == "settings-plugin" || state == "settings-voices" {
-                    life.liveVoiceVoices = E2ELiveVoice.demoVoices
-                }
+                voices.demo = E2ELiveVoice.demoVoices
                 applyInitialState()
             }
         }

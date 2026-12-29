@@ -673,6 +673,49 @@ class LiveVoiceSessionTest {
         }
     }
 
+    @Test fun quickEndThenStartOpensOneMicrophoneAtATime() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val firstIsOpening = java.util.concurrent.CountDownLatch(1)
+            val letFirstOpen = java.util.concurrent.CountDownLatch(1)
+            val secondIsOpening = java.util.concurrent.CountDownLatch(1)
+            val starts = java.util.concurrent.atomic.AtomicInteger()
+            val calls = CopyOnWriteArrayList<String>()
+            val audio = object : LiveVoiceAudio {
+                override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
+                    val n = starts.incrementAndGet()
+                    calls += "open $n"
+                    if (n == 1) {
+                        firstIsOpening.countDown()
+                        letFirstOpen.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    } else {
+                        secondIsOpening.countDown()
+                    }
+                    calls += "opened $n"
+                    return AudioStartResult.Started
+                }
+                override fun setSpeed(speed: Double) = Unit
+                override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) = Unit
+                override fun flushPlayback() = Unit
+                override fun stopMicrophone() = Unit
+                override suspend fun awaitPlaybackDrain(maxWaitMs: Long) = Unit
+                override fun stop() { calls += "stop" }
+            }
+            val session = LiveVoiceSession(scope, ScriptedTransport(), audio)
+            session.start()
+            assertTrue(firstIsOpening.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            session.end()
+            session.start()
+            assertFalse("the second waits for the first", secondIsOpening.await(200, java.util.concurrent.TimeUnit.MILLISECONDS))
+            letFirstOpen.countDown()
+            assertTrue(secondIsOpening.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("the first is closed before the second opens", listOf("opened 1", "stop", "open 2"), calls.dropWhile { it != "opened 1" }.take(3))
+            assertTrue("the second conversation stays open", session.state.value.isLive)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun bluetoothRouteFollowsHeadsetAndEndsOnlyOnDisconnect() {
         assertEquals(LiveVoiceAudioEngine.RouteAction.FollowHeadset, LiveVoiceAudioEngine.routeChangeAction(wasHeadset = false, isNowHeadset = true))
         assertEquals(LiveVoiceAudioEngine.RouteAction.FollowHeadset, LiveVoiceAudioEngine.routeChangeAction(wasHeadset = true, isNowHeadset = true))

@@ -5,8 +5,8 @@ import Synchronization
 import Testing
 
 /// Fake network & audio drivers for `LiveVoiceSession` unit tests.
-private final class FakeLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable {
-    private let lock = NSLock()
+@MainActor
+private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
     private var eventStreamContinuation: AsyncStream<LiveVoiceEvent>.Continuation?
     private let eventStream: AsyncStream<LiveVoiceEvent>
 
@@ -35,7 +35,7 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable 
         greets: Bool,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws {
-        lock.withLock { greetsReceived = greets }
+        greetsReceived = greets
         for await event in eventStream {
             try Task.checkCancellation()
             await receive(event)
@@ -43,29 +43,15 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable 
     }
 
     func sendInput(_ input: LiveVoiceInputRequest) async throws -> LiveVoiceInputStatus {
-        enum Action { case fail, ended, ok }
-        let action: Action = lock.withLock {
-            sentInputs.append(input)
-            if failAllInputsForSequence.contains(input.n) {
-                return .fail
-            }
-            if failFirstInputForSequence.remove(input.n) != nil {
-                return .fail
-            }
-            if returnEndedOnSequence == input.n {
-                return .ended
-            }
-            return .ok
+        sentInputs.append(input)
+        if failAllInputsForSequence.contains(input.n) || failFirstInputForSequence.remove(input.n) != nil {
+            throw URLError(.networkConnectionLost)
         }
-        switch action {
-        case .fail: throw URLError(.networkConnectionLost)
-        case .ended: return .ended
-        case .ok: return .taken
-        }
+        return returnEndedOnSequence == input.n ? .ended : .taken
     }
 
     func end(conversation: String) async {
-        lock.withLock { endedConversations.append(conversation) }
+        endedConversations.append(conversation)
     }
 }
 

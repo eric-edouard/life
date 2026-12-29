@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Network contract for live voice, kept narrow so JVM unit tests run with a scripted transport. */
@@ -136,6 +138,8 @@ class LiveVoiceSession(
     val isConversationActive: Boolean get() = _state.value.isLive
 
     private val lock = Any()
+    /** One microphone opens at a time: a quick End then Start waits until the first has closed. */
+    private val opening = Mutex()
     private val pendingPcm = ByteArrayOutputStream()
     private val pendingTexts = ArrayDeque<String>()
     private var conversationId: String? = null
@@ -190,17 +194,19 @@ class LiveVoiceSession(
         }
         startJob = scope.launch {
             val audioResult = withContext(ioDispatcher) {
-                audio.start(
-                    onPcm = { chunk, rms -> onMicChunk(gen, chunk, rms) },
-                    onSystemEnd = { end(sendEnd = true) },
-                ).also { result ->
-                    // `end()` while the microphone was still opening cancels this job, so nothing after this block runs:
-                    // the late microphone is closed here.
-                    val isStale = synchronized(lock) { generation != gen }
-                    if (isStale && result == AudioStartResult.Started) audio.stop()
+                opening.withLock {
+                    if (isStale(gen)) return@withLock AudioStartResult.Failed
+                    audio.start(
+                        onPcm = { chunk, rms -> onMicChunk(gen, chunk, rms) },
+                        onSystemEnd = { finish(gen, notice = null, notifyServer = true) },
+                    ).also { result ->
+                        // `end()` while the microphone was still opening cancels this job, so nothing after this block runs:
+                        // the late microphone is closed here.
+                        if (isStale(gen) && result == AudioStartResult.Started) audio.stop()
+                    }
                 }
             }
-            if (synchronized(lock) { generation != gen }) return@launch
+            if (isStale(gen)) return@launch
             when (audioResult) {
                 AudioStartResult.PermissionRefused -> {
                     synchronized(lock) { if (generation == gen) generation++ }
@@ -493,6 +499,8 @@ class LiveVoiceSession(
         }
         return false
     }
+
+    private fun isStale(gen: Long) = synchronized(lock) { generation != gen }
 
     private fun finish(gen: Long, notice: String?, notifyServer: Boolean) {
         val activeConversation: String?

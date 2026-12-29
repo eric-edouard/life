@@ -52,12 +52,10 @@ public struct MCPLiveVoiceNetwork: LiveVoiceNetwork {
 
 /// Remembers the last known `GET /live-voice` answer per paired Life so the composer's first frame is right.
 public struct LiveVoicePresenceCache: Sendable {
-    private let prefix = "liveVoice.presence."
-
     public init() {}
 
     public func read(for target: PairingTarget, in defaults: UserDefaults = .standard) -> LiveVoiceInfo? {
-        guard let data = defaults.data(forKey: key(for: target)) else { return nil }
+        guard let data = defaults.data(forKey: "liveVoice.presence.\(name(of: target))") else { return nil }
         do {
             return try JSONDecoder().decode(LiveVoiceInfo.self, from: data)
         } catch {
@@ -66,21 +64,18 @@ public struct LiveVoicePresenceCache: Sendable {
     }
 
     public func write(_ info: LiveVoiceInfo?, for target: PairingTarget, in defaults: UserDefaults = .standard) {
-        let storageKey = key(for: target)
-        if let info {
-            do {
-                let data = try JSONEncoder().encode(info)
-                defaults.set(data, forKey: storageKey)
-            } catch {
-                defaults.removeObject(forKey: storageKey)
-            }
-        } else {
-            defaults.removeObject(forKey: storageKey)
+        var data: Data?
+        do {
+            data = try info.map { try JSONEncoder().encode($0) }
+        } catch {
+            data = nil
         }
+        // A nil value removes the key.
+        defaults.set(data, forKey: "liveVoice.presence.\(name(of: target))")
     }
 
-    private func key(for target: PairingTarget) -> String {
-        "\(prefix)\(target.origin.absoluteString)|\(target.clientID ?? "")"
+    private func name(of target: PairingTarget) -> String {
+        "\(target.origin.absoluteString)|\(target.clientID ?? "")"
     }
 }
 

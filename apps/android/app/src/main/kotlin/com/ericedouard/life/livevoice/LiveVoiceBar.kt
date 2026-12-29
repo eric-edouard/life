@@ -36,9 +36,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,9 +76,9 @@ fun LiveVoiceBar(
     val enter = if (reduced) fadeIn(Motion.standardSpec()) else expandVertically(Motion.riseSpec(), expandFrom = Alignment.Bottom, clip = true) + fadeIn(Motion.standardSpec())
     val exit = if (reduced) fadeOut(Motion.standardSpec()) else shrinkVertically(Motion.riseSpec(), shrinkTowards = Alignment.Bottom, clip = true) + fadeOut(Motion.standardSpec())
 
-    var frozen by remember { mutableStateOf(FrozenLiveBar().updated(state)) }
-    val shown = frozen.updated(state)
-    if (shown != frozen) frozen = shown
+    // A plain holder, not state: keeping the last live words must not draw the bar again.
+    val lastShown = remember { arrayOf(FrozenLiveBar()) }
+    val shown = lastShown[0].updated(state).also { lastShown[0] = it }
 
     AnimatedVisibility(visible = state.isLive, enter = enter, exit = exit, modifier = modifier) {
         val brand = Brand.current
