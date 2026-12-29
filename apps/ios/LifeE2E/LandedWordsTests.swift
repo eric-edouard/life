@@ -31,9 +31,8 @@ import XCTest
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: Field(draft: draft))
-        window.isHidden = false
-        window.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(200))
+        window.makeKeyAndVisible()
+        try await settle(window, for: 0.2)
         return (draft, try XCTUnwrap(field(in: window), "SwiftUI's field is a UITextView"), window)
     }
 
@@ -42,13 +41,22 @@ import XCTest
         draft.landed = LandedWords(words, endingAt: draft.text.endIndex, in: draft.text)
     }
 
-    private func rest() async throws { try await Task.sleep(for: .seconds(RevealInk.duration + 0.8)) }
+    /// The runner's own window is laid out by hand: with no app in front, nothing else asks it to.
+    private func settle(_ window: UIWindow, for seconds: Double) async throws {
+        for _ in 0..<Int(seconds / 0.016) {
+            window.rootViewController?.view.setNeedsLayout()
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    private func rest(_ window: UIWindow) async throws { try await settle(window, for: RevealInk.duration + 0.8) }
 
     internal func testALongDictationEndsOnItsLastWords() async throws {
         let (draft, field, window) = try await show("")
         defer { window.isHidden = true }
         land(Self.long, in: draft)
-        try await rest()
+        try await rest(window)
         XCTAssertGreaterThan(field.contentSize.height, field.bounds.height + 40, "more words than the field shows")
         XCTAssertEqual(field.contentOffset.y, field.contentSize.height - field.bounds.height, accuracy: 3)
         XCTAssertNil(field.layer.mask)
@@ -60,7 +68,7 @@ import XCTest
         let (draft, field, window) = try await show(before)
         defer { window.isHidden = true }
         land("And these come after them.", in: draft)
-        try await Task.sleep(for: .milliseconds(60))
+        try await settle(window, for: 0.06)
         let mask = try XCTUnwrap(field.layer.mask, "the new words are coming in")
         let steady = try XCTUnwrap(mask.sublayers?.compactMap { $0 as? CAShapeLayer }.first?.path)
         func isSteady(_ offset: Int) throws -> Bool {
@@ -72,7 +80,7 @@ import XCTest
         XCTAssertTrue(try isSteady(before.count - 2))
         XCTAssertFalse(try isSteady(before.count + 2))
         XCTAssertEqual(field.contentOffset.y, 0, accuracy: 1, "a text that fits never moves")
-        try await rest()
+        try await rest(window)
         XCTAssertNil(field.layer.mask)
         XCTAssertEqual(field.contentOffset.y, 0, accuracy: 1)
     }
@@ -81,9 +89,9 @@ import XCTest
         let (draft, field, window) = try await show("")
         defer { window.isHidden = true }
         land("Heard words", in: draft)
-        try await Task.sleep(for: .milliseconds(60))
+        try await settle(window, for: 0.06)
         draft.text = ""
-        try await rest()
+        try await rest(window)
         XCTAssertNil(field.layer.mask)
     }
 }
