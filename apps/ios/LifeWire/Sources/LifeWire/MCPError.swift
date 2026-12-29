@@ -32,16 +32,18 @@ public enum MCPError: Error, Equatable, Sendable {
     /// Life answered in a shape this app can't read (an older app, or a newer Life): what he can do about it.
     public static let unreadable = MCPError.failed("Update the app or try again")
 
-    private static var thisDevice: String { ProcessInfo.processInfo.isMacCatalystApp ? "device" : "phone" }
+    private static func thisDevice(_ phone: String) -> String {
+        ProcessInfo.processInfo.isMacCatalystApp ? "Mac" : phone
+    }
 
     /// In words, for a screen.
     public var reason: String {
         switch self {
         case .unreachable: "Your computer cannot be reached."
-        case .offline: "This iPhone has no internet connection."
+        case .offline: "This \(Self.thisDevice("iPhone")) has no internet connection."
         case .timedOut: "Life did not answer in time. It may not have gone: check before answering again."
-        case .notPaired: "This iPhone is not paired with Life."
-        case .unknownPhone: "Your computer doesn’t know this \(Self.thisDevice) right now."
+        case .notPaired: "This \(Self.thisDevice("iPhone")) is not paired with Life."
+        case .unknownPhone: "Your computer doesn’t know this \(Self.thisDevice("phone")) right now."
         case .wrongCode: "That pairing code did not match, or it expired."
         case .refused(let why), .failed(let why), .invalidArguments(let why): why
         case .alreadyRemoved: "Already removed from memory"
