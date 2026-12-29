@@ -104,6 +104,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body

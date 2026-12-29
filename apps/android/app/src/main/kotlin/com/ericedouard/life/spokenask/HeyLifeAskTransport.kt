@@ -7,6 +7,7 @@ import com.ericedouard.life.thread.AskCode
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.thread.AskResult
 import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.MainSessionAct
 import com.ericedouard.life.thread.MainSessionLine
 import com.ericedouard.life.thread.askLife
 import java.time.Instant
@@ -26,6 +27,7 @@ internal class HeyLifeAskTransport(
     private val scope: CoroutineScope,
     private val api: () -> LifeAPI?,
     private val readScreenInFront: () -> AskedFrom? = { null },
+    private val onLiveVoiceAct: () -> Unit = {},
 ) {
     /** What stood in front of him as he said the wake of the ask heard now, kept for its words however late they go. In
      * memory alone: an ask the app no longer remembers names no screen, never the one in front by then. */
@@ -80,7 +82,12 @@ internal class HeyLifeAskTransport(
             return HeyLifeSendOutcome.Held(e.message ?: "Waiting for a connection")
         }
         return when (val result = AskResult.parse(raw)) {
-            is AskResult.Reply -> HeyLifeSendOutcome.Answered(result.entry, result.text.lineSequence().firstOrNull()?.take(120))
+            is AskResult.Reply -> {
+                if (result.acts.any { it is MainSessionAct.LiveVoice }) {
+                    scope.launch(Dispatchers.Main.immediate) { onLiveVoiceAct() }
+                }
+                HeyLifeSendOutcome.Answered(result.entry, result.text.lineSequence().firstOrNull()?.take(120))
+            }
             is AskResult.Error -> if (result.entry != null) {
                 HeyLifeSendOutcome.EntryEnded(result.entry, result.what, canContinue = result.code == AskCode.INTERRUPTED)
             } else {
