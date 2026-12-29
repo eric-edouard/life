@@ -158,7 +158,7 @@ extension ComputerStill {
     /// Screen control and the live preview belong to the paired phone.
     var body: some View {
         let asleep = state.power == .asleep
-        VStack(spacing: Metrics.Spacing.m) {
+        return VStack(spacing: Metrics.Spacing.m) {
             LaptopPicture(
                 screen: asleep ? .dark : state.isLocked == true ? .locked : .life,
                 lock: lock, isShutLid: asleep, isDimmed: asleep
