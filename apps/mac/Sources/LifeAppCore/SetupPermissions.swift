@@ -241,6 +241,16 @@ public enum PermissionsMode: Equatable, Sendable {
     case settings
 }
 
+/// Origin stored separately from `keptStep` while `returningFromSettings` is active across Quit & Reopen.
+public enum PermissionReturnOrigin: String, Sendable {
+    case firstRun
+    case firstRunSources
+    case explicitSourceFlow
+    case explicit
+    case move
+    case settings
+}
+
 /// Live snapshot read from Life's own runtime (never SSH).
 public struct PermissionsSnapshot: Equatable, Sendable {
     public var states: [PermissionID: PermissionState]
@@ -498,6 +508,10 @@ extension Setup {
                 expandedPermission = missing
                 if missing.isQuick { isQuickPermissionsExpanded = true }
             }
+        }
+        // Consume temporary return record after verification completes (retained through refreshPermissions above).
+        if returnedRow != nil || host.defaults.bool(forKey: Self.returningFromSettings) {
+            clearPermissionReturnRecord()
         }
     }
 
@@ -758,10 +772,9 @@ extension Setup {
             return
         }
 
-        // System Settings pane (or denied quick row): persist return state before opening System Settings.
+        // System Settings pane (or denied quick row): persist return page and origin separately from keptStep.
         keep(.permissions)
-        host.defaults.set(true, forKey: Self.returningFromSettings)
-        host.defaults.set(id.rawValue, forKey: Self.returningPermissionRow)
+        savePermissionReturnRecord(row: id)
         markSent([id])
         // This visit is for this row alone: another one, once declined, is not refused by it. One that waits for the reopen keeps its own.
         settingsVisitsSeen = settingsVisitsSeen.filter { [.refused, .restart].contains(permissionState($0.key)) }
@@ -812,25 +825,55 @@ extension Setup {
         reopenFailure = "Life couldn’t reopen. Choose Reopen Life to try again."
     }
 
+    private var currentPermissionReturnOrigin: PermissionReturnOrigin {
+        if let permissionReturnOrigin { return permissionReturnOrigin }
+        if permissionsMode == .move { return .move }
+        if permissionsMode == .settings { return .settings }
+        if explicit != nil { return .explicit }
+        return .firstRun
+    }
+
+    private func savePermissionReturnRecord(row: PermissionID?) {
+        host.defaults.set(true, forKey: Self.returningFromSettings)
+        host.defaults.set(SetupStep.permissions.rawValue, forKey: Self.returningPage)
+        host.defaults.set(currentPermissionReturnOrigin.rawValue, forKey: Self.returningOrigin)
+        if let row {
+            host.defaults.set(row.rawValue, forKey: Self.returningPermissionRow)
+        }
+    }
+
     public func reopenLifeForPermissions() {
         guard !isReopeningLife, !isAskingPermission else { return }
         keep(.permissions)
         isReopeningLife = true
-        host.defaults.set(true, forKey: Self.returningFromSettings)
         let rows = PermissionID.allCases.filter {
             permissionState($0) == .restart || permissionState($0) == .waiting
         }
+        savePermissionReturnRecord(row: rows.first)
         // A row left behind by closing the page was declined there: reopening for another one sends nothing for it.
         markSent(rows.filter { settingsVisitsSeen[$0] != nil })
-        if let row = rows.first {
-            host.defaults.set(row.rawValue, forKey: Self.returningPermissionRow)
-        }
         host.reopenApp()
     }
 
     /// Continue, skip, close Settings or finish a newly verified first-run disk request.
     public func completePermissions() {
         cancelSettingsReturn()
+        let returnOrigin = permissionReturnOrigin
+        permissionReturnOrigin = nil
+        if returnOrigin == .firstRunSources {
+            permissionsMode = .first
+            explicit = nil
+            inSourceFlow = false
+            keep(.sources)
+            return
+        }
+        if returnOrigin == .explicitSourceFlow {
+            permissionsMode = .first
+            explicit = .sources
+            inSourceFlow = true
+            current = .sources
+            return
+        }
         if permissionsMode == .settings {
             explicit = nil
             host.closeWindow()

@@ -754,6 +754,7 @@ async function readSettingsViewBody(
       (s) =>
         defs.some((d) => d.section === s.id) ||
         pluginRows.some((r) => r.section === s.id) ||
+        (s.id === "plugins" && plugins.length > 0) ||
         steps.some((m) => m.section === s.id)
     ).map((section) => ({
       ...section,

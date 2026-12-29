@@ -546,6 +546,11 @@ import SwiftUI
                 log(["backup": "started"])
                 return Self.json(["key": "made-up-backup-key"])
             case "/backup/key-saved":
+                let fields = Self.object(request.httpBody ?? Data(request.httpBodyStream.flatMap(Self.read) ?? Data()))
+                let keyId = fields?["keyId"] as? String ?? ""
+                guard BackupKeys.isValidID(keyId) else {
+                    return Reply(status: 409, chunks: [Data("Invalid backup key ID".utf8)])
+                }
                 log(["backup": "key_saved"])
                 return Self.json(["isKeyUnsaved": false])
             case "/computer-sign-in":

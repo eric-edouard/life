@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { plistOf, reloadJob } from "../platform/launchd-mac";
+import { plistOf, reloadJob, stopJob } from "../platform/launchd-mac";
 
 test("launchd-plist-preserves-schedule-and-identities", (): void => {
   const persistent = plistOf(
@@ -60,4 +60,37 @@ test("launchd-reload: a job is loaded again only once the one before is gone", a
     execOk: (cmd) => Promise.resolve(answer(cmd).stdout),
   });
   expect(calls).toEqual(["bootout", "print", "print", "enable", "bootstrap"]);
+});
+
+// A slow removal used to end the restart there: nothing ran until the next login.
+test("launchd-reload-slow-removal: a job whose removal fails is still started", async () => {
+  const calls: string[] = [];
+  await reloadJob("com.example.job", "/tmp/com.example.job.plist", {
+    exec: (cmd) => {
+      calls.push(cmd[1] ?? "");
+      return Promise.reject(new Error("no answer"));
+    },
+    execOk: (cmd) => {
+      calls.push(cmd[1] ?? "");
+      return Promise.resolve("");
+    },
+  });
+  expect(calls).toEqual(["bootout", "enable", "bootstrap"]);
+});
+
+test("launchd-stop-unknown: a look at launchd that times out or never ran is no proof the job is gone", async () => {
+  const quiet = { killed: null, stderr: "", stdout: "", timedOut: false };
+  const looks = [
+    { ...quiet, code: 143, killed: "SIGTERM" as const, timedOut: true },
+    { ...quiet, code: -1 },
+    { ...quiet, code: 113 },
+  ];
+  await stopJob("com.example.job", (cmd) =>
+    Promise.resolve(
+      cmd[1] === "print"
+        ? (looks.shift() ?? { ...quiet, code: 0 })
+        : { ...quiet, code: 0 }
+    )
+  );
+  expect(looks).toEqual([]);
 });

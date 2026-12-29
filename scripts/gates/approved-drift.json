@@ -580,10 +580,10 @@
     "ruling": "2026-12-11 B-VOICE A-polish owner authorization: move recheckShare=0.5 unchanged from NAMING to speaker-owned RECOGNITION to eliminate the reverse stage dependency."
   },
   {
-    "after": ["sha256:24abb7faa33d4e88", "sha256:ee542dd5a97c9655"],
+    "after": ["sha256:3bfb898a57a77103", "sha256:ee542dd5a97c9655"],
     "before": ["sha256:7fa437051ce8f566", "sha256:83e3563657dbdddc"],
     "key": "const:READS",
-    "ruling": "2026-12-11 B-VOICE A-polish owner authorization removed GET /capabilities from Voice READS; 2026-12-20 owner request bumped READS.arrival_appointment.prompt to memory-arrival-appointment.v3 to unhobble contextual timing; 2026-12-22 owner approval of the voice naming plan moved READS.voice_naming.prompt to memory-voice-naming.v5."
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization removed GET /capabilities from Voice READS; 2026-12-20 owner request bumped READS.arrival_appointment.prompt to memory-arrival-appointment.v3 to unhobble contextual timing; 2026-12-22 owner approval of the voice naming plan moved READS.voice_naming.prompt to memory-voice-naming.v5; 2026-12-29 owner go on gap 117 bumped READS.arrival_appointment.prompt to memory-arrival-appointment.v4 so cancelled chat plans leave the calendar."
   },
   {
     "after": ["\"recognition\"", "sha256:bf7596806318e114"],

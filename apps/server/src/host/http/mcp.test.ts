@@ -940,12 +940,12 @@ test("Gap 4 caller matrix: connected assistant cannot approve plugins or confirm
   const pluginDir = join(pluginsDir, "gap4-plugin");
   mkdirSync(pluginDir, { recursive: true });
   writeFileSync(
-    join(pluginDir, "manifest.json"),
+    join(pluginDir, "plugin.json"),
     JSON.stringify({
       capabilities: ["actions"],
+      command: ["bun", "index.mjs"],
       id: "gap4-plugin",
       name: "Gap 4 Plugin",
-      version: "1.0.0",
     })
   );
   try {

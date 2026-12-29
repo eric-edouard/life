@@ -1,34 +1,42 @@
+import Foundation
 import LifeTransport
 import LifeWire
 import MacLink
 
 extension LifeStore {
-    /// The computer's backup and where it could go, nil when it can't be asked from here (`GET /backup`).
+    /// The computer's backup and where it could go, nil on Mac Catalyst or when it can't be asked (`GET /backup`).
     func readHostBackup() async -> HostBackup? {
-        guard whyOutOfReach == nil else { return nil }
+        guard PhoneServices.canKeepBackupKey, whyOutOfReach == nil else { return nil }
         // Any refusal has one answer: the computer's own window does it.
         do { return try await api.readHostBackup() } catch { return nil }
     }
 
-    /// Starts the computer's backup in `folder` and keeps its key in his Keychain; why not, when it didn't end so. The
-    /// computer goes on showing a key this phone couldn't keep.
-    func keepHostBackup(in folder: HostBackup.Folder) async -> String? {
-        if let why = whyOutOfReach { return why }
-        let life = pairedLife
-        do {
-            let key = try await api.startHostBackup(folder.path)
-            guard life?.generation == pairedLife?.generation else {
-                return "This \(DestinationCopy.device) is paired with another computer now. Try again."
-            }
-            guard BackupKeys().keep(key, place: folder.name) else {
-                return
-                    "Your backup is on, but this \(DestinationCopy.device) couldn’t keep its key. Try again, or save it on your computer."
-            }
-        } catch {
-            return MCPError.of(error).reason
+    /// Starts the computer's backup in `folder`, stores its key with read-back in Keychain, and confirms with the host.
+    /// Fails closed on Catalyst, pairing changes, bad read-back, or host ack failures.
+    func keepHostBackup(in folder: HostBackup.Folder) async -> HostBackupCustodyResult {
+        if let why = whyOutOfReach { return .failed(why) }
+        return await HostBackupCustody.startAndKeep(
+            in: folder,
+            deviceName: DestinationCopy.device,
+            canKeepOnDevice: PhoneServices.canKeepBackupKey,
+            currentGeneration: { self.pairedLife?.generation },
+            api: api,
+            keepKey: { BackupKeys().keep($0, place: $1) })
+    }
+
+    /// Retries host confirmation for a key already saved locally on this iPhone.
+    func confirmSavedBackupKey(keyId: String, generation: UUID?) async -> HostBackupCustodyResult {
+        if let why = whyOutOfReach {
+            return .savedLocallyNeedsConfirmation(
+                keyId: keyId,
+                reason: "Your key is saved on this \(DestinationCopy.device), but \(why)")
         }
-        // Not heard: the computer only shows the key once more.
-        do { try await api.saidBackupKeyKept() } catch { _ = report(error) }
-        return nil
+        return await HostBackupCustody.confirmSavedKey(
+            keyId: keyId,
+            expectedGeneration: generation,
+            deviceName: DestinationCopy.device,
+            canKeepOnDevice: PhoneServices.canKeepBackupKey,
+            currentGeneration: { self.pairedLife?.generation },
+            api: api)
     }
 }
