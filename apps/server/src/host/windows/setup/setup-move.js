@@ -103,7 +103,7 @@ export function effectiveMoveMode(S) {
 export function selectedMoveSource(S) {
   const sources = S.moveSources ?? [];
   const selected = (S.moveFolder ?? "").trim();
-  if (selected === "") {
+  if (S.moveFolder === undefined) {
     return sources[0] ?? null;
   }
   return sources.find((src) => src.folder === selected) ?? null;
@@ -297,13 +297,21 @@ export function movePageHtml(S) {
 
   if (mode === "resting") {
     const busy = S.moveBusy === "resuming";
-    return `${mark()}<h2 class="q">Life is ready to move</h2>
-      <p class="lead">This PC is resting so your Life never runs in two places at once. Keep this PC on until your cloud drive finishes uploading.</p>
+    const repository = S.settings?.backup?.repository;
+    const here = S.moveSources?.find(
+      (src) =>
+        src.repository === repository &&
+        src.activeHost?.state === "active" &&
+        src.isActiveHere === true
+    );
+    const resume = `<button type="button" class="chip quiet" data-move-resume${busy ? " disabled" : ""}>${busy ? "Resuming…" : "Resume on this PC"}</button>`;
+    const back = `<button type="button" class="chip${here ? "" : " quiet"}" data-move-open="arrive"${here ? ` data-move-folder="${esc(here.folder)}"` : ""}${busy ? " disabled" : ""}>Move Life back here</button>`;
+    return `${mark()}<h2 class="q">${here ? "Life is resting on this PC" : "Life is ready to move"}</h2>
+      <p class="lead">${here ? "If your move was interrupted, choose Move Life back here and enter your recovery key." : "This PC is resting so your Life never runs in two places at once. Keep this PC on until your cloud drive finishes uploading."}</p>
       ${movePictureHtml("leave", 100)}
-      <div class="tile"><div class="say">Open Life on your other computer to pick up right where you left off. If you changed your mind, you can resume here instead.</div></div>
+      ${here ? "" : '<div class="tile"><div class="say">Open Life on your other computer to pick up right where you left off. If you changed your mind, you can resume here instead.</div></div>'}
       <div class="chips chips-start">
-        <button type="button" class="chip quiet" data-move-resume${busy ? " disabled" : ""}>${busy ? "Resuming…" : "Resume on this PC"}</button>
-        <button type="button" class="chip quiet" data-move-open="arrive">Move Life back here</button>
+        ${here ? back + resume : resume + back}
       </div>
       ${whyLine(S.moveError ?? "")}`;
   }
@@ -334,10 +342,7 @@ export function movePageHtml(S) {
 
   // Arrive / Restore mode
   const sources = S.moveSources ?? [];
-  const selected =
-    typeof S.moveFolder === "string" && S.moveFolder.length > 0
-      ? S.moveFolder
-      : (sources[0]?.folder ?? "");
+  const selected = S.moveFolder ?? selectedMoveSource(S)?.folder ?? "";
   const busy = S.moveBusy === "restoring";
   const stage = S.moveStage ?? 0;
   const pct = busy ? progressPct(stage) : 0;
@@ -345,7 +350,7 @@ export function movePageHtml(S) {
     sources.length > 0
       ? `<div class="opts">${sources
           .map((src) => {
-            const chosen = selected === src.folder;
+            const chosen = selected.trim() === src.folder;
             const saved = formatSavedAt(src.activeHost?.updatedAt);
             const note = activeElsewhereOn(src)
               ? "Still running on another computer"
@@ -574,6 +579,12 @@ export function createMoveActions({
     }, ACTIVE_POLL_MS);
   }
 
+  function discoverParked() {
+    const repo = S.settings?.backup?.repository;
+    if (repo !== undefined && repo !== "")
+      void discover(repo, { silent: true });
+  }
+
   function leaveArrive() {
     if ((S.moveBusy ?? "") !== "") {
       return;
@@ -584,6 +595,7 @@ export function createMoveActions({
     S.moveStageDetail = "";
     if (S.app?.moveParked === true) {
       S.moveMode = "resting";
+      discoverParked();
       draw();
       return;
     }
@@ -630,10 +642,7 @@ export function createMoveActions({
         JSON.stringify(list) !== JSON.stringify(S.moveSources ?? []);
       if (list !== null) {
         S.moveSources = list;
-        if (
-          (S.moveFolder === undefined || S.moveFolder === "") &&
-          list.length > 0
-        ) {
+        if (S.moveFolder === undefined && list.length > 0) {
           const [first] = list;
           S.moveFolder = first.folder;
         }
@@ -723,6 +732,7 @@ export function createMoveActions({
             ? data.error
             : (r.error ?? "Life couldn’t resume on this PC.");
         S.moveErrorCode = typeof data?.code === "string" ? data.code : "";
+        discoverParked();
         return;
       }
       await readApp();
@@ -800,6 +810,7 @@ export function createMoveActions({
   return {
     continueAfterRestore,
     discover,
+    discoverParked,
     leaveArrive,
     prepare,
     restore,

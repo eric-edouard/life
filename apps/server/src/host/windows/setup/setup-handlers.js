@@ -802,7 +802,7 @@ export function createSetupHandlers(rawCtx) {
       }
       openExplicitStep("move");
       if (data.moveOpen === "arrive") {
-        void ctx.move?.discover();
+        void ctx.move?.discover(S.moveFolder);
       }
       return;
     }
@@ -947,7 +947,7 @@ export function createSetupHandlers(rawCtx) {
       const warning = body.querySelector("[data-move-active-elsewhere]");
       if (warning instanceof HTMLElement) warning.hidden = false;
       const originalFolder = folder.trim();
-      S.moveFolder = folder;
+      if (folder !== "") S.moveFolder = folder;
       syncRestore();
       moveFolderInput.oninput = () => {
         const changed = moveFolderInput.value.trim() !== originalFolder;

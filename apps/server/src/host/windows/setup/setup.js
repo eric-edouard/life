@@ -650,7 +650,7 @@ function enterDrawnStep(step) {
         });
     }
   } else if (step === "move") {
-    if (S.app?.started !== true && S.moveSourcesLoaded !== true) {
+    if (S.started && S.app?.started !== true && S.moveSourcesLoaded !== true) {
       void move.discover();
     }
   } else if (step === "computer_screen") {
@@ -1526,6 +1526,16 @@ async function start() {
     }
   }
   S.started = true;
+  if (S.app?.moveParked === true) {
+    void Promise.resolve(welcomeDiscovery).then(move.discoverParked);
+  } else if (
+    drawnStep === "move" &&
+    S.current === "move" &&
+    S.app?.started !== true &&
+    S.moveSourcesLoaded !== true
+  ) {
+    void move.discover();
+  }
   draw();
   if (stepNow() === "pair" && !S.done) {
     actions.maybeAutoShowCode();

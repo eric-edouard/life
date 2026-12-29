@@ -996,7 +996,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   name this computer as active. Resume refuses an older local copy when this computer’s active lease identifies
   different Life or Voice snapshots. Retry the restore on this computer. Keep a separate copy of the recovery key.
   Desktop setup recognizes a local active lease only by matching an existing valid machine ID. Discovery never
-  creates or repairs the ID. The hint affects the warning only. Restore still checks ownership independently.
+  creates or repairs the ID. The hint guides retry on Mac and Windows. Restore still checks ownership independently.
   Resume and restore stop on an unreadable lease. Restore checks for ownership changes again before replacing
   the key. Cloud sync delays and changes after that check can still hide a competing claim.
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
