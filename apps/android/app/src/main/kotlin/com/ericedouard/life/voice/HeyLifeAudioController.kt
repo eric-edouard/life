@@ -51,7 +51,6 @@ internal class HeyLifeAudioController(
     private val onAskHeard: (askId: String) -> Unit,
     private val sendVerified: suspend (HeyLifeVerifiedSend, (HeyLifeSendOutcome) -> Unit) -> HeyLifeSendOutcome,
     private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean,
-    private val stopTurn: suspend (askId: String, wakeStartMs: Long) -> Pair<Boolean, String?>,
 ) {
     @Volatile private var wakeDetectorOrNull: HeyLifeDetector? = null
     @Volatile private var heyLifeOrNull: HeyLifeLiveCoordinator? = null
@@ -131,7 +130,6 @@ internal class HeyLifeAudioController(
                     else file.writeText(LifeAPI.json.encodeToString(list))
                 }
             },
-            stopTurn = stopTurn,
             emitCue = heyLifeCues::play,
         ).also { heyLifeOrNull = it }
     }

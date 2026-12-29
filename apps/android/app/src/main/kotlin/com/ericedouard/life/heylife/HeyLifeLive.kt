@@ -5,7 +5,6 @@ import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.spokenask.HeyLifeEnd
 import com.ericedouard.life.spokenask.HeyLifeSendOutcome
 import com.ericedouard.life.spokenask.HeyLifeSession
-import com.ericedouard.life.spokenask.HeyLifeStopState
 import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
 import com.ericedouard.life.spokenask.HeyLifeVerified
 import com.ericedouard.life.spokenask.HeyLifeVerifiedSend
@@ -64,7 +63,6 @@ class HeyLifeLiveCoordinator(
     private val cancelTurn: suspend (wakeStartMs: Long, wroteAtMs: Long, cancelReason: String?) -> Boolean = { _, _, _ -> true },
     private val loadPendingCancels: () -> List<PendingWakeCancel> = { emptyList() },
     private val savePendingCancels: (List<PendingWakeCancel>) -> Unit = {},
-    private val stopTurn: suspend (askId: String, wakeStartMs: Long) -> Pair<Boolean, String?> = { _, _ -> false to null },
     private val emitCue: (HeyLifeCueRouter.Output) -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val livePollMs: Long = 1_000L,
@@ -77,8 +75,11 @@ class HeyLifeLiveCoordinator(
     private val _state = MutableStateFlow<SpokenAskState?>(null)
     val state: StateFlow<SpokenAskState?> = _state.asStateFlow()
 
-    private val _stopState = MutableStateFlow<HeyLifeStopState?>(null)
-    val stopState: StateFlow<HeyLifeStopState?> = _stopState.asStateFlow()
+    private val _isStopping = MutableStateFlow(false)
+    /** He stopped the ask and Life has not ended it yet. */
+    val isStopping: StateFlow<Boolean> = _isStopping.asStateFlow()
+    /** The ask he stopped, with the wakes whose cancels Life has still to take. */
+    private var stopping: Pair<String, List<Long>>? = null
 
     private val pendingCancels = mutableListOf<PendingWakeCancel>()
     private var cancelsLoaded = false
@@ -131,7 +132,7 @@ class HeyLifeLiveCoordinator(
             continuationStartMs = null
             activeAskId = ask.id
             onAskHeard(ask.id)
-            _stopState.value = null
+            _isStopping.value = false
             startCapClock(ask.id, activePairing, ask.wakeStartMs)
             startLiveWordsLoop(ask.id, activePairing)
         } else if (ask.phase == SpokenAskState.Phase.Listening) {
@@ -251,7 +252,7 @@ class HeyLifeLiveCoordinator(
         activeAskId = null
         closedThroughMs = null
         continuationStartMs = null
-        _stopState.value = null
+        _isStopping.value = false
         _state.value = null
         enqueueCancels(activePairing, wakeStarts, cancelledAtMs, cancelReason = null)
         return true
@@ -276,6 +277,7 @@ class HeyLifeLiveCoordinator(
                 if (!delivered || pairingId() != activePairing) break
                 pendingCancels.remove(next)
                 persistCancels()
+                confirmStop(activePairing)
             }
         }
     }
@@ -322,25 +324,26 @@ class HeyLifeLiveCoordinator(
         runCatching { savePendingCancels(pendingCancels.toList()) }
     }
 
-    /** Stops an accepted or sent Hey Life ask (`#5380`). */
+    /** Stops an accepted or sent Hey Life ask (`#5380`): its wakes' cancels, kept until Life confirms them, so neither
+     * the phone's words nor the recording that comes later starts it. */
     fun stopAsk(askId: String): Boolean {
         val activePairing = pairingId() ?: return false
-        val current = session.state?.takeIf { it.id == askId } ?: return false
         if (!session.beginStop(askId, activePairing)) return false
-        _stopState.value = session.stopState(askId)
-        scope.launch {
-            val (done, why) = try {
-                stopTurn(askId, current.wakeStartMs)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                false to "Couldn’t stop right now."
-            }
-            session.onStopReply(askId, done, why, activePairing)
-            _stopState.value = if (done) null else session.stopState(askId)
-            if (done) cancelJobs()
-        }
+        _isStopping.value = true
+        val wakes = session.activeWakeStartsMs()
+        stopping = askId to wakes
+        enqueueCancels(activePairing, wakes, nowMs(), cancelReason = null)
         return true
+    }
+
+    /** Its row says "Stopping…" until Life has every cancel, then goes, or ends with its entry. */
+    private fun confirmStop(activePairing: String) {
+        val (askId, wakes) = stopping ?: return
+        if (pendingCancels.any { it.pairingId == activePairing && it.wakeStartMs in wakes }) return
+        stopping = null
+        session.onStopConfirmed(askId, activePairing)
+        publish(session.state)
+        cancelJobs()
     }
 
     /** Tears down all active jobs, cues, and state on unpair or re-pair. */
@@ -357,7 +360,7 @@ class HeyLifeLiveCoordinator(
         activeAskId = null
         closedThroughMs = null
         continuationStartMs = null
-        _stopState.value = null
+        _isStopping.value = false
         session.onPairingChanged(activePairingId)
         _state.value = null
     }

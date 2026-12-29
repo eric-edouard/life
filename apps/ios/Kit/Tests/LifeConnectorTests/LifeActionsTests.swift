@@ -382,7 +382,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     /// A push's read falls back to the ordinary thread read.
     var notifiedRead: ThreadRead?
-    let notifiedStops = Mutex<[String]>([])
     let reminderAnswers = Mutex<[ReminderAnswer]>([])
     /// What Life says back to each tap, in order; none left: out of reach.
     let reminderReplies = Mutex<[ReminderAnswered]>([])
@@ -404,10 +403,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         if let why = ringingRefusal.withLock({ $0 }) { throw why }
         guard let plan = rings.withLock({ $0 }) else { throw URLError(.cannotConnectToHost) }
         return plan
-    }
-    func stopNotifiedAsk(key: String, for _: PairingTarget) async throws -> Bool {
-        notifiedStops.withLock { $0.append(key) }
-        return true
     }
 
     func readLifeConversation(pushId _: String, for _: PairingTarget, timeout _: TimeInterval?) async throws

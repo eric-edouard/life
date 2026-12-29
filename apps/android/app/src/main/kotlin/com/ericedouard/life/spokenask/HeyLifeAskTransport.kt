@@ -2,7 +2,6 @@ package com.ericedouard.life.spokenask
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.thread.AskCode
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.thread.AskResult
@@ -10,15 +9,12 @@ import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.MainSessionAct
 import com.ericedouard.life.thread.MainSessionLine
 import com.ericedouard.life.thread.askLife
+import com.ericedouard.life.thread.askStop
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * Bridges verified "Hey Life" spoken asks, cancellations, and stops onto `ask_life`.
@@ -97,28 +93,16 @@ internal class HeyLifeAskTransport(
         }
     }
 
+    /** Whether Life took the cancel of a wake; else it is still owed. */
     suspend fun cancelTurn(wakeStartMs: Long, wroteAtMs: Long, cancelReason: String? = null): Boolean {
         val activeApi = api() ?: return false
-        return attempt {
-            activeApi.askLife(
-                AskRequest(
-                    stop = true,
-                    cancelReason = cancelReason,
-                    wakeStart = Instant.ofEpochMilli(wakeStartMs),
-                    wroteAt = Instant.ofEpochMilli(wroteAtMs),
-                ),
-            )
-        }.isSuccess
-    }
-
-    suspend fun stopTurn(wakeStartMs: Long): Pair<Boolean, String?> {
-        val activeApi = api() ?: return (false to "Not paired.")
-        val raw = attempt {
-            activeApi.askLife(AskRequest(stop = true, wakeStart = Instant.ofEpochMilli(wakeStartMs)))
-        }.getOrNull() ?: return (false to "Couldn’t stop right now.")
-        val obj = runCatching { LifeAPI.json.decodeFromString<JsonObject>(raw) }.getOrNull()
-        val done = (obj?.get("done") as? JsonPrimitive)?.booleanOrNull == true
-        val why = (obj?.get("why") as? JsonPrimitive)?.contentOrNull
-        return done to if (done) null else (why ?: "Couldn’t stop right now.")
+        return activeApi.askStop(
+            AskRequest(
+                stop = true,
+                cancelReason = cancelReason,
+                wakeStart = Instant.ofEpochMilli(wakeStartMs),
+                wroteAt = Instant.ofEpochMilli(wroteAtMs),
+            ),
+        )?.isDone == true
     }
 }

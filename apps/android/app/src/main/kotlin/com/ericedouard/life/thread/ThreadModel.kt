@@ -27,11 +27,13 @@ import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -149,14 +151,21 @@ class ThreadModel(
     private var isLiveCompacting by mutableStateOf(false)
     /** Confirmed compaction in progress on the main session. */
     val isCompacting: Boolean get() = isLiveCompacting || page?.mainSession?.compacting == true
-    val canStop: Boolean get() = asks.any { it.phase == Phase.Sending && !it.isStopping } || runningKey != null
-    private val runningKey: String? get() = history.entries.lastOrNull { !it.isSettled }?.askKey
+    val canStop: Boolean get() = stoppable != null
+    /** The first ask still running, else the one Life runs that this phone did not send: its row and its key. */
+    private val stoppable: Pair<String, String>?
+        get() = asks.firstOrNull { it.phase == Phase.Sending && !isStopping(it.id) }?.let { it.id to it.key }
+            ?: history.entries.lastOrNull { !it.isSettled && asks.none { ask -> ask.isIn(it) || ask.entry == it.id } }
+                ?.takeUnless { isStopping(rowOf(it.id)) }?.let { record -> record.askKey?.let { rowOf(record.id) to it } }
+
+    /** Whether he stopped this ask and Life has not ended it yet. */
+    fun isStopping(row: String): Boolean = phone?.owedStops?.containsKey(row) == true
 
     /** The one message whose line says Life is at work: his newest still open. Words Life already said stay with the message they followed. */
     val working: ThreadEntry?
         get() = entries.lastOrNull {
             it.phase == Phase.Sending &&
-                (it.id in streams || it.progress != null || (it.entry != null && it.at.isRecent()))
+                (isStopping(it.id) || it.id in streams || it.progress != null || (it.entry != null && it.at.isRecent()))
         }
 
     /** Whether Life is at work on something this phone does not hear, asked on another phone or before a restart: only
@@ -248,6 +257,9 @@ class ThreadModel(
     private val held = mutableSetOf<String>()
     /** The asks the flush under way tried; null while none is (`sendWaiting`). */
     private var flushed: MutableSet<String>? = null
+    /** The Stops under way, by row, and those between two tries. */
+    private val stops = mutableMapOf<String, Job>()
+    private val pausingStops = mutableSetOf<String>()
     private var lostAsks = 0
     private var readTurn = 0L
     private var lastRead = 0L
@@ -299,7 +311,7 @@ class ThreadModel(
 
     /** What the ask `entry`, not sent yet, waits for: Life itself, or only for Life to take the words before it. */
     fun waitsFor(entry: ThreadEntry): String {
-        val isBehind = asks.takeWhile { it.id != entry.id }.any { it.phase == Phase.Sending && streams[it.id]?.isTaken != true }
+        val isBehind = asks.takeWhile { it.id != entry.id }.any { it.phase == Phase.Sending && !isStopping(it.id) && streams[it.id]?.isTaken != true }
         return if (isBehind) "Goes after your message before it" else "Waiting for a connection"
     }
 
@@ -461,6 +473,7 @@ class ThreadModel(
                     take(ask, record.id)
                     // One this launch never tried is history, not news.
                     if (ask.key !in tried) continue
+                    if (record.error == LIFE_STOPPED) continue
                     if (record.error != null && !(record.words.isNullOrBlank() && HeyLifeCueRouter.isCalmWakeDismissal(record.error))) asksFailed++
                     else if (record.replyEntry == null) {
                         if (!hadBegun) answersBegun++
@@ -472,8 +485,20 @@ class ThreadModel(
                 else -> update(ask.id) { it.copy(handed = record.handed, memoryReceipt = adoptedReceipt) }
             }
         }
+        forgetEndedStops()
         save()
         drainNextQueuedAskIfIdle()
+    }
+
+    /** Lets go of the Stop of each row that ended. One of an ask this phone does not hold waits for Life's word. */
+    private fun forgetEndedStops() {
+        val owed = phone?.owedStops?.takeIf { it.isNotEmpty() } ?: return
+        val left = owed.filter { (row, stop) ->
+            val ask = asks.firstOrNull { it.id == row }
+            val record = history.entries.firstOrNull { rowOf(it.id) == row }
+            stop.key !in history.deletedKeys && (ask?.let { it.phase == Phase.Sending } ?: record?.let { !it.isSettled } ?: !stop.isConfirmed)
+        }
+        if (left.size != owed.size) change { it.copy(owedStops = left) }
     }
 
     /** Stops one under-way handed work row by entry and kind (`ask_life` `stop` + `handed`). Returns null on success, or an error line. */
@@ -608,7 +633,9 @@ class ThreadModel(
     val queuedAsks: List<QueuedAsk> get() = phone?.queuedAsks.orEmpty()
 
     /** True while an ask is actively running or waiting offline ahead of queued follow-ups. */
-    private val hasBlockingAsk: Boolean get() = isWorking || asks.any { it.isUnsettled }
+    /** One he stopped that has no call out is never sent again, so nothing waits for it. */
+    private val hasBlockingAsk: Boolean get() = entries.any { it.isUnsettled && !isLeftStopping(it) }
+    private fun isLeftStopping(ask: ThreadEntry) = isStopping(ask.id) && ask.id !in flying && asks.any { it.id == ask.id }
 
     /** Queues a follow-up behind an active turn; sends immediately if Life is idle. */
     fun queueAsk(
@@ -631,7 +658,7 @@ class ThreadModel(
         } else said
         val finalScreen = if (reply?.entry == null) normalizedFrom ?: AskedFrom(tab = THREAD_TAB)
         else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty())
-        val item = QueuedAsk(words = finalWords, files = files, from = finalScreen, matter = matter)
+        val item = QueuedAsk(words = finalWords, files = files, from = finalScreen, matter = matter, at = now().truncatedTo(ChronoUnit.MILLIS))
         change { it.copy(queuedAsks = it.queuedAsks + item) }
         if (isPlainThreadAsk) {
             replyingTo = null
@@ -672,7 +699,7 @@ class ThreadModel(
             return
         }
         // Leave item queued if current() is null (disconnected/unpaired) so it is never silently lost.
-        begin(item.words, item.from, item.key, matter = item.matter, files = item.files, removeQueuedId = item.id)
+        begin(item.words, item.from, item.key, matter = item.matter, files = item.files, removeQueuedId = item.id, at = item.at)
     }
 
     /** His words to Life, the files he sent up with them, or files alone. About a thing open on screen (`from.title`), they say so,
@@ -894,12 +921,12 @@ class ThreadModel(
 
     private fun begin(
         words: String, screen: AskedFrom?, key: String, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
-        removeQueuedId: String? = null, about: WireEntry.About? = null,
+        removeQueuedId: String? = null, about: WireEntry.About? = null, at: Instant? = null,
     ): String? {
         val api = current() ?: return null
         val context = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) }
         val entry = ThreadEntry(
-            id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
+            id = UUID.randomUUID().toString(), at = at ?: now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
             words = words, files = files, key = key, matter = matter, continues = continues,
             screen = context, about = about ?: WireEntry.About.of(context) { page?.card(it) },
             answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
@@ -958,7 +985,7 @@ class ThreadModel(
         // He answered the thread as it stands: nothing in it is left to catch up on.
         ThreadUnread.lifeLastSpokeAt(timeline.lines)?.let(::hasRead)
         // Words before it still wait for Life: it goes after them.
-        val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
+        val isBehind = asks.any { it.id != row && it.isUnsettled && !isStopping(it.id) && it.id !in flying && streams[it.id]?.isTaken != true }
         go(Jump.Target.Sent)
         if (isBehind) update(row) { it.copy(phase = if (it.mayHaveGone) Phase.Sending else Phase.Waiting) }
         if (asks.any { it.id == row && it.phase == Phase.Sending }) streams.getOrPut(row) { LiveAnswer() }
@@ -969,30 +996,108 @@ class ThreadModel(
     /** Lets go of an ask that waits for Life, which never got it. */
     fun drop(row: String) {
         if (row in flying || asks.none { it.id == row && it.phase == Phase.Waiting }) return
+        endStopped(row)
+    }
+
+    /** The ask in `row` is over by his Stop, on this phone's word: it never left, or Life took the Stop and has no answer. */
+    private fun endStopped(row: String) {
         streams.remove(row)
-        update(row) { it.copy(phase = Phase.Stopped) }
+        pausing -= row
+        update(row) { it.copy(phase = Phase.Stopped, mayHaveGone = false) }
+        change { it.copy(owedStops = it.owedStops - row) }
         save()
     }
 
     /** Stops the first ask still running, else the one Life runs that this phone did not send. */
     fun stop() {
-        val api = current() ?: return
-        val running = asks.firstOrNull { it.phase == Phase.Sending && !it.isStopping }
-        val key = running?.key ?: runningKey ?: return
-        if (running != null) {
-            if (running.id in flying) update(running.id) { it.copy(isStopping = true) }
-            else {
-                pausing -= running.id
-                streams.remove(running.id)
-                update(running.id) { it.copy(phase = Phase.Stopped) }
-            }
-            save()
-        }
-        scope.launch { quietly { api.askLife(AskRequest(stop = true), key) } }
+        current() ?: return
+        stoppable?.let { (row, key) -> stop(row, key) }
     }
+
+    /** Stops the ask in `row`. */
+    fun stop(row: String) {
+        current() ?: return
+        if (isStopping(row)) return
+        val ask = asks.firstOrNull { it.id == row }
+        when {
+            ask?.phase == Phase.Waiting -> drop(row)
+            ask != null -> if (ask.phase == Phase.Sending) stop(row, ask.key)
+            else -> history.entries.firstOrNull { rowOf(it.id) == row && !it.isSettled }?.askKey?.let { stop(row, it) }
+        }
+    }
+
+    /** His Stop on a notification, by the ask's key: whether Life confirmed it. Unconfirmed, it is still owed. */
+    suspend fun stopNotified(key: String): Boolean {
+        val api = current() ?: return false
+        val row = asks.firstOrNull { it.key == key }?.id ?: history.entries.firstOrNull { it.askKey == key }?.let { rowOf(it.id) } ?: "stop-$key"
+        if (!isStopping(row)) stop(row, key)
+        stops[row]?.let { withTimeoutOrNull(NOTIFIED_STOP_MILLIS) { it.join() } }
+        return holds(api) && phone?.owedStops?.get(row)?.isConfirmed != false
+    }
+
+    /** One that never left ends here. Any other may be with Life: its Stop is kept until Life confirms it, and its row says
+     * "Stopping…" until then. */
+    private fun stop(row: String, key: String) {
+        val api = current() ?: return
+        if (asks.any { it.id == row && !it.mayHaveGone } && row !in flying) return endStopped(row)
+        change { it.copy(owedStops = it.owedStops + (row to OwedStop(key, now().truncatedTo(ChronoUnit.MILLIS)))) }
+        save()
+        sendStops(api)
+    }
+
+    /** Sends Life every Stop it has not confirmed, each until it does; one between two tries goes at once. */
+    private fun sendStops(api: LifeAPI) {
+        for ((row, stop) in phone?.owedStops.orEmpty()) {
+            if (stop.isConfirmed || (stops[row]?.isActive == true && row !in pausingStops)) continue
+            stops[row]?.cancel()
+            pausingStops -= row
+            stops[row] = scope.launch {
+                var wait = 1_000L
+                while (!sendStop(api, row) && isInFront && holds(api)) {
+                    pausingStops += row
+                    pause(wait)
+                    pausingStops -= row
+                    wait = minOf(wait * 2, LONGEST_PAUSE)
+                }
+            }
+        }
+    }
+
+    /** One try of the Stop owed on `row`; false while it is still owed. */
+    private suspend fun sendStop(api: LifeAPI, row: String): Boolean {
+        val stop = phone?.owedStops?.get(row)?.takeUnless { it.isConfirmed } ?: return true
+        val reply = api.askStop(AskRequest(stop = true, wroteAt = stop.at.takeIf { AskKey.isTapped(stop.key) }), stop.key)
+        if (!holds(api) || !isStopping(row)) return true
+        if (reply == null) return false
+        if (reply.isDone) {
+            change { it.copy(owedStops = it.owedStops + (row to stop.copy(isConfirmed = true))) }
+            save()
+            // Its stream says how it ended.
+            if (row in flying) return true
+        }
+        // Life's record may already say: an answer that won the race, or an older computer that no longer has the turn.
+        refresh()
+        if (!holds(api) || !isStopping(row)) return true
+        forgetEndedStops()
+        val isHeld = asks.any { it.id == row && it.phase == Phase.Sending } && row !in flying
+        when {
+            !isStopping(row) -> save()
+            reply.isDone -> if (isHeld) endStopped(row)
+            // Its end is further back than the read: asked again under its key, Life only says it.
+            reply.hasEnded -> { change { it.copy(owedStops = it.owedStops - row) }; save() }
+            else -> return false
+        }
+        sendWaiting(api)
+        return true
+    }
+
+    /** Whether an earlier ask under `ask`'s key still waits for its Stop, which would take this one too. */
+    private fun isHeldByStop(ask: ThreadEntry) =
+        phone?.owedStops.orEmpty().any { (row, stop) -> row != ask.id && stop.key == ask.key && !stop.isConfirmed }
 
     /** Sends what is still to go, in the order he wrote it, each once the one before is Life's: the one door of an ask. */
     private fun sendWaiting(api: LifeAPI) {
+        sendStops(api)
         flushed?.let {
             // A try that failed just before this call is made once more, or it would hold back the words that came after it.
             it.retainAll(flying)
@@ -1003,7 +1108,7 @@ class ThreadModel(
         scope.launch {
             while (holds(api)) {
                 // Those Life has hold back nothing; one of them whose connection was lost is joined again in its turn.
-                val next = asks.firstOrNull { it.isUnsettled && !(streams[it.id]?.isTaken == true && (it.id in flying || it.id in pausing || it.id in gone)) }?.id
+                val next = asks.firstOrNull { it.isUnsettled && !isStopping(it.id) && !isHeldByStop(it) && !(streams[it.id]?.isTaken == true && (it.id in flying || it.id in pausing || it.id in gone)) }?.id
                     ?: break
                 // Under way another way, or out of reach again: what follows would only overtake it.
                 if (next in flying || next in pausing || !gone.add(next)) break
@@ -1017,7 +1122,7 @@ class ThreadModel(
             if (!holds(api)) return@launch
             flushed = null
             // What it held back waits, and says so.
-            for (ask in asks) if (ask.phase == Phase.Sending && !ask.mayHaveGone && ask.id !in flying) {
+            for (ask in asks) if (ask.phase == Phase.Sending && !ask.mayHaveGone && ask.id !in flying && !isStopping(ask.id)) {
                 streams.remove(ask.id)
                 update(ask.id) { it.copy(phase = Phase.Waiting) }
             }
@@ -1030,7 +1135,7 @@ class ThreadModel(
     /** One try of the ask in `row`, under its one key. `taken` runs at Life's first line about it. */
     private suspend fun deliver(api: LifeAPI, row: String, backoff: Long = 1_000, taken: () -> Unit = {}) {
         if (!holds(api)) return
-        val ask = asks.firstOrNull { it.id == row }?.takeIf { it.isUnsettled } ?: return
+        val ask = asks.firstOrNull { it.id == row }?.takeIf { it.isUnsettled && !isStopping(row) && !isHeldByStop(it) } ?: return
         if (!flying.add(row)) return
         pausing -= row
         tried += ask.key
@@ -1084,7 +1189,10 @@ class ThreadModel(
         // Paired again, or he deleted it: nothing of it is drawn or kept.
         if (!holds(api) || streams[row] !== answer) return
         settle(api, row, ask.key, answer, outcome, sent, backoff, mayHaveGone = ask.mayHaveGone || answer.isTaken)
-        if (asks.none { it.id == row && it.phase == Phase.Sending }) streams.remove(row)
+        if (asks.none { it.id == row && it.phase == Phase.Sending }) {
+            streams.remove(row)
+            change { it.copy(owedStops = it.owedStops - row) }
+        }
         if (!isWorking) isLiveCompacting = false
         save()
         if (isInFront && asks.none { it.id == row && it.isUnsettled }) sendWaiting(api)
@@ -1113,8 +1221,8 @@ class ThreadModel(
         api: LifeAPI, row: String, askKey: String, answer: LiveAnswer, outcome: Result<Pair<AskResult, Boolean>>,
         sent: List<PhoneChange>, backoff: Long, mayHaveGone: Boolean,
     ) {
-        val wasStopped = asks.any { it.id == row && it.isStopping }
-        update(row) { it.copy(isStopping = false) }
+        val isStopping = isStopping(row)
+        val wasStopped = phone?.owedStops?.get(row)?.isConfirmed == true
         val error = outcome.exceptionOrNull()
         val parsed = outcome.getOrNull()
         when (val result = parsed?.first) {
@@ -1139,7 +1247,7 @@ class ThreadModel(
                 if (isInFront && result.acts.any { it is MainSessionAct.LiveVoice }) onLiveVoiceAct()
                 scope.launch { refresh() }
             }
-            is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped, isQuiet = result.code == AskCode.WAKE_DISMISSED) {
+            is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped || result.what == LIFE_STOPPED, isQuiet = result.code == AskCode.WAKE_DISMISSED) {
                 val isSpent = AskKey.isQuestion(it.key) && result.entry == null && result.code == null
                 it.copy(
                     why = result.what, code = result.code, entry = result.entry, action = result.action, isSpent = isSpent,
@@ -1150,11 +1258,14 @@ class ThreadModel(
                 error == LifeError.Unreachable && !wasStopped -> {
                     // Life may have it: the row stays, to stop or to hear once Life is back, never to let go.
                     if (mayHaveGone) answer.connection = LiveAnswer.Stage.Reconnecting
-                    else update(row) { it.copy(phase = Phase.Waiting, mayHaveGone = false) }
+                    else update(row) { it.copy(phase = if (isStopping) Phase.Stopped else Phase.Waiting, mayHaveGone = false) }
                     readSoon(api)
                 }
                 error == null || error == LifeError.Unreachable || error is LifeError.StreamDropped || error is LifeError.TimedOut ->
-                    if (wasStopped) end(row, true) { it.copy(mayHaveGone = mayHaveGone || error != LifeError.Unreachable) } else takeUpAgain(api, row, answer, backoff)
+                    if (wasStopped) end(row, true) { it.copy(mayHaveGone = mayHaveGone || error != LifeError.Unreachable) }
+                    else if (!isStopping) takeUpAgain(api, row, answer, backoff)
+                // An earlier try may be with Life: only its answer to the Stop ends this.
+                isStopping && mayHaveGone && !wasStopped -> {}
                 else -> end(row, wasStopped) {
                     it.copy(
                         why = if ((error as? LifeError.Refused)?.isInvalid == true) INVALID else (error as LifeError).reason,
@@ -1316,6 +1427,8 @@ class ThreadModel(
         const val LONGEST_PAUSE = 30_000L
         const val FOLLOWED_SECONDS = 600L
         const val WARM_SECONDS = 15L
+        /** Within what Android gives a notification's action. */
+        const val NOTIFIED_STOP_MILLIS = 8_000L
         const val INVALID = "Life couldn’t accept this message. Check the text and attachments, then try again."
     }
 }

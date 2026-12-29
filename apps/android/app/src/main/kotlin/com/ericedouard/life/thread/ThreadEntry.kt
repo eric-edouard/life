@@ -44,8 +44,6 @@ data class ThreadEntry(
     /** A try under its key may have reached Life, which has not said how it ended: true from before a call leaves, and
      * until Life's own result. Asked again it keeps its key, and it can be stopped, never let go. */
     val mayHaveGone: Boolean = false,
-    /** He stopped it while its call was out: ended here at the call's end, or at the app's. */
-    val isStopping: Boolean = false,
     /** His tap on a question another phone of his had answered with other words: Life never took it, and its key is spent. */
     val isSpent: Boolean = false,
     val screen: AskedFrom? = null,
@@ -115,7 +113,7 @@ data class ThreadEntry(
     companion object {
         fun of(w: WireEntry, id: String) = ThreadEntry(
             id = id, at = w.at, timeZone = w.timeZone, words = w.words.orEmpty(), files = w.files,
-            phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
+            phase = if (w.error == LIFE_STOPPED) Phase.Stopped else if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, answeredAt = w.answeredAt, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
             action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,

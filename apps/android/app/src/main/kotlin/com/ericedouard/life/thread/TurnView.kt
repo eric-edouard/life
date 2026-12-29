@@ -132,7 +132,7 @@ internal fun Turn(
         val liveReaction = app.thread.live[entry.id]?.reaction
         if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction, onQuestionHeight)
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
-        else if (line.showsLife(app.thread.live[entry.id], app.thread.working?.id == entry.id)) {
+        else if (line.showsLife(app.thread.live[entry.id], app.thread.working?.id == entry.id || app.thread.isStopping(entry.id))) {
             Answer(
                 entry, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking, line.hasPressStep,
                 voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn,
@@ -312,6 +312,7 @@ private fun Answer(
     val written = beingWritten(live, entry)
     SideEffect(drawn)
     val isWorking = app.thread.working?.id == entry.id || hasPressStep
+    val isStopping = entry.phase == ThreadEntry.Phase.Sending && app.thread.isStopping(entry.id)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         written?.runs?.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
         if (!isWorking && written?.runs?.isNotEmpty() == true) UnderWordsRoom()
@@ -331,7 +332,9 @@ private fun Answer(
             SettledWords(entry, app, isNewest, timeline, timelineIndex)
         }
         val hidesWorking = suppressesWorking && live?.hasStreamedContent != true
-        if ((isWorking || live?.isCutOff == true) && !hidesWorking) {
+        if (isStopping) {
+            ShimmerText("Stopping…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        } else if ((isWorking || live?.isCutOff == true) && !hidesWorking) {
             if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
                 CompactingLine()
             } else {

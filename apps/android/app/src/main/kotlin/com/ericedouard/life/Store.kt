@@ -23,7 +23,6 @@ import com.ericedouard.life.connection.PhoneNetwork
 import com.ericedouard.life.connection.ReachStore
 import com.ericedouard.life.connection.WebAddressProver
 import com.ericedouard.life.connection.SystemComputerNotice
-import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
@@ -37,7 +36,7 @@ import com.ericedouard.life.thread.PhoneRings
 import com.ericedouard.life.thread.ReminderAnswer
 import com.ericedouard.life.thread.ReminderAnswered
 import com.ericedouard.life.thread.answerReminderResult
-import com.ericedouard.life.thread.askLife
+import com.ericedouard.life.thread.stopNotified
 import com.ericedouard.life.cards.setAppointmentKept
 import com.ericedouard.life.thread.ringing
 import com.ericedouard.life.dictation.ComposerUpload
@@ -502,7 +501,6 @@ class Store(private val context: Context) {
         cancelTurn = { wakeStartMs, wroteAtMs, cancelReason ->
             heyLifeAskTransport.cancelTurn(wakeStartMs, wroteAtMs, cancelReason)
         },
-        stopTurn = { _, wakeStartMs -> heyLifeAskTransport.stopTurn(wakeStartMs) },
     )
 
     init {
@@ -1199,6 +1197,9 @@ class Store(private val context: Context) {
         )
     }
 
+    /** Stop through the open thread, which keeps it until Life confirms it; null while none is open. */
+    var stopInThread: (suspend (askKey: String) -> Boolean)? = null
+
     /** Stop on a running ask (C113) and Remove on an added appointment (C114). */
     val threadActions by lazy {
         ThreadActions(
@@ -1206,7 +1207,7 @@ class Store(private val context: Context) {
             isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
             stopRun = { askKey ->
                 val api = api() ?: return@ThreadActions false
-                attempt { api.askLife(AskRequest(stop = true), askKey) }.isSuccess
+                stopInThread?.invoke(askKey) ?: api.stopNotified(askRecords, askKey, java.time.Instant.now())
             },
             removeAppointment = { appointmentId ->
                 val api = api() ?: return@ThreadActions false

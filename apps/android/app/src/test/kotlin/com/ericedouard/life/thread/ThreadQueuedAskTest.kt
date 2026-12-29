@@ -46,6 +46,7 @@ class ThreadQueuedAskTest {
         gate.countDown()
 
         // Launch 2: fresh ThreadModel over the same persisted AnswerRecords restores the queued ask.
+        kit.clock = ThreadKit.at(180)
         kit.calls.clear()
         then({ reply(4, "First answer.") }, { reply(5, "Second answer.") })
         val job2 = Job()
@@ -71,6 +72,8 @@ class ThreadQueuedAskTest {
             }
             assertEquals(listOf("First question", "Follow-up after restart"), kit.asks.map { it.arguments["words"]!!.jsonPrimitive.content })
             assertEquals(queuedKey, kit.asks[1].key)
+            // Life hears when he wrote it, not when it left.
+            assertEquals(ThreadKit.at(0).toString(), kit.asks[1].arguments["wroteAt"]!!.jsonPrimitive.content)
         } finally {
             job2.cancel()
         }

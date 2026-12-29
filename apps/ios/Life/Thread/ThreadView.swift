@@ -198,7 +198,7 @@ struct ThreadView: View, Equatable {
                     hasResponse: hasResponse,
                     isVoiceConfirmed: isVoiceConfirmed(for: turn.entry),
                     canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
-                    stopState: isAcceptedVoice ? thread.stopState(for: turn.entry.id) : nil,
+                    isStopping: thread.isStopping(turn.entry.id),
                     questions: questions, hasReplyDirectlyBelow: replyDirectlyBelow,
                     suppressesWorkingLine: suppressesWorking,
                     gap: catalog.number("thread.speakerGap"), today: calendar.startOfDay(for: life.now())
@@ -254,9 +254,10 @@ struct ThreadView: View, Equatable {
                         state: entry.phase == .waiting
                             ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)),
-                        stopState: isAcceptedVoice ? thread.stopState(for: entry.id) : nil,
+                        isStopping: isAcceptedVoice && thread.isStopping(entry.id),
                         stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
-                            ? { Task { await thread.stop(entry.id) } } : nil
+                            ? { Task { await thread.stop(entry.id) } } : nil,
+                        dropWaiting: { thread.drop(waiting: entry.id) }
                     ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                     .modifier(SentBubbleArrival(isNew: isNew))
                     if isLastOwnerBubble {
@@ -284,6 +285,7 @@ struct ThreadView: View, Equatable {
                     isLatest: isLatest,
                     actions: actions,
                     suppressesWorkingLine: suppressesWorkingLine,
+                    isStopping: saysStopping(entry),
                     voiceCandidate: candidate(for: entry),
                     isVoiceConfirmed: isVoiceConfirmed(for: entry),
                     onVoiceConfirmFinished: { outcome in
@@ -355,9 +357,15 @@ struct ThreadView: View, Equatable {
         if entry.answer != nil, !thread.parts(of: entry).isEmpty { return true }
         if entry.phase == .failed || entry.phase == .stopped { return true }
         if thread.activityID == entry.id { return !suppressesWorkingLine }
+        if saysStopping(entry) { return true }
         if let receipt = entry.memoryReceipt, !receipt.isEmpty { return true }
         if (entry.handed ?? []).contains(where: { $0.presentation != nil }) { return true }
         return false
+    }
+
+    /// A typed ask he stopped says so in Life's line; a spoken one beside its Stop.
+    private func saysStopping(_ entry: ThreadEntry) -> Bool {
+        thread.isStopping(entry.id) && entry.spoken == nil && entry.wakeStart == nil
     }
 
     private var refusedVoiceTurns: [OwnerVoiceTurnInput] {
@@ -1057,7 +1065,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let hasResponse: Bool
     let isVoiceConfirmed: Bool
     let canStop: Bool
-    let stopState: LifeThread.StopState?
+    let isStopping: Bool
     let questions: [AskedQuestion]
     let hasReplyDirectlyBelow: Bool
     let suppressesWorkingLine: Bool
@@ -1072,7 +1080,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
             && a.isLastOwnerBubble == b.isLastOwnerBubble
             && a.tracksUnreadAnswerStart == b.tracksUnreadAnswerStart && a.hasResponse == b.hasResponse
-            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.stopState == b.stopState
+            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.isStopping == b.isStopping
             && a.questions == b.questions && a.hasReplyDirectlyBelow == b.hasReplyDirectlyBelow
             && a.suppressesWorkingLine == b.suppressesWorkingLine && a.gap == b.gap && a.today == b.today
     }
@@ -1087,6 +1095,7 @@ private struct EntryView: View {
     let isLatest: Bool
     let actions: BlockActions
     var suppressesWorkingLine = false
+    var isStopping = false
     var voiceCandidate: OwnerVoiceCandidate?
     var isVoiceConfirmed = false
     var onVoiceConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)?
@@ -1288,7 +1297,9 @@ private struct EntryView: View {
                     .padding(.top, contentItems.isEmpty ? 0 : Metrics.Spacing.s)
                 }
             }
-            if let live {
+            if isStopping {
+                StepsLine(verb: "Stopping…").appears(Motion.fade)
+            } else if let live {
                 let hidesWorking = suppressesWorkingLine && !live.hasStreamedContent
                 let showsThinking = thread.activityID == entry.id && !live.isVisualLoading && !hidesWorking
                 let showsConnectionIssue = (live.stage == .reconnecting || live.stage == .offline) && !hidesWorking

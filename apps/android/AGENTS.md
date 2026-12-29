@@ -128,7 +128,8 @@ more case of `pageOf` (`App.kt`).
   the client cannot make.
 - An ask is on disk before it leaves (`PhoneSide`) and keeps one key through every repeat and restart; Life's word on it makes the
   next try a new ask. From before its call leaves until Life's own result it may have gone (`ThreadEntry.mayHaveGone`), whatever a
-  later try meets: it keeps its key, and is stopped, never let go. One that never reached Life waits. All go through one door, in the
+  later try meets: it keeps its key, and is stopped, never let go. Its Stop is owed (`PhoneSide.owedStops`) until Life confirms it, and the ask is
+  never sent again meanwhile. One that never reached Life waits. All go through one door, in the
   order he wrote them (`ThreadModel.sendWaiting`), each once the one before is Life's. Nothing is tried again while the app
   is behind: the read of his coming back sends it. Life's record takes an ask over in the same row, matched by its key, never by
   its words or its time.

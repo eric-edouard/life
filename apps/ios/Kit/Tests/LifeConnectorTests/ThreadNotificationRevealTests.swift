@@ -286,10 +286,11 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     api.notifiedRead = try threadNotificationRead(key: key)
     #expect(await thread.actOnNotification(.stop, route: route(51), paired: paired) == false)
     #expect(await thread.actOnNotification(.reply("No"), route: route(50, "other"), paired: paired) == false)
+    api.asked = { _ in #"{"done":true}"# }
     #expect(await thread.actOnNotification(.stop, route: route(), paired: paired))
     api.notifiedRead = try threadNotificationRead(answer: #""Done""#, key: key)
     #expect(await thread.actOnNotification(.stop, route: route(), paired: paired) == false)
-    #expect(api.notifiedStops.withLock { $0 } == ["entry_abcdef012345"])
+    #expect(api.askedKeys.withLock { $0 } == ["entry_abcdef012345"])
     #expect(await thread.actOnNotification(.reply("   "), route: route(), paired: paired) == false)
     #expect(await thread.actOnNotification(.reply("And tomorrow?"), route: route(), paired: paired))
     #expect(thread.entries.last?.words == "And tomorrow?")

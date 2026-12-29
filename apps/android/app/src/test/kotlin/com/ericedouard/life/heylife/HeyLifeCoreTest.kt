@@ -12,6 +12,7 @@ import java.util.Collections
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
 import com.ericedouard.life.signedVoice
+import com.ericedouard.life.thread.LIFE_STOPPED
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -150,7 +151,7 @@ class HeyLifeCoreTest {
         assertTrue(session.beginStop(capped.id, "pair-birch"))
         session.onPairingChanged("pair-oakridge")
         assertNull(session.state)
-        assertNull(session.stopState(capped.id))
+        assertFalse(session.isStopping(capped.id))
     }
 
     @Test fun verdictNullStaysTranscribingAndLateAskIdsAreIgnored() {
@@ -197,7 +198,7 @@ class HeyLifeCoreTest {
         assertEquals(SpokenAskState.Phase.Answered(8, "Done"), session.state!!.phase)
     }
 
-    @Test fun stopAcceptedRequestTracksProgressFailureAndServerStopped() {
+    @Test fun stopAcceptedRequestIsStoppingUntilItsEntryEnds() {
         val session = HeyLifeSession()
         val ask = session.onWake("pair-birch", 5_000L, 5_500L)!!
         // Unsent Listening/Transcribing cannot be stopped.
@@ -208,13 +209,11 @@ class HeyLifeCoreTest {
 
         assertTrue(session.beginStop(ask.id, "pair-birch"))
         assertFalse("duplicate stop ignored", session.beginStop(ask.id, "pair-birch"))
-        assertEquals(HeyLifeStopState.Stopping, session.stopState(ask.id))
+        session.onStopConfirmed(ask.id, "pair-birch")
+        assertTrue("its entry still says how it ended", session.isStopping(ask.id))
 
-        session.onStopReply(ask.id, done = false, why = "Already finished.", pairingId = "pair-birch")
-        assertEquals(HeyLifeStopState.Failed("Already finished."), session.stopState(ask.id))
-
-        session.onEntryEnded(ask.id, entry = 42, line = HeyLifeAPI.SERVER_STOPPED_MESSAGE, pairingId = "pair-birch")
-        assertNull("settled entry clears stop state", session.stopState(ask.id))
+        session.onEntryEnded(ask.id, entry = 42, line = LIFE_STOPPED, pairingId = "pair-birch")
+        assertFalse("settled entry clears stop state", session.isStopping(ask.id))
         assertEquals(null, HeyLifeCueRouter.kindFor(session.state!!))
     }
 

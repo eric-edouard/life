@@ -495,10 +495,13 @@ class HeyLifeLiveTest {
         }
     }
 
-    @Test fun verifyTimeoutLeavesAskInTranscribingWithoutRetryAndStopClearsStoppingState() = runBlocking {
+    @Test fun verifyTimeoutLeavesAskInTranscribingWithoutRetryAndItsStopIsKeptUntilLifeTakesIt() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             var attempts = 0
+            var isLifeUp = false
+            val cancels = mutableListOf<Pair<Long, Long>>()
+            var stored = emptyList<PendingWakeCancel>()
             val coord = HeyLifeLiveCoordinator(
                 scope = scope,
                 pairingId = { "p1" },
@@ -508,7 +511,8 @@ class HeyLifeLiveTest {
                     delay(500L)
                     HeyLifeVerified(text = "Late")
                 },
-                stopTurn = { _, _ -> true to null },
+                cancelTurn = { ws, at, _ -> cancels += ws to at; isLifeUp },
+                savePendingCancels = { stored = it },
                 nowMs = { 1_000L },
                 livePollMs = 60_000L,
                 quietEndMs = 20L,
@@ -522,11 +526,18 @@ class HeyLifeLiveTest {
 
             coord.sync { onAnswering(ask.id, entry = 7, step = "Thinking", pairingId = "p1") }
             assertTrue(coord.stopAsk(ask.id))
-            // `done == true` clears "Stopping…" right away.
-            assertNull(coord.stopState.value)
+            // Life did not take it: kept on disk, and still "Stopping…".
+            assertTrue(coord.isStopping.value)
+            assertEquals(listOf(1_000L), stored.map { it.wakeStartMs })
+            isLifeUp = true
+            assertTrue(coord.flushPendingCancelsNow())
+            assertTrue(stored.isEmpty())
+            assertEquals(listOf(1_000L to 1_000L, 1_000L to 1_000L), cancels)
+            // Its entry says how it ended.
+            assertTrue(coord.isStopping.value)
             coord.onPairingChanged("p2")
             assertNull(coord.state.value)
-            assertNull(coord.stopState.value)
+            assertFalse(coord.isStopping.value)
         } finally {
             scope.cancel()
         }

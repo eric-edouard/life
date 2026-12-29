@@ -137,7 +137,6 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
 
         const val MOST_BYTES = 1_048_576
         const val VERIFY_TIMEOUT_MS = 12_000L
-        const val SERVER_STOPPED_MESSAGE = "You stopped this."
         private const val UNREADABLE = "This phone can’t read your computer’s answer."
         private const val EMPTY_AUDIO = "Nothing was heard."
         private const val TOO_LARGE = "That recording is too large to send."

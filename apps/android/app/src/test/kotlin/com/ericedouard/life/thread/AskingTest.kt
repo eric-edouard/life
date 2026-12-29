@@ -237,7 +237,7 @@ class AskingTest {
         gate.complete(Unit)
         thread.refresh()
         until("Stop on the wire") { kit.calls.any { it.arguments["stop"]?.jsonPrimitive?.content == "true" } }
-        assertEquals(listOf(Phase.Stopped), thread.phases)
+        until("Life confirmed it") { thread.phases == listOf(Phase.Stopped) }
         assertEquals(1, kit.asks.size)
         assertEquals(keys.single(), kit.calls.last { it.words == null }.key)
         assertEquals(0, thread.asksFailed)
@@ -391,16 +391,94 @@ class AskingTest {
         until("the drop") { thread.live[row]?.stage == LiveAnswer.Stage.Reconnecting }
         kit.isAway = true
         thread.stop()
-        assertEquals(listOf(Phase.Stopped), thread.phases)
         delay(100)
+        // Life may still answer it: it is not stopped until Life says so.
+        assertTrue(thread.isStopping(row) && !thread.canStop)
+        assertEquals(listOf(Phase.Sending), thread.phases)
         kit.isAway = false
         assertEquals(1, kit.calls.size)
-        kit.page = { pageOf(asked(4, "Hello", more = """"error":"Stopped","askKey":"${keys.single()}"""")) }
-        thread.refresh()
-        assertEquals(listOf(Phase.Stopped), thread.phases)
         kit.page = { pageOf(asked(4, "Hello", "Done.", """"askKey":"${keys.single()}"""")) }
         thread.refresh()
         assertTrue(thread.entries.single().let { it.id == row && it.answer == "Done." })
+        assertFalse(thread.isStopping(row))
+    }
+
+    /** Its agent service down, or an answer that is none: the Stop stays owed, over a restart too, and the ask never goes again. */
+    @Test fun aStopIsOwedUntilLifeConfirmsIt() {
+        for (answer in listOf("""{"kind":"error","code":"agent_service_unreachable","what":"Life’s agent service is unreachable"}""", "nonsense")) {
+            val kit = ThreadKit()
+            kit.quiet = { answer }
+            lateinit var row: String
+            kit.run { thread ->
+                kit.pausing = { awaitCancellation() }
+                kit.script.add { drop() }
+                row = thread.ask("Order the cake")!!
+                until("the drop") { thread.live[row]?.stage == LiveAnswer.Stage.Reconnecting }
+                thread.stop()
+                until("its try") { kit.calls.size == 2 }
+                delay(50)
+                assertTrue(thread.isStopping(row))
+                assertEquals(listOf(Phase.Sending), thread.phases)
+            }
+            kit.quiet = { """{"done":true}""" }
+            kit.run { thread ->
+                thread.refresh()
+                assertEquals(row, thread.entries.single().id)
+                until("Life confirmed it") { thread.phases == listOf(Phase.Stopped) }
+                assertFalse(thread.isStopping(row))
+            }
+            assertEquals(1, kit.asks.size)
+            kit.close()
+        }
+    }
+
+    /** An older computer says the same of an ask it never had: owed until the record shows it ended. A newer one says it ended,
+     * and asked again under its key, how. */
+    @Test fun onlyAnEndedAskLetsAStopGo() = kit.run { thread ->
+        kit.quiet = { """{"done":false,"why":"Life is not answering anything now."}""" }
+        val gate = CompletableDeferred<Unit>()
+        kit.pausing = { gate.await() }
+        then({ drop() }, { reply(4, "At 9.") })
+        val row = thread.ask("When is the train?")!!
+        until("the drop") { thread.live[row]?.stage == LiveAnswer.Stage.Reconnecting }
+        thread.stop()
+        until("its try") { kit.calls.size == 2 }
+        delay(50)
+        assertTrue(thread.isStopping(row))
+        assertEquals(1, kit.asks.size)
+        kit.quiet = { """{"done":false,"ended":true,"why":"Life is not answering anything now."}""" }
+        gate.complete(Unit)
+        until("its answer") { thread.phases == listOf(Phase.Answered) }
+        assertFalse(thread.isStopping(row))
+        assertEquals(1, keys.toSet().size)
+    }
+
+    /** Only a question's key is used again, so only its Stop says when; an older computer refuses that field. */
+    @Test fun aQuestionsStopSaysWhenAndGoesWithoutItToAnOlderComputer() = kit.run { thread ->
+        kit.quiet = {
+            if ("wroteAt" in it) """{"kind":"error","code":"agent_service_unreachable","what":"Life’s agent service refused: 400"}"""
+            else """{"done":true}"""
+        }
+        kit.pausing = { awaitCancellation() }
+        then({ drop() })
+        val row = thread.ask("Friday", key = AskKey.question(7))!!
+        until("the drop") { thread.live[row]?.stage == LiveAnswer.Stage.Reconnecting }
+        thread.stop()
+        until("Life confirmed it") { thread.phases == listOf(Phase.Stopped) }
+        assertEquals(listOf(true, false), kit.calls.filter { !it.isAsk }.map { "wroteAt" in it.arguments })
+    }
+
+    /** With no thread open, his Stop on a notification is kept for it; one Life confirms leaves nothing. */
+    @Test fun aNotificationsStopIsKeptForTheThread() {
+        kit.quiet = { """{"kind":"error","code":"agent_service_unreachable","what":"Unavailable"}""" }
+        kit.page = { pageOf(asked(4, "Look", more = """"askKey":"elsewhere"""")) }
+        kit.run { _ -> assertFalse(kit.api().stopNotified(kit.records, "elsewhere", kit.clock)) }
+        kit.quiet = { """{"done":true}""" }
+        kit.run { thread ->
+            thread.refresh()
+            until("the Stop again") { kit.calls.count { it.key == "elsewhere" } == 2 }
+            assertTrue(thread.stopNotified("elsewhere"))
+        }
     }
 
     /** Android ended the app while the call was out: after the restart it is the ask Life may have, not one that waits. */
@@ -459,8 +537,7 @@ class AskingTest {
         finish.countDown()
         kit.run { thread ->
             thread.refresh()
-            delay(50)
-            assertEquals(listOf(Phase.Stopped), thread.phases)
+            until("it is stopped") { thread.phases == listOf(Phase.Stopped) }
         }
         assertEquals(1, kit.asks.size)
     }
@@ -492,7 +569,7 @@ class AskingTest {
         kit.clock = at(2)
         thread.stop()
         thread.ask("Third")
-        until("none left") { thread.phases == listOf(Phase.Stopped, Phase.Waiting, Phase.Waiting) }
+        until("none left") { thread.phases == listOf(Phase.Sending, Phase.Waiting, Phase.Waiting) }
         assertEquals(List(2) { "Waiting for a connection" }, thread.entries.drop(1).map(thread::waitsFor))
     }
 

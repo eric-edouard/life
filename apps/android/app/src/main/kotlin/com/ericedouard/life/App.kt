@@ -677,6 +677,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** What stands in front of him, for words he says rather than types here: the thread's rows only with nothing over them, a
      * page by its ref alone, and nothing from under a sheet or menu, a locked phone or another app. */
+    private val stopInThread: suspend (String) -> Boolean = thread::stopNotified
     private val screenInFront: () -> AskedFrom? = {
         screenInFrontOf(
             pages.top,
@@ -689,6 +690,7 @@ class App(application: Application) : AndroidViewModel(application) {
     var hasWindowFocus = false
     init {
         store.readScreenInFront = screenInFront
+        store.stopInThread = stopInThread
         store.showInFront = showInFront
         store.onForegroundPush = onForegroundPush
         store.onForegroundChat = onForegroundChat
@@ -855,6 +857,7 @@ class App(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         // Another one may have taken its place.
         if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
+        if (store.stopInThread === stopInThread) store.stopInThread = null
         if (store.showInFront === showInFront) store.showInFront = null
         if (store.onForegroundPush === onForegroundPush) store.onForegroundPush = null
         if (store.onForegroundChat === onForegroundChat) store.onForegroundChat = null

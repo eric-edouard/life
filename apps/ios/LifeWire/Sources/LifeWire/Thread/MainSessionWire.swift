@@ -207,6 +207,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     /// An instant to the millisecond, as Life keys a wake by it (`wakeStart`).
     static func instant(_ date: Date) -> String { date.formatted(.wire) }
     public static let stop = Self(stop: true)
+    /// The Stop of a question's ask, whose key a later tap uses again: it ends only what he wrote up to `at`.
+    public static func stop(at: Date) -> Self { Self(stop: true, wroteAt: instant(at)) }
     /// Stops one under-way handed work row by its thread entry and kind.
     public static func stopHanded(entry: Int, kind: ThreadWireEntry.Handed.Kind) -> Self {
         Self(handed: HandedStop(entry: entry, kind: kind.rawValue), stop: true)

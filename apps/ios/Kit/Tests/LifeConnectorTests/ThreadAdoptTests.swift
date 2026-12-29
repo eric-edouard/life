@@ -83,6 +83,7 @@ internal func droppedAskReattachesWithoutForegroundChange(_ failure: MCPError) a
     life.asked = { _ in throw MCPError.streamDropped }
     let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
     try await until { thread.live[id]?.stage == .reconnecting }
+    life.asked = { _ in #"{"done":true}"# }
     await thread.stop()
     await thread.sendWaiting(screen: MainSessionScreen())
     #expect(thread.entries.first?.phase == .stopped)
@@ -424,6 +425,7 @@ internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEnt
     let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
     if ended == .stopped {
         try await until { thread.live[id]?.stage == .reconnecting }
+        life.asked = { _ in #"{"done":true}"# }
         await thread.stop()
     }
     try await until { thread.entries.first?.phase == ended }
@@ -435,8 +437,8 @@ internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEnt
     #expect(!thread.canStop && !thread.isWorking)
 }
 
-/// A Stop that never reached Life, while the answer still streams: the next read offers Stop again, for the same ask.
-@MainActor @Test internal func aFailedStopCanBeTappedAgainWhileLifeWorks() async throws {
+/// A Stop that never reached Life, while the answer still streams: it stays owed over the next read, for the same ask.
+@MainActor @Test internal func aFailedStopStaysOwedWhileLifeWorks() async throws {
     let life: FakeLife = .init()
     let (stream, hold): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream.makeStream()
     defer { hold.finish() }
@@ -456,9 +458,8 @@ internal func anEndedAskStaysEndedWhenAnOlderReadLandsAfterIt(_ ended: ThreadEnt
     var running: ThreadWireEntry = try wireEntry(4, words: "When?")
     running.askKey = key
     thread.adopt([running])
-    #expect(thread.canStop && thread.isWorking)
-    await thread.stop()
-    #expect(life.askedKeys.withLock { $0 } == [key, key, key])
+    #expect(thread.isStopping(id) && !thread.canStop && thread.isWorking)
+    #expect(Set(life.askedKeys.withLock { $0 }) == [key])
 }
 
 /// A picture an agent made is a file of its entry while it streams and once settled, and his deletion drops its copy.

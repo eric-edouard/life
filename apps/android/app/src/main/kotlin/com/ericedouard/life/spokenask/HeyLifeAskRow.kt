@@ -50,7 +50,7 @@ import kotlin.math.sin
 @Composable
 fun HeyLifeAskRow(
     state: SpokenAskState,
-    stopState: HeyLifeStopState?,
+    isStopping: Boolean,
     onCancel: () -> Unit,
     onStop: (askId: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -73,8 +73,6 @@ fun HeyLifeAskRow(
     }
     val shownWords = state.sent ?: state.words
     val isStoppable = phase is SpokenAskState.Phase.Answering || (state.sent != null && !state.isFinal)
-    val isStopping = stopState is HeyLifeStopState.Stopping
-    val stopError = (stopState as? HeyLifeStopState.Failed)?.why
     val isError = when (phase) {
         is SpokenAskState.Phase.Ended -> phase.reason != HeyLifeEnd.SpokenCancelled
         is SpokenAskState.Phase.EntryEnded ->
@@ -116,9 +114,6 @@ fun HeyLifeAskRow(
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                if (stopError != null) {
-                    BasicText(stopError, style = small(brand.flag))
                 }
             }
             when {

@@ -125,7 +125,7 @@ This page describes the iPhone app.
 
    New words do not wait behind the current answer. The model receives them during its work and decides: they either change the work or are a separate question, which can get its own answer at once. If the agent program cannot take them at that moment, Life offers them again after the next step.
 
-   Stop ends the exact request it was tapped on, never a later one. If the agent program does not stop within 10 seconds, Life stops its whole session. Actions already completed are not undone.
+   Stop ends the exact request it was tapped on, never a later one. If the computer cannot be reached, the phone keeps the stop, shows “Stopping…” and sends it before any other question. If the stop arrives before the question it ends, that question never runs. If the agent program does not stop within 10 seconds, Life stops its whole session. Actions already completed are not undone.
 
 - **Agent delegation** (Computer): Work that would keep the owner waiting more than 15 to 20 seconds is given to another agent.
 

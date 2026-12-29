@@ -56,7 +56,7 @@ private func spokenWireEntry(
 
     #expect(life.askedKeys.withLock { $0 } == ["entry_aabbccddeeff"])
     #expect(life.askedRequests.withLock { $0 } == [.stop])
-    #expect(thread.stopState(for: row.id) == .stopping)
+    #expect(thread.isStopping(row.id))
     #expect(!thread.canStop(entryID: row.id))
     #expect(thread.entries.first?.phase == .sending)
     #expect(thread.rereadsEvery == 2)
@@ -67,7 +67,7 @@ private func spokenWireEntry(
     )
     thread.adopt([stopped])
     #expect(thread.entries.first?.phase == .stopped)
-    #expect(thread.stopState(for: row.id) == nil)
+    #expect(!thread.isStopping(row.id))
     #expect(!thread.canStop(entryID: row.id))
     #expect(!thread.canStop)
 }
@@ -109,8 +109,8 @@ private func spokenWireEntry(
         .filter { $0.0 == .stop }
         .map(\.1)
     #expect(stopCalls == ["entry_112233445566"])
-    #expect(thread.stopState(for: voiceRow.id) == .stopping)
-    #expect(thread.stopState(for: typedID) == nil)
+    #expect(thread.isStopping(voiceRow.id))
+    #expect(!thread.isStopping(typedID))
     #expect(thread.canStop(entryID: typedID))
 
     // Settle the voice ask, then call stop(voiceRow.id) again: must NOT stop the still-running typed turn.
@@ -153,35 +153,173 @@ private func spokenWireEntry(
     #expect(life.askedKeys.withLock { $0 } == ["entry_abcdef123456"])
 }
 
-/// H1: Unreachable/offline stop failure never falsely confirms `.stopped`, surfaces a failure message,
-/// allows retry, and clears on reconnect once settled.
-@MainActor @Test func failedStopShowsFailureAllowsRetryAndClearsOnReconnect() async throws {
+/// Life's agent service is down, the phone is offline or Life answers nonsense: the Stop stays owed, the row never says
+/// it stopped, and Life hears it once it is back.
+@MainActor
+@Test(arguments: [
+    #"{"kind":"error","code":"agent_service_unreachable","what":"Life’s agent service is unreachable"}"#, "nonsense",
+    nil,
+])
+func aStopIsOwedUntilLifeConfirmsIt(_ answer: String?) async throws {
     let life = FakeLife()
     let thread = LifeThread(api: life)
     let running = try spokenWireEntry(41, askKey: "entry_998877665544")
     thread.adopt([running])
     let row = try #require(thread.entries.first)
-
-    life.asked = { _ in throw MCPError.unreachable }
-    await thread.stop(row.id)
-
-    #expect(thread.entries.first?.phase == .sending)
-    #expect(thread.canStop(entryID: row.id))
-    guard case .failed(let message) = thread.stopState(for: row.id) else {
-        Issue.record("Expected failed stop state")
-        return
+    life.asked = { _ in
+        guard let answer else { throw MCPError.unreachable }
+        return answer
     }
-    #expect(message.contains("Couldn’t reach"))
+    await thread.stop(row.id)
+    #expect(thread.entries.first?.phase == .sending)
+    #expect(thread.isStopping(row.id) && !thread.canStop(entryID: row.id))
 
-    // Reconnect: sendWaiting refreshes and clears failure once server reports settled.
-    let settled = try spokenWireEntry(
-        41, askKey: "entry_998877665544", answer: "Flight is on time.", answeredAt: "2026-12-24T10:00:08Z"
-    )
-    thread.refreshConversation = { [weak thread] in thread?.adopt([settled]) }
+    // Life is back: the same Stop goes again, with no tap.
+    life.asked = { _ in #"{"done":true}"# }
+    let stopped = try spokenWireEntry(
+        41, askKey: "entry_998877665544", error: "You stopped this.", answeredAt: "2026-12-24T10:00:08Z")
+    thread.refreshConversation = { [weak thread] in thread?.adopt([stopped]) }
+    try await until { thread.entries.first?.phase == .stopped }
+    #expect(!thread.isStopping(row.id))
+    #expect(life.askedRequests.withLock { $0 } == [.stop, .stop])
+    #expect(Set(life.askedKeys.withLock { $0 }) == ["entry_998877665544"])
+}
+
+private func owedStopCache() -> ReadCache {
+    ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "owed-stop-\(UUID())"))
+}
+
+/// A stopped ask whose Stop did not get through, over a relaunch: the Stop goes first, and the ask never again.
+@MainActor @Test func anOwedStopSurvivesARelaunchAndItsAskIsNeverSentAgain() async throws {
+    let cache = owedStopCache()
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.streamDropped }
+    let first = LifeThread(api: life, cache: cache)
+    let id = try #require(first.ask("Order the cake", screen: MainSessionScreen()))
+    try await until { first.live[id]?.stage == .reconnecting }
+    await first.stop(id)
+    #expect(first.entries.first?.phase == .sending && first.isStopping(id))
+    await first.savesWritten()
+
+    let back = FakeLife()
+    back.asked = { _ in #"{"done":true}"# }
+    let relaunched = LifeThread(api: back, cache: cache)
+    #expect(relaunched.isStopping(id))
+    relaunched.ask("And the candles", screen: MainSessionScreen())
+    await relaunched.sendWaiting(screen: MainSessionScreen())
+    #expect(relaunched.entries.first(where: { $0.id == id })?.phase == .stopped)
+    #expect(!relaunched.isStopping(id))
+    #expect(back.askedRequests.withLock { $0.filter { $0.words == "Order the cake" } }.isEmpty)
+    #expect(back.askedRequests.withLock { $0.filter { $0.stop == true } } == [.stop])
+}
+
+/// The ask had already ended and its record is further back than the read: asked under its key, Life says how.
+@MainActor @Test func aStopOfAnEndedAskShowsHowItEnded() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.streamDropped }
+    let thread = LifeThread(api: life)
+    let id = try #require(thread.ask("When is the train?", screen: MainSessionScreen()))
+    try await until { thread.live[id]?.stage == .reconnecting }
+    let asked = Mutex(0)
+    life.asked = { _ in
+        asked.withLock {
+            $0 += 1
+            return $0
+        } == 1 ? #"{"done":false,"ended":true,"why":"Life is not answering anything now."}"# : reply
+    }
+    await thread.stop(id)
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(!thread.isStopping(id))
+}
+
+/// An older computer says the same of an ask it never had, so the Stop stays owed until its record shows it ended.
+@MainActor @Test func anOlderComputersNoIsNoEnd() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.streamDropped }
+    let thread = LifeThread(api: life)
+    let id = try #require(thread.ask("When is the train?", screen: MainSessionScreen()))
+    try await until { thread.live[id]?.stage == .reconnecting }
+    let key = try #require(thread.entries.first?.key)
+    life.asked = { _ in #"{"done":false,"why":"Life is not answering anything now."}"# }
+    await thread.stop(id)
+    #expect(thread.isStopping(id) && thread.entries.first?.phase == .sending)
+    #expect(life.askedRequests.withLock { $0.filter { $0.stop != true }.count } == 1)
+    let ended = try spokenWireEntry(
+        8, askKey: key, words: "When is the train?", answer: "At 9.", answeredAt: "2026-12-24T10:00:08Z")
+    thread.adopt([ended])
+    #expect(thread.entries.first?.answer == "At 9." && !thread.isStopping(id))
+}
+
+/// Only a question's key is used again, so only its Stop says when; an older computer refuses that field.
+@MainActor @Test(arguments: [true, false])
+func aQuestionsStopSaysWhenAndGoesWithoutItToAnOlderComputer(isOlder: Bool) async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.streamDropped }
+    let now = Date(timeIntervalSince1970: 1_798_000_000)
+    let thread = LifeThread(api: life, now: { now })
+    let id = try #require(
+        thread.ask("Friday", screen: MainSessionScreen(), key: QuestionReply.key(entry: 7, reply: 0)))
+    try await until { thread.live[id]?.stage == .reconnecting }
+    let answers = Mutex(isOlder ? 1 : 0)
+    life.asked = { _ in
+        let isRefused = answers.withLock { left in
+            defer { left -= 1 }
+            return left > 0
+        }
+        return isRefused
+            ? #"{"kind":"error","code":"agent_service_unreachable","what":"Life’s agent service refused: 400"}"#
+            : #"{"done":true}"#
+    }
+    await thread.stop(id)
+    #expect(thread.entries.first?.phase == .stopped)
+    #expect(
+        life.askedRequests.withLock { $0.filter { $0.stop == true } }
+            == (isOlder ? [.stop(at: now), .stop] : [.stop(at: now)]))
+}
+
+/// A "Hey Life" he stopped may still come from its recording, so its wake is cancelled too: from its start for a
+/// follow-up. Life's agent service being down keeps both.
+@MainActor @Test(arguments: [nil, 6.0]) func aStoppedHeyLifeCancelsItsWakeToo(followUpAt: Double?) async throws {
+    let wake = Date(timeIntervalSince1970: 1_798_000_000)
+    let tapped = wake.addingTimeInterval(30)
+    let cache = owedStopCache()
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.streamDropped }
+    let thread = LifeThread(api: life, cache: cache, now: { tapped })
+    let start = wake.addingTimeInterval(followUpAt ?? -1)
+    let id = try #require(
+        thread.ask("Order the cake", screen: MainSessionScreen(), wakeStart: wake, speechStart: start))
+    try await until { thread.live[id]?.stage == .reconnecting }
+    life.asked = { _ in #"{"kind":"error","code":"agent_service_unreachable","what":"Unavailable"}"# }
+    await thread.stop(id)
+    #expect(thread.isStopping(id))
+    await thread.savesWritten()
+
+    let back = FakeLife()
+    back.asked = { _ in #"{"done":true}"# }
+    let relaunched = LifeThread(api: back, cache: cache, now: { tapped.addingTimeInterval(3 * 3600) })
+    await relaunched.sendWaiting(screen: MainSessionScreen())
+    #expect(
+        back.askedRequests.withLock { $0 } == [
+            .cancelWake(wake, at: tapped, speechStart: followUpAt == nil ? nil : start), .stop,
+        ])
+    #expect(relaunched.entries.first?.phase == .stopped)
+}
+
+/// "Don't send" on a "Hey Life" still waiting for a connection: it never goes, nor does its recording start it.
+@MainActor @Test func anUnsentHeyLifeLetGoCancelsItsWake() async throws {
+    let wake = Date(timeIntervalSince1970: 1_798_000_000)
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let thread = LifeThread(api: life, now: { wake.addingTimeInterval(30) })
+    let id = try #require(thread.ask("Order the cake", screen: MainSessionScreen(), wakeStart: wake, speechStart: wake))
+    try await until { thread.entries.first?.phase == .waiting }
+    life.asked = { _ in #"{"done":true}"# }
+    thread.drop(waiting: id)
+    #expect(thread.entries.first?.phase == .stopped && !thread.isStopping(id))
     await thread.sendWaiting(screen: MainSessionScreen())
-    #expect(thread.entries.first?.phase == .answered)
-    #expect(thread.entries.first?.answer == "Flight is on time.")
-    #expect(thread.stopState(for: row.id) == nil)
+    let sent = life.askedRequests.withLock { Array($0.dropFirst()) }
+    #expect(!sent.isEmpty && sent.allSatisfy { $0 == .cancelWake(wake, at: wake.addingTimeInterval(30)) })
 }
 
 /// H1: Completion racing stop — both `{done: false}` and `{done: true}` racing a live reply preserve the
@@ -204,7 +342,7 @@ private func spokenWireEntry(
     await threadA.stop(rowA.id)
     #expect(threadA.entries.first?.phase == .answered)
     #expect(threadA.entries.first?.answer == "Booked your table.")
-    #expect(threadA.stopState(for: rowA.id) == nil)
+    #expect(!threadA.isStopping(rowA.id))
 
     // Variant B: pending verified Hey Life ask receives `{done: true}` on stop, then stream delivers `.reply`.
     let lifeB = FakeLife()
@@ -229,13 +367,13 @@ private func spokenWireEntry(
     try await until { threadB.entries.first?.entry == 52 }
 
     await threadB.stop(idB)
-    #expect(threadB.stopState(for: idB) == .stopping)
+    #expect(threadB.isStopping(idB))
     #expect(threadB.entries.first?.phase == .sending)
 
     hold.finish()
     try await until { threadB.entries.first?.phase == .answered }
     #expect(threadB.entries.first?.answer == "Already booked.")
-    #expect(threadB.stopState(for: idB) == nil)
+    #expect(!threadB.isStopping(idB))
 }
 
 @MainActor @Test func spokenStopStreamCanSettleBeforeStopAcknowledgement() async throws {
@@ -265,10 +403,10 @@ private func spokenWireEntry(
     #expect(thread.asksFailed == 0)
     finishAck.finish()
     await stop.value
-    #expect(thread.stopState(for: id) == nil)
+    #expect(!thread.isStopping(id))
 }
 
-@MainActor @Test func spokenStopAcknowledgementAndStreamLossStillAllowStoredAnswer() async throws {
+@MainActor @Test func aConfirmedStopWhoseStreamIsCutStillTakesAStoredAnswer() async throws {
     let life = FakeLife()
     let (stream, hold) = AsyncStream<Void>.makeStream()
     let calls = Mutex(0)
@@ -287,26 +425,12 @@ private func spokenWireEntry(
     try await until { thread.entries.first?.entry == 72 }
     let key = try #require(thread.entries.first?.key)
     await thread.stop(id)
+    #expect(thread.isStopping(id))
     hold.finish()
-    try await until { thread.live[id]?.stage == .reconnecting || thread.entries.first?.phase == .stopped }
-    #expect(thread.stopState(for: id) == .stopping)
+    try await until { thread.entries.first?.phase == .stopped }
     await thread.sendWaiting(screen: MainSessionScreen())
-    #expect(calls.withLock { $0 } == 2)
+    #expect(life.askedRequests.withLock { $0.filter { $0.stop != true }.count } == 1)
     thread.adopt([try spokenWireEntry(72, askKey: key, answer: "On time.")])
     #expect(thread.entries.first?.answer == "On time.")
-    #expect(thread.stopState(for: id) == nil)
-}
-
-@MainActor @Test func stopConnectorErrorLeavesSpokenAskRetryable() async throws {
-    let life = FakeLife()
-    life.asked = { _ in #"{"kind":"error","code":"agent_service_unreachable","what":"Unavailable"}"# }
-    let thread = LifeThread(api: life)
-    thread.adopt([try spokenWireEntry(73, askKey: "flight")])
-    let row = try #require(thread.entries.first)
-    await thread.stop(row.id)
-    #expect(thread.canStop(entryID: row.id))
-    guard case .failed = thread.stopState(for: row.id) else {
-        Issue.record("A connector error must not acknowledge a stop")
-        return
-    }
+    #expect(!thread.isStopping(id))
 }

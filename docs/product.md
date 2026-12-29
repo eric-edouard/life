@@ -315,7 +315,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   it or it holds words, the words take their own full-width row above +, microphone and Send. After a settled Ask Life
   reply, an empty main-thread field shows the provider's predicted follow-up with a `"Space to use"` pill (one line
   unfocused, up to 4 lines stacked); typing a leading space fills the input with it. While Life answers, an
-  empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
+  empty field shows Stop; with words, Send steers the answer under way. A stopped message Life may have says
+  "Stopping…" until Life confirms it, across restarts and lost connections. One that never left stops at once, and one still
+  "Waiting for a connection" has "Don’t send" under it. Each accepted follow-up keeps its own
   bubble. Words sent from the page of a request, a matter or a person go to the thread, their bubble headed by what they
   are about (its title and state), which opens that page. One he deleted or hid is not named. What Life had said when a
   follow-up came stays above it, and what it says next comes under it, including on reload; the one activity line is under

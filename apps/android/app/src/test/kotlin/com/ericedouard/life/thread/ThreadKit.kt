@@ -54,7 +54,7 @@ internal class ThreadKit : AutoCloseable {
     val calls: MutableList<Sent> = Collections.synchronizedList(mutableListOf())
     val asks: List<Sent> get() = synchronized(calls) { calls.filter { it.isAsk } }
     /** What Life answers to a call without words: his presence, that he opened the app, Stop. */
-    var quiet: (JsonObject) -> String = { "{}" }
+    var quiet: (JsonObject) -> String = { if ("stop" in it) """{"done":true}""" else "{}" }
 
     /** One ask on the wire, spoken by the test. */
     class Ask(private val exchange: HttpExchange, private val token: String) {
@@ -109,6 +109,8 @@ internal class ThreadKit : AutoCloseable {
             field = value
             store.held = if (value) home.copy(endpoint = home.endpoint.copy(origin = "http://127.0.0.1:1", resource = "http://127.0.0.1:1/mcp")) else home
         }
+
+    fun api() = LifeAPI(MCPClient(store, actionIdleMillis = 5_000), home.pairingId)
 
     /** The app started: its models over what the phone kept. */
     fun model(scope: CoroutineScope, idleMillis: Long = 5_000): ThreadModel {

@@ -26,7 +26,8 @@ private func replyJSON(entry: Int, text: String) -> String {
             firstGate.withLock { $0 = cont }
         }
     }
-    let thread1 = LifeThread(api: life1, cache: cache)
+    let written = Date(timeIntervalSince1970: 1_798_000_000)
+    let thread1 = LifeThread(api: life1, cache: cache, now: { written })
     let firstID = try #require(thread1.ask("First question", screen: MainSessionScreen()))
     try await until { firstGate.withLock { $0 != nil } }
     let queuedID = try #require(thread1.queueAsk("Follow-up after restart", screen: MainSessionScreen()))
@@ -46,7 +47,7 @@ private func replyJSON(entry: Int, text: String) -> String {
         }
         return replyJSON(entry: n + 10, text: "Answer \(n).")
     }
-    let thread2 = LifeThread(api: life2, cache: cache)
+    let thread2 = LifeThread(api: life2, cache: cache, now: { written.addingTimeInterval(3 * 3600) })
     #expect(thread2.queuedAsks.map(\.id) == [queuedID])
     #expect(thread2.queuedAsks.first?.askKey == queuedKey)
 
@@ -68,6 +69,8 @@ private func replyJSON(entry: Int, text: String) -> String {
     #expect(words == ["First question", "Follow-up after restart"])
     #expect(keys.count == 2)
     #expect(keys[1] == queuedKey)
+    // Life hears when he wrote it, not when it left.
+    #expect(life2.askedRequests.withLock { $0.last?.wroteAt } == MainSessionRequest.instant(written))
     #expect(thread2.entries.first { $0.id == firstID }?.phase == .answered)
 
     // Launch 3: relaunching after drain must not restore or resend the queued ask.

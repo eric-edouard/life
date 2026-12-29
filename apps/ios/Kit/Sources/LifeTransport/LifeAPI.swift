@@ -129,7 +129,6 @@ public protocol LifeAPI: Sendable {
     func askLife(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
-    func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
     /// His tap on a reminder, on `target`: whether it stands, and how the reminder does. Safe to repeat.
     func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered
     /// What this phone is to ring by itself on `target`, or which rings it holds (`ask_life`'s `ringing`).
@@ -611,10 +610,6 @@ public struct MCPLifeAPI: LifeAPI {
         return try await client.call("correct_memory", MatterCorrection(correction: correction), for: target)
     }
 
-    public func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool {
-        try Self.done(await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target))
-    }
-
     public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered {
         let text = try await client.call(
             "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target)
@@ -624,11 +619,6 @@ public struct MCPLifeAPI: LifeAPI {
     public func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings {
         try PhoneRings.parsed(
             await client.call("ask_life", MainSessionRequest.ringing(ringing), answerKey: nil, for: target))
-    }
-
-    private static func done(_ text: String) throws -> Bool {
-        struct Result: Decodable { let done: Bool }
-        return try JSONDecoder().decode(Result.self, from: Data(text.utf8)).done
     }
 
     @preconcurrency

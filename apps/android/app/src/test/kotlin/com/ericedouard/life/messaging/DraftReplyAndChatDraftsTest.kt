@@ -166,17 +166,6 @@ class DraftReplyAndChatDraftsTest {
         assertEquals("Agent off", DraftReply.failure(failed))
     }
 
-    @Test fun stopActionMatchesWaitingFirstOrBehindAnother() {
-        val w = entry(id = "w", phase = ThreadEntry.Phase.Waiting)
-        val s1 = entry(id = "s1", phase = ThreadEntry.Phase.Sending, key = "k1")
-        val s2 = entry(id = "s2", phase = ThreadEntry.Phase.Sending, key = "k2")
-        val done = entry(id = "d", phase = ThreadEntry.Phase.Answered)
-        assertEquals(DraftReply.StopAction.DropWaiting("w"), DraftReply.stopAction(listOf(w, s1, s2), w))
-        assertEquals(DraftReply.StopAction.StopFirst, DraftReply.stopAction(listOf(s1, s2), s1))
-        assertEquals(DraftReply.StopAction.StopByKey("k2"), DraftReply.stopAction(listOf(s1, s2), s2))
-        assertEquals(DraftReply.StopAction.Nothing, DraftReply.stopAction(listOf(done), done))
-    }
-
     // --- Part B: ChatSends "Life's drafts on this page" ---
 
     @Test fun firstReadIsBaselineNeverSweeps() {

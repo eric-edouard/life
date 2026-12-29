@@ -631,7 +631,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         }
         AnswerNews(model, app.pages.isThreadInFront, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
         val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
-        val heyLifeStop by app.store.heyLife.stopState.collectAsStateWithLifecycle()
+        val isHeyLifeStopping by app.store.heyLife.isStopping.collectAsStateWithLifecycle()
         val bottomOverlay = when {
             heyLifeState?.showsBanner == true -> 1
             agentWork != null && agentWork.running.isNotEmpty() -> 2
@@ -651,7 +651,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 1 -> heyLifeState?.let { active ->
                     HeyLifeAskRow(
                         state = active,
-                        stopState = heyLifeStop,
+                        isStopping = isHeyLifeStopping,
                         onCancel = { app.store.heyLife.cancelAsk() },
                         onStop = { askId -> app.store.heyLife.stopAsk(askId) },
                         modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
