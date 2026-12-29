@@ -1,4 +1,4 @@
-# Agents in the top pill [REVIEWING]
+# Agents in the top pill [IMPLEMENTING]
 
 Created: 2026-12-29
 Updated: 2026-12-29
@@ -34,25 +34,40 @@ The owner finds the agents' pill over the composer distracting. It moves into th
    `activity` UI failure report. Nothing running and nothing just finished: no agent section at all.
 8. **Plugins:** the one existing plugin entry (`PluginChatSession`, a name) becomes a row in the list. A plugin that draws its own block has no
    API or user today: not built, recorded as such in the design catalog.
-9. **Refresh:** opening the pill reads agents' work at once; the existing 10 s poll goes on. Agent ticks must not redraw `RootView`
-   or the thread: only the pill reads `ReadStore<AgentWorkNow>`.
+9. **Refresh:** opening the pill reads agents' work at once. iPhone and Mac keep their 10 s poll; Android's only poll lived in the page that goes, so
+   the thread in front takes it (10 s while one runs, else 30 s). Agent ticks must not redraw `RootView`, the pill's host or the thread:
+   only the pill reads `ReadStore<AgentWorkNow>`.
 10. Pages pushed on the Life tab show no agents: the top pill lives on the thread alone, as today.
 11. **Android** keeps its place in the top bar and its panel under it; the same two rows and the same list, from the same rules.
+
+### After the plan review (b582131ee7, reshape; all blockers taken)
+
+12. **Centring:** the host places a fixed 44 pt slot on the buttons' centre and the closed pill, 36 or 44 pt, is centred in it, so the host never needs
+    to know about agents. Mac and the rail move their slot up by 4 pt, so the one-row pill stays where it is. Heights are least heights: larger text
+    grows the pill down instead of clipping.
+13. **Link:** iPhone and Mac clear the Life tab, then open the pill where it can show (the Mac hides it out of reach, with its own notice: the link
+    then only shows the thread, and nothing opens later by itself). Android holds the open state in `App`, and an open pill or running agent shows the pill
+    even before the model is known.
+14. **Leaving it:** opening the pill puts the keyboard away. A tap outside, Life's row, Escape (Mac) and Back (Android) close it.
+15. **First read failed:** the muted line and **Try again**, with the page's `shown` and `retry` reports.
+16. **Rings:** `WorkRing` gains a small size with a thinner line and no mark. `label` replaces the 20-character `pillLabel`, cut at its end by the system.
+17. **Android** gets a wider pill (up to 188 dp, 44 dp tall with two rows), a scrim, and the context share computed from the same limit as the iPhone.
+18. Gates that name what goes: `design-decisions.test.ts`, `ios-folder-references.json`, `GoldenFlowsE2ETest`.
 
 ## Checks
 
 - `AW1AgentWorkTests`, rewritten: with work, the closed pill's height equals the gear's and their centres match; its label holds "4 agents working";
   nothing stands over the composer; a tap shows Life's row, a step, "Just finished"; an agent's row opens its matter and Back returns to the
-  thread with the pill closed; the screen link opens the pill, from a pushed page too. `PH1`, `SB1`, `C24` still pass.
+  thread with the pill closed; the screen link opens the pill on a cold launch, from a pushed page and from another tab. `PH1`, `SB1`, `C24` still pass.
 - Kit: the second row's words for none, one (step, title) and many; the context share, with and without a limit.
-- Android unit tests for the same words; `LinkActionTest` for the link; pictures of the closed and open pill.
+- Android unit tests for the same words; `App` opening `ScreenLink.AgentWork` from another tab with a page pushed; pictures of the closed and open pill.
 - Pictures, light and dark, of iPhone, Duo folded, open and sideways, and Mac: none, one, three and seven agents, just finished, compacting, switching, offline,
   largest text. An independent visual reviewer sees them beside the design.
 - `grep` proves `AgentWorkPill`, `AgentWorkPage` and "Working on" (the page) are gone from code, tests, docs and the docs site.
 
 ## Milestones
 
-- [ ] Plan reviewed · P1
+- [x] Plan reviewed · P1
 - [ ] iPhone and Mac · P2
 - [ ] Android · P3
 - [ ] Docs: product, glossary, status-reads, surfaces, scroll acceptance, design catalog, docs site · P4
