@@ -205,6 +205,12 @@
       "issue": 1411
     },
     {
+      "kind": "main-session act: liveVoice",
+      "lacks": ["view"],
+      "reason": "it starts a conversation in the app in front and draws nothing in the thread; the bar is the live voice session's own",
+      "issue": 6430
+    },
+    {
       "kind": "main-session act: agent",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
