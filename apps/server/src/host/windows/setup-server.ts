@@ -554,6 +554,7 @@ async function runStreamedCommand(opts: {
   input: string | undefined;
   onMutate: (() => void) | undefined;
   reporter: SetupReporter;
+  reportingSaved?: (saved: boolean) => void;
   run: SetupRunner;
   send: (line: string) => void;
   signal: AbortSignal;
@@ -582,6 +583,7 @@ async function runStreamedCommand(opts: {
         ? await opts.aroundMove(execRun)
         : await execRun();
   } finally {
+    opts.reportingSaved?.(ended.code === 0);
     reported.end({
       ...ended,
       isAborted: opts.signal.aborted,
@@ -614,7 +616,11 @@ const createCommandStream = (opts: {
   turns: ReturnType<typeof createTurns>;
 }): ReadableStream<Uint8Array> => {
   const [command = ""] = opts.args;
-  const limit = LIMITS_MS.get(command);
+  const reportingSaved =
+    isSetupSetting(opts.args) && opts.args[2] === "reporting.setup"
+      ? opts.reporter.choosing(opts.args[3] === "true")
+      : undefined;
+  const limit = reportingSaved ? 15 * SECOND : LIMITS_MS.get(command);
   const isKept = !(
     STOPS_WITH_PAGE.has(command) || isReadOnlyCommand(opts.args)
   );
@@ -642,6 +648,7 @@ const createCommandStream = (opts: {
           ? opts.turns(command, () =>
               runStreamedCommand({
                 ...opts,
+                reportingSaved,
                 send,
                 signal:
                   limit !== undefined

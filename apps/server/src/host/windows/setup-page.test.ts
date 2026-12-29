@@ -2813,7 +2813,7 @@ test.skipIf(!browser)(
       expect(await box.isChecked()).toBe(true);
       await box.uncheck();
       expect(await box.isDisabled()).toBe(true);
-      expect(await page.locator("#go").isDisabled()).toBe(true);
+      expect(await page.locator("#go").isDisabled()).toBe(false);
       save.resolve();
       await page.locator("[data-retry-report]").waitFor();
       expect(reportWrites).toEqual(["false"]);
@@ -4394,4 +4394,41 @@ test.skipIf(!browser)(
     }
   },
   15000
+);
+
+test.skipIf(!browser)(
+  "Start advances before a delayed optional save and stays advanced after failure",
+  async () => {
+    if (!browser) return;
+    const save = Promise.withResolvers<string>();
+    const writes: string[] = [];
+    const page = await openOver(
+      browser,
+      "computer",
+      { app: { started: false } },
+      async (args) => {
+        if (args[0] === "computer")
+          return '{"capable":true,"line":"Sample PC"}\nexit: 0';
+        if (args[2] === "reporting.setup") {
+          writes.push(args[3] ?? "");
+          return save.promise;
+        }
+        return undefined;
+      }
+    );
+    try {
+      await page.locator("[data-setup-report]").check();
+      expect(writes).toEqual([]);
+      await page.locator("#go").click();
+      await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
+      expect(writes).toEqual(["true"]);
+      save.resolve("exit: 1");
+      await page.waitForLoadState("networkidle");
+      expect(await page.locator("h2.q").innerText()).toBe("Is this you?");
+    } finally {
+      save.resolve("exit: 1");
+      await page.close();
+    }
+  },
+  20_000
 );

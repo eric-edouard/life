@@ -64,7 +64,7 @@ public final class SetupProgress {
     public func read() async {
         let version = generation
         let result = await run(["settings", "setup-report", "status"])
-        guard version == generation, !isSaving, !enableAtStart else { return }
+        guard version == generation, !isSaving, !enableAtStart, !failed else { return }
         switch HelperRead.parse(SetupReportStatus.self, code: result.code, out: result.out) {
         case .success(let status):
             isOn = status == .on
@@ -86,22 +86,34 @@ public final class SetupProgress {
             failed = false
             return
         }
-        enableAtStart = false
-        generation += 1
-        isFinishing = false
-        finishingTask = nil
-        isOn = false
-        isSaving = true
-        failed = false
-        Task {
-            let result = await run(["settings", "set", "reporting.setup", String(on), "--setup"])
-            failed = result.code != 0
-            isOn = on && !failed && !paired
-            isSaving = false
-        }
+        save(false)
     }
 
-    public func retry() { set(lastRequestedOn) }
+    public func retry() {
+        guard failed, !isSaving else { return }
+        save(lastRequestedOn)
+    }
+
+    private func save(_ on: Bool) {
+        enableAtStart = false
+        generation += 1
+        let version = generation
+        isFinishing = false
+        finishingTask = nil
+        isOn = on
+        isSaving = true
+        failed = false
+        pending = Task {
+            let result = await run(["settings", "set", "reporting.setup", String(on), "--setup"])
+            guard version == generation else { return }
+            isSaving = false
+            failed = result.code != 0
+            if failed {
+                isOn = false
+                generation += 1
+            }
+        }
+    }
 
     // Keep Start ahead of the next page without making setup wait on PostHog.
     private func enqueue(_ fields: [String]) {
@@ -118,19 +130,7 @@ public final class SetupProgress {
         recordLocal(step: step.rawValue)
         // Start remains available if the optional status read hangs. A late read cannot turn sharing on.
         if step == .computer && !isReady { generation += 1 }
-        if step == .computer, enableAtStart {
-            enableAtStart = false
-            let version = generation
-            pending = Task {
-                let result = await run(["settings", "set", "reporting.setup", "true", "--setup"])
-                guard generation == version else { return }
-                if result.code != 0 {
-                    failed = true
-                    isOn = false
-                    generation += 1
-                }
-            }
-        }
+        if step == .computer, enableAtStart { save(true) }
         enqueue([step.rawValue])
     }
 

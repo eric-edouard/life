@@ -248,6 +248,8 @@ const reportMacEvent = (
  */
 export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
   const d = { ...DEFAULTS, ...deps };
+  let paused = false;
+  let choice = 0;
   let lastStep: SetupStep | undefined;
   const supervisorSaid = new Set<string>();
   // Privacy: only `setupCaptureOf`'s fixed fields and the switch's random ID, to PostHog EU (`sendToDeveloper`). Turn it off
@@ -255,11 +257,19 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
   const emit = (
     event: SetupEvent,
     fields: SetupProperties = {},
-    at = d.now()
+    at = d.now(),
+    expectedId?: string
   ): boolean => {
     try {
       const consent = SetupConsent.safeParse(d.read()).data;
-      if (!consent || d.isFinished() || at < consent[1]) return false;
+      if (
+        paused ||
+        !consent ||
+        (expectedId !== undefined && expectedId !== consent[0]) ||
+        d.isFinished() ||
+        at < consent[1]
+      )
+        return false;
       const payload = setupCaptureOf(consent[0], event, fields);
       if (payload) {
         d.send(payload);
@@ -272,8 +282,16 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
   };
   return {
     /** Called only after the setup settings writer accepted an explicit enable at Start. */
-    started(): void {
-      emit("setup_started");
+    started(expectedId?: string): void {
+      emit("setup_started", {}, d.now(), expectedId);
+    },
+    // Record arrival before Windows queues the helper behind earlier settings commands.
+    choosing(on: boolean) {
+      const mine = ++choice;
+      paused = true;
+      return (saved: boolean) => {
+        if (mine === choice && on && saved) paused = false;
+      };
     },
     /** A command started: report its silences while it runs, and its end. */
     command(args: readonly string[]) {
@@ -381,6 +399,7 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
           return;
         }
         d.write(false);
+        if (paused) return;
         const consent = SetupConsent.safeParse(stored).data;
         const payload =
           consent &&

@@ -73,6 +73,7 @@ import {
 } from "../processes/embedder-model";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
+import { createSetupReporter } from "../setup/setup-reporting";
 import { clearDisplayProbes } from "./display-probes";
 import {
   automationPartsNow,
@@ -894,6 +895,7 @@ async function changePartsOf(
     await setAutoAdd(on, allowedBy);
   }
   let saved = current;
+  let startedSetup: string | undefined;
   if (inFile.length > 0 || acceptsRetention !== undefined) {
     try {
       setSettings((now) => {
@@ -901,6 +903,15 @@ async function changePartsOf(
         if (confirmed?.initialReporting && !reportingUnanswered(now))
           throw alreadyAnswered;
         const next = nextOf(now);
+        // Only the writer that created this consent can announce Start.
+        if (
+          from === "setup" &&
+          !Array.isArray(now.reporting?.setup) &&
+          isObject(next.reporting) &&
+          Array.isArray(next.reporting.setup)
+        ) {
+          startedSetup = next.reporting.setup[0];
+        }
         if (
           typeof next.engine === "string" &&
           inFile.some(({ def }) => def.key === "engine")
@@ -954,6 +965,7 @@ async function changePartsOf(
       await putLedgerBack(inLedger, error);
       throw refusalOfZod(error);
     }
+    if (startedSetup) createSetupReporter().started(startedSetup);
     saved = settings();
     if (inFile.some(({ def }) => def.key === "updateChecks")) {
       writeUpdateChecksPolicy(saved.updateChecks !== false);

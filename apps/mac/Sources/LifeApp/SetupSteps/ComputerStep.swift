@@ -10,7 +10,7 @@ struct ComputerStep: View {
     var body: some View {
         let progress = setup.host.progress
         SetupPage(
-            setup: setup, answer: setup.moveOffer == nil ? setup.computerAnswer : nil, isAnswerOn: !progress.isSaving,
+            setup: setup, answer: setup.moveOffer == nil ? setup.computerAnswer : nil, isAnswerOn: true,
             act: {
                 progress.reached(.computer)
                 setup.begin()
@@ -31,9 +31,11 @@ struct ComputerStep: View {
                     )
                     if progress.failed {
                         HStack(spacing: Brand.Spacing.s) {
-                            Text("Life couldn’t save this choice. Sharing is paused.")
-                                .font(Brand.sans(Brand.TextSize.line))
-                                .foregroundStyle(Brand.flag)
+                            Text(
+                                "Sharing is paused here. Life couldn’t confirm the save. Check again after restarting."
+                            )
+                            .font(Brand.sans(Brand.TextSize.line))
+                            .foregroundStyle(Brand.flag)
                             Chip(words: progress.lastRequestedOn ? "Turn on" : "Turn off", small: true) {
                                 progress.retry()
                             }
@@ -100,7 +102,6 @@ struct MoveChoices: View {
                 }
             }
             .buttonStyle(.plain)
-            .disabled(setup.host.progress.isSaving)
             Button {
                 setup.openMove(mode: .arrive, folder: existing.folder)
             } label: {

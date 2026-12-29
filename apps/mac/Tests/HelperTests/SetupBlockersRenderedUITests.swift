@@ -45,7 +45,7 @@ internal struct SetupBlockersRenderedUITests {
         helper.refuses = true
         progress.set(false)
         await page.settle { progress.failed }
-        #expect(page.button("Turn off") != nil && page.says("Sharing is paused."))
+        #expect(page.button("Turn off") != nil && page.says("Sharing is paused here."))
         #expect(!progress.isOn && page.says(disclosure))
         #expect(page.setupSharing == progress.isOn)
         try await page.captureSwitch("mac-1-turn-off-failed")

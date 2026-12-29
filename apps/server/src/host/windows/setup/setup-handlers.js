@@ -7,7 +7,7 @@ import {
   isAgentRows,
   isAgentStep,
 } from "./setup-agents.js";
-import { reportStep } from "./setup-run.js";
+import { reportStep, runCommand, stopQueuedReports } from "./setup-run.js";
 import {
   enterPair,
   hasEnabledSources,
@@ -59,6 +59,8 @@ import {
  *   phone: string,
  *   picked: Record<string, boolean>,
  *   qrFailed?: boolean,
+ *   reportFailed: boolean,
+ *   reportSaving: boolean,
  *   reportWanted?: boolean | null,
  *   returnStep: string,
  *   rowWhy: Record<string, string | undefined>,
@@ -654,18 +656,38 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {boolean} wanted */
   function saveReporting(wanted) {
+    if (S.reportSaving) return;
     S.reportWanted = wanted;
-    if (wanted) {
-      // Keep a new opt-in local until Start. A reload before then grants nothing.
-      S.saveWhy = "";
-      draw();
-      return;
+    S.reportFailed = false;
+    if (!wanted) void writeReporting(false);
+    else draw();
+  }
+
+  // This bounded write belongs to setup, not the page Start is leaving.
+  /** @param {boolean} on */
+  async function writeReporting(on) {
+    if (S.reportSaving) return;
+    stopQueuedReports();
+    S.reportSaving = true;
+    draw();
+    try {
+      const result = await runCommand(
+        ["settings", "set", "reporting.setup", String(on), "--setup"],
+        undefined,
+        () => {},
+        AbortSignal.timeout(20000)
+      );
+      S.reportFailed = result.code !== 0;
+    } catch {
+      S.reportFailed = true;
+    } finally {
+      S.reportSaving = false;
     }
-    void busy("Saving…", async () => {
-      if (await actions.writeSetting("reporting.setup", wanted)) {
-        S.reportWanted = null;
-      }
-    });
+    if (on && !S.reportFailed) {
+      S.reportWanted = null;
+      reportStep("computer", true);
+    }
+    if (stepNow() === "computer") draw();
   }
 
   /** @param {DOMStringMap} data
@@ -687,12 +709,7 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.retryReport !== undefined) {
-      const wanted =
-        typeof S.reportWanted === "boolean"
-          ? S.reportWanted
-          : Boolean(S.settings.reporting?.setup);
-      if (wanted) startComputer();
-      else saveReporting(false);
+      void writeReporting(S.reportWanted === true);
       return;
     }
     if (data.retryWeb !== undefined) {
@@ -762,18 +779,10 @@ export function createSetupHandlers(rawCtx) {
   }
 
   function startComputer() {
-    if (S.reportWanted === true) {
-      void busy("Saving…", async () => {
-        if (await actions.writeSetting("reporting.setup", true)) {
-          S.reportWanted = null;
-          reportStep("computer", true);
-          go(1);
-        }
-      });
-      return;
-    }
-    if (S.reportWanted !== false && Boolean(S.settings.reporting?.setup)) {
-      reportStep("computer", true);
+    if (!S.reportSaving && !S.reportFailed) {
+      if (S.reportWanted === true) void writeReporting(true);
+      else if (S.reportWanted !== false && Boolean(S.settings.reporting?.setup))
+        reportStep("computer", true);
     }
     go(1);
   }

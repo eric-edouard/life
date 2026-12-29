@@ -126,6 +126,8 @@ export const S = {
   recoveringKey: false,
   recoveryReturn: "",
   reportWanted: null,
+  reportSaving: false,
+  reportFailed: false,
   returnStep: "",
   sawPendingKey: false,
   setupCursor: null,
