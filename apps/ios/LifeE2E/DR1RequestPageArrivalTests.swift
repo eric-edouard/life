@@ -10,15 +10,22 @@ import XCTest
         ProcessInfo.processInfo.environment["DR1_OUT_DIR"].map { URL(filePath: $0) }
     }
 
+    private var isLight: Bool { ProcessInfo.processInfo.environment["DR1_APPEARANCE"] == "light" }
+    private var launchExtraArgs: [String] {
+        ["-e2eKeepAnimations", "YES", "-appearance", isLight ? "Light" : "Dark"]
+    }
+
     override internal func tearDown() async throws {
         XCUIDevice.shared.orientation = .portrait
+        XCUIDevice.shared.appearance = .dark
         try await super.tearDown()
     }
 
     internal func testShortAndLongRequestPageArrival() {
         XCUIDevice.shared.orientation = .portrait
+        XCUIDevice.shared.appearance = isLight ? .light : .dark
         // 1. Short request: opens at top, stays at top after 2 s, no Draft ready pill, normal gap above composer.
-        launch("DR1", open: "life://open?ref=\(shortRef)", extraArguments: ["-e2eKeepAnimations", "YES"])
+        launch("DR1", open: "life://open?ref=\(shortRef)", extraArguments: launchExtraArgs)
         let shortTitle = text("Reply to Nora about firewood")
         appears(shortTitle, "short request title")
         let shortY0 = shortTitle.frame.minY
@@ -46,6 +53,9 @@ import XCTest
         }
 
         // Keyboard up in composer
+        if !captureOnly {
+            XCTAssertTrue(composer.exists, "composer must exist on short request")
+        }
         if composer.exists {
             composer.tap()
             Thread.sleep(forTimeInterval: 0.8)
@@ -66,12 +76,15 @@ import XCTest
         let shortAfterRotate = shortTitle.frame.minY
         print("[DR1] ROTATE portraitY=\(fmt(shortAfterRotate))")
         saveShot("short-after-rotate")
+        if !captureOnly {
+            XCTAssertEqual(shortAfterRotate, shortY0, accuracy: 2, "rotation returns to the same scroll place")
+        }
 
         app.terminate()
 
         // 2. Long request: opens at top, stays at top after 2 s (no auto-reveal), pill appears when draft is below fold,
         //    goes as soon as draft's first line enters view, and tapping pill jumps to draft.
-        launch("DR1", open: "life://open?ref=\(longRef)", extraArguments: ["-e2eKeepAnimations", "YES"])
+        launch("DR1", open: "life://open?ref=\(longRef)", extraArguments: launchExtraArgs)
         let longTitle = text("Reply to Sam about the ferry")
         appears(longTitle, "long request title")
         let longY0 = longTitle.frame.minY
@@ -89,7 +102,17 @@ import XCTest
             XCTAssertTrue(longPillOnArrival, "Draft ready pill shows when draft is below the fold")
         }
 
-        // Tap pill if present -> jumps to draft and pill disappears
+        // Landscape two-pane check on long request, then back to portrait before tapping pill
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1.0)
+        saveShot("long-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 1.0)
+
+        // Tap pill -> jumps to draft and pill disappears
+        if !captureOnly {
+            XCTAssertTrue(pill.exists && pill.isHittable, "Draft ready pill must exist and be hittable")
+        }
         if pill.exists && pill.isHittable {
             pill.tap()
             Thread.sleep(forTimeInterval: 1.0)
