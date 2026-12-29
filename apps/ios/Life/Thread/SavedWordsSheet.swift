@@ -52,7 +52,13 @@ struct SavedWordsSheet: View {
         }
         .fittedSheet()
         .interactiveDismissDisabled(removal?.phase == .removing)
-        .task { await removal?.read() }
+        .task {
+            await removal?.read()
+            if ProcessInfo.processInfo.arguments.contains("-e2eShoot"), let removal {
+                try? await Task.sleep(for: .seconds(1))
+                ask(removal)
+            }
+        }
         .onDisappear { isShown = false }
     }
 

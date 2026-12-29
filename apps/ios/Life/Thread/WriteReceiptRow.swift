@@ -43,6 +43,14 @@ struct WriteReceiptRow: View {
                 }
                 if hiddenCount > 0 { toggle }
             }
+            .task {
+                guard ProcessInfo.processInfo.arguments.contains("-e2eShoot"),
+                    let saved = receipt.rows.first(where: { $0.savedWords != nil && $0.title.contains("window") }),
+                    let destination = saved.destination
+                else { return }
+                try? await Task.sleep(for: .seconds(3))
+                open(destination)
+            }
         }
     }
 
