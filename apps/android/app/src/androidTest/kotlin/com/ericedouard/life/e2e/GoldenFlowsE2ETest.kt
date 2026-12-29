@@ -397,8 +397,9 @@ class GoldenFlowsE2ETest {
             launch(life = life)
             see("2 agents working")
             val workPill = find(By.desc("2 agents working"), "agent work pill")
-            val stripTopY = workPill.visibleBounds.top - (workPill.visibleBounds.height() * 2)
-            val stripBottomY = workPill.visibleBounds.bottom + 24
+            val workBounds = workPill.visibleBounds
+            val stripTopY = workBounds.top - 24
+            val stripBottomY = workBounds.bottom + 12
 
             // Scroll up until the call card's "No answer" button stands in the bottom pill strip.
             val cx = device.displayWidth / 2

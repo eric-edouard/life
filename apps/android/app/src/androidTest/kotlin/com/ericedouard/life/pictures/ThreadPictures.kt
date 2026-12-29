@@ -285,8 +285,9 @@ class ThreadPictures : Pictures() {
         )
         val workPill = ui.findObject(androidx.test.uiautomator.By.desc("2 agents working"))
             ?: error("agent work pill not found")
-        val stripTopY = workPill.visibleBounds.top - (workPill.visibleBounds.height() * 2)
-        val stripBottomY = workPill.visibleBounds.bottom + 24
+        val workBounds = workPill.visibleBounds
+        val stripTopY = workBounds.top - 24
+        val stripBottomY = workBounds.bottom + 12
         val cx = ui.displayWidth / 2
         val h = ui.displayHeight
         repeat(18) {
