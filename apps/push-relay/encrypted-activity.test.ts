@@ -11,7 +11,7 @@ import { LifeActivityPush, LifeActivityState, RelayPush } from "./push";
 
 function reportMeasurement(values: Record<string, unknown>) {
   if (process.env.LIFE_ACTIVITY_MEASURE === "1") {
-    process.stdout.write(JSON.stringify(values) + "\n");
+    process.stdout.write(`${JSON.stringify(values)}\n`);
   }
 }
 
