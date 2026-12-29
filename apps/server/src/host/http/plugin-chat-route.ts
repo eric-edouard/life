@@ -71,7 +71,7 @@ export function pluginChatRoutes() {
     .get(PLUGIN_CHAT_PATH, requireOwnersApp, (c) => forward(c, "state"))
     .get("/plugin-chat/stream", requireOwnersApp, (c) => forward(c, "stream"))
     .get("/plugin-chat/files/:id", requireOwnersApp, (c) =>
-      forward(c, "file", `&id=${encodeURIComponent(c.req.param("id"))}`)
+      forward(c, "file", `&id=${encodeURIComponent(c.req.param("id") ?? "")}`)
     )
     .post(
       "/plugin-chat/send",
