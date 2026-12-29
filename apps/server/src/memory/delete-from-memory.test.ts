@@ -41,7 +41,12 @@ import {
 } from "./matters/matter-index-reads";
 import { appendMatterEvent } from "./matters/matter-writer";
 import { submitOwnerRequest } from "./needs-owner/submit-owner-request";
-import { OWNER_REQUESTS } from "./owner-requests/submitted-request-events";
+import { FACE_ID_INLINE } from "./owner-requests/owner-request-delivery";
+import { recordDelivered } from "./owner-requests/record-delivered";
+import {
+  OWNER_REQUESTS,
+  SubmittedRequestEvent,
+} from "./owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "./owner-requests/submitted-requests";
 import {
   projectSituationPath,
@@ -390,6 +395,57 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
       },
       now
     );
+    recordDelivered(
+      waCard.id,
+      { rules: [FACE_ID_INLINE], until: deadline, verdict: "hold" },
+      now
+    );
+    const reply = (agent: string, onMessage: string) => {
+      const draft = {
+        channel: "whatsapp",
+        onMessage,
+        text: "Yes",
+        to: "Test group",
+        styleDigest: "none",
+      };
+      return submitOwnerRequest(
+        "agent_service",
+        {
+          agent,
+          ask: "Reply",
+          context: "No links.",
+          deadline,
+          draft,
+          options: [
+            { id: "send", label: "Send", outgoing: true },
+            { id: "skip", label: "Skip" },
+          ],
+          question: "Send the reply?",
+          title: "Test reply",
+        },
+        now,
+        () => Promise.resolve({ ...draft, chat: "chat-wa" })
+      );
+    };
+    const sent = await reply("agt_0a0a", "m2");
+    const line = {
+      at: now.toISOString(),
+      id: sent.id,
+      schemaVersion: 3 as const,
+    };
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      { ...line, kind: "answered", options: ["send"], via: "connector" },
+      { ...line, kind: "sent", eventId: "out-1" },
+    ]);
+    await reply("agt_0b0b", "m1");
+    const waiting = await reply("agt_0c0c", "m2");
+    const state = (id: string) =>
+      agentQuestionsNow(now).find((d) => d.id === id)?.state;
+    expect([state(waCard.id), state(waiting.id), state(sent.id)]).toEqual([
+      "held",
+      "waiting",
+      "answered",
+    ]);
     const imCard = await submitOwnerRequest(
       "agent-a",
       {
@@ -453,7 +509,9 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     // Middle message "m2" resolves ONLY WhatsApp's unit, fact, and card — NEVER iMessage's.
     expect(preview.reaches.units).toEqual([waUnitId]);
     expect(preview.reaches.facts).toEqual([waObs.id]);
-    expect(preview.reaches.cards).toEqual([waCard.id]);
+    expect(preview.reaches.cards.toSorted()).toEqual(
+      [waCard.id, waiting.id].sort()
+    );
     expect(preview.copies).toEqual([linked]);
 
     // Hold .nightly.lock while TWO concurrent confirms race: both succeed, only ONE deleted line is written,
@@ -486,9 +544,11 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
         (c) => c.kind === "deleted" && c.refs.includes(linked.id)
       )
     ).toBe(true);
-    expect(agentQuestionsNow(now).find((d) => d.id === waCard.id)?.state).toBe(
-      "withdrawn"
-    );
+    expect([state(waCard.id), state(waiting.id), state(sent.id)]).toEqual([
+      "withdrawn",
+      "withdrawn",
+      "answered",
+    ]);
     expect(agentQuestionsNow(now).find((d) => d.id === imCard.id)?.state).toBe(
       "open"
     );

@@ -146,6 +146,7 @@ export type { CardStep } from "./draft-send-parts";
 export { FRESHEN_MS, STEP, isAsStamped } from "./draft-send-parts";
 export type { HeldNow } from "./send-outcome";
 export {
+  DELETED_HELD,
   LIVE_VOICE_HELD,
   PARTLY_UNCONFIRMED,
   TURNED_AWAY,
