@@ -53,6 +53,7 @@ import { readAppleNotes } from "@life/server/src/sources/notes/notes";
 import {
   readEndedPhoneCalls,
   readPhone,
+  readPhoneCallAt,
   readPhoneCallsWith,
 } from "@life/server/src/sources/phone/phone";
 import { readPhotos } from "@life/server/src/sources/photos/photos";
@@ -226,6 +227,7 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "notes.read": {},
   "phone.callsWith": {},
+  "phone.messageAt": {},
   "phone.read": {},
   "phone.readEnded": {},
   "photos.read": {},
@@ -394,6 +396,9 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
         contacts: new Map(),
         dir: archive,
       });
+    },
+    "phone.messageAt": () => {
+      readPhoneCallAt("phone:+33000000000/c1", archive);
     },
     "phone.read": () => {
       readPhone(SINCE, BEFORE, { contacts: new Map(), dir: archive });
