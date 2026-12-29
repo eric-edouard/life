@@ -132,7 +132,7 @@ struct SettingsHome: View {
                 title: "Set up your phone", detail: left == 1 ? "1 thing left" : "\(left) things left",
                 id: "settings.phoneSetup"
             ) {
-                door.closeAll()
+                door.closeAll(in: door.selectedTab)
                 onboarding.reopen()
             }
             .settingsCard("Set up your phone", id: "settings.phoneSetup.card")

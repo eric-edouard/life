@@ -8,7 +8,7 @@ struct SetupWalkTests {
     /// Everything done, here and on the computer: each test undoes one thing.
     private static let ids = [
         "power", "backup", "how_far_back", "agents", "google", "pendant", "transcription", "owner_voice",
-        "messaging",
+        "messaging", "health", "notifications", "location",
     ]
     private static let phone = ["health": true, "notifications": true, "location": true, "interview": true]
 
@@ -51,6 +51,9 @@ struct SetupWalkTests {
         facts["health"] = false
         facts["location"] = nil
         #expect(try walk(steps(), phone: facts).phoneLeft == [.health])
+        let declined = try walk(steps(["health": .skipped]), phone: facts)
+        #expect(declined.phoneLeft.isEmpty)
+        #expect(declined.next(after: nil, later: []) == nil)
     }
 
     @Test func nothingDoneAtTheComputerIsAskedAgain() throws {

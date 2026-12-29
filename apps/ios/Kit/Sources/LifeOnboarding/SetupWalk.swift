@@ -134,7 +134,7 @@ public struct SetupWalk: Equatable, Sendable {
     private func onPhone(_ id: String) -> Standing {
         switch phone[id] {
         case true: .lit
-        case false: .open
+        case false: step(id)?.state == .skipped ? .skipped : .open
         case nil: .absent
         }
     }

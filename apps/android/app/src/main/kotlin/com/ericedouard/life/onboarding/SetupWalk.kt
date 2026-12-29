@@ -114,7 +114,7 @@ data class SetupWalk(
 
     private fun onPhone(id: String): Standing = when (phone[id]) {
         true -> Standing.Lit
-        false -> Standing.Open
+        false -> if (step(id)?.state == ListedSetupStep.State.Skipped) Standing.Skipped else Standing.Open
         null -> Standing.Absent
     }
 
