@@ -384,7 +384,7 @@ The phone can approve an update on both platforms, and it then runs under recove
 
 A helper Mac (a second Mac that only collects for the host) runs the same `Life.app` and follows its host by itself.
 
-- The host names its public version (`x.y.0`, also while it runs a promoted `x.y.z`), and whether its update checks are on, in its answer to each heartbeat. The helper installs exactly that version, never a newer one, from that release's own `appcast.xml`: keep that file on every published release.
+- The host names the version of the Mac app in the public feed (a promoted `x.y.z` carries the one of the day it was built), and whether its update checks are on, in its answer to each heartbeat. The helper installs exactly that version, never a newer one, from that release's own `appcast.xml`: keep that file on every published release.
 - It acts only on an answer under 15 minutes old from its own pairing, asked again right before it installs. Sparkle still verifies the signature and refuses older versions.
 - The collector keeps running through the swap. Life restarts it when it opens again.
 - The phone shows "Needs a click there" when macOS would ask for a password, the build has no updater, or three tries failed.

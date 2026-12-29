@@ -320,7 +320,7 @@ mac_feed() {
   cd $REPO && timeout -k 5 60 git fetch -q origin 2>/dev/null || return 0
   HEAD=$(git rev-parse origin/production) || return 0
   # Shorter than the phone lane waits for this lock.
-  out=$(child feed timeout -k 30 9m bun scripts/release/mac-feed.ts $HEAD 2>&1 | mask) || rc=$?
+  out=$(child feed timeout -k 30 8m bun scripts/release/mac-feed.ts $HEAD 2>&1 | mask) || rc=$?
   [[ $out == *"OFFERED "* ]] && say "mac offered ${out##*OFFERED }"
   # 3: that version failed three times (it tries again every 6 hours). Anything else goes again by itself.
   (( rc == 3 )) || return 0

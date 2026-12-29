@@ -48,6 +48,7 @@ jobs:
       previous: ${{ steps.platforms.outputs.previous }}
       mac: ${{ steps.platforms.outputs.mac }}
       windows: ${{ steps.platforms.outputs.windows }}
+      public_mac: ${{ steps.platforms.outputs.public_mac }}
       android: ${{ steps.reuse.outputs.android }}
       notes_sha256: ${{ steps.notes.outputs.notes_sha256 }}
       mac_source: ${{ steps.reuse.outputs.mac_source }}
@@ -185,6 +186,7 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       LIFE_VERSION: ${{ needs.prepare.outputs.version }}
+      LIFE_PUBLIC_MAC_VERSION: ${{ needs.prepare.outputs.public_mac }}
       GOTOOLCHAIN: local
     timeout-minutes: 120
     steps:

@@ -103,6 +103,18 @@ describe("mac-feed", () => {
     expect(
       feedStepOf(facts({ runs: [failed(1), failed(2), failed(3)] }))
     ).toEqual({ do: "give-up" });
+    // Given up on: six hours later the old failures no longer count, so a new build is asked for.
+    const gaveUp = tried({ failedAt: NOW - 7 * HOUR, failures: 3 });
+    const old = [1, 2, 3].map((id) => ({
+      ...failed(id),
+      createdAt: new Date(NOW - 8 * HOUR).toISOString(),
+    }));
+    expect(feedStepOf(facts({ runs: old, tried: gaveUp }))).toEqual({
+      do: "ask",
+    });
+    expect(
+      feedStepOf(facts({ runs: [failed(4), ...old], tried: gaveUp }))
+    ).toEqual({ do: "ask" });
   });
 
   it("changes where the archive comes from and never its signature", () => {

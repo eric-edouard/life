@@ -22,6 +22,7 @@ import type { Run } from "./check-mac-update";
 import { checkUpdate, readInfo, unpack } from "./check-mac-update";
 import { embedAppcastReleaseNotes } from "./embed-release-notes";
 import { VOICE_SUPPORT_DIR } from "./ota-signing";
+import { appcastVersionOf } from "./release-platforms";
 
 // The owner's own Mac is offered each promoted version without a public release (his ruling of 29 Dec 2026). One step per
 // call, from release-main.sh's computer lane: ask release.yml for production's newest promoted version, signed and
@@ -134,9 +135,12 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   if (built) {
     return { do: "take", run: built.databaseId };
   }
-  if (
-    runs.filter((run) => run.conclusion !== "success").length >= MAX_FAILURES
-  ) {
+  // Builds that failed before the last time it gave up no longer count: it asks for new ones.
+  const failed = runs.filter(
+    (run) =>
+      run.conclusion !== "success" && Date.parse(run.createdAt) > tried.failedAt
+  );
+  if (failed.length >= MAX_FAILURES) {
     return { do: "give-up" };
   }
   return { do: now - tried.askedAt < LISTED_WITHIN ? "wait" : "ask" };
@@ -163,8 +167,7 @@ export const feedEntryOf = (
 };
 
 const offeredVersionOf = (appcast: string) =>
-  /<sparkle:version>(\d+\.\d+\.\d+)<\/sparkle:version>/u.exec(appcast)?.[1] ??
-  "0.0.0";
+  appcastVersionOf(appcast) ?? "0.0.0";
 
 const lines = (text: string) => text.split("\n").filter((line) => line !== "");
 
@@ -376,7 +379,7 @@ if (import.meta.main) {
         installed: INSTALLED,
         now: Date.now,
         origin,
-        run: (cmd) => execOk(cmd, { timeout: 8 * MIN }),
+        run: (cmd) => execOk(cmd, { timeout: 7 * MIN }),
         updateDir: UPDATE_DIR,
       },
       commit
