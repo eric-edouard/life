@@ -339,7 +339,7 @@ const WATCH_JOB_DEFINITIONS: {
     every: 10 * SECOND,
     isOn: () =>
       hostPlatform.keepsVoice === "launchd" &&
-      hostPlatform.launchd.mayChangeJobsOf(),
+      hostPlatform.launchd.mayChangeJobs(),
     isQuietWhileFailing: true,
     name: "watch.bridges",
     run: async () => {

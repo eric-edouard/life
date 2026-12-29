@@ -444,8 +444,8 @@ module still need a reachable HTTPS origin. In a build configured with a release
 idle (`host/windows/update.ts`).
 
 The messaging bridges and their homeserver are one background job on a Mac, which outlives Life; a
-watcher job (`watch.bridges`) loads it again within seconds when launchd no longer has it. Only Life.app, or a command run on
-the app's own `LIFE_STATE_DIR`, may start, stop or replace this Mac's jobs: a test never can (`host/platform/launchd-mac.ts`). On Windows the supervisor
+watcher job (`watch.bridges`) loads it again within seconds when launchd no longer has it. Only Life.app's helper may start,
+stop or replace this Mac's jobs, never a test or a checkout's command (`host/platform/launchd-mac.ts`). On Windows the supervisor
 keeps the [bridge runner](glossary.md) (`life bridge run`) instead, so they stop with Life. The runner puts itself in a
 job object of its own: killed alone, it takes its programs with it and never leaves a second set. Windows won't replace a running
 program, so the runner copies each packaged bridge before it starts any. Whoever changes a bridge asks for a restart with

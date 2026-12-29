@@ -557,20 +557,6 @@ export async function readVoiceFingerprint(
 
 const jobOf = (child: VoiceChild) => `voice-${child}`;
 
-/** `act` on voice's live launchd jobs, from Life.app's helper alone: a checkout (a test run included) would write jobs that run `bun voice`, which never starts. */
-export const fromHelperOnly =
-  <A extends unknown[]>(
-    act: (...args: A) => Promise<void>,
-    isHelper = IS_COMPILED_HELPER
-  ) =>
-  (...args: A): Promise<void> =>
-    isHelper
-      ? act(...args)
-      : Promise.reject(
-          new Error("voice's jobs change only from Life.app's helper")
-        );
-const keepVoiceJob = fromHelperOnly(keepRunning);
-const stopVoiceJob = fromHelperOnly(stopRunning);
 /**
  * What launchd runs for `child`: this helper with Life's paths (no secret), its build and the digest of its launch, so
  * the plist changes when, and only when, a new build or what the child would run with does.
@@ -599,7 +585,7 @@ export const jobArgsOf = (
  */
 async function prepareVoiceStart(
   at = voicePathsHere(),
-  o = { keep: keepVoiceJob, loaded: isLoaded, stop: stopVoiceJob }
+  o = { keep: keepRunning, loaded: isLoaded, stop: stopRunning }
 ): Promise<Partial<Record<VoiceChild, string>>> {
   await removeRetiredVoiceJob(o.stop);
   if (
@@ -658,7 +644,7 @@ export const hasVoiceJobs = () =>
  * fails is logged and tried again at the next start, never in voice's way.
  */
 export async function removeRetiredVoiceJob(
-  stop = stopVoiceJob,
+  stop = stopRunning,
   folder = dirname(SECRETS.voiceSecrets)
 ) {
   try {
@@ -675,10 +661,10 @@ export async function removeRetiredVoiceJob(
 
 /** Drop the server's launch grant without stopping the local speech services. */
 export const stopVoiceServer = (): Promise<void> =>
-  stopVoiceJob(jobOf("server"));
+  stopRunning(jobOf("server"));
 
 /** Every child's job stopped and removed (nothing on Windows, where no job exists). */
-export async function voiceStop(stop = stopVoiceJob) {
+export async function voiceStop(stop = stopRunning) {
   await removeRetiredVoiceJob(stop);
   for (const child of VOICE_CHILDREN) {
     await stop(jobOf(child));

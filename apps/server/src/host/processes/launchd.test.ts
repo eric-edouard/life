@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   isUnloaded,
   MAC_JOBS,
-  mayChangeJobsOf,
+  mayChangeJobs,
   onLiveJobs,
   plistOf,
   reloadJob,
@@ -104,37 +106,52 @@ test("launchd-stop-unknown: a look at launchd that times out or never ran is no 
   expect(looks).toEqual([]);
 });
 
-// 29 Dec 2026: a test file run in a checkout stopped the live bridges, and his WhatsApp Send was refused.
-test("live-jobs-stopped-by-a-test: only Life.app's helper, or a command on the app's own state, changes the real jobs", async () => {
-  const checkout = { isHelper: false, isLiveState: false, isTest: false };
-  const cases = [
-    { may: true, who: { ...checkout, isHelper: true } },
-    { may: true, who: { ...checkout, isLiveState: true } },
-    { may: false, who: checkout },
-    { may: false, who: { ...checkout, isTest: true } },
-    { may: false, who: { ...checkout, isLiveState: true, isTest: true } },
-  ];
-  for (const { may, who } of cases) {
-    const acted: string[] = [];
-    const act = onLiveJobs(
-      (job: string) => {
-        acted.push(job);
-        return Promise.resolve();
-      },
-      () => mayChangeJobsOf(who)
+// 22 Dec 2026: a test run from a checkout rewrote voice's live jobs, 17 minutes with no voice server. 29 Dec 2026: another
+// stopped the live bridges, and his WhatsApp Send was refused.
+test("live-jobs-stopped-by-a-test: only Life.app's helper changes the real jobs", async () => {
+  const acted: string[] = [];
+  const act = (job: string) => {
+    acted.push(job);
+    return Promise.resolve();
+  };
+  await expect(onLiveJobs(act, () => false)("bridges")).rejects.toThrow(
+    /would change the Life running on this Mac/
+  );
+  expect(acted).toEqual([]);
+  await onLiveJobs(act, () => true)("bridges");
+  expect(acted).toEqual(["bridges"]);
+  // This very run is no helper: refused by default.
+  expect(mayChangeJobs()).toBe(false);
+});
+
+test("live-jobs-stopped-by-a-test: a checkout's command is refused on the app's own state too", () => {
+  const home = mkdtempSync(join(tmpdir(), "life-guard-"));
+  const state = join(home, "Library", "Application Support", "Life", "state");
+  try {
+    const { stderr, stdout } = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `const { MAC_JOBS } = await import(${JSON.stringify(join(import.meta.dir, "../platform/launchd-mac.ts"))});
+        await MAC_JOBS.stopRunning("made-up-guard-check").then(() => console.log("stopped"), (e) => console.log(e.message));`,
+      ],
+      {
+        // Neither a test nor the live state: a home of its own, and a job that exists nowhere.
+        env: {
+          HOME: home,
+          LIFE_OWNER_DATA_DIR: join(home, "data"),
+          LIFE_STATE_DIR: state,
+          PATH: process.env.PATH,
+        },
+        timeout: 20_000,
+      }
     );
-    const isRefused = await act("bridges").then(
-      () => false,
-      () => true
+    expect(`${stdout.toString()}${stderr.toString()}`).toContain(
+      "this would change the Life running on this Mac"
     );
-    expect({ acted, isRefused, who }).toEqual({
-      acted: may ? ["bridges"] : [],
-      isRefused: !may,
-      who,
-    });
+  } finally {
+    rmSync(home, { force: true, recursive: true });
   }
-  // This very run is a test: refused by default.
-  expect(mayChangeJobsOf()).toBe(false);
 });
 
 test("live-jobs-stopped-by-a-test: the jobs every caller uses are guarded, before a plist is written", async () => {

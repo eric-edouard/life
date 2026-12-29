@@ -16,7 +16,15 @@ import { addSub } from "./cli-output";
 
 async function recordAndHeal(c: PortalJoinChange): Promise<number> {
   console.log(JSON.stringify(recordPortalJoinProof(c)));
-  await healBridges();
+  try {
+    await healBridges();
+  } catch (error) {
+    // Recorded all the same, so joins follow it at once: only the bridges are still to take it.
+    process.stderr.write(
+      `Recorded. The bridges take it at their next daily restart: ${error instanceof Error ? error.message : String(error)}\n`
+    );
+    return 1;
+  }
   return 0;
 }
 
