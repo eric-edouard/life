@@ -262,8 +262,7 @@ struct ThreadView: View, Equatable {
                     ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                     .modifier(SentBubbleArrival(isNew: isNew))
                     if isLastOwnerBubble {
-                        Color.clear.frame(height: 0)
-                            .alignmentGuide(.sentBubbleEnd) { $0[.bottom] }
+                        SentBubbleEndAnchor()
                     }
                 }
             }

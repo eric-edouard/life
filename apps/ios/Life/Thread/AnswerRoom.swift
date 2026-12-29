@@ -12,6 +12,19 @@ extension VerticalAlignment {
     static let sentBubbleEnd = VerticalAlignment(SentBubbleEndAlignment.self)
 }
 
+/// Zero-height marker placed at the bottom of the last owner bubble so `.sentBubbleEnd` propagates
+/// without changing the bubble's structural identity.
+struct SentBubbleEndAnchor: View {
+    var body: some View {
+        ZeroHeight().alignmentGuide(.sentBubbleEnd) { $0[.bottom] }
+    }
+}
+
+private struct ZeroHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { .zero }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
+}
+
 /// Holds the live visible viewport height for `AnswerRoomLayout` without invalidating the enclosing view's `body`.
 @Observable final class AnswerRoomViewport {
     var height: CGFloat = 0

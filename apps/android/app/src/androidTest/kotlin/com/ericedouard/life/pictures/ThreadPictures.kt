@@ -208,8 +208,8 @@ class ThreadPictures : Pictures() {
         },
     ) {
         see("Tuesday is free after two")
-        repeat(4) { scrollUp() }
-        repeat(4) { scrollDown() }
+        repeat(6) { scrollUp() }
+        tapIcon("Scroll to bottom")
         see("Tuesday is free after two")
     }
 

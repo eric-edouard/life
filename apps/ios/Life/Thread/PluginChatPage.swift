@@ -143,8 +143,7 @@ struct PluginChatPage: View {
                             ThreadTurnQuestion(words: message.text).environment(\.fillAsk, nil)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                             if message.id == lastOwnerID {
-                                Color.clear.frame(height: 0)
-                                    .alignmentGuide(.sentBubbleEnd) { $0[.bottom] }
+                                SentBubbleEndAnchor()
                             }
                         }
                     } else {
