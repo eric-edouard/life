@@ -96,7 +96,8 @@ struct SelectableText: UIViewRepresentable {
 
     /// Creates the TextKit 2 `UITextView` shared by `makeUIView` and height tests.
     internal static func makeTextView() -> WidthSyncedTextView {
-        let view = WidthSyncedTextView(usingTextLayoutManager: true)
+        // TextKit 2 is the default. `init(usingTextLayoutManager:)` never sets a Swift subclass's own properties: a crash.
+        let view = WidthSyncedTextView(frame: .zero, textContainer: nil)
         view.isEditable = false
         view.isSelectable = true
         view.isScrollEnabled = false

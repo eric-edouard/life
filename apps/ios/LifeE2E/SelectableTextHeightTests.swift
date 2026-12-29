@@ -468,6 +468,7 @@ import XCTest
         XCTAssertEqual(still.heights, fading.heights)
         XCTAssertEqual(still.layouts, 0)
         XCTAssertEqual(fading.layouts, 0, "the mask asks for no layout")
+        XCTAssertNotNil(still.view.textLayoutManager, "TextKit 2, which the mask reads")
         XCTAssertNil(still.view.layer.mask)
         XCTAssertNotNil(fading.view.layer.mask)
         try await Task.sleep(for: .seconds(HeardWords.revealDuration + 0.3))

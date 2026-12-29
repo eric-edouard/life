@@ -315,10 +315,7 @@ public struct MarkdownView: View {
             let key = source as NSString
             // Its last words come with its end: they fade in like the others before it is drawn as a whole.
             if !liveRenderedChunks.isEmpty, !reduceMotion {
-                let chunks = await buildLiveChunks(for: source)
-                guard !Task.isCancelled else { return }
-                liveRenderedChunks = chunks
-                do { try await Task.sleep(for: .seconds(RevealInk.duration)) } catch { return }
+                do { try await fadeInLastWords(of: source) } catch { return }
             }
             if renderedSource == source, Self.blockCache.object(forKey: key) != nil {
                 liveRenderedChunks = []
@@ -348,6 +345,14 @@ public struct MarkdownView: View {
             liveRenderedChunks = []
             throttledLiveText = ""
         }
+    }
+
+    /// Returns once they are in; throws when the answer changes meanwhile.
+    private func fadeInLastWords(of source: String) async throws {
+        let chunks = await buildLiveChunks(for: source)
+        try Task.checkCancellation()
+        liveRenderedChunks = chunks
+        try await Task.sleep(for: .seconds(RevealInk.duration))
     }
 
     @concurrent nonisolated private static func parse(_ text: String) async -> [ContextBlock] {
