@@ -154,7 +154,9 @@ class DictationV1bTest {
 
     @Test fun retryAfterChangingAnswersKeepsTheOriginalTargetAndDisarmsSend() = changeAnswer(true)
 
-    private fun changeAnswer(failFirst: Boolean) = runBlocking {
+    @Test fun retryAfterReturningFromMatterWritesOnThread() = changeAnswer(true, fromMatter = true)
+
+    private fun changeAnswer(failFirst: Boolean, fromMatter: Boolean = false) = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val words = CompletableDeferred<Dictation.Written>()
@@ -167,18 +169,19 @@ class DictationV1bTest {
                 sampleEveryMs = Long.MAX_VALUE,
             )
             val host = DictationHost(engine, scope) {}
-            val first = "answer:call:v1:called"
-            host.focus(ComposerOwner.Thread, first, first)
+            val first = if (fromMatter) "matter:m1" else "answer:call:v1:called"
+            val next = if (fromMatter) "thread" else "answer:call:v1:other"
+            host.focus(if (fromMatter) ComposerOwner.Matter("m1", resolved = true) else ComposerOwner.Thread, first, first)
             engine.start()
             engine.send(first)
-            host.focus(ComposerOwner.Thread, "answer:call:v1:other", "answer:call:v1:other")
+            host.focus(ComposerOwner.Thread, next, next)
             if (failFirst) {
                 words.completeExceptionally(java.io.IOException())
                 retry = true
                 engine.fix {}
             } else words.complete(Dictation.Written("Left a voicemail", isUnsure = false))
             val landed = engine.state.value.landed!!
-            assertEquals(first, landed.recoveryTarget)
+            assertEquals(if (fromMatter) next else first, landed.recoveryTarget)
             assertFalse(engine.shouldSend(landed, Dictation.Target.Composer))
         } finally {
             scope.cancel()

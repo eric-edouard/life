@@ -569,7 +569,7 @@ class Dictation(
         sendDestination = null
         if (problem.hasSavedAudio) {
             if (problemCreatedAtMs == null) problemCreatedAtMs = nowMs()
-            problemTarget = recordingTarget
+            problemTarget = recordingTarget?.takeIf { it.startsWith("answer:") } ?: recoveryTarget
         } else {
             problemCreatedAtMs = null
             problemTarget = null

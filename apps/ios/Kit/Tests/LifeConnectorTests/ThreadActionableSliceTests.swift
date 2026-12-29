@@ -90,6 +90,12 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
         latestRef: cards.latestRef(from:)
     )
     #expect(resolved == [.ask("dec_2"), .matter("m_1")])
+    let listed = try #require(try parsedItem(olderOpen).requestForOwner)
+    cards.beginDraftEdit(
+        DraftEdit(
+            ref: "dec_2", title: "Call", matter: "m_1", kind: .answeringCard(option: "called", label: "Called"),
+            cardVersion: "v2"))
+    #expect(cards.composerRef(onMatter: [listed]) == "dec_2")
 }
 
 /// Regression `thread-rows-cost` (29 Dec 2026): each row scanned every card for a remainder, so a long thread froze up to

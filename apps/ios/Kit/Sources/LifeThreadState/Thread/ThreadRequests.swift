@@ -76,7 +76,9 @@ public final class ThreadRequests {
             self.naming = nil
             self.namingWords = ""
         }
-        if let edit = draftEdit(), !mountedRefs.contains(edit.ref) { setAsideDraftEdit(edit.ref) }
+        if let edit = draftEdit(), edit.isAnsweringCard || !mountedRefs.contains(edit.ref) {
+            setAsideDraftEdit(edit.ref)
+        }
     }
 
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
@@ -197,7 +199,10 @@ public final class ThreadRequests {
 
     public func composerRef(onMatter requests: [RequestForOwner]) -> String? {
         if let edit = draftEdit(), edit.isAnsweringCard {
-            return requests.first { $0.ref == edit.ref && $0.cardVersion == edit.cardVersion }?.ref
+            guard requests.contains(where: { latestRef(from: $0.ref) == edit.ref }),
+                let live = askOnAMatter(edit.ref)?.requestForOwner, live.cardVersion == edit.cardVersion
+            else { return nil }
+            return edit.ref
         }
         return requests.first { $0.draft != nil && ($0.reviewFiles ?? []).isEmpty }?.ref
     }

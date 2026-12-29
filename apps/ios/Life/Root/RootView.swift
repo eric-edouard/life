@@ -266,6 +266,7 @@ struct RootView: View {
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
         .onChange(of: door.selectedTab) { old, _ in
             dismissKeyboard()
+            if let edit = cards.draftEdit(), edit.isAnsweringCard { cards.setAsideDraftEdit(edit.ref) }
             if old == .life { thread.closeReopenedQuestions() }
         }
         // Suspend Life's shared microphone whenever the visible destination hides the composer (file, artifact,
@@ -880,7 +881,9 @@ struct RootView: View {
             // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
             // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
             let isNaming = activeNamingRef != nil
-            let isEditingDraft = activeDraftEdit != nil
+            let edit = activeDraftEdit
+            let owner = fieldOwner
+            let isEditingDraft = edit != nil
             let fieldText: Binding<String> =
                 if isNaming {
                     Binding(get: { cards.namingWords }, set: { cards.namingWords = $0 })
@@ -891,12 +894,12 @@ struct RootView: View {
                 }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let changedReminder, changedReminder.asks == .change {
-                    ReminderChanges(reminder: changedReminder.reminder) { send($0) }
+                    ReminderChanges(reminder: changedReminder.reminder) { send($0, owner: owner, edit: edit) }
                         .disabled(!text.isEmpty)
                         .appears(Motion.fade)
                 }
                 AskField(
-                    owner: fieldOwner,
+                    owner: owner,
                     text: fieldText,
                     attachments: $attachments, canAttach: !isNaming,
                     canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: startsTalking ? $startsTalking : nil,
@@ -910,8 +913,8 @@ struct RootView: View {
                     spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
                     promptSuggestion: thread.offeredPromptSuggestion,
                     pendant: pendantComposer,
-                    pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
-                    draftEdit: activeDraftEdit,
+                    pendantNotice: edit == nil ? pendantNotice : nil,
+                    draftEdit: edit,
                     send: isNaming
                         ? { _, _ in
                             isAsking = false
@@ -919,7 +922,7 @@ struct RootView: View {
                                 #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                             let target = life.pairedLife
                             Task { await life.nameTyped(for: target) }
-                        } : { send($0, input: $1) },
+                        } : { send($0, owner: owner, edit: edit, input: $1) },
                     onQueue: fieldOwner == .thread && thread.canStop && !isNaming && !isEditingDraft
                         && !isAnsweringQuestion
                         ? { queueSend($0, input: $1) } : nil,
@@ -933,7 +936,7 @@ struct RootView: View {
                     liveVoiceSession: fieldOwner == .thread ? life.liveVoiceSession : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
-                        send(label)
+                        send(label, owner: owner, edit: edit)
                     },
                     dictationRun: dictationRun
                 )
@@ -1294,11 +1297,11 @@ struct RootView: View {
         }
     }
 
-    private func send(_ words: String, input: MainSessionRequest.Input? = nil) {
+    private func send(_ words: String, owner: ComposerOwner, edit: DraftEdit?, input: MainSessionRequest.Input? = nil) {
+        guard owner == fieldOwner, edit == activeDraftEdit else { return }
         // Answering a card option that needs words (or "Something else") in the shared composer: goes directly through
         // `answerTapped` with the exact card version seen, never to `ask_life` or a person.
-        if let edit = cards.draftEdit(), case .answeringCard(let option, _) = edit.kind {
-            guard activeDraftEdit == edit else { return }
+        if let edit, case .answeringCard(let option, _) = edit.kind {
             let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, !life.state(of: .answer(ref: edit.ref)).isRunning else { return }
             guard let ask = cards.askOnAMatter(edit.ref), ask.isAnswerable,
@@ -1322,7 +1325,7 @@ struct RootView: View {
         }
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
-        if activeDraftEdit != nil, let submission = cards.captureDraftEditSubmission() {
+        if edit != nil, let submission = cards.captureDraftEditSubmission() {
             guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
@@ -1392,7 +1395,7 @@ struct RootView: View {
     }
 
     private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil) {
-        guard cards.draftEdit() == nil, thread.replyTarget?.question == nil, !isResolvingOverlay else { return }
+        guard fieldOwner == .thread, activeDraftEdit == nil, thread.replyTarget?.question == nil else { return }
         let files = attachments.compactMap(\.sent)
         guard files.count == attachments.count else { return }
         let screen = Onboarding.screen(

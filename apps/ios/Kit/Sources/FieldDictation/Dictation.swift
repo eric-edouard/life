@@ -480,7 +480,7 @@ public final class Dictation {
     func fail(_ problem: Problem) {
         if problem.hasSavedAudio {
             if problemCreatedAt == nil { problemCreatedAt = now() }
-            problemTarget = recordingTarget
+            problemTarget = recordingTarget?.contains(":answer:") == true ? recordingTarget : recoveryTarget
         } else {
             problemCreatedAt = nil
             problemTarget = nil

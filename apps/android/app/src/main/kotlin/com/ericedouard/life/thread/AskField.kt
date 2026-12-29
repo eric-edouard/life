@@ -370,13 +370,15 @@ fun AskField(
     val subject = from.open.orEmpty()
     val attached = app.tray.of(subject)
     fun liveCardFor(ref: String) = (app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref))?.takeIf { it.isAnswerable }?.card
-    val activeEdit = app.draftEdits.answer?.takeIf { edit ->
+    fun visibleAnswer() = app.draftEdits.answer?.takeIf { edit ->
         val onPage = isThreads || from.open == edit.ref || (matter != null && app.matters[matter]?.requestsForOwner?.any {
             (app.thread.page?.latestRef(it.ref) ?: it.ref) == edit.ref
         } == true)
         onPage &&
             liveCardFor(edit.ref)?.let { it.cardVersion == edit.cardVersion } == true
     }
+    val pageId = app.pages.top.id
+    val activeEdit = visibleAnswer()
     val draft = activeEdit?.let { app.draftEdits.field(it.target) } ?: app.draft(subject)
     val words = draft.text
     val liveVoice = app.store.liveVoice
@@ -439,7 +441,7 @@ fun AskField(
     }
 
     fun sendNow() {
-        if (app.draftEdits.answer != activeEdit) return
+        if (pageId != app.pages.top.id || visibleAnswer() != activeEdit) return
         if (activeEdit != null) {
             val trimmed = draft.text.toString().trim()
             if (trimmed.isEmpty()) return
@@ -492,7 +494,7 @@ fun AskField(
     }
 
     fun queueNow() {
-        if (app.draftEdits.answer != null || activeEdit != null || thread.answeringQuestion != null) return
+        if (pageId != app.pages.top.id || visibleAnswer() != null || activeEdit != null || thread.answeringQuestion != null) return
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         if (thread.queueAsk(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
             app.tray.asked(subject)
