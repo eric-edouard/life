@@ -1,5 +1,6 @@
 import LifeThreadState
 import SwiftUI
+import Synchronization
 
 /// Explicit vertical alignment guide marking the bottom edge of the owner's last bubble in a thread.
 private enum SentBubbleEndAlignment: AlignmentID {
@@ -25,9 +26,13 @@ private struct ZeroHeight: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
 }
 
-/// Non-observed flag written synchronously during SwiftUI layout on the main thread.
-nonisolated final class AnswerRoomFlag: @unchecked Sendable {
-    var hasRoom = false
+/// Non-observed flag written synchronously during SwiftUI layout.
+nonisolated final class AnswerRoomFlag: Sendable {
+    private let state = Mutex(false)
+    var hasRoom: Bool {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
 }
 
 /// Holds the live visible viewport height for `AnswerRoomLayout` without invalidating the enclosing view's `body`.
