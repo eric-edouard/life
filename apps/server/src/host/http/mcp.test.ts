@@ -256,7 +256,6 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
         "mint_pairing_code",
         "reconnect_messaging_network",
         "remove_messaging_network",
-        "restore_backup_snapshot",
         "revoke_paired_app",
         "sleep_host",
         "change_ai_account",

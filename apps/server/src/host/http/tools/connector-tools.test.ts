@@ -94,8 +94,6 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_connected_lives",
     "manage_connected_life",
     "sleep_host",
-    "list_backup_snapshots",
-    "restore_backup_snapshot",
     "change_ai_account",
     "submit_request_for_owner",
     "request_owner_face_id",

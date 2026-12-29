@@ -57,7 +57,7 @@ const BACKUP_LOCK = join(MACHINE_DIR, "backup.lock");
 /** There from the moment a key is minted until he says he saved it (`saidKeySaved`). On this computer only: no export or
  * restore carries it, and a backup made before it, or a key he typed back in, never asks. */
 const KEY_UNSAVED = join(MACHINE_DIR, "backup-key-unsaved");
-export const inBackupTurn = oneAtATimeAcross(BACKUP_LOCK);
+const inBackupTurn = oneAtATimeAcross(BACKUP_LOCK);
 
 const backupSize = (s = readBackup()): string =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
