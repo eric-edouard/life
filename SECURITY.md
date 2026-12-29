@@ -923,6 +923,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
   the phone: Apple, or Google, then refuses its token, which is dropped.
+- The offline Live Activity encryption tests use invented state and a public test vector. They send nothing and do not protect current pushes.
 - Life's Live Activity, the one exception to ids only (the owner's rulings of 21 Dec 2026, for "Hey Life": "privacy
   not an issue, it's literally their phone and they decided to talk to it", and of 22 Dec 2026, for what he types in
   the app and for his agents' work): for an ask he spoke after "Hey Life" or typed in the phone's app, Life composes
