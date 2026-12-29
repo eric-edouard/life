@@ -209,10 +209,13 @@ export const CHANGE_SETTING = sharedWrite({
     if (changes.length === 0 && acceptsRetention === undefined) {
       throw notDone("name a setting in `changes`.");
     }
+    const hasPluginChange = changes.some((c) => c.key.startsWith("plugin."));
     const isFromConnectedAssistant =
-      (caller.askedVia.via === "connector" && !isOwnersApp(caller)) ||
-      (caller.askedVia.via === "session" &&
-        caller.isAssistantWords?.(authorization.words) === true);
+      hasPluginChange &&
+      ((caller.askedVia.via === "connector" && !isOwnersApp(caller)) ||
+        (caller.askedVia.via === "session" &&
+          caller.can.word === "his" &&
+          caller.isAssistantWords?.(authorization.words) === true));
     const kept = await changeSettingOf(
       changes,
       authorization.words,

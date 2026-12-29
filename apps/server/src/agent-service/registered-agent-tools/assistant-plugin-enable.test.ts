@@ -124,7 +124,9 @@ test("connected assistant cannot turn on a denied or disabled plugin directly or
     (
       await rpc(phoneToken, "tools/call", {
         arguments: {
-          changes: [{ key: `plugin.${disabledId}._chats`, value: "wa:family" }],
+          changes: [
+            { key: `plugin.${disabledId}._chats`, value: "wa:family, wa:home" },
+          ],
         },
         name: "change_setting",
       })
@@ -158,16 +160,16 @@ test("connected assistant cannot turn on a denied or disabled plugin directly or
     }
   }
 
-  // Batch change containing a plugin enable must fail all-or-nothing.
+  // Batch change containing a valid narrowing + a refused plugin enable must fail all-or-nothing.
   const batchRes = ToolCallAnswer.parse(
     (
       await rpc(assistantToken, "tools/call", {
         arguments: {
           changes: [
+            { key: `plugin.${disabledId}._chats`, value: "wa:family" },
             { key: `plugin.${disabledId}._enabled`, value: true },
-            { key: `plugin.${deniedId}._enabled`, value: false },
           ],
-          said: "Enable disabled plugin in batch",
+          said: "Narrow chats and enable disabled plugin in batch",
         },
         name: "change_setting",
       })
@@ -175,6 +177,26 @@ test("connected assistant cannot turn on a denied or disabled plugin directly or
   ).result;
   expect(batchRes.isError).toBe(true);
   expect(await isEnabled(disabledId)).toBe(false);
+  expect(
+    await readPluginSetting(phoneToken, `plugin.${disabledId}._chats`)
+  ).toBe("wa:family, wa:home");
+
+  // Direct _chats narrowing stays allowed for connected assistant.
+  const narrowRes = ToolCallAnswer.parse(
+    (
+      await rpc(assistantToken, "tools/call", {
+        arguments: {
+          changes: [{ key: `plugin.${disabledId}._chats`, value: "wa:family" }],
+          said: "Narrow allowed chats to family",
+        },
+        name: "change_setting",
+      })
+    ).json
+  ).result;
+  expect(narrowRes.isError, firstText(narrowRes)).not.toBe(true);
+  expect(
+    await readPluginSetting(phoneToken, `plugin.${disabledId}._chats`)
+  ).toBe("wa:family");
 
   // Direct _chats widening (null, empty, or adding a chat) is refused for connected assistant.
   for (const value of [null, "", "wa:family, wa:work"] as const) {
