@@ -1,5 +1,5 @@
 {
-  "codeSha256": "9930790487fbfc0587cf6b42bd90167536ab0b601566a433cfe5395b95822d9e",
+  "codeSha256": "61053c0ebcc8d5862d659a13d5da9ccef2376f82328f2c30e59e7cb2aae3c06c",
   "engine": "openrouter",
   "file": "setup-interview.v4.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/setup-interview.calls.json",
-  "outputsSha256": "75a65bd166e6c9f594b1b23f01fa1f937063c5d13e14d5a1b505358a77c3ea08",
+  "outputsSha256": "536511075b2755d738b66ff474ed46c66b36ad2d8628a8d84db545cacbb93cf1",
   "promptSha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8",
   "realCalls": 2,
   "routes": ["openrouter:Ornn"]

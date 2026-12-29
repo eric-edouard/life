@@ -8,9 +8,12 @@ import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
 import okio.Buffer
 import org.junit.After
@@ -137,6 +140,46 @@ class LiveVoicePictures : Pictures() {
         seeIcon("Unmute your microphone")
     }
 
+    @Test fun voiceExchange() = picture(
+        "live-voice-exchange",
+        "Life chat with a voice's own answer",
+        "Heard words in his bubble, the voice's answer as Life's text, and one quiet muted line with the wave icon: Answered by the voice.",
+        Light,
+        Dark,
+        LargeText,
+        life = {
+            MadeUpLife(
+                says = mapOf(
+                    "read_life_conversation" to MadeUpDay.thread(
+                        listOf(
+                            MadeUpDay.turn(
+                                1,
+                                "09:30",
+                                "What's on this afternoon?",
+                                "Lunch with Inês at 13:00 and swimming pickup at 18:15.",
+                            ),
+                            buildJsonObject {
+                                put("kind", "entry")
+                                put("id", 2)
+                                put("at", "2026-12-17T09:40:00.000Z")
+                                put("words", JsonNull)
+                                put("answer", "You're welcome! Have a good afternoon.")
+                                put("answeredAt", "2026-12-17T09:40:01.000Z")
+                                put("error", JsonNull)
+                                put("follows", JsonNull)
+                                put("voiceExchange", buildJsonObject { put("heard", "Thanks, you too") })
+                            },
+                        ),
+                    ),
+                ),
+            )
+        },
+    ) {
+        see("Thanks, you too")
+        see("You're welcome! Have a good afternoon.")
+        see("Answered by the voice")
+    }
+
     @Test fun pluginsArea() = at(
         "live-voice-plugins-area",
         "Settings Plugins area",
@@ -212,6 +255,7 @@ class LiveVoicePictures : Pictures() {
                         .addHeader("content-type", "application/json")
                         .body("""{"taken":"taken"}""")
                         .build()
+                    "/live-voice/screen" -> MockResponse(code = 204)
                     "/live-voice/end" -> {
                         streamHold.countDown()
                         MockResponse(code = 204)

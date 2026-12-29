@@ -42,7 +42,7 @@ Each plugin lives in its own immediate folder at `$LIFE_STATE_DIR/plugins/<id>/`
 
 This example selects Example Large. The HTTPS address must offer a public `/models` list and streaming chat completions. Store the key separately under the declared secret name. Optional fixed request fields cannot replace `messages`, `model`, `tools`, `tool_choice` or `stream`. Only one chat plugin can be enabled.
 
-Approval names the host. It receives your messages and any recent conversation, situation or lookup results you choose to share. Disable the plugin to stop requests. You can still read or delete the chat.
+Approval names the host. It receives your messages, attached pictures (on models that accept them), the text and names of attached text and PDF files, the local path T3 adds for each attachment (which includes your computer's user folder), and any recent conversation, situation or lookup results you choose to share. A message accepts up to 10 files (10 MB each, 40 MB together) and 120,000 characters in total including context and extracted file text. Disable the plugin to stop requests. You can still read or delete the chat. Delete removes the thread rows, provider session errors, Pi sessions, pending uploads and every attachment file stored for that thread on your computer.
 
 ## Plugin process
 
@@ -72,9 +72,13 @@ If `capabilities` is present in `plugin.json`, Life rejects a plugin that regist
 
 ## Live voice conversations
 
-The plugin loader never starts a `live_voice` plugin. When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, the HTTP gateway spawns one isolated subprocess for that conversation, passes Life's voice prompt (`prompts/live-voice.v1.md`), recent chat exchanges, the current situation's Now and Coming up sections, and up to 100 contact names, and stops the process when the conversation ends.
+The plugin loader never starts a `live_voice` plugin. When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, the HTTP gateway spawns one isolated subprocess for that conversation, passes Life's voice prompt (`prompts/live-voice.v2.md`), the last six exchanges of the Life chat, and up to 100 contact names, and stops the process when the conversation ends.
 
-One conversation runs at a time; opening another replaces the current one. Inside an open conversation, the plugin may call `host.askLife` (up to 3 concurrent calls, separate from the 4-call host limit) to ask Life's main session (`input: "live"`). Live asks hold outgoing message drafts for the owner's Send and never pass typed-only guards. The gateway checks the plugin's switch and installation every second, emits an `alive` heartbeat every 5 seconds, and ends the conversation after 10 seconds with no input post or 5 minutes with no words and no ask in flight. Settings changed mid-conversation take effect on the next conversation. `liveVoice.voices` and `liveVoice.sample` each run in their own short-lived subprocess.
+One conversation runs at a time; opening another replaces the current one. Inside an open conversation, the plugin may call `host.askLife` (up to 3 concurrent calls, separate from the 4-call host limit) to ask Life's main session (`input: "live"`). Each ask carries the transcript as the owner's words, the voice's own `reading` as data, and the screen the app last posted to `POST /live-voice/screen`. Every 3 seconds the gateway compares the newest 20 thread entries; an entry answered or posted since the start goes to the plugin as `liveVoice.context`, except those this conversation wrote and those about something the owner hid.
+
+What the voice answers without asking Life comes back as `liveVoice.exchanged`. The gateway hands it to the agent service over `/live-voice-exchange`, which stores a thread entry of kind `voice_exchange` with no owner words: it starts no turn, sends no notification, and no act, send or deletion can rest on it. Life's main session reads it with the next ask.
+
+Live asks hold outgoing message drafts for the owner's Send and never pass typed-only guards. The gateway checks the plugin's switch and installation every second, emits an `alive` heartbeat every 5 seconds, and ends the conversation after 10 seconds with no input post or 5 minutes with no words and no ask in flight. Settings changed mid-conversation take effect on the next conversation. `liveVoice.voices` and `liveVoice.sample` each run in their own short-lived subprocess.
 
 While a `live_voice` plugin is enabled, the main session is offered `start_live_voice`, which records the `liveVoice` act and stamps `startsLiveVoice: true` on the stored thread entry so the foreground app or a notification tap starts the conversation. Turning a plugin on or off unloads a warm main session on its next turn so its tool list reloads.
 

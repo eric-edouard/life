@@ -207,7 +207,7 @@ jobs:
           swift --version
           go version
           test "$(go env GOVERSION)" = go1.27.4
-          for tool in bun cc make git tar bunzip2 ditto iconutil codesign security hdiutil openssl; do
+          for tool in bun cc make git tar bunzip2 ditto iconutil codesign security hdiutil python3 openssl; do
             command -v "$tool"
           done
           xcrun --find notarytool

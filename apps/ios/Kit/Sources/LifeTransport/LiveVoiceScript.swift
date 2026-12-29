@@ -52,6 +52,10 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork {
         isEnded() ? .ended : .taken
     }
 
+    public func sendScreen(_ screen: LiveVoiceScreenRequest) async throws -> LiveVoiceScreenStatus {
+        isEnded() ? .ended : .sent
+    }
+
     public func end(conversation: String) async {
         let cont: CheckedContinuation<Void, Never>? = state.withLock { s in
             s.ended = true

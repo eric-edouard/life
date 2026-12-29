@@ -32,6 +32,7 @@ How Life works:
 - [The public docs](https://hostedbyme.app/docs), written in `docs-site/`: every feature and [every mechanism, step by step](../docs-site/src/content/docs/reference/how-it-works.md).
 - Specs: [OpenSpec](../openspec/README.md).
 - [What the app shows, and when](product.md).
+- [Onboarding](onboarding.md): live, moved and retired setup steps across Mac, Windows, iPhone and Android.
 - [Sources](sources.md): what each source reads and how.
 - [Voice](voice/README.md): the pendant, the phone and the voice server.
 - [Schema](SCHEMA.md): every file in the memory.

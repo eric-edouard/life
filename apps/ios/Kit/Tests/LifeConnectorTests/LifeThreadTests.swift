@@ -395,7 +395,10 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     #expect(body["words"] == nil && body["files"] != nil)
     #expect(thread.ask("  ", screen: MainSessionScreen()) == nil)
     // Told on a matter's card with a photo: Ask Life handles it directly with both matter context and attached files.
-    #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter/m", "This one", files: [photo]) != nil)
+    #expect(
+        thread.tell(
+            about: .init(.request, ref: "dec_a", title: "Dentist"), matter: "matter/m", "This one", files: [photo])
+            != nil)
     try await until { life.askedRequests.withLock { $0.count } == 3 }
     let told = try #require(life.askedRequests.withLock { $0.last })
     #expect(told.matter == "matter/m" && told.words == "This one" && told.files?.count == 1)
@@ -420,9 +423,9 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     let held = holdReply(life)
     defer { held.release() }
     let thread = LifeThread(api: life)
-    #expect(thread.tell(about: "card/a", titled: "Dentist", "  ") == nil)
+    #expect(thread.tell(about: .init(.request, ref: "card/a", title: "Dentist"), "  ") == nil)
     #expect(thread.entries.isEmpty)
-    let told = thread.tell(about: "card/a", titled: "Dentist", " I moved it ")
+    let told = thread.tell(about: .init(.request, ref: "card/a", title: "Dentist"), " I moved it ")
     let e = try #require(thread.entries.first)
     #expect(told == e.id)
     #expect(e.words == "About Dentist: I moved it")
@@ -460,7 +463,9 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Told Ask Life.","refs":[],"acts":[]}"# }
     let thread = LifeThread(api: life)
     thread.note(.bluetooth, .allowed)
-    #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter_a", " Make it Friday ") != nil)
+    #expect(
+        thread.tell(about: .init(.request, ref: "dec_a", title: "Dentist"), matter: "matter_a", " Make it Friday ")
+            != nil)
     try await until { thread.entries.first?.phase == .answered }
     let sent = try #require(life.askedRequests.withLock { $0.first })
     #expect(sent.words == "Make it Friday" && sent.matter == "matter_a")
@@ -476,7 +481,7 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"error","what":"Try again."}"# }
     let thread = LifeThread(api: life)
-    thread.tell(about: "card/a", titled: "Appointment", "Moved")
+    thread.tell(about: .init(.request, ref: "card/a", title: "Appointment"), "Moved")
     try await until { thread.entries.first?.phase == .failed }
     let failed = try #require(thread.entries.first)
     let held = holdReply(life)
@@ -1490,4 +1495,28 @@ func wireEntry(
             && restored.entries.first(where: { $0.id == spokenID })?.phase == .answered
     }
     #expect(life2.askedKeys.withLock { $0.count } == 2)
+}
+
+/// Regression case `reply-header`: his bubble names what he replied to from his tap on, and still does once Life's record
+/// takes it over and on a retry; Life hears the title before his words, the bubble never says it twice.
+@MainActor @Test func aReplyShowsWhatItIsAboutBeforeAndAfterLifeRecordsIt() async throws {
+    let abouts = try JSONDecoder().decode(
+        [ThreadWireEntry.About].self, from: Data(wireText("life/reply_about.json").utf8))
+    #expect(abouts.map(\.kind) == [.mail, .message, .request, .matter, .person])
+    // The phone's own header, drawn at the tap, is the one Life's record brings.
+    #expect(abouts.allSatisfy { $0 == .init($0.kind, ref: $0.ref, title: $0.title) })
+
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","what":"Try again."}"# }
+    let thread = LifeThread(api: life)
+    let about = abouts[0]
+    let id = try #require(thread.tell(about: about, "Send it to Sam"))
+    try await until { thread.entries.first?.phase == .failed }
+    #expect(thread.entries.first?.about == about)
+    thread.askAgain(id, screen: MainSessionScreen())
+    try await until { life.askedRequests.withLock { $0.count } == 2 }
+    #expect(thread.entries.first?.about == about)
+    #expect(life.askedRequests.withLock { $0.map(\.words) } == Array(repeating: about.told("Send it to Sam"), count: 2))
+    #expect(about.own(about.told("Send it to Sam")) == "Send it to Sam")
+    #expect(about.own(about.told("")).isEmpty && about.own("Send it") == "Send it")
 }

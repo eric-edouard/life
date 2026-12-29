@@ -219,6 +219,13 @@
       "text"
     ],
     "Sticker.Format": ["image", "lottie", "unknown", "video"],
+    "ThreadWireEntry.About.Kind": [
+      "mail",
+      "matter",
+      "message",
+      "person",
+      "request"
+    ],
     "ThreadWireEntry.Handed.Kind": [
       "booking",
       "lookup",
