@@ -10,7 +10,7 @@ import type {
   PluginHostReader,
   PluginPermissions,
 } from "./contract";
-import { PluginMemoryScope } from "./contract";
+import { PluginMemoryScope, PluginPillBlock } from "./contract";
 import {
   deletePluginAnnotation,
   PluginAnnotationInputSchema,
@@ -324,6 +324,25 @@ function handleDeleteAnnotation(
   }
   const deleted = deletePluginAnnotation(pluginId, entityResult.data, dataRoot);
   return { deleted, ok: true };
+}
+
+const pillUpdate = z.strictObject({ block: PluginPillBlock.nullable() });
+
+export function parsePillUpdate(
+  capabilities: readonly PluginCapability[] | undefined,
+  params: unknown
+): PluginPillBlock | null {
+  if (capabilities?.includes("pill") !== true) {
+    throw new PluginHostRpcError(-32_003, "pill capability not declared");
+  }
+  const parsed = pillUpdate.safeParse(params);
+  if (!parsed.success) {
+    throw new PluginHostRpcError(-32_602, "invalid pill block");
+  }
+  if (parsed.data.block?.action && !capabilities.includes("chat")) {
+    throw new PluginHostRpcError(-32_003, "chat capability not declared");
+  }
+  return parsed.data.block;
 }
 
 /** Dispatches an incoming reverse-RPC call from a plugin subprocess to the host. */

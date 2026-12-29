@@ -32,8 +32,8 @@ The owner finds the agents' pill over the composer distracting. It moves into th
 6. **Many agents:** the list scrolls inside the pill once it would pass the room above the composer; Life's row stays put on top.
 7. **States:** out of reach: "Offline" on Life's row, one muted line in place of the agents. First read failed: that line says so and keeps the
    `activity` UI failure report. Nothing running and nothing just finished: no agent section at all.
-8. **Plugins:** the one existing plugin entry (`PluginChatSession`, a name) becomes a row in the list. A plugin that draws its own block has no
-   API or user today: not built, recorded as such in the design catalog.
+8. **Plugins:** the one existing plugin entry (`PluginChatSession`, a name) becomes a row in the list. The follow-up below adds
+   declarative status blocks under it.
 9. **Refresh:** opening the pill reads agents' work at once. iPhone and Mac keep their 10 s poll; Android's only poll lived in the page that goes, so
    the thread in front takes it (10 s while one runs, else 30 s). Agent ticks must not redraw `RootView`, the pill's host or the thread:
    only the pill reads `ReadStore<AgentWorkNow>`.
@@ -73,3 +73,9 @@ The owner finds the agents' pill over the composer distracting. It moves into th
 - [x] Docs: product, glossary, status-reads, surfaces, scroll acceptance, design catalog, docs site · P4
 - [x] Visual review and proof · P5
 - [x] Landed with #6504 · P6
+
+### Plugin blocks, 29 Dec 2026
+
+1. Let an approved command publish one strictly validated, process-local block. Read up to three in the owner’s existing work snapshot without awaiting a plugin.
+2. Draw the block below the chat row on all three apps. Only a tap on a matching chat can navigate.
+3. Check malformed data, unavailable plugins, revocation, decoding and chat identity. Open a PR for review.

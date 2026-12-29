@@ -1,17 +1,33 @@
 import Foundation
 
+public struct PluginPillBlock: Decodable, Sendable, Equatable, Identifiable {
+    public let pluginId: String
+    public var id: String { pluginId }
+    public let headline: String
+    public let detail, accent, action: String?
+    public let progress: Double?
+
+    public func opensChat(_ chatID: String?) -> Bool {
+        action == "openChat" && pluginId == chatID
+    }
+}
+
 /// What Life's workers are doing now, besides the main session (`read_agent_work`; glossary, "agent work overview"):
 /// each worker's turn under way, and those that ended in the last ten minutes.
 public struct AgentWorkNow: Decodable, Sendable, Equatable, VersionedRead, ParsedRead, NamesParties {
     public let version: String?
     public let running: [AgentWork]
     public let finished: [AgentWork]
+    public let pillBlocks: [PluginPillBlock]?
     public var parties: [Party] { [] }
 
-    public init(version: String? = nil, running: [AgentWork], finished: [AgentWork]) {
+    public init(
+        version: String? = nil, running: [AgentWork], finished: [AgentWork], pillBlocks: [PluginPillBlock]? = nil
+    ) {
         self.version = version
         self.running = running
         self.finished = finished
+        self.pillBlocks = pillBlocks
     }
 
     /// The session pill's second row: the one agent's step or subject, else how many work.

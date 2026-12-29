@@ -114,6 +114,7 @@ public struct PluginChat: Decodable, Equatable, Sendable {
     }
 
     public let name: String
+    public let pluginId: String?
     public let model: Model
     public let models: [Model]
     public var switches: Switches

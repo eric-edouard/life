@@ -21,10 +21,12 @@ import { sourceByName } from "../memory/units/sources";
 import { payments, paymentsBackendName } from "../payments/backend";
 import { EntityRefKindSchema } from "../wire/plugin-annotation";
 import { PluginManifest } from "./contract";
+import { parsePillUpdate } from "./host-rpc";
 import {
   closePlugins,
   loadPlugins,
   reconcilePlugins,
+  readPluginPillBlocks,
   registeredPluginTools,
   registeredPluginActions,
   notifyPluginEvent,
@@ -570,3 +572,73 @@ test("isolated runDir keeps install folder unlocked, enforces real authority and
   }
   expect(existsSync(runCwd)).toBe(false);
 });
+
+test("pill updates are bounded, declarative and capability scoped", () => {
+  const block = {
+    headline: "18:24",
+    detail: "Second round",
+    progress: 0.5,
+    accent: "ok",
+  };
+  expect(parsePillUpdate(["pill"], { block })).toEqual(block);
+  expect(parsePillUpdate(["pill"], { block: null })).toBeNull();
+  expect(() => parsePillUpdate([], { block })).toThrow("pill capability");
+  const chat = { ...block, action: "openChat" };
+  expect(() => parsePillUpdate(["pill"], { block: chat })).toThrow(
+    "chat capability"
+  );
+  expect(parsePillUpdate(["pill", "chat"], { block: chat })).toEqual(chat);
+  for (const invalid of [
+    { headline: " " },
+    { headline: "\uD835" },
+    { headline: "x".repeat(49) },
+    { detail: "x".repeat(101) },
+    { progress: -1 },
+    { progress: 1.01 },
+    { accent: "other" },
+    { action: "runCommand" },
+    { pluginId: "other" },
+    { html: "<script>" },
+  ]) {
+    expect(() =>
+      parsePillUpdate(["pill"], { block: { ...block, ...invalid } })
+    ).toThrow("invalid pill block");
+  }
+});
+
+test("a stalled command cannot hold a pill read and revocation hides the last update", async () => {
+  for (const id of ["probe", "other"]) {
+    const folder = fixture(id);
+    writeFileSync(
+      join(folder, "plugin.json"),
+      JSON.stringify({
+        id,
+        name: id,
+        command: ["bun", "server.mjs"],
+        capabilities: ["pill"],
+      })
+    );
+    writeFileSync(
+      join(folder, "server.mjs"),
+      `
+      import {createInterface} from "node:readline";
+      const id = process.env.LIFE_PLUGIN_ID;
+      createInterface({input:process.stdin}).on("line", line=>{
+        const request=JSON.parse(line);
+        if(request.method!=="initialize") return;
+        console.log(JSON.stringify({jsonrpc:"2.0", id:"update", method:"host.setPillBlock",
+          params:{block:{headline:id==="probe"?"Ready":42}}}));
+        console.log(JSON.stringify({id:request.id,result:{id,name:id}}));
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5000);
+      });
+    `
+    );
+    installPluginFromDir(folder);
+  }
+  await loadPlugins();
+  expect(readPluginPillBlocks()).toEqual([
+    { pluginId: "probe", headline: "Ready" },
+  ]);
+  await setPluginEnabled("probe", false);
+  expect(readPluginPillBlocks()).toEqual([]);
+}, 3000);

@@ -33,6 +33,21 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
 
 /** His agents as Life's server really answers them. */
 class AgentsTest {
+    @Test fun pillBlocksOnlyOpenTheirOwnChat() {
+        val work = Json.decodeFromString<AgentWork>(
+            """{"running":[],"finished":[],"pillBlocks":[
+                {"pluginId":"timer","headline":"18:24","detail":"Second round","progress":0.5,"accent":"ok","action":"openChat"},
+                {"pluginId":"quiet","headline":"Ready"}]}""",
+        )
+        assertEquals(listOf("18:24", "Ready"), work.pillBlocks.map { it.headline })
+        assertEquals(0.5f, work.pillBlocks.first().progress)
+        assertTrue(work.pillBlocks.first().opensChat("timer"))
+        assertFalse(work.pillBlocks.first().opensChat("other"))
+        assertFalse(work.pillBlocks.last().opensChat("quiet"))
+        assertEquals(null, work.label)
+        assertTrue(Json.decodeFromString<AgentWork>("{}").pillBlocks.isEmpty())
+    }
+
     private val read = LifeAPI.json.decodeFromString<RegisteredAgents>(File("../../../fixtures/wire/life/read_registered_agents.json").readText())
     private val first = read.agents[0]
     private val second = read.agents[1]

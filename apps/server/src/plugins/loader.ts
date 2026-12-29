@@ -24,6 +24,7 @@ import type {
   PluginAction,
   PluginActionProposal,
   PluginCapability,
+  PluginPillBlock,
   PluginDomainEvent,
   PluginDomainEventType,
   PluginSource,
@@ -76,12 +77,24 @@ interface RegisteredPluginEventListener {
 
 const EMPTY_TOOL_INPUT = z.object({}).strict();
 interface LoadedPlugin {
+  readonly pillBlock: PluginPillBlock | null;
   inputs: string;
   close: () => void;
   isClosed: () => boolean;
   available: () => boolean;
 }
 const active = new Map<string, LoadedPlugin>();
+/** Never call a plugin from a status read. Recheck installation authority before showing cached data. */
+export function readPluginPillBlocks() {
+  const blocks: (PluginPillBlock & { pluginId: string })[] = [];
+  for (const [pluginId, plugin] of active) {
+    const block = plugin.pillBlock;
+    if (block && plugin.available()) blocks.push({ ...block, pluginId });
+    if (blocks.length === 3) break;
+  }
+  return blocks;
+}
+
 const failures = new Map<
   string,
   { inputs: string; retryAt: number; delay: number }
@@ -523,6 +536,9 @@ async function reconcile(
       };
       registerLoadedPlugin(manifest, plugin, installId, available, undo);
       active.set(id, {
+        get pillBlock() {
+          return handle.pillBlock;
+        },
         inputs,
         close,
         available,

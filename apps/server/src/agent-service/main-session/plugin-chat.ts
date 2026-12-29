@@ -229,6 +229,7 @@ async function state(plugins: ChatPluginReader, isOpen = false) {
   const storedModel = displayModelOf({ id: modelId });
   const base = {
     name: record?.name ?? p?.name,
+    pluginId: p?.id,
     model: storedModel,
     switches: last?.switches ?? defaults,
     deletion: record?.deletion ?? null,

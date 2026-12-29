@@ -56,3 +56,20 @@ private let read = #"""
     #expect(!failed.isDone)
     #expect(failed.meta(at: since.addingTimeInterval(61)) == "Stopped just now")
 }
+
+@Test func pillBlocksOnlyOpenTheirOwnChat() throws {
+    let work = try AgentWorkNow.parsed(
+        #"""
+        {"running":[],"finished":[],"pillBlocks":[
+          {"pluginId":"timer","headline":"18:24","detail":"Second round","progress":0.5,"accent":"ok","action":"openChat"},
+          {"pluginId":"quiet","headline":"Ready"}]}
+        """#)
+    let blocks = try #require(work.pillBlocks)
+    #expect(blocks.map(\.headline) == ["18:24", "Ready"])
+    #expect(blocks.first?.progress == 0.5)
+    #expect(blocks.first?.opensChat("timer") == true)
+    #expect(blocks.first?.opensChat("other") == false)
+    #expect(blocks.last?.opensChat("quiet") == false)
+    #expect(work.label == nil)
+    #expect(try AgentWorkNow.parsed(read).pillBlocks == nil)
+}

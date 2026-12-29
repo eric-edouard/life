@@ -12,6 +12,7 @@ const CAPABILITY_FACTS: Record<PluginCapability, readonly PluginFact[]> = {
       title: "Suggests actions",
     },
   ],
+  pill: [{ icon: "tool", title: "Shows a status in the top pill" }],
   annotations: [{ icon: "tool", title: "Adds notes to what Life shows" }],
   chat: [
     {

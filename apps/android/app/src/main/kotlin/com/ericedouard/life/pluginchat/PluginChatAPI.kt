@@ -170,6 +170,7 @@ data class PluginChatState(
     val budget: PluginChatBudget? = null,
     val deletion: String? = null,
     val unavailable: String? = null,
+    val pluginId: String? = null,
 ) {
     val isDeleting: Boolean get() = deletion == "deleting" || deletion == "retrying"
     val isRetryingDelete: Boolean get() = deletion == "retrying"
