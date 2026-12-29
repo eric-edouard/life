@@ -22,6 +22,7 @@ struct ThreadView: View, Equatable {
     var topRoom: CGFloat = 0
     @State private var position = ScrollPosition(idType: UUID.self)
     @State private var scrollState = ThreadScrollState()
+    @State private var isAnchoringViewportShrink = false
     @State private var place = ThreadPlace()
     nonisolated private static let space = "thread"
     private var sentBubbleID: UUID? {
@@ -507,6 +508,7 @@ struct ThreadView: View, Equatable {
         let isAtBottom: Bool
         let screensAbove: Int
         let viewportHeight: CGFloat
+        let visibleHeight: CGFloat
         let isScrolledFarUp: Bool
         let isUnreadAbove: Bool?
         let isUnreadOnScreen: Bool
@@ -694,7 +696,23 @@ struct ThreadView: View, Equatable {
         // Single scroll owner (`docs/design/thread-scroll-acceptance.md` #1–#14): only `.bottom` anchors on size
         // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming,
         // rich visual rendering, or keyboard focus while scrolled up never jumps.
-        .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
+        .defaultScrollAnchor(
+            (scrollState.anchorsBottomOnSizeChanges || isAnchoringViewportShrink) ? .bottom : .top,
+            for: .sizeChanges
+        )
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if scrollState.shouldFollowViewportShrink(wasAtBottom: scrollState.isAtBottom, viewportShrank: true),
+                !scrollState.anchorsBottomOnSizeChanges
+            {
+                isAnchoringViewportShrink = true
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
+        }
         .onChange(of: scrollState.anchorsBottomOnSizeChanges, initial: true) { _, anchors in
             if thread.keepsBottomOnGrowth != anchors { thread.keepsBottomOnGrowth = anchors }
         }
@@ -728,12 +746,14 @@ struct ThreadView: View, Equatable {
                 && (wasFarUp
                     ? (thread.isLoadingEarlier || distanceFromBottom > visibleHeight * 0.75)
                     : distanceFromBottom > visibleHeight)
+            let clearHeight = max(
+                0, geometry.visibleRect.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
             // As the composer grows, `containerSize` shrinks a pass before `contentInsets` make room. Until they do, the
             // pinned turn keeps its height, or the scroll view is too short for a moment and lets it drop.
             let insetHeight = fullHeight - geometry.contentInsets.top - geometry.contentInsets.bottom
             return ScrollMetrics(
                 isAtBottom: atBottom, screensAbove: above, viewportHeight: max(visibleHeight, insetHeight),
-                isScrolledFarUp: scrolledFarUp, isUnreadAbove: isUnreadAbove,
+                visibleHeight: clearHeight, isScrolledFarUp: scrolledFarUp, isUnreadAbove: isUnreadAbove,
                 isUnreadOnScreen: unread.map { place.isOnScreen($0.first) } ?? false
             )
         } action: { before, metrics in
@@ -743,7 +763,7 @@ struct ThreadView: View, Equatable {
                 answerRoom.height = metrics.viewportHeight
             }
             if thread.isAtBottom != metrics.isAtBottom { thread.isAtBottom = metrics.isAtBottom }
-            if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
+            if thread.replyTarget?.question != nil, metrics.visibleHeight < before.visibleHeight {
                 keepAboveField(place.question)
             }
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
@@ -757,19 +777,21 @@ struct ThreadView: View, Equatable {
                 holdsAnswerRoom: thread.isWorking && answerRoom.hasRoom
             )
             if next != scrollState { scrollState = next }
-            // Decide by what changed: if the viewport shrank (keyboard/composer) while at the bottom, keep the bottom
-            // visible across the shrink animation without flipping `.reading` -> `.bottom` (so late content growth
-            // still never auto-follows).
-            let shrank = metrics.viewportHeight < before.viewportHeight
+            // Decide by what changed: if the visible viewport shrank (keyboard/composer) while at the bottom, keep the
+            // bottom visible across the shrink animation without flipping `.reading` -> `.bottom` (so late content
+            // growth still never auto-follows).
+            let shrank = before.visibleHeight > 0 && metrics.visibleHeight < before.visibleHeight - 0.5
             let wasAtBottom = before.isAtBottom || place.isFollowingViewportShrink
             if scrollState.shouldFollowViewportShrink(wasAtBottom: wasAtBottom, viewportShrank: shrank),
                 place.phase != .interacting, !scrollState.anchorsBottomOnSizeChanges
             {
                 place.isFollowingViewportShrink = true
+                if !isAnchoringViewportShrink { isAnchoringViewportShrink = true }
                 place.scrollToBottom(animated: false)
                 followViewportShrinkAfterLayout()
             } else if !shrank {
                 place.isFollowingViewportShrink = false
+                if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
             }
             followUnread(unread, firstDrawn: first)
             showEarlierIfNeeded(lines, before: first)
@@ -779,6 +801,7 @@ struct ThreadView: View, Equatable {
             if phase == .interacting {
                 place.isPlacedByHim = true
                 place.isFollowingViewportShrink = false
+                if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {

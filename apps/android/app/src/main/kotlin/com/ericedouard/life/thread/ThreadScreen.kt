@@ -909,12 +909,15 @@ internal fun rememberKeepBottom(
         { if (anchored && !list.isScrollInProgress && list.isAtBottom) list.requestScrollToItem(last, PAST_ITS_END) }
     }
     val prevViewport = remember(list) { intArrayOf(0) }
+    val prevAtBottom = remember(list) { booleanArrayOf(true) }
     SideEffect {
         val prev = prevViewport[0]
+        val wasBottom = prevAtBottom[0]
         prevViewport[0] = viewportHeightPx
-        if (prev > 0 && viewportHeightPx in 1..<prev && wasAtBottom && !list.isScrollInProgress) {
+        if (prev > 0 && viewportHeightPx in 1..<prev && wasBottom && !list.isScrollInProgress) {
             list.requestScrollToItem(last, PAST_ITS_END)
         } else {
+            prevAtBottom[0] = wasAtBottom
             keep()
         }
     }
