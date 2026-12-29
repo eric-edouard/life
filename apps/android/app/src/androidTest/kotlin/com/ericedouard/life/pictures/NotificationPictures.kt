@@ -7,6 +7,7 @@ import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.messaging.ChatNotificationMessage
 import com.ericedouard.life.messaging.ChatNotificationPayload
+import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.thread.parseThread
 import kotlinx.serialization.json.Json
@@ -63,6 +64,18 @@ class NotificationPictures : Pictures() {
                 PushLevel.ACTIVE, silent = false)
             openShade()
             walk()
+        }
+    }
+
+    @Test fun pressReceipt() {
+        shell("pm grant com.ericedouard.life android.permission.POST_NOTIFICATIONS")
+        at("notification-press", "Notifications", "Pendant button pressed receipt in Android's shade.", "", Look.Light, Look.Dark) {
+            shell("cmd statusbar collapse")
+            see("Settings")
+            SystemPendantNotices(InstrumentationRegistry.getInstrumentation().targetContext).pressed(isPaused = false)
+            openShade()
+            see("Pendant button pressed")
+            seeNo("On it")
         }
     }
 

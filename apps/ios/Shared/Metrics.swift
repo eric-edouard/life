@@ -9,6 +9,8 @@ public enum Metrics {
     public static let sentEndInset: CGFloat = 68
     /// How much lower a last bubble with a reply header rests, so its header shows whole too. Scales with Dynamic Type.
     public static let replyHeaderRoom: CGFloat = 56
+    /// The same for "Pendant button pressed" above it: its line and the gap under it.
+    public static let pressLineRoom: CGFloat = 28
 
     /// The state dot beside a status word.
     public static let dot: CGFloat = 9

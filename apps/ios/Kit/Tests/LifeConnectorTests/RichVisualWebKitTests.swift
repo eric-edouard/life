@@ -593,6 +593,31 @@ import Testing
         #expect(await height("<script>while (true) {}</script>", width: 320, timeout: .seconds(1)) == nil)
     }
 
+    /// A card's rules for bare `div`, `body` or `*` lay out its own rows, never Life's shell around them.
+    @MainActor
+    @Test internal func richVisualFragmentRulesNeverLayOutTheShell() async throws {
+        let ruleList = try #require(
+            await RichVisualWebKit.compileBlockingRules(identifier: "life-rich-visual-shell-\(UUID().uuidString)")
+        )
+        let block = "<section style='height:100px;margin:0'></section>"
+        // Three stacked blocks and one row of two: 400 pt, whatever the card's rules say of bare elements.
+        let fragment = "\(block)\(block)<div>\(block)\(block)</div>\(block)"
+        let rules = [
+            "div{display:flex;justify-content:space-evenly;align-items:center}section{width:98px}",
+            "*{display:grid}body{display:flex}html{display:flex}div{display:flex}style{display:none}",
+            "body>*{display:flex}div{display:flex}",
+        ]
+        for rule in rules {
+            for width in [250, 390] as [CGFloat] {
+                let height = await RichVisualMeasurement.height(
+                    document: RichVisualWebKit.wrappedHTML(
+                        fragment: "<style>\(rule)</style>\(fragment)", isDark: false),
+                    width: width, viewportHeight: 460, ruleList: ruleList, timeout: .seconds(10))
+                #expect(height == 400, "\(rule) at \(width)")
+            }
+        }
+    }
+
     @MainActor
     @Test internal func richVisualWebKitDeliversGenuineTrustedClickOnValidatedRef() async throws {
         let ruleList = try #require(

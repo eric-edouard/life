@@ -5,17 +5,17 @@ import Timeline
 /// last firmware stamp and counter on the first status after reconnect.
 public struct PressEvent: Codable, Sendable {
     public let at: CaptureInstant
-    public let isPausedAtPress: Bool
+    public let mode: PressMode
     let stamp: UInt64?
     let counter: UInt64?
     let elapsed: UInt64
 
     init(
-        at: CaptureInstant, paused: Bool, stamp: UInt64? = nil, counter: UInt64? = nil,
+        at: CaptureInstant, mode: PressMode, stamp: UInt64? = nil, counter: UInt64? = nil,
         elapsed: UInt64 = clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1_000_000
     ) {
         self.at = at
-        isPausedAtPress = paused
+        self.mode = mode
         self.stamp = stamp
         self.counter = counter
         self.elapsed = elapsed
@@ -46,6 +46,6 @@ struct PressSequence: Codable {
         last = event
         return ShortPress(
             id: UUID().uuidString.lowercased(), at: event.at,
-            isPausedAtPress: event.isPausedAtPress, previous: previous)
+            mode: event.mode, previous: previous)
     }
 }
