@@ -189,6 +189,9 @@ class DiagnosticConsent(
     @Volatile var isAnalyticsOn: Boolean = prefs.getBoolean(KEY_ANALYTICS_ON, false)
         private set
 
+    @Volatile var usagePeriod: Any? = if (isAnalyticsOn) Any() else null
+        private set
+
     var lastExitTimestampMs: Long
         get() = prefs.getLong(KEY_LAST_EXIT, 0L)
         set(value) = prefs.edit { putLong(KEY_LAST_EXIT, value) }
@@ -201,6 +204,7 @@ class DiagnosticConsent(
         }
         this.isDiagnosticsOn = isDiagnosticsOn
         this.diagnosticsSinceMs = nextSince
+        if (this.isAnalyticsOn != isAnalyticsOn) usagePeriod = if (isAnalyticsOn) Any() else null
         this.isAnalyticsOn = isAnalyticsOn
         prefs.edit {
             putBoolean(KEY_DIAG_ON, isDiagnosticsOn)
@@ -214,6 +218,7 @@ class DiagnosticConsent(
         isDiagnosticsOn = false
         diagnosticsSinceMs = 0L
         isAnalyticsOn = false
+        usagePeriod = null
         prefs.edit {
             remove(KEY_DIAG_ON)
             remove(KEY_DIAG_SINCE)

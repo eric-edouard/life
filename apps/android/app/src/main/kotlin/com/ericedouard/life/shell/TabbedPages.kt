@@ -35,6 +35,7 @@ interface Page {
 class TabbedPages(
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     private val surfaceOf: (Shown) -> String = ::defaultSurfaceOf,
+    private val usagePeriod: () -> Any? = { null },
     private val onDwell: (surface: String, prevSurface: String?, dwellSeconds: Double) -> Unit = { _, _, _ -> },
     private val onPageRemoved: (Page) -> Unit = {},
     private val onTopChanged: () -> Unit = {},
@@ -47,9 +48,10 @@ class TabbedPages(
 
     private val stacks = Tab.entries.associateWith { mutableStateListOf(Shown("root-$it", it, null)) }
     private var awaySince: Long? = null
-    private var currentSurface: String = surfaceOf(stacks.getValue(Tab.Life).last())
+    private var period = usagePeriod()
+    private var currentSurface = period?.let { surfaceOf(stacks.getValue(Tab.Life).last()) }
     private var prevSurface: String? = null
-    private var enteredSurfaceAtMs: Long = nowMillis()
+    private var enteredSurfaceAtMs = if (period != null) nowMillis() else 0L
 
     /** The tab a link selected while the app was away: it wins over the clock when he comes back. */
     private var linked: Tab? = null
@@ -62,15 +64,26 @@ class TabbedPages(
         onTopChanged()
     }
 
-    private fun trackTransition(at: Long = nowMillis()) {
+    private fun trackTransition(resuming: Boolean = false) {
         trackTop()
-        val next = surfaceOf(top)
-        if (next == currentSurface) return
-        val dwellSeconds = ((at - enteredSurfaceAtMs).coerceAtLeast(0L)) / 1000.0
-        onDwell(currentSurface, prevSurface, dwellSeconds)
-        prevSurface = currentSurface
+        val active = usagePeriod()
+        val next = active?.let { surfaceOf(top) }
+        if (!resuming && active === period && next == currentSurface) return
+        val at = if (active == null) 0L else nowMillis()
+        if (active !== period) {
+            prevSurface = null
+        } else if (!resuming) {
+            recordDwell(at)
+            prevSurface = currentSurface
+        }
+        period = active
         currentSurface = next
         enteredSurfaceAtMs = at
+    }
+
+    private fun recordDwell(at: Long) {
+        val surface = currentSurface ?: return
+        onDwell(surface, prevSurface, (at - enteredSurfaceAtMs).coerceAtLeast(0L) / 1000.0)
     }
 
     /** `tab`'s root, then its pages, the last on top. */
@@ -163,10 +176,7 @@ class TabbedPages(
     }
 
     fun wentAway(now: Long) {
-        if (awaySince == null) {
-            val dwellSeconds = ((nowMillis() - enteredSurfaceAtMs).coerceAtLeast(0L)) / 1000.0
-            onDwell(currentSurface, prevSurface, dwellSeconds)
-        }
+        if (awaySince == null && period != null && usagePeriod() === period) recordDwell(nowMillis())
         awaySince = awaySince ?: now
         linked = null
     }
@@ -176,9 +186,7 @@ class TabbedPages(
         selected = launchTab(selected, away, now, linked)
         awaySince = null
         linked = null
-        trackTop()
-        currentSurface = surfaceOf(top)
-        enteredSurfaceAtMs = nowMillis()
+        trackTransition(resuming = true)
     }
 }
 

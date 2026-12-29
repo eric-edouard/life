@@ -61,6 +61,24 @@ describe("developer reporting", (): void => {
     await set("reporting.analytics", true);
     expect(readSettings().reporting).toEqual({ analytics, diagnostics: false });
   });
+  it("setup progress and ongoing reports never opt each other in", async () => {
+    setSettings({ reporting: {} });
+    await set("reporting.setup", true);
+    const setup = readSettings().reporting?.setup;
+    expect(setup).toBeArray();
+    expect(readSettings().reporting).toEqual({ setup });
+    await set("reporting.diagnostics", true);
+    const diagnostics = readSettings().reporting?.diagnostics;
+    expect(diagnostics).toBeArray();
+    expect(diagnostics).not.toEqual(setup);
+    await set("reporting.setup", false);
+    await set("reporting.analytics", true);
+    const reporting = readSettings().reporting;
+    expect(reporting?.setup).toBe(false);
+    expect(reporting?.diagnostics).toEqual(diagnostics);
+    expect(reporting?.analytics).toBeArray();
+    expect(reporting?.analytics).not.toEqual(diagnostics);
+  });
   it("rotates the ID after revocation", async (): Promise<void> => {
     const key = "reporting.diagnostics";
     const idOf = (consent: unknown): unknown =>

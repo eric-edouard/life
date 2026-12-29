@@ -342,14 +342,14 @@ public final class Supervisor {
             case .success(let loaded):
                 helperFailure = nil
                 recordHeartbeat()
+                UsageReporter.shared.follow(loaded.analyticsSince)
+                UiFailureReporter.shared.follow(loaded.diagnosticsSince)
                 if let fda = loaded.fullDiskAccess {
                     UsageReporter.shared.recordPermission("fda", state: fda ? "granted" : "denied")
                 }
                 let previous = info
                 let first = previous == nil
                 info = loaded
-                UsageReporter.shared.follow(loaded.analyticsSince)
-                UiFailureReporter.shared.follow(loaded.diagnosticsSince)
                 if first || previous?.openAtLogin != loaded.openAtLogin
                     || (loaded.openAtLogin && loginItemNeedsApproval)
                 {
