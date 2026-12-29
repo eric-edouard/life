@@ -352,12 +352,12 @@ const parseResticSnapshots = (stdout: string): ResticSnapshotEntry[] => {
   }
 };
 
-export async function findLatestCompleteSnapshot(
+export async function listCompleteSnapshots(
   resticBin: string,
   env: Record<string, string | undefined>,
   component: "life" | "voice",
   runExec: typeof exec
-): Promise<ResticSnapshotEntry | undefined> {
+): Promise<ResticSnapshotEntry[]> {
   const listed = await runExec(
     [
       resticBin,
@@ -371,11 +371,20 @@ export async function findLatestCompleteSnapshot(
     { env, timeout: HOUR }
   );
   if (listed.code !== 0) {
-    return undefined;
+    return [];
   }
   const snapshots = parseResticSnapshots(listed.stdout);
   snapshots.sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
-  return snapshots[0];
+  return snapshots;
+}
+
+export async function findLatestCompleteSnapshot(
+  resticBin: string,
+  env: Record<string, string | undefined>,
+  component: "life" | "voice",
+  runExec: typeof exec
+): Promise<ResticSnapshotEntry | undefined> {
+  return (await listCompleteSnapshots(resticBin, env, component, runExec))[0];
 }
 
 async function snapshotVoiceIntoRepo(

@@ -18,18 +18,16 @@ import { forgetBridgeChecks } from "../bridges/bridge-check";
 import { HOMESERVER_PYTHON } from "../bridges/bridge-programs";
 import {
   afterLinked,
-  changeBridgeSource,
   ensureBridgeAdded,
   hasBridgeFiles,
   inBridgeTurn,
   isAdded,
-  removeBridge,
   restartBridges,
   saveAppKeys,
 } from "../bridges/bridges";
+import { removeMessagingNetwork } from "../bridges/network-sign-in";
 import { runBridges } from "../bridges/run-bridges";
 import { hasSignInBrowser, signInWithChrome } from "../bridges/sign-in-browser";
-import { forgetSignIn } from "../health/networks-to-sign-in";
 import { hostPlatform } from "../platform/host-platform";
 import type { ExitSlot } from "./cli-output";
 import { addSub, refusingCommand } from "./cli-output";
@@ -44,8 +42,6 @@ const {
   startLogin,
   submitLoginStep,
   rememberForm,
-  unlinkBridge,
-  forgetForm,
 } = matrixService;
 
 /** Draws a QR code in the terminal (the homeserver's venv has `qrcode`). */
@@ -191,18 +187,10 @@ async function link(n: Network, flow?: string): Promise<void> {
 }
 
 async function remove(n: Network): Promise<void> {
-  await inBridgeTurn(async (): Promise<void> => {
-    await unlinkBridge(n.name).catch((e: unknown): void =>
-      console.error(`logout: ${e instanceof Error ? e.message : String(e)}`)
-    );
-    // What Life itself keeps of it goes first: a restart or a deletion that fails leaves no source on without its bridge.
-    forgetForm(n.name);
-    changeBridgeSource(n, false);
-    forgetSignIn(n.name);
-    await removeBridge(n);
-    forgetBridgeChecks();
-    forgetCached("integration mac");
-  });
+  const result = await removeMessagingNetwork(n.name);
+  if (result.logoutWarning !== undefined) {
+    console.error(`logout: ${result.logoutWarning}`);
+  }
   console.log(`${n.label} removed; what Life archived of it stays.`);
 }
 

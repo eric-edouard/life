@@ -454,7 +454,8 @@ async function syncVoiceAfterSettings(
     from !== "setup" &&
     (keys.has("voice.transcriber") ||
       keys.has("voice.speakers") ||
-      keys.has("voice.heyLifeTranscriber")) &&
+      keys.has("voice.heyLifeTranscriber") ||
+      keys.has("voice.speechModelsConsent")) &&
     hasVoiceJobs()
   ) {
     const states = await voiceStart();

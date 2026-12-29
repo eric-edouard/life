@@ -87,6 +87,8 @@ export const CONNECTOR_WRITES = [
   "open_mac_setup_step",
   "apply_owner_instruction",
   "reconnect_messaging_network",
+  "remove_messaging_network",
+  "restore_backup_snapshot",
   "request_owner_face_id",
   "ask_owner_to_unlock_host",
   "submit_request_for_owner",

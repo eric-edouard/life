@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,8 +22,19 @@ import {
   recordInstalling,
   recordStarting,
 } from "../platform/speech-install";
-import { installSpeechOnMac } from "./speech-install-mac";
+import {
+  FREE_GB,
+  FULL_BYTES,
+  hasInstalledSpeechModels,
+  installSpeechOnMac,
+} from "./speech-install-mac";
 import type { VoiceInputs } from "./voice";
+import {
+  isSpeechModelAllowed,
+  serverEnvOf,
+  VOICE_LAUNCHES,
+  voiceRun,
+} from "./voice";
 import { recognitionOfRecord, voiceRecognitionOf } from "./voice-recognition";
 
 const withHome = async (run: (home: string) => Promise<void> | void) => {
@@ -227,4 +244,65 @@ test("the Mac's install tells its progress, and a failure stays readable before 
     expect(ran).toEqual([]);
     expect(existsSync(join(home, "state.json"))).toBe(true);
   });
+});
+
+test("speech-models-consent: fresh Mac requires consent, existing installed Mac proceeds without asking, consented Mac proceeds", async () => {
+  const support = mkdtempSync(join(tmpdir(), "life-speech-consent-"));
+  try {
+    const at = {
+      helpers: "/h",
+      resources: "/r",
+      serverEnv: join(support, "server.env"),
+      support,
+    };
+    const base: VoiceInputs = {
+      at,
+      backups: false,
+      build: "test",
+      capable: true,
+      extra: {},
+      publicUrl: "http://127.0.0.1:47613",
+      recognizes: true,
+      secrets: { identitySecret: "sec" },
+      speakers: true,
+      windows: false,
+    };
+    expect(isSpeechModelAllowed(base, "full")).toBe(false);
+    expect(VOICE_LAUNCHES.identity(base)).toBe(
+      "speech models require owner consent"
+    );
+    expect(serverEnvOf(base).IDENTITY_URL).toBeUndefined();
+    expect(await voiceRun("identity", at, () => Promise.resolve(base))).toEqual(
+      {
+        reason: "speech models require owner consent",
+        state: "refused",
+      }
+    );
+    expect(
+      await voiceRecognitionOf(base, {
+        isAnswering: () => Promise.resolve(false),
+      })
+    ).toEqual({
+      downloadBytes: FULL_BYTES,
+      mode: "full",
+      requiredFreeGb: FREE_GB.full,
+      state: "needs_consent",
+    });
+
+    const consented = { ...base, speechModelsConsent: true };
+    expect(isSpeechModelAllowed(consented, "full")).toBe(true);
+    expect(typeof VOICE_LAUNCHES.identity(consented)).toBe("object");
+    expect(serverEnvOf(consented).IDENTITY_URL).toBeDefined();
+
+    const home = join(support, "identity");
+    mkdirSync(join(home, "venv", "bin"), { recursive: true });
+    writeFileSync(join(home, "venv", "bin", "python3"), "");
+    mkdirSync(join(home, "model", "parakeet"), { recursive: true });
+    expect(hasInstalledSpeechModels(home, true)).toBe(true);
+    expect(isSpeechModelAllowed(base, "full")).toBe(true);
+    expect(typeof VOICE_LAUNCHES.identity(base)).toBe("object");
+    expect(serverEnvOf(base).IDENTITY_URL).toBeDefined();
+  } finally {
+    rmSync(support, { force: true, recursive: true });
+  }
 });

@@ -94,6 +94,17 @@ const calls = [
     { network: "whatsapp", answers: {} },
     "a step needs",
   ],
+  [
+    "remove_messaging_network",
+    { network: "whatsapp", confirmed: false },
+    "Invalid arguments",
+  ],
+  ["list_backup_snapshots", { extra: true }, "Invalid arguments"],
+  [
+    "restore_backup_snapshot",
+    { snapshotId: "aaaaaaaa", confirmed: false },
+    "Invalid arguments",
+  ],
 ] as const;
 const closed = [
   ["POST", "/unlock/start"],

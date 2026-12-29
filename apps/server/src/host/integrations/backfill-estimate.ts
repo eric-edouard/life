@@ -4,11 +4,13 @@ import { clock, daysBefore, iso } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { readJson } from "../../core/files";
 import { listUsdOf } from "../../core/prices";
+import { settings } from "../../core/settings";
 import { weeksFrom } from "../../memory/runs/schedule";
 import { OUT } from "../../memory/store/memory-paths";
 import type { Window } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
-import { providerOf } from "../../models/llm";
+import { readySources } from "../../memory/units/sources";
+import { providerOf, readEngine } from "../../models/llm";
 import type { Holding, HoldingNoun } from "../../sources/shared/contract";
 
 // The backfill's estimate: what reading his history from a day would cost, before he picks that day (the setup's
@@ -182,5 +184,115 @@ export function backfillProgressOf(
     reading: (nextA ?? weeks.at(-1) ?? { from }).from.slice(0, 4),
     skippedWeeks: skipped,
     totalWeeks: weeks.length,
+  };
+}
+
+const HOLDING_TIMEOUT_MS = 5000;
+
+export type HistoryEstimateView = {
+  countingSources: string[];
+  earliest?: string;
+  engine: Engine;
+  engineLabel: string;
+  from: string;
+  hours: number;
+  isBilled: boolean;
+  readySources: number;
+  tokens: number;
+  usd?: number;
+};
+
+const readHoldingBounded = async (
+  read: () => Holding | null | Promise<Holding | null | undefined> | undefined,
+  timeoutMs: number
+): Promise<{ holding: Holding | null; pending: boolean }> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const res = await Promise.race([
+      Promise.resolve(read()).then((h) => ({
+        holding: h ?? null,
+        pending: false,
+      })),
+      new Promise<{ holding: null; pending: true }>((resolve) => {
+        timer = setTimeout(
+          () => resolve({ holding: null, pending: true }),
+          timeoutMs
+        );
+      }),
+    ]);
+    return res;
+  } catch {
+    return { holding: null, pending: true };
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+};
+
+/**
+ * Computes time and cost for reading older history starting at `from` (`YYYY-MM-DD`) in Settings, awaiting each ready
+ * source's holding directly (with a bounded timeout) so a cold cache never falsely reports zero.
+ */
+export async function estimateHistoryForDate(
+  from: string,
+  deps: {
+    engine?: Engine;
+    sources?: readonly {
+      holding?: () =>
+        | Holding
+        | null
+        | Promise<Holding | null | undefined>
+        | undefined;
+      name: string;
+    }[];
+    timeoutMs?: number;
+    today?: string;
+  } = {}
+): Promise<HistoryEstimateView> {
+  const engine = deps.engine ?? settings().backfillEngine ?? readEngine();
+  const today = deps.today ?? dayOf(iso(clock().getTime()));
+  const timeoutMs = deps.timeoutMs ?? HOLDING_TIMEOUT_MS;
+  const descriptors = deps.sources ?? readySources();
+  const countingSources: string[] = [];
+  const holdingSources: HoldingSource[] = await Promise.all(
+    descriptors.map(async (d) => {
+      if (!d.holding) {
+        return { holding: null, name: d.name };
+      }
+      const { holding, pending } = await readHoldingBounded(
+        d.holding,
+        timeoutMs
+      );
+      if (pending) {
+        countingSources.push(d.name);
+      }
+      return { holding, name: d.name };
+    })
+  );
+  const earliest = holdingSources.reduce<string | undefined>(
+    (at, s) =>
+      s.holding?.earliest && (!at || s.holding.earliest < at)
+        ? s.holding.earliest.slice(0, 10)
+        : at,
+    undefined
+  );
+  const { hours, tokens, usd } = backfillEstimateOf(
+    holdingSources,
+    from,
+    engine,
+    today
+  );
+  return {
+    countingSources,
+    ...(earliest !== undefined ? { earliest } : {}),
+    engine,
+    engineLabel: providerOf(engine).label,
+    from,
+    hours,
+    isBilled: usd !== undefined,
+    readySources: descriptors.length,
+    tokens,
+    ...(usd !== undefined ? { usd } : {}),
   };
 }

@@ -701,6 +701,19 @@
     }
   },
   {
+    "key": "voice.speechModelsConsent",
+    "label": "Local speech models",
+    "section": "pendant",
+    "default": false,
+    "rules": ["leaves"],
+    "info": {
+      "title": "Local speech models",
+      "what": "Allows Life to download local speech transcription and voice recognition models onto this Mac.",
+      "effect": "When on, Life downloads the speech models from Hugging Face and GitHub (no personal data leaves, though those hosts see your IP address). Computers that already have the models keep using them without asking again.",
+      "default": "Off until you agree to download the models."
+    }
+  },
+  {
     "key": "voiceNaming",
     "label": "Voice naming",
     "section": "pendant",

@@ -28,8 +28,11 @@ import { readChatVoiceNoteWords } from "../../../voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
 import {
   PHONE_RECONNECT_REFUSAL,
+  PHONE_REMOVE_REFUSAL,
   PhoneNetworkReconnect,
+  PhoneNetworkRemove,
   reconnectMessagingNetwork,
+  removeMessagingNetworkFromApp,
 } from "../../bridges/network-sign-in";
 import { isOwnersApp, refuseHiddenToAgent } from "../../connector/tool-call";
 import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";
@@ -577,6 +580,19 @@ export function messagingToolsOf(
       run: (a, caller) =>
         reconnect(a, { isOwnersApp: isOwnersApp(caller) }, caller.report),
       says: "Connects a messaging app from {{owner}}'s phone or Mac app.",
+      surfaces: ["connector"],
+    }),
+    // His phone or Mac app only, on his confirming tap: removes a bridged messaging network while keeping archived messages.
+    connectorTool({
+      access: "write",
+      input: PhoneNetworkRemove,
+      isHisOnly: true,
+      name: "remove_messaging_network",
+      ownerAppOnly: "phoneOrMac",
+      ownerAppRefusal: PHONE_REMOVE_REFUSAL,
+      run: (a, caller) =>
+        removeMessagingNetworkFromApp(a, { isOwnersApp: isOwnersApp(caller) }),
+      says: "Removes a bridged messaging network from {{owner}}'s phone or Mac app (requires confirmed: true); already-archived messages stay.",
       surfaces: ["connector"],
     }),
   ];
