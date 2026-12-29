@@ -652,6 +652,8 @@ struct PageAgentsPill: View {
                         matter in
                         isOpen = false
                         door.open(.matter(matter), zoom: .system)
+                    } footer: {
+                        EmptyView()
                     }
                 }
                 .padding(Metrics.Spacing.m)
