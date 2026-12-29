@@ -198,56 +198,95 @@ private struct CommunityInvitation: View {
     @State private var failed = false
 
     var body: some View {
-        DayPage(
-            title: "Help make Life better for everyone",
-            lead: "Life is open source. A problem you share can be fixed for everyone."
-        ) {
-            CommunityMark(usage: usage, errors: errors)
-        } middle: {
-            VStack(spacing: Metrics.Spacing.m) {
-                choice("Share feature usage", "Which features you use, and how setup and sync go", $usage)
-                choice("Share error reports", "What kind of crash or error happened", $errors)
-                Text(
-                    "Reports go to Life’s developer through PostHog EU, which sees your IP address. They never include your words, messages or recordings."
-                )
-                DisclosureGroup("What’s in a report", isExpanded: $expanded) {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                        Text(
-                            "Feature usage, like “Asked a question”. Counts and time spent. How setup, pairing, voice training, sync and updates went. Network, permission and settings changes, and the pendant’s version. Once a day, the computer’s type, memory size and system, and whether a phone, pendant, backup, agents and voice are on."
-                        )
-                        Text(
-                            "Error reports, like “An update failed”. The kind of failure, any error number, which part of Life and how often. For AI, which provider and whether it was a limit, sign-in or update."
-                        )
-                        Text("Both carry the app version, the system and a random ID, a different one for each switch.")
-                        Text("Never names, accounts, searches, answers or error text.")
+        GeometryReader { space in
+            let wide = space.size.width >= 800
+            HStack(spacing: Metrics.Spacing.l) {
+                if wide {
+                    CommunityMark(usage: usage, errors: errors)
+                        .scaleEffect(min(2.5, space.size.height / 160))
+                        .frame(maxWidth: .infinity)
+                }
+                VStack(spacing: Metrics.Spacing.s) {
+                    ScrollView {
+                        VStack(spacing: Metrics.Spacing.m) {
+                            if !wide {
+                                CommunityMark(usage: usage, errors: errors)
+                                    .scaleEffect(space.size.height < 720 ? 0.75 : 1)
+                                    .frame(height: space.size.height < 720 ? 100 : 138)
+                            }
+                            VStack(alignment: wide ? .leading : .center, spacing: Metrics.Spacing.s) {
+                                Text("Help make Life better for everyone")
+                                    .font(.onboardingTitle).foregroundStyle(Palette.fg)
+                                    .accessibilityAddTraits(.isHeader)
+                                Text("Life is open source. A problem you share can be fixed for everyone.")
+                                    .font(.onboardingLead).foregroundStyle(Palette.muted)
+                            }
+                            .multilineTextAlignment(wide ? .leading : .center)
+                            choices
+                        }
+                        .padding(.bottom, Metrics.Spacing.m)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+                    footer
                 }
-                VStack(spacing: Metrics.Spacing.xs) {
-                    Text("One choice for your phones and computer.")
-                    if usage || errors {
-                        Text("Reports start when you open Life.")
-                    } else {
-                        Text("No reports are sent.")
-                    }
-                    Text("Change anytime in Settings → Privacy.")
-                }
-                if failed { Text("Your computer didn’t answer. Your choice may not be saved.") }
+                .frame(maxWidth: Metrics.Day.column)
             }
-            .font(.line).foregroundStyle(Palette.muted)
-            .fixedSize(horizontal: false, vertical: true)
-            .disabled(saving)
-        } foot: {
-            DayButton(title: failed ? "Try again" : "Open Life", isBusy: saving) {
-                guard !saving else { return }
-                saving = true
-                Task {
-                    failed = !(await actions.setReporting(client: client, usage: usage, errors: errors))
-                    saving = false
-                    if !failed { finish() }
-                }
-            }
-            if failed { DayQuiet(title: "Open Life", act: finish).disabled(saving) }
+            .padding(.horizontal, Metrics.gutter)
+            .frame(maxWidth: 960)
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    private var choices: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            choice("Share feature usage", "Which features you use, and how setup and sync go", $usage)
+            choice("Share error reports", "What kind of crash or error happened", $errors)
+            Text(
+                "Reports go to Life’s developer through PostHog EU, which sees your IP address. They never include your words, messages or recordings."
+            )
+            DisclosureGroup("What’s in a report", isExpanded: $expanded) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    Text(
+                        "Feature usage, like “Asked a question”. Counts and time spent. How setup, pairing, voice training, sync and updates went. Network, permission and settings changes, and the pendant’s version. Once a day, the computer’s type, memory size and system, and whether a phone, pendant, backup, agents and voice are on."
+                    )
+                    Text(
+                        "Error reports, like “An update failed”. The kind of failure, any error number, which part of Life and how often. For AI, which provider and whether it was a limit, sign-in or update."
+                    )
+                    Text("Both carry the app version, the system and a random ID, a different one for each switch.")
+                    Text("Never names, accounts, searches, answers or error text.")
+                }
+            }
+            VStack(spacing: Metrics.Spacing.xs) {
+                Text("One choice for your phones and computer.")
+                if usage || errors {
+                    Text("Reports start when you open Life.")
+                } else {
+                    Text("No reports are sent.")
+                }
+                Text("Change anytime in Settings → Privacy.")
+            }
+        }
+        .font(.line).foregroundStyle(Palette.muted)
+        .fixedSize(horizontal: false, vertical: true)
+        .disabled(saving)
+    }
+
+    @ViewBuilder private var footer: some View {
+        if failed {
+            Text("Your computer didn’t answer. Your choice may not be saved.")
+                .font(.line).foregroundStyle(Palette.flag)
+        }
+        DayButton(title: failed ? "Try again" : "Open Life", isBusy: saving) {
+            guard !saving else { return }
+            saving = true
+            Task {
+                failed = !(await actions.setReporting(client: client, usage: usage, errors: errors))
+                saving = false
+                if !failed { finish() }
+            }
+        }
+        if failed { DayQuiet(title: "Open Life", act: finish).disabled(saving) }
     }
 
     private func choice(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ value: Binding<Bool>) -> some View
