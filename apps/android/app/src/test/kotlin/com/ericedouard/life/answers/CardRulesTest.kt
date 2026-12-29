@@ -37,11 +37,16 @@ class CardRulesTest {
         assertEquals(listOf("b", "a"), plan(true, """[{"id":"b","label":"B"},{"id":"a","label":"A"}]""").optionsInOrder.map { it.id })
     }
 
-    @Test fun aCardsAnswerNamesWhoHearsHisWords() {
-        assertEquals("Tell the agent…", everyKind.first { it.agent != null }.also { assertFalse(it.isLifesOwn) }.ownWordsTitle)
-        assertEquals("Ask Life…", everyKind.first { it.isLifesOwn }.ownWordsTitle)
-        assertEquals("Tell the agent…", everyKind.first { it.agent == null && !it.isLifesOwn }.ownWordsTitle)
-        assertEquals("Ask Life…", everyKind[0].copy(agent = null, asker = "owner").ownWordsTitle)
+    @Test fun somethingElseOnlyShowsOnAgentQuestionsWithoutDraft() {
+        assertTrue(
+            everyKind.first { card ->
+                card.group == AGENT_QUESTION && card.agent != null && card.draft == null && !card.isLifesOwn &&
+                    !card.takesNoWords && card.options.none { it.verifiesOwner || it.unlocksHost }
+            }.takesSomethingElse,
+        )
+        assertFalse(everyKind.first { it.isLifesOwn }.takesSomethingElse)
+        assertFalse(everyKind.first { it.draft != null }.takesSomethingElse)
+        assertFalse(everyKind[0].copy(agent = null, asker = "owner").takesSomethingElse)
     }
 
     @Test fun hisWordsGoWithThePickedOptionOrNone() {

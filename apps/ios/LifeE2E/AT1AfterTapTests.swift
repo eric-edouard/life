@@ -379,11 +379,12 @@ import XCTest
         XCTAssertFalse(saying("Your words").exists, "No 'Your words' text field in card")
 
         called.tap()
-        appears(saying("What should Life know?"), "Composer bar for I called", within: 8)
-        let editor = app.textViews.firstMatch
-        appears(editor, "Composer text view", within: 5)
-        editor.tap()
-        editor.typeText("Left a voicemail")
+        let answerField = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "What should Life know?")
+        ).firstMatch
+        appears(answerField, "Composer bar for I called", within: 8)
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { answerField.tap() }
+        answerField.typeText("Left a voicemail")
 
         // ✕ sets words aside; re-tapping "I called" brings them back.
         let closeBar = app.buttons["Back to the answers"].firstMatch
@@ -392,7 +393,7 @@ import XCTest
         vanishes(closeBar, "Bar closed after ✕", within: 5)
         called.tap()
         appears(closeBar, "Bar reopened on re-tap", within: 5)
-        XCTAssertEqual((editor.value as? String) ?? "", "Left a voicemail", "Set-aside words must return")
+        XCTAssertEqual((answerField.value as? String) ?? "", "Left a voicemail", "Set-aside words must return")
 
         // Send answers `called` with `note`, zero `ask_life` calls.
         let sendKey = app.buttons["Send"].firstMatch
@@ -416,11 +417,9 @@ import XCTest
         let somethingElse = element(AID.askAnswer(plainRef, "life.something-else"))
         appears(somethingElse, "Something else button")
         somethingElse.tap()
-        appears(saying("What should Life know?"), "Composer bar for Something else", within: 8)
-        let editor2 = app.textViews.firstMatch
-        appears(editor2, "Composer text view 2", within: 5)
-        editor2.tap()
-        editor2.typeText("Next Tuesday works")
+        appears(answerField, "Composer bar for Something else", within: 8)
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { answerField.tap() }
+        answerField.typeText("Next Tuesday works")
         let sendKey2 = app.buttons["Send"].firstMatch
         appears(sendKey2, "Send key 2", within: 5)
         sendKey2.tap()
