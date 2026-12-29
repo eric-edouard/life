@@ -59,8 +59,8 @@ Small, synthetic, one model. It picks a wording; it proves nothing about his rea
 
 1. **A handoff tells the truth at once.** For a start from Ask Life:
    - It returns when the agent service has taken it (a tick, 5 s at most), not when the worker's first turn begins. The receipt is `forward_owner_ask_to_agent`'s: `handed`, the assignment, `next` (starts now, or waits behind other work) and where the result goes. It counts as an act of the turn, as `started` does now.
-   - A worker that can't run now is refused with its reason before anything is opened or told, as a forward is. The check is live: its AI (`runtimeRefusalOf`) and its folder. It covers a matter's present holder too, which `startOnMatter` returns unchecked today. The `cannot_run` record never refuses: only a finished turn clears it, so a refusal on it would lock the worker out for good.
-   - **A first turn that fails before it begins is always told in his conversation.** Today `settle-agent-turn.ts` says so only for a provider's failure, because the caller was still waiting. For any other cause the work would close in silence.
+   - A worker that can't run now is refused with its reason before anything is opened or told, as a forward is. The check is live: its AI (`runtimeRefusalOf`) and its folder. It covers a matter's present holder and a worker reused for the same brief, both returned unchecked today. The `cannot_run` record never refuses: only a finished turn clears it, so a refusal on it would lock the worker out for good.
+   - **A first turn that fails before it begins is always told in his conversation.** Today `settle-agent-turn.ts` says so only for a provider's failure, because the caller was still waiting. For any other cause the work closes in silence, and widening that condition alone would not help: the unread handoff is gone by then, so nothing is found owed. The report passes `includeUnstarted`, which exists for this. Only while the work was still waited for (`isWaiting`): a worker he stopped himself reports no failure. A connector's start has no handed work, so it stays silent.
    - Any other caller of `change_registered_agent` keeps today's stages.
 2. **Work goes to a worker that can take it.** On a start, the eligible workers are ordered: not refused lately (`refusedSinceOf`), then free, then oldest. An order, never an exclusion, so one is always found and its real reason given: no duplicate worker, no false "no agent takes this matter". His own pick always wins. The matter's last worker keeps it, busy or not, unless refused lately. This lives in the start's `readTaker` alone: `agentForMatterInStore` also checks a running worker's own cards (`owner-request-home.ts`), and the automatic path does not change.
 3. **The brief says what the main session is, and why** (`main-session.v44`, wording D). The two "wants" bullets become:
@@ -72,7 +72,8 @@ Small, synthetic, one model. It picks a wording; it proves nothing about his rea
    "What {{owner}} sees" tells it how to run an investigation inline, with updates "while a search is still running": the opposite. That passage becomes one sentence said before a look of several steps, the example a two-place check. Tools that wait for his own answer (a Face ID check, an unlock, a question to a worker) keep their waits. Messages, cards, reminders, settings and visuals stay the main session's, unchanged.
 4. **Nothing of Life's lands in the thread while it answers him.** Server only, so iPhone, Mac and Android get it together:
    - **Workers' cards:** the gate puts off its *first look* while a main turn runs. A card not looked at is already out of the thread, the chat page and pushes (`DRAFT_READERS`, `pending`), and shows by itself after 10 minutes. No new state. The requests list, its count and the matter's page show it at once, as they do today before the gate's look: they list what he owes, and the asker reads its card there.
-   - **What Life posts:** results, updates, late replies, notices, news, peers' replies. The entry is written as today. One shared rule (`isHeldByMainTurn`) keeps it out of `readLifeConversation` and holds its push (`sendOutcome`): it has no words of his, it came after the running main turn began, and that turn is under 10 minutes old. Held pushes go as the turn settles, not a tick later. A read by push id needs no rule: no push has gone.
+   - **What Life posts:** results, updates, late replies, notices, peers' replies. The entry is written as today. One shared rule (`isHeldByMainTurn`) keeps it out of `readLifeConversation` and holds its push (`sendOutcome`): its `words` are null (a file sent alone has empty words, and is his), it came after the running main turn began, and that turn is under 10 minutes old. Held pushes go as the turn settles, not a tick later. A read by push id needs no rule: no push has gone.
+   - **News Life chose to tell now** (`told_now`): `tellNow` waits before writing the entry, on the same rule, as it already waits for a better moment. Once written it is never held, so news that rang his phone is always there when he opens it. No deadline needs storing on the entry.
    - **Never held:** a part the main session delivers (`delivered_part`), its answers and cards, his reminders, a Face ID check, a card under his `interrupt` instruction, and a card or news whose time runs out within 10 minutes.
    - Afterwards they show in the order they came, under the ask they came after. If he added words meanwhile, that can be above those words.
    - The main session is told of them as now, whole: with words he adds mid-turn (`steeredOf`), else with his next ask.
@@ -103,9 +104,9 @@ Only his words wake the main session; only he steers or stops it. A result is da
 ## Checks
 
 Tests, made-up data:
-- **Start:** a worker whose AI is blocked, or whose folder is gone, gives the reason and opens nothing, the matter's holder too. An old `cannot_run` record on a worker that runs again refuses nothing. A busy worker gives `waits`. A healthy start returns before its first turn begins. A first turn that crashes before beginning, with no provider error, is told once in his conversation. A connector start keeps its stages. The same words twice stay one ask.
+- **Start:** a worker whose AI is blocked, or whose folder is gone, gives the reason and opens nothing, the matter's holder too. An old `cannot_run` record on a worker that runs again refuses nothing. A busy worker gives `waits`. A healthy start returns before its first turn begins. A first turn that crashes before beginning, with no provider error, is told once in his conversation. One he stops before it begins says nothing. A connector start keeps its stages. The same words twice stay one ask.
 - **Selection:** a free worker over a busy older one; his pick and the last worker over both; every one refused, on a scoped and an unscoped matter: the reason, no new worker. A busy worker can still ask a card on its own matter. The automatic path picks as before.
-- **Hold, each input class above:** out of the thread and unpushed during a main turn, then shown and pushed once after it. Each class never held comes through. A turn over 10 minutes releases all. A helper restart mid-turn loses none. A held card is in the requests list throughout. Words he adds mid-turn still carry a held result to the main session. An older page is unchanged.
+- **Hold, each input class above:** out of the thread and unpushed during a main turn, then shown and pushed once after it. Each class never held comes through. News whose time runs out in 10 minutes is written, pushed, and still in the thread after its push, mid-turn. Other news is written after the turn. A turn over 10 minutes releases all. A helper restart mid-turn loses none. A held card is in the requests list throughout. Words he adds mid-turn still carry a held result to the main session. An older page is unchanged.
 - **Prompt cases:** the 15 above become a repeatable check on v44, three runs each. Bar: no quick ask handed on, no wait after a handoff, every dig handed on.
 
 Live, one week after landing, by the same script:
@@ -124,7 +125,7 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
 
 ## Milestones
 
-- [ ] Plan reviewed · P01 (first review: reshape; four of five blockers taken, below)
+- [ ] Plan reviewed · P01 (first review: reshape; four of five blockers taken; second: reshape, both taken, below)
 - [ ] Truthful handoff, right worker · B01
 - [ ] Brief v44 with its cases · B02
 - [ ] Hold while it answers · B03
@@ -133,3 +134,5 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
 ## Review of 29 Dec
 
 An independent review of 409163fed found five blockers. Checked in the code, four were right and are folded in above: a silent first-turn failure, a refusal that could lock a worker out, input classes and readers the hold had not named, and a contradiction left in the brief. One was not: that a result held during a turn is never told to the main session once he adds words. `steeredOf` calls `messageOf`, which tells the running session of everything posted since the ask before. It is a check now.
+
+A second review, of 3f1b6562e, confirmed those answers and that last point, and found two more, both right and folded in: the failure report would still have found nothing owed (and would have reported a worker he stopped himself), and urgent news would have left the thread once its push was sent.
