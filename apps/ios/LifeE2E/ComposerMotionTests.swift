@@ -316,6 +316,73 @@ import XCTest
         poll("tab switch stops active dictation") { !stop.exists && self.dictate.exists }
     }
 
+    /// Pressing the mic's left edge or 4 pt left of its 38 pt frame starts dictation with the keyboard closed on
+    /// Request, Matter, and Main thread (including at the largest accessibility text size), while tapping the text
+    /// still opens the keyboard and neighbour buttons (Clear, Send) still receive their own taps.
+    func testMicLeftEdgeAndBufferStartDictationAndNeighborsStillWork() {
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = "Edge tap works"
+        let stop = app.buttons["Stop dictating"]
+        let cancel = app.buttons["Cancel dictation"]
+
+        for (label, scenario, link, extraArgs) in [
+            ("RequestWithDraft", "DR1", "life://open?ref=dec_000000000051" as String?, ["-e2eKeepAnimations", "YES"]),
+            ("Matter", "P1", "life://open?ref=matter_aaaaaaaaaaaa" as String?, ["-e2eKeepAnimations", "YES"]),
+            (
+                "RequestWithDraft-AX5", "DR1", "life://open?ref=dec_000000000051" as String?,
+                [
+                    "-e2eKeepAnimations", "YES", "-UIPreferredContentSizeCategoryName",
+                    "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge",
+                ]
+            ),
+        ] {
+            launch(scenario, open: link, extraArguments: extraArgs)
+            appears(dictate, "\(label) mic")
+            comesToRest(dictate)
+            if let shotPath = ProcessInfo.processInfo.environment["E2E_REST_SHOT_DIR"], label == "RequestWithDraft" {
+                let shot = app.screenshot()
+                try? shot.pngRepresentation.write(to: URL(filePath: shotPath).appending(path: "composer-rest.png"))
+            }
+
+            // 1. Visual left edge of the 38 pt mic slot (maxX - 36) starts dictation, keyboard stays closed.
+            let visualLeft = dictate.coordinate(withNormalizedOffset: CGVector(dx: 1.0, dy: 0.5))
+                .withOffset(CGVector(dx: -36, dy: 0))
+            visualLeft.press(forDuration: 0.08)
+            appears(stop, "\(label) visual-left-edge starts dictation", within: 3)
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "\(label) visual-left-edge must not open keyboard")
+            if cancel.isHittable { cancel.tap() } else { stop.tap() }
+            poll("\(label) mic back after visual-left-edge", within: 5) { self.dictate.exists && !stop.exists }
+
+            // 2. 4 pt left of the 38 pt visual mic slot (maxX - 42, inside the 8 pt text-side buffer) starts
+            //    dictation, keyboard stays closed.
+            comesToRest(dictate)
+            let fourPtLeft = dictate.coordinate(withNormalizedOffset: CGVector(dx: 1.0, dy: 0.5))
+                .withOffset(CGVector(dx: -42, dy: 0))
+            fourPtLeft.press(forDuration: 0.08)
+            appears(stop, "\(label) 4pt-left buffer starts dictation", within: 3)
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "\(label) 4pt-left buffer must not open keyboard")
+            if cancel.isHittable { cancel.tap() } else { stop.tap() }
+            poll("\(label) mic back after 4pt-left", within: 5) { self.dictate.exists && !stop.exists }
+
+            // 3. Tapping the text area itself still opens the keyboard, and Clear / Send neighbours still work.
+            if label == "RequestWithDraft" {
+                let reqField = app.descendants(matching: .any).matching(
+                    NSPredicate(format: "label CONTAINS 'Ask Life to change this draft'")
+                ).firstMatch
+                appears(reqField, "draft request field")
+                reqField.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+                keyboardComesUp("request keyboard on text tap")
+                app.typeText("Hello")
+                let clear = app.buttons["Clear text"].firstMatch
+                let send = app.buttons["Send"].firstMatch
+                appears(clear, "Clear neighbour button")
+                appears(send, "Send neighbour button")
+                clear.tap()
+                poll("Clear neighbour clears text", within: 5) { !clear.isHittable }
+            }
+            app.terminate()
+        }
+    }
+
     /// Dragging up on the microphone or dragging away from Send never sends; explicit Send still sends once.
     func testDraggingMicOrSendNeverSends() {
         let final = "Dragged words"

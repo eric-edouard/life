@@ -61,6 +61,7 @@ struct DictationField: View {
                     dictation: dictation, hasWords: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                     send: send
                 ) { run.start(text: text, focused: focused) }
+                .zIndex(1)
             }
         }
         .modifier(

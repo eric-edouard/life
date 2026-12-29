@@ -25,6 +25,8 @@ struct DictationKeys: View {
     var clearMark = Glyph.Mark.trash
     /// True when attachments are attached (including while uploading) so Send appears immediately and stays put.
     var hasAttachments = false
+    /// True when another control (e.g. Translate) sits immediately left of these keys, so the mic never borrows its room.
+    var hasLeadingNeighbor = false
 
     /// Single unified animation key for all trailing composer buttons.
     private struct KeysMotionState: Equatable {
@@ -54,8 +56,11 @@ struct DictationKeys: View {
                         .frame(width: slot, height: Metrics.tapTarget)
                         .transition(.scale(scale: 0.78).combined(with: .opacity))
                 }
-                DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: true)
-                    .frame(width: slot, height: Metrics.tapTarget)
+                DictationMic(
+                    dictation: dictation, canSend: send != nil, start: start, isCard: true,
+                    leadingHitInset: (!showsClear && !hasLeadingNeighbor) ? Metrics.Spacing.s : 0
+                )
+                .frame(width: slot, height: Metrics.tapTarget)
                 if showsTrailing {
                     ZStack {
                         if hasStop, let stop {
@@ -90,7 +95,10 @@ struct DictationKeys: View {
             )
         } else {
             HStack(spacing: gap) {
-                DictationMic(dictation: dictation, canSend: send != nil, start: start, isCard: false)
+                DictationMic(
+                    dictation: dictation, canSend: send != nil, start: start, isCard: false,
+                    leadingHitInset: hasLeadingNeighbor ? 0 : Metrics.Spacing.s
+                )
                 if let stop, dictation.phase == .rest {
                     StopKey(stop: stop, isCard: false)
                 } else if let send {
