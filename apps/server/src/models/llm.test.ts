@@ -632,6 +632,7 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
       const hosts = [o?.pin ?? "deepinfra/fp8"];
       return Promise.resolve({
         hosts,
+        isCurrent: () => true,
         provider: catalog.providerOfHosts(hosts),
         until: Infinity,
       });

@@ -96,7 +96,7 @@ test("only the newest fifty attempts survive and reads are isolated", () => {
   const snapshot = readModelPrivacy();
   expect(snapshot.events).toHaveLength(50);
   expect(snapshot.events[0]?.recipient).toBe("allmodels");
-  expect(snapshot.since).toBe(snapshot.events.at(-1)?.at);
+  expect(snapshot.since).toBe(snapshot.events.at(-1)?.at ?? null);
   snapshot.events.length = 0;
   expect(readModelPrivacy().events).toHaveLength(50);
 });

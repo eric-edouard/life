@@ -232,6 +232,7 @@ test("the pass-through adds the key on /v1, the token on /mcp, whatever the agen
             allowed
               ? {
                   hosts: ["fixture"],
+                  isCurrent: () => allowed,
                   until: Infinity,
                   provider: {
                     only: ["fixture"],
