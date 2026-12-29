@@ -149,6 +149,7 @@ fun RequestCard(
     showOwnWordsField: Boolean = true,
     /** Life's record says it went, while this card gives way to its row. */
     isSentOnRecord: Boolean = false,
+    val matterLine: (@Composable () -> Unit)? = null,
     /** Confirmed bubbles and stop reason from closed `remainderOf` ancestors, when this card is a remainder. */
     remainderChain: com.ericedouard.life.answers.RemainderChain? = null,
 ) {
@@ -235,7 +236,16 @@ fun RequestCard(
         Modifier.holdsHeight(isHeld).then(containerModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (showHeader) BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
+        if (showHeader) {
+            if (matterLine != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
+                    matterLine()
+                }
+            } else {
+                BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
+            }
+        }
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
         if (showDeadlineLine) card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
         card?.cardWords?.forEach { word ->

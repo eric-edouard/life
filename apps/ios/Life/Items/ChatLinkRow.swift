@@ -18,6 +18,8 @@ struct ChatLinkRow: View {
     var isFaded: Bool = false
     /// One muted line under the title (a voice's why, or where and when it was heard); nil: none.
     var detail: String?
+    /// Optional muted lead before the title (e.g. `"Part of"`): replaces the leading icon and uses `.body15`.
+    var lead: String?
     var accessibilityID: String?
     let onOpen: () -> Void
 
@@ -39,14 +41,24 @@ struct ChatLinkRow: View {
     }
 
     var body: some View {
+        let linkLabel: Text =
+            if let lead {
+                Text(
+                    "\(Text("\(lead) ").foregroundStyle(Palette.muted))\(Text(title).strikethrough(isSettled, color: Palette.muted))\(opens)"
+                )
+            } else {
+                Text("\(Text(title).strikethrough(isSettled, color: Palette.muted))\(opens)")
+            }
         Button {
             onOpen()
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                leadingMarker.frame(width: faceSize + 2).accessibilityHidden(true)
+                if lead == nil {
+                    leadingMarker.frame(width: faceSize + 2).accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                    Text("\(Text(title).strikethrough(isSettled, color: Palette.muted))\(opens)")
-                        .font(.threadBody)
+                    linkLabel
+                        .font(lead != nil ? .body15 : .threadBody)
                         .foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)
                         .accessibleLineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -60,8 +72,15 @@ struct ChatLinkRow: View {
             .padding(.vertical, Metrics.Spacing.xs)
             .frame(minHeight: marker == .confirmed ? Metrics.tapTarget : nil)
             .contentShape(.rect)
+            .hoverEffect(lead != nil ? .highlight : .automatic)
+            .overlay {
+                if lead != nil {
+                    Color.clear.frame(minHeight: Metrics.tapTarget).contentShape(.rect)
+                }
+            }
         }
         .buttonStyle(SpringPressStyle(pressedScale: 0.97))
+        .accessibilityLabel(lead.map { "\($0) \(title)" } ?? title)
         // What its mark shows, said: the end-to-end flows read it too.
         .accessibilityValue(spokenMarker)
         .identified(accessibilityID)

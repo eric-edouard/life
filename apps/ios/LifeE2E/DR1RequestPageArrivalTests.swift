@@ -33,23 +33,39 @@ import XCTest
         Thread.sleep(forTimeInterval: 2.0)
         let shortY2 = shortTitle.frame.minY
         let shortPill = app.buttons["Draft ready"].exists
-        let matterBtn = app.buttons["Open matter Plan autumn cabin trip"]
+        let matterButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Part of Plan autumn cabin trip"))
+        let matterBtn = matterButtons.firstMatch
         let composer = app.descendants(matching: .any).matching(
             NSPredicate(
                 format:
                     "label CONTAINS 'Ask Life to change this draft' OR placeholderValue CONTAINS 'Ask Life to change this draft'"
             )
         ).firstMatch
-        let shortGap = (matterBtn.exists && composer.exists) ? (composer.frame.minY - matterBtn.frame.maxY) : -1
-        let matterMaxY: CGFloat = matterBtn.exists ? matterBtn.frame.maxY : -1
+        let titleToMatterGap =
+            (matterBtn.exists && shortTitle.exists) ? (matterBtn.frame.minY - shortTitle.frame.maxY) : -1
+        let matterMinY: CGFloat = matterBtn.exists ? matterBtn.frame.minY : -1
         let composerMinY: CGFloat = composer.exists ? composer.frame.minY : -1
         print(
-            "[DR1] SHORT y0=\(fmt(shortY0)) y2=\(fmt(shortY2)) delta=\(fmt(shortY2 - shortY0)) pill=\(shortPill) matterMaxY=\(fmt(matterMaxY)) composerMinY=\(fmt(composerMinY)) gap=\(fmt(shortGap))"
+            "[DR1] SHORT y0=\(fmt(shortY0)) y2=\(fmt(shortY2)) delta=\(fmt(shortY2 - shortY0)) pill=\(shortPill) matterCount=\(matterButtons.count) matterMinY=\(fmt(matterMinY)) titleToMatterGap=\(fmt(titleToMatterGap)) composerMinY=\(fmt(composerMinY))"
         )
         saveShot("short-arrival-2s")
         if !captureOnly {
             XCTAssertEqual(shortY2, shortY0, accuracy: 2, "short request must not auto-scroll after 2 s")
             XCTAssertFalse(shortPill, "Draft ready pill must not show when draft is on screen")
+            XCTAssertEqual(matterButtons.count, 1, "matter line appears exactly once")
+            XCTAssertGreaterThanOrEqual(
+                matterBtn.frame.minY, shortTitle.frame.maxY - 1, "matter line sits directly under title")
+            XCTAssertLessThanOrEqual(titleToMatterGap, 16, "matter line is directly under title")
+        }
+
+        // Tap matter line -> opens the matter page, then come back.
+        if !captureOnly, matterBtn.exists {
+            matterBtn.tap()
+            let matterHeading = text("Plan autumn cabin trip")
+            appears(matterHeading, "matter page opened from matter line")
+            let back = app.buttons["Back"].firstMatch
+            if back.waitForExistence(timeout: 3) { back.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
+            appears(shortTitle, "returned to request page from matter")
         }
 
         // Keyboard up in composer
@@ -127,31 +143,25 @@ import XCTest
             }
         }
 
-        // Scroll to bottom and measure gap on long request
+        // Scroll to bottom and verify Draft ready pill stays hidden and no bottom matter button remains.
         app.swipeUp()
         Thread.sleep(forTimeInterval: 0.6)
         app.swipeUp()
         Thread.sleep(forTimeInterval: 0.8)
-        let longMatter = app.buttons["Open matter Plan autumn cabin trip"]
+        let longMatter = app.buttons["Part of Plan autumn cabin trip"]
         let longComposer = app.descendants(matching: .any).matching(
             NSPredicate(
                 format:
                     "label CONTAINS 'Ask Life to change this draft' OR placeholderValue CONTAINS 'Ask Life to change this draft'"
             )
         ).firstMatch
-        let longGap =
-            (longMatter.exists && longComposer.exists) ? (longComposer.frame.minY - longMatter.frame.maxY) : -1
-        let longMatterMaxY: CGFloat = longMatter.exists ? longMatter.frame.maxY : -1
-        let longComposerMinY: CGFloat = longComposer.exists ? longComposer.frame.minY : -1
         let pillAtBottom = pill.exists
         print(
-            "[DR1] LONG_BOTTOM matterMaxY=\(fmt(longMatterMaxY)) composerMinY=\(fmt(longComposerMinY)) gap=\(fmt(longGap)) pillAtBottom=\(pillAtBottom)"
+            "[DR1] LONG_BOTTOM matterVisibleAtBottom=\(longMatter.exists && longMatter.isHittable) composerMinY=\(fmt(longComposer.exists ? longComposer.frame.minY : -1)) pillAtBottom=\(pillAtBottom)"
         )
         saveShot("long-bottom")
         if !captureOnly {
             XCTAssertFalse(pillAtBottom, "Draft ready pill must not show at bottom when draft is visible")
-            XCTAssertGreaterThan(longGap, 16, "long request last row stays clear above composer")
-            XCTAssertLessThanOrEqual(longGap, 56, "long request last row ends at normal distance above composer")
         }
     }
 

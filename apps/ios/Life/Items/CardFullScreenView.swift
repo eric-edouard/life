@@ -453,9 +453,27 @@ struct CardFullScreenView: View {
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isInteractive = ask.isAnswerable && !isQueued && !isAnswered && !action.isRunning
 
+        let matterLine: AskHeader.MatterLine? = ask.matterLink(keptRequest: keptRequest, fallbackName: "").map {
+            matter in
+            let source = zoomID(zoomScope, "matter-\(matter.id)")
+            let displayName = matter.name.isEmpty ? "a matter" : matter.name
+            let pageTitle = matter.name.isEmpty ? GlanceCopy.matter : matter.name
+            return AskHeader.MatterLine(name: displayName, zoomSource: source) {
+                door?.open(
+                    .matter(
+                        MatterPresentation(
+                            matterId: matter.id, title: pageTitle,
+                            origin: life.pairedOrigin?.absoluteString,
+                            client: life.pairedClientID,
+                            pairing: cards.pairing)),
+                    zoom: .from(source))
+            }
+        }
+
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             AskHeader(
-                requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
+                requestForOwner: card, keptRequest: keptRequest, look: look, title: title, matter: matterLine,
+                state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
                 ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
             )
@@ -653,39 +671,6 @@ struct CardFullScreenView: View {
                     identify: { AID.askRate(ask.ref, RatingMark.of($0).rawValue) }
                 )
                 .appears()
-            }
-
-            if let matter = ask.matterLink(keptRequest: keptRequest, fallbackName: GlanceCopy.matter) {
-                let source = zoomID(zoomScope, "matter-\(matter.id)")
-                Button {
-                    door?.open(
-                        .matter(
-                            MatterPresentation(
-                                matterId: matter.id, title: matter.name,
-                                origin: life.pairedOrigin?.absoluteString,
-                                client: life.pairedClientID,
-                                pairing: cards.pairing)),
-                        zoom: .from(source))
-                } label: {
-                    HStack(spacing: Metrics.Spacing.m) {
-                        Text(matter.name)
-                            .font(.body15)
-                            .foregroundStyle(Palette.muted)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Glyph(.fold, size: 14)
-                            .rotationEffect(.degrees(90))
-                            .foregroundStyle(Palette.muted)
-                            .accessibilityHidden(true)
-                    }
-                    .frame(minHeight: Metrics.tapTarget)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Open matter \(matter.name)")
-                .pageZoomSource(source)
-                .padding(.top, Metrics.Spacing.s)
             }
         }
         .motion(Motion.standard, value: ask.state)
