@@ -92,6 +92,16 @@ public struct DraftEdit: Equatable, Sendable {
 
     public var isByHand: Bool { if case .byHand = kind { true } else { false } }
     public var isAnsweringCard: Bool { if case .answeringCard = kind { true } else { false } }
+    /// One destination for the field, its saved words and dictation. Lengths keep opaque option IDs unambiguous.
+    public var composerKey: String {
+        switch kind {
+        case .byHand: "\(ref):\(bubble)"
+        case .byWords, .toWrite: "\(ref):change"
+        case .answeringCard(let option, _):
+            "\(ref):answer:\(option?.utf8.count ?? -1):\(option ?? ""):\(cardVersion?.utf8.count ?? -1):\(cardVersion ?? "")"
+        }
+    }
+
     public var answerOption: String? { if case .answeringCard(let option, _) = kind { option } else { nil } }
     /// How many messages the draft he rewrites has.
     public var bubbles: Int { if case .byHand(let original) = kind { original.count } else { 1 } }

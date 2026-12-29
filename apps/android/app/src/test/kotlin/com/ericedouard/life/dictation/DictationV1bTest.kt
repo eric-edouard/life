@@ -6,6 +6,7 @@ import com.ericedouard.life.voice.QuietSpan
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -144,6 +145,32 @@ class DictationV1bTest {
             assertEquals(ComposerOwner.Thread, host.owner)
             assertEquals(1, uploadResets)
             assertEquals("m-rec", recovery.pending(nowMs = 1_000L).single().id)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun changingAnswersWhileWritingKeepsTheOriginalTargetAndDisarmsSend() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val words = CompletableDeferred<Dictation.Written>()
+            val engine = Dictation(
+                scope = scope,
+                begin = { DictationRun(level = { 0f }, finish = { byteArrayOf(1, 2, 3) }) },
+                transcribe = { words.await() },
+                isPermissionRefused = { false },
+                sampleEveryMs = Long.MAX_VALUE,
+            )
+            val host = DictationHost(engine, scope) {}
+            val first = "answer:call:v1:called"
+            host.focus(ComposerOwner.Thread, first, first)
+            engine.start()
+            engine.send(first)
+            host.focus(ComposerOwner.Thread, "answer:call:v1:other", "answer:call:v1:other")
+            words.complete(Dictation.Written("Left a voicemail", isUnsure = false))
+            val landed = engine.state.value.landed!!
+            assertEquals(first, landed.recoveryTarget)
+            assertFalse(engine.shouldSend(landed, Dictation.Target.Composer))
         } finally {
             scope.cancel()
         }

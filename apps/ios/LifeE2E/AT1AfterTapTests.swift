@@ -330,7 +330,7 @@ import XCTest
         let callRef = "dec_000000000096"
         let plainRef = Self.plainRef
         let outDir = self.outDir
-        if let outDir {
+        if let outDir, shotPrefix != "folded" {
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             if shotPrefix == "duo" {
                 addTeardownBlock { @MainActor in
@@ -371,7 +371,7 @@ import XCTest
         }
 
         // Behavioral E2E flow (no LIFE_VISUAL_OUT):
-        launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Light"])
+        launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Dark"])
         waitForThreadAndOpen(callRef, label: "a3-call")
         let called = element(AID.askAnswer(callRef, "called"))
         appears(called, "I called button")
@@ -384,11 +384,16 @@ import XCTest
         ).firstMatch
         appears(answerField, "Composer bar for I called", within: 8)
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { answerField.tap() }
+        let closeBar = app.buttons["Back to the answers"].firstMatch
+        appears(closeBar, "Close bar button", within: 5)
+        comesToRest(closeBar)
+        let noAnswer = element(AID.askAnswer(callRef, "no_answer"))
+        let other = element(AID.askAnswer(callRef, "life.something-else"))
+        assertAboveComposer([noAnswer, other], closeBar)
+        if let outDir { try saveShot("folded-dark-call-card-bar", into: outDir) }
         answerField.typeText("Left a voicemail")
 
         // ✕ sets words aside; re-tapping "I called" brings them back.
-        let closeBar = app.buttons["Back to the answers"].firstMatch
-        appears(closeBar, "Close bar button", within: 5)
         closeBar.tap()
         vanishes(closeBar, "Bar closed after ✕", within: 5)
         called.tap()
@@ -398,6 +403,7 @@ import XCTest
         // Send answers `called` with `note`, zero `ask_life` calls.
         let sendKey = app.buttons["Send"].firstMatch
         appears(sendKey, "Send key", within: 5)
+        comesToRest(sendKey)
         sendKey.tap()
         poll("answer_request_for_owner called for I called", within: 10) {
             self.calls().contains { call in
@@ -427,9 +433,13 @@ import XCTest
         somethingElse.tap()
         appears(answerField, "Composer bar for Something else", within: 8)
         Thread.sleep(forTimeInterval: 0.4)
-        assertSameFrame(confirm.frame, confirmRest, "Confirm button must not shrink or move when Something else is lit")
-        assertSameFrame(decline.frame, declineRest, "Keep Thursday button must not move when Something else is lit")
-        assertSameFrame(somethingElse.frame, somethingElseRest, "Something else button must not move when lit")
+        assertAboveComposer([decline, somethingElse], closeBar)
+        if somethingElseRest.maxY <= closeBar.frame.minY - 20 {
+            assertSameFrame(
+                confirm.frame, confirmRest, "Confirm button must not shrink or move when Something else is lit")
+            assertSameFrame(decline.frame, declineRest, "Keep Thursday button must not move when Something else is lit")
+            assertSameFrame(somethingElse.frame, somethingElseRest, "Something else button must not move when lit")
+        }
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { answerField.tap() }
         answerField.typeText("Next Tuesday works")
         let sendKey2 = app.buttons["Send"].firstMatch
@@ -449,6 +459,15 @@ import XCTest
             calls().contains { $0["tool"] as? String == "ask_life" },
             "Something else must never reach ask_life"
         )
+    }
+
+    private func assertAboveComposer(_ row: [XCUIElement], _ close: XCUIElement) {
+        // FieldBar has 8 pt above the well and 4 pt above the close button inside it.
+        let top = close.frame.minY - 12
+        for button in row {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertLessThanOrEqual(button.frame.maxY + 8, top, "The answer needs a gap above the composer")
+        }
     }
 
     private func assertSameFrame(_ actual: CGRect, _ expected: CGRect, _ message: String) {

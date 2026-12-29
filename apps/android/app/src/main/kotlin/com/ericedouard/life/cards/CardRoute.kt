@@ -304,6 +304,8 @@ class CardPage(
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                             },
                             draftEdits = app.draftEdits,
+                            onCommitEdit = { app.commitDraftEdit() },
+                            dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id
                                 if (id != null) LaunchedEffect(id) { app.chats.pictures.want(listOf(id)) }

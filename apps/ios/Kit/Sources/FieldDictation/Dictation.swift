@@ -124,6 +124,7 @@ public final class Dictation {
     public var recoveryStore: DictationRecoveryStore?
     /// Destination key, so an explicit discard clears only its own ghosts.
     public var recoveryTarget: String?
+    public private(set) var recordingTarget: String?
     /// Live destination reader for shared composers, checked when arming Send and again when consuming `landed`.
     public var liveDestination: (@MainActor () -> String?)?
     private let refused: @MainActor () -> Bool
@@ -175,6 +176,7 @@ public final class Dictation {
     /// Begin recording if the field is idle and recording is permitted.
     public func start() {
         guard phase == .rest else { return }
+        recordingTarget = recoveryTarget
         run += 1
         let current = run
         if let existing = problem, existing.hasSavedAudio {
@@ -422,6 +424,7 @@ public final class Dictation {
             .notWrittenRetry(let audio):
             guard phase == .rest else { return }
             priorSavedProblem = nil
+            recordingTarget = recoveryTarget
             run += 1
             let current = run
             (problem, phase) = (nil, .writing)

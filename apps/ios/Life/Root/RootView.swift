@@ -388,7 +388,7 @@ struct RootView: View {
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
                 if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
-                    return "composer:draft:\(edit.ref):\(edit.isByHand ? "\(edit.bubble)" : "change")"
+                    return "composer:draft:\(edit.composerKey)"
                 }
                 return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
                     .recoveryTargetKey
@@ -1311,10 +1311,15 @@ struct RootView: View {
             }
             let request = AnswerRequest(
                 ref: edit.ref, options: option.map { [$0] } ?? [], note: trimmed, cardVersion: edit.cardVersion)
-            cards.finishCardAnswer(edit.ref)
-            isAsking = false
+            // Dictation can send directly without first updating the field.
+            cards.setDraftEditWords(words)
+            guard let submission = cards.captureDraftEditSubmission() else { return }
             let target = life.pairedLife
-            Task { await life.answerTapped(request, on: card, for: target) }
+            Task {
+                await life.answerTapped(request, on: card, for: target) { outcome in
+                    if cards.settleCardAnswer(submission, request: request, as: outcome) { isAsking = false }
+                }
+            }
             return
         }
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the

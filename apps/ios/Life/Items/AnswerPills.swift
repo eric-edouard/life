@@ -116,6 +116,8 @@ struct AnswerPills: View {
                 }
             }
         }
+        // Follow the whole answer row as the field grows. Stacked large text may fit only the tapped answer.
+        .isEditedDraft(active != nil && !size.isAccessibilitySize)
         .allowsHitTesting(busy == nil && confirmed == nil)
     }
 
@@ -126,6 +128,7 @@ struct AnswerPills: View {
         let caption = captionContent(for: answer, isDisabled: isDisabled)
         return VStack(spacing: Metrics.Spacing.xs) {
             pill(answer, effectiveKind, size: pillSize)
+                .isEditedDraft(size.isAccessibilitySize && active == answer.id)
             if let caption {
                 caption
                     .font(.threadCaption)

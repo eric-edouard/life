@@ -389,7 +389,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
         }
 
         PageFrame(app, current.counter, field = {
-            if (app.draftEdits.activeNamingQuery(activeRef) != null) {
+            if (app.draftEdits.answer?.ref == activeRef) {
                 AskField(app, AskedFrom(open = activeRef))
             }
         }) { padding ->
@@ -418,6 +418,8 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                             app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                         },
                         draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
+                    dictationHost = app.dictationHost,
                     )
                 } else {
                     QuietNote("All done here.")

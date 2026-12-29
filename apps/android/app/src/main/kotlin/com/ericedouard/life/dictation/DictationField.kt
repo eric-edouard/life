@@ -379,7 +379,7 @@ internal fun consumeDictationLanded(
 }
 
 /**
- * Pure helper for String-backed fields in `ChatComposer`:
+ * Pure helper for String-backed fields (`ChatComposer`, `HandEditDraftBar`, `ReviseInlineBar`):
  * rejects mismatched targets, claims once, inserts trimmed words, confirms recovery only after `onApply`,
  * and auto-sends only when `dictation.shouldSend` approves (never when unsure).
  */

@@ -586,6 +586,8 @@ private fun MatterInlineRequestRow(
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                     onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
                     draftEdits = app.draftEdits,
+                    onCommitEdit = { app.commitDraftEdit() },
+                    dictationHost = app.dictationHost,
                     onLocalActivityChanged = { active -> hasCardLocalState = active },
                     showHeader = showHeader, framed = false,
                     showDeadlineLine = day == null,

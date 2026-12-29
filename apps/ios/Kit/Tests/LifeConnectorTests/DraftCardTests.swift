@@ -691,11 +691,21 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     // 4. Card version changes -> bar closes and words stay set aside (never follows v2 like a draft edit).
     cards.cardVersionChanged("dec_call", cardVersion: "v2")
     #expect(cards.draftEdit() == nil)
+    var revised = callEdit
+    revised.cardVersion = "v2"
+    cards.beginDraftEdit(revised)
+    #expect(cards.draftEditWords().isEmpty)
+    cards.holdTranscript("on Friday", for: callEdit.composerKey)
+    #expect(cards.draftEditWords().isEmpty)
     cards.beginDraftEdit(callEdit)
-    #expect(cards.draftEditWords() == "Left a voicemail")
+    #expect(cards.draftEditWords() == "Left a voicemail on Friday")
 
-    // 5. Finishing the answer clears the bar and drops the held words for that option alone.
-    cards.finishCardAnswer("dec_call")
+    let submission = try #require(cards.captureDraftEditSubmission())
+    let request = AnswerRequest(ref: callEdit.ref, options: ["called"], note: cards.draftEditWords(), cardVersion: "v1")
+    cards.settleCardAnswer(submission, request: request, as: .failed(ActionFailure(.notPaired), steps: []))
+    #expect(cards.draftEditWords() == "Left a voicemail on Friday")
+    cards.queue(request, origin: try #require(URL(string: "https://example.test")), clientID: "test", at: Date())
+    cards.settleCardAnswer(submission, request: request, as: .idle)
     #expect(cards.draftEdit() == nil)
     cards.beginDraftEdit(callEdit)
     #expect(cards.draftEditWords() == "")

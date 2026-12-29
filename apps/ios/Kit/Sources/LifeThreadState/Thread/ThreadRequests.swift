@@ -190,9 +190,7 @@ public final class ThreadRequests {
     private var keptEdits: [String: DraftEditSubmission] = [:]
     /// What he had begun asking Life to change, by card: back when he asks again.
     private var heldChanges: [String: String] = [:]
-    /// Words set aside for a card answer (`"\(ref):\(option ?? "")"`): back when he taps that answer again.
     private var heldAnswers: [String: String] = [:]
-    private static func answerKey(_ ref: String, _ option: String?) -> String { "\(ref):\(option ?? "")" }
 
     /// The draft edit open in a field (`chat`, nil for Life's).
     public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
@@ -294,12 +292,22 @@ public final class ThreadRequests {
         }
     }
 
-    /// Clears a card-answer bar after Send has captured its words (drops set-aside words for that option too).
-    public func finishCardAnswer(_ ref: String) {
-        if let open = draftEdits[ref], case .answeringCard(let option, _) = open.edit.kind {
-            heldAnswers[Self.answerKey(ref, option)] = nil
-        }
-        endDraftEdit(ref)
+    /// A refusal leaves the exact submitted text editable. A later receipt cannot clear a different answer.
+    @discardableResult
+    public func settleCardAnswer(
+        _ submission: DraftEditSubmission, request: AnswerRequest, as outcome: ActionState<ActionProof>
+    ) -> Bool {
+        guard outcome.isConfirmed(isSend: false) || queued.entry(for: request.ref)?.request == request,
+            captureDraftEditSubmission() == submission
+        else { return false }
+        endDraftEdit(request.ref)
+        return true
+    }
+
+    /// The microphone finished after he closed this answer or opened another one.
+    public func holdTranscript(_ words: String, for key: String) {
+        let previous = heldAnswers[key] ?? ""
+        heldAnswers[key] = previous.isEmpty ? words : previous + " " + words
     }
 
     private func dropReplaced(_ ref: String) {
@@ -972,10 +980,14 @@ public final class ThreadRequests {
         if let other = draftEdit(in: chat), other.ref != edit.ref { setAsideDraftEdit(other.ref) }
         var edit = edit
         // The page still shows the version his last Done replaced: this edit is of the one it made.
-        if isSavingEdit(of: edit.ref, cardVersion: edit.cardVersion), let made = savedEdits[edit.ref]?.made {
+        if !edit.isAnsweringCard, isSavingEdit(of: edit.ref, cardVersion: edit.cardVersion),
+            let made = savedEdits[edit.ref]?.made
+        {
             edit.cardVersion = made
         }
-        if var open = draftEdits[edit.ref], open.edit.kind == edit.kind {
+        if var open = draftEdits[edit.ref], open.edit.kind == edit.kind,
+            !edit.isAnsweringCard || open.edit.cardVersion == edit.cardVersion
+        {
             // Life's field translates nothing: what each message says goes there as his words.
             if chat == nil { (open.bubbles, open.isTranslated) = (open.submission.untranslated.bubbles, false) }
             (open.chat, open.edit) = (chat, edit)
@@ -988,8 +1000,8 @@ public final class ThreadRequests {
             switch edit.kind {
             case .byHand(let original): original.map { ComposerBubble(drafted: $0) }
             case .byWords, .toWrite: [ComposerBubble(words: heldChanges.removeValue(forKey: edit.ref) ?? "")]
-            case .answeringCard(let option, _):
-                [ComposerBubble(words: heldAnswers.removeValue(forKey: Self.answerKey(edit.ref, option)) ?? "")]
+            case .answeringCard:
+                [ComposerBubble(words: heldAnswers.removeValue(forKey: edit.composerKey) ?? "")]
             }
         var open = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), bubbles: bubbles)
         if edit.isByHand, let kept = keptEdits.removeValue(forKey: edit.ref) { open.takeBack(kept) }
@@ -1022,9 +1034,9 @@ public final class ThreadRequests {
         guard var open = draftEdits[ref] else { return }
         open.restoreEmptied()
         switch open.edit.kind {
-        case .answeringCard(let option, _):
+        case .answeringCard:
             let words = open.bubbles.first?.words ?? ""
-            heldAnswers[Self.answerKey(ref, option)] = words.isEmpty ? nil : words
+            heldAnswers[open.edit.composerKey] = words.isEmpty ? nil : words
         case .byWords, .toWrite:
             heldChanges[ref] = open.bubbles.first?.words
         case .byHand:

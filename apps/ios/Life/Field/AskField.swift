@@ -182,17 +182,7 @@ struct AskField: View {
         return draftEdit.map { $0.isByHand ? .save : ($0.isAnsweringCard ? .send : .askLife) } ?? .send
     }
     /// What he writes about in the draft or card answer: one of its messages, what to change, or which option.
-    private var draftKey: String? {
-        draftEdit.map {
-            let suffix =
-                switch $0.kind {
-                case .byHand: "\($0.bubble)"
-                case .byWords, .toWrite: "change"
-                case .answeringCard(let option, _): "answer:\(option ?? "")"
-                }
-            return "\($0.ref):\(suffix)"
-        }
-    }
+    private var draftKey: String? { draftEdit?.composerKey }
 
     private var prompt: String {
         if liveVoiceSession?.isOpen == true, draftEdit == nil {
@@ -226,7 +216,8 @@ struct AskField: View {
     private var chromeMotionState: ChromeMotionState {
         ChromeMotionState(
             isLiveVoiceOpen: liveVoiceSession?.isOpen == true,
-            hasDraftEdit: draftEdit != nil,
+            // Lay out the answer bar at its final height before the keyboard starts its single reveal.
+            hasDraftEdit: draftEdit != nil && draftEdit?.isAnsweringCard != true,
             messageTarget: messageTarget,
             givenBackCount: givenBack?.wrappedValue.count ?? 0,
             pendantNoticeID: pendantNotice?.id,

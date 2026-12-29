@@ -28,6 +28,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import org.junit.Test
 
 /** The one door his answers leave by: what it refuses, what it keeps, and what it never does twice. */
@@ -715,50 +716,25 @@ class AnswersTest {
      * ✕/Back/switching sets words aside and restores them, and "Something else" is absent on excluded card kinds. */
     @Test fun onePlaceToTypeRoutingAndSomethingElseEligibility() = runBlocking {
         val store = DraftEditStore()
-        val callEdit = DraftEdit(
-            ref = "dec_call", matter = null, original = emptyList(), cardVersion = "v1",
-            kind = DraftEdit.Kind.AnsweringCard(option = "called", label = "I called", title = "Call the bike shop"),
-        )
-        val somethingElse = DraftEdit(
-            ref = "dec_call", matter = null, original = emptyList(), cardVersion = "v1",
-            kind = DraftEdit.Kind.AnsweringCard(option = null, label = "Something else", title = "Call the bike shop"),
-        )
-        val otherCard = DraftEdit(
-            ref = "dec_other", matter = null, original = emptyList(), cardVersion = "v9",
-            kind = DraftEdit.Kind.AnsweringCard(option = null, label = "Something else", title = "Book train"),
-        )
-
-        // 1. Tap "I called", type, cancel (✕/Back) -> bar closes, words set aside and restored on re-tap.
-        store.begin(callEdit)
-        store.setWords("Left a voicemail")
-        store.cancel()
-        assertNull(store.activeEdit())
-        store.begin(callEdit)
-        assertEquals("Left a voicemail", store.activeWords())
-
-        // 2. Switching options or switching to another card keeps each option's words separate.
-        store.begin(somethingElse)
-        assertEquals("", store.activeWords())
-        store.setWords("Try Friday")
-        store.begin(otherCard)
-        assertEquals("dec_other", store.activeEdit()?.ref)
-        store.setWords("Morning train")
-        store.begin(somethingElse)
-        assertEquals("Try Friday", store.activeWords())
-
-        // 3. Card version changed -> closes bar and preserves held words (never follows v2).
-        store.cardVersionChanged("dec_call", "v2")
-        assertNull(store.activeEdit())
-        store.begin(somethingElse)
-        assertEquals("Try Friday", store.activeWords())
-
-        // 4. finishCardAnswer clears bar and drops held words for that option only.
-        store.finishCardAnswer("dec_call")
-        assertNull(store.activeEdit())
-        store.begin(somethingElse)
-        assertEquals("", store.activeWords())
-        store.begin(callEdit)
-        assertEquals("Left a voicemail", store.activeWords())
+        val called = CardAnswer("dec_call", "v1", "called", "I called", "Call the bike shop", null)
+        val other = called.copy(option = null, label = "Something else")
+        store.openAnswer(called)
+        store.field(called.target).setTextAndPlaceCursorAtEnd("Left a voicemail")
+        store.closeAnswer()
+        store.openAnswer(other)
+        assertEquals("", store.field(other.target).text.toString())
+        store.field(other.target).setTextAndPlaceCursorAtEnd("Friday")
+        store.cardVersionChanged(called.ref, "v2")
+        assertNull(store.answer)
+        val revised = other.copy(cardVersion = "v2")
+        store.openAnswer(revised)
+        assertEquals("", store.field(revised.target).text.toString())
+        assertEquals("", store.field(other.copy(ref = "dec_other").target).text.toString())
+        store.openAnswer(other)
+        assertEquals("Friday", store.field(other.target).text.toString())
+        store.closeAnswer(sent = true)
+        assertEquals("", store.field(other.target).text.toString())
+        assertEquals("Left a voicemail", store.field(called.target).text.toString())
 
         // 5. "Something else" eligibility: true on agent question with no draft; false on excluded kinds.
         val agentQ = card("""[{"id":"called","label":"I called","takes":"note"}]""")

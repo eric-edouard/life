@@ -192,6 +192,7 @@ class Dictation(
     private var run = 0
     private val abortedRuns = mutableSetOf<Int>()
     private var runStartedMs = 0L
+    private var recordingTarget: String? = null
     private var sendDestination: String? = null
     private var lastConsumedLandedId: String? = null
     private var disarmedLandedId: String? = null
@@ -225,6 +226,7 @@ class Dictation(
 
     fun start() {
         if (_state.value.phase != Phase.Rest) return
+        recordingTarget = recoveryTarget
         val current = ++run
         val existingProblem = _state.value.problem
         priorSavedProblem = if (existingProblem?.hasSavedAudio == true) {
@@ -481,6 +483,7 @@ class Dictation(
         }
         if (_state.value.phase != Phase.Rest) return
         priorSavedProblem = null
+        recordingTarget = recoveryTarget
         val current = ++run
         _state.update { it.copy(phase = Phase.Writing, problem = null) }
         writing = scope.launch { write(savedAudio, current, isRetry = true) }
@@ -545,7 +548,9 @@ class Dictation(
             recoveryId = _state.value.activeRecoveryId,
             sendDestination = if (armed) sendDestination else null,
             sends = armed,
-            recoveryTarget = recoveryTarget,
+            recoveryTarget = if (recordingTarget?.startsWith("answer:") == true || recoveryTarget?.startsWith("answer:") == true) {
+                recordingTarget
+            } else recoveryTarget,
         )
         sendDestination = null
         problemCreatedAtMs = null

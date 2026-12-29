@@ -57,7 +57,9 @@ import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardWord
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
+import com.ericedouard.life.answers.CardAnswer
 import com.ericedouard.life.answers.DraftEdit
+import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.answers.DraftEditStore
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.canHandEdit
@@ -136,6 +138,8 @@ fun RequestCard(
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
+    onCommitEdit: (() -> Unit)? = null,
+    dictationHost: DictationHost? = null,
     partyPicture: (@Composable (Party) -> ImageBitmap?)? = null,
     showHeader: Boolean = true,
     framed: Boolean = true,
@@ -165,10 +169,9 @@ fun RequestCard(
     var tappedId by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
-    val activeCardAnswer = draftEdits?.activeCardAnswer(ask.ref)
-    val activeComposerOption = activeCardAnswer?.let { it.option ?: SOMETHING_ELSE_ID }
-    val namingQuery = draftEdits?.activeNamingQuery(ask.ref)
-    val isPickingPerson = namingQuery != null
+    val active = draftEdits?.answer?.takeIf { it.ref == ask.ref && it.cardVersion == card?.cardVersion }
+    val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
+    val isPickingPerson = active?.naming == true
     LaunchedEffect(ask.ref, card?.cardVersion, ask.isAnswerable) {
         draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.isAnswerable })
     }
@@ -362,14 +365,14 @@ fun RequestCard(
         ask.draft?.let { draft ->
             val shownCard = card ?: ask.asked
             val editableCard = shownCard?.takeIf {
-                draftEdits != null && ask.isAnswerable && it.canHandEdit && !isOutOfReach && !isSavingEdit
+                draftEdits != null && onCommitEdit != null && ask.isAnswerable && it.canHandEdit && !isOutOfReach && !isSavingEdit
             }
             LaunchedEffect(ask.ref, shownCard?.cardVersion, draft.bubbleWords) {
                 draftEdits?.draftShown(ask.ref, draft.bubbleWords, shownCard?.cardVersion)
             }
             DisposableEffect(draftEdits, ask.ref) {
                 onDispose {
-                    if (draftEdits?.activeEdit()?.ref == ask.ref) draftEdits.cancel()
+                    if (draftEdits?.isEditing(ask.ref) == true) draftEdits.cancel()
                 }
             }
             val activeEdit = draftEdits?.activeEdit()?.takeIf { it.ref == ask.ref }
@@ -414,6 +417,20 @@ fun RequestCard(
             )
             if (isSavingEdit) {
                 Line(CardLine("Saving…"))
+            }
+            if (activeEdit != null && onCommitEdit != null) {
+                val submission = draftEdits.captureSubmission()
+                HandEditDraftBar(
+                    edit = activeEdit,
+                    words = draftEdits.activeWords(),
+                    canDone = submission?.isComplete == true,
+                    isOutOfReach = isOutOfReach,
+                    onWordsChange = draftEdits::setWords,
+                    onCancelBubble = draftEdits::undoBubble,
+                    onDone = onCommitEdit,
+                    dictationHost = dictationHost,
+                    dictationTarget = "draft-edit:${ask.ref}:${activeEdit.bubble}",
+                )
             }
         }
         val draftGallery = remember(card?.ref, ask.draft?.files) {
@@ -499,9 +516,9 @@ fun RequestCard(
             Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
-        fun openComposer(kind: DraftEdit.Kind) {
+        fun openComposer(id: String?, label: String, naming: Boolean = false) {
             tappedId = null
-            draftEdits?.begin(DraftEdit(card.ref, card.matter?.id, emptyList(), card.cardVersion, kind = kind))
+            draftEdits?.openAnswer(CardAnswer(card.ref, card.cardVersion, id, label, ask.title ?: card.title, card.matter?.id, naming))
         }
         val tap = { option: Option ->
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
@@ -509,10 +526,10 @@ fun RequestCard(
                 when {
                     option.takes == Option.Takes.PERSON_OR_NAME -> {
                         answers.forget(ask.ref)
-                        openComposer(DraftEdit.Kind.NamingPerson(ask.title ?: card.title))
+                        openComposer(option.id, "Who is this?", naming = true)
                     }
                     option.takes == Option.Takes.NOTE ->
-                        openComposer(DraftEdit.Kind.AnsweringCard(option.id, option.label, ask.title ?: card.title))
+                        openComposer(option.id, option.label)
                     option.id == draft?.discard?.id && !option.verifiesOwner -> {
                         answers.forget(ask.ref)
                         discard(option)
@@ -535,24 +552,24 @@ fun RequestCard(
             PersonPickList(
                 card = card,
                 everyone = everyone,
-                query = namingQuery.orEmpty(),
+                query = active?.let { draftEdits?.field(it.target)?.text?.toString() }.orEmpty(),
                 onLoadPeople = onLoadPeople,
                 onPick = { party ->
-                    draftEdits?.cancel()
+                    draftEdits?.closeAnswer()
                     card.answer(Naming.Person(party.ref))?.let {
                         if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
                     else tappedId = null
                     }
                 },
                 onCreate = { name ->
-                    draftEdits?.cancel()
+                    draftEdits?.closeAnswer()
                     card.answer(Naming.Name(name))?.let {
                         if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
                     else tappedId = null
                     }
                 },
                 onBack = {
-                    draftEdits?.cancel()
+                    draftEdits?.closeAnswer()
                     tappedId = null
                 },
             )
@@ -771,7 +788,7 @@ fun RequestCard(
                             confirmedLabel = if (isAnyConfirmed && activeTappedId == SOMETHING_ELSE_ID) "Done" else null,
                             isHidden = isHiddenOption(SOMETHING_ELSE_ID),
                         ) {
-                            openComposer(DraftEdit.Kind.AnsweringCard(null, "Something else", ask.title ?: card.title))
+                            openComposer(null, "Something else")
                         }
                     }
                 }

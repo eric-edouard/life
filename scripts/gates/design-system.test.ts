@@ -568,8 +568,9 @@ test("Mac style literals cannot hide in expressions or unmatched visual modifier
   ).toEqual([]);
 });
 
-// One place to type (A3): no text field inside a card file on iOS or Android, except sign-in, admin, and voice sheets.
+// One place to type (A3): card answers use the composer. Android message drafts keep their own editor.
 const CARD_FORM_FILES = new Set([
+  "HandEditDraftBar.kt",
   "AdminForm.swift",
   "SignInField.swift",
   "SignInForm.swift",
@@ -591,7 +592,7 @@ function cardTextFieldsOf(file: string, source: string): string[] {
   return [...code.matchAll(CARD_FIELD_PATTERN)].map((m) => `${file}: ${m[0]}`);
 }
 
-test("one place to type: no text field in any iOS or Android card file", () => {
+test("one place to type: no text field for card answers", () => {
   const iosCardFiles = repoFiles(LIFE_CODE_DIR, [`${APP}/Items`], [".swift"]);
   const androidCardFiles = [
     ...repoFiles(
@@ -599,7 +600,6 @@ test("one place to type: no text field in any iOS or Android card file", () => {
       ["apps/android/app/src/main/kotlin/com/ericedouard/life/cards"],
       [".kt"]
     ),
-    "apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/ChatPageSends.kt",
   ];
   const violations = [...iosCardFiles, ...androidCardFiles].flatMap((file) =>
     cardTextFieldsOf(file, readFileSync(join(LIFE_CODE_DIR, file), "utf8"))

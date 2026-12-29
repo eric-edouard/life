@@ -78,10 +78,9 @@ import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.livevoice.LiveVoiceBar
 import com.ericedouard.life.livevoice.LiveVoiceStatusBar
-import com.ericedouard.life.cards.submitOwnWords
-import com.ericedouard.life.answers.DraftEdit
 import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.answer
+import com.ericedouard.life.cards.submitOwnWords
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
@@ -368,35 +367,13 @@ fun AskField(
     val thread = app.thread
     val isThreads = from.open == null
     val subject = from.open.orEmpty()
-    val plainDraft = app.draft(subject)
     val attached = app.tray.of(subject)
     fun liveCardFor(ref: String) = (app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref))?.takeIf { it.isAnswerable }?.card
-    val activeEdit = app.draftEdits.activeEdit()?.takeIf { edit ->
-        val matchesPage = if (isThreads) {
-            app.thread.page?.card(edit.ref)?.isAnswerable == true
-        } else {
-            from.open == edit.ref || (matter != null && edit.matter == matter)
-        }
-        if (!matchesPage) return@takeIf false
-        if (edit.isAnsweringCard) {
-            val liveCard = liveCardFor(edit.ref)
-            liveCard != null && (edit.cardVersion == null || liveCard.cardVersion == edit.cardVersion)
-        } else {
-            edit.isByHand || edit.kind is DraftEdit.Kind.NamingPerson
-        }
+    val activeEdit = app.draftEdits.answer?.takeIf { edit ->
+        (isThreads || from.open == edit.ref || (matter != null && edit.matter == matter)) &&
+            liveCardFor(edit.ref)?.let { it.cardVersion == edit.cardVersion } == true
     }
-    val editDraft = remember(activeEdit) {
-        TextFieldState(
-            if (activeEdit != null) app.draftEdits.activeWords() else "",
-        )
-    }
-    LaunchedEffect(activeEdit, editDraft.text) {
-        if (activeEdit != null && app.draftEdits.activeEdit() == activeEdit) {
-            val current = editDraft.text.toString()
-            if (current != app.draftEdits.activeWords()) app.draftEdits.setWords(current)
-        }
-    }
-    val draft = if (activeEdit != null) editDraft else plainDraft
+    val draft = activeEdit?.let { app.draftEdits.field(it.target) } ?: app.draft(subject)
     val words = draft.text
     val liveVoice = app.store.liveVoice
     val liveVoiceState by liveVoice.state.collectAsState()
@@ -407,9 +384,8 @@ fun AskField(
     val replying = thread.replyingTo.takeIf { isThreads && answering == null && activeEdit == null }
     val offered = if (isThreads && !isLiveVoice && replying == null && answering == null && activeEdit == null) Composer.offered(thread.offeredSuggestion, words) else null
     val effectivePrompt = when {
-        activeEdit?.kind is DraftEdit.Kind.AnsweringCard -> "What should Life know?"
-        activeEdit?.isByHand == true -> "Your message"
-        activeEdit?.kind is DraftEdit.Kind.NamingPerson -> "Type or say their name"
+        activeEdit?.naming == true -> "Type or say their name"
+        activeEdit != null -> "What should Life know?"
         isLiveVoice -> "Type while you talk"
         answering != null -> "Your answer"
         else -> prompt
@@ -453,52 +429,29 @@ fun AskField(
     val dictation = app.dictationHost.dictation
     val dictationState by dictation.state.collectAsState()
 
-    LaunchedEffect(owner, subject) {
-        app.dictationHost.focus(owner, recoveryTarget = subject.ifEmpty { "thread" }, destination = subject.ifEmpty { "thread" })
+    val destination = activeEdit?.target ?: subject.ifEmpty { "thread" }
+    LaunchedEffect(owner, destination) {
+        app.dictationHost.focus(owner, recoveryTarget = destination, destination = destination)
     }
 
     fun sendNow() {
         if (activeEdit != null) {
             val trimmed = draft.text.toString().trim()
-            when (val kind = activeEdit.kind) {
-                is DraftEdit.Kind.AnsweringCard -> {
-                    if (trimmed.isEmpty()) return
-                    val liveCard = liveCardFor(activeEdit.ref)
-                    if (liveCard == null || (activeEdit.cardVersion != null && liveCard.cardVersion != activeEdit.cardVersion)) {
-                        app.draftEdits.cancel()
-                        return
-                    }
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    val answers = app.store.answers
-                    val accepted = submitOwnWords(trimmed, liveCard, answers.states.value[activeEdit.ref]?.isRunning == true, kind.option) {
-                        answers.answer(it, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(activeEdit.ref) }) != null
-                    }
-                    if (!accepted) return
-                    app.draftEdits.finishCardAnswer(activeEdit.ref)
-                    sent()
-                    return
-                }
-                is DraftEdit.Kind.ByHand -> {
-                    if (app.thread.outOfReachSince != null) return
-                    val submission = app.draftEdits.captureSubmission() ?: return
-                    if (!submission.isComplete) return
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    app.commitDraftEdit { app.refresh() }
-                    sent()
-                    return
-                }
-                is DraftEdit.Kind.NamingPerson -> {
-                    if (trimmed.isEmpty()) return
-                    val liveCard = liveCardFor(activeEdit.ref) ?: return
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    val req = liveCard.answer(Naming.Name(trimmed)) ?: return
-                    app.store.answers.answer(req, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(activeEdit.ref) }) ?: return
-                    app.draftEdits.cancel()
-                    sent()
-                    return
-                }
-                is DraftEdit.Kind.ByWords -> return
+            if (trimmed.isEmpty() || app.draftEdits.answer != activeEdit) return
+            val card = liveCardFor(activeEdit.ref)?.takeIf { it.cardVersion == activeEdit.cardVersion } ?: return
+            val answers = app.store.answers
+            val running = answers.states.value[card.ref]?.isRunning == true
+            val accepted = if (activeEdit.naming) {
+                val request = card.answer(Naming.Name(trimmed)) ?: return
+                !running && answers.answer(request, card, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(card.ref) }) != null
+            } else submitOwnWords(trimmed, card, running, activeEdit.option) {
+                answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(card.ref) }) != null
             }
+            if (!accepted) return
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            app.draftEdits.closeAnswer(sent = true)
+            sent()
+            return
         }
         val override = onOverrideSend
         if (override != null) {
@@ -546,10 +499,15 @@ fun AskField(
     val fadesWords = !isReducedMotion
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
-        consumeDictationLanded(
-            dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" },
-            onInserted = { landedWords.land(it, draft.text.toString(), fadesWords) }, onAutoSend = ::sendNow,
-        )
+        val recorded = landed.recoveryTarget
+        if (recorded != destination && recorded?.startsWith("answer:") == true) {
+            consumeDictationLanded(dictation, landed, app.draftEdits.field(recorded), expectedTarget = recorded)
+        } else {
+            consumeDictationLanded(
+                dictation, landed, draft, expectedTarget = destination,
+                onInserted = { landedWords.land(it, draft.text.toString(), fadesWords) }, onAutoSend = ::sendNow,
+            )
+        }
     }
 
     val focus = remember { FocusRequester() }
@@ -560,7 +518,7 @@ fun AskField(
         focus.requestFocus()
         app.wantsField = false
     }
-    LaunchedEffect(activeEdit?.ref, activeEdit?.kind, activeEdit?.bubble) {
+    LaunchedEffect(activeEdit?.target) {
         if (activeEdit != null) runCatching { focus.requestFocus() }
     }
     // He began to write: Life warms up. Sending never waits for it.
@@ -575,13 +533,12 @@ fun AskField(
         placeholder = shownPrompt,
         modifier = Modifier.composerInsets(),
         dictation = dictation,
-        dictationDestination = subject.ifEmpty { "thread" },
+        dictationDestination = destination,
         hasFiles = activeEdit == null && attached.isNotEmpty(),
         allFilesReady = attached.all { it.sent != null },
         allowsFiles = onOverrideSend == null && activeEdit == null,
         canStop = onOverrideSend == null && activeEdit == null && thread.canStop,
-        isSendBlocked = isSendBlocked || (activeEdit?.isByHand == true &&
-            (thread.outOfReachSince != null || app.draftEdits.captureSubmission()?.isComplete != true)),
+        isSendBlocked = isSendBlocked,
         allowQueue = isThreads && onOverrideSend == null && activeEdit == null && answering == null,
         hasLiveVoice = hasLiveVoice,
         isLiveVoice = isLiveVoice,
@@ -609,24 +566,7 @@ fun AskField(
                 )
             }
             if (activeEdit != null) {
-                when (val kind = activeEdit.kind) {
-                    is DraftEdit.Kind.AnsweringCard -> AnsweringBar(
-                        heading = kind.label,
-                        quote = kind.title,
-                        closeDescription = "Back to the answers",
-                    ) { app.draftEdits.cancel() }
-                    is DraftEdit.Kind.ByHand -> AnsweringBar(
-                        heading = if (activeEdit.bubbleCount > 1) "Editing message ${activeEdit.bubble + 1} of ${activeEdit.bubbleCount}" else "Editing draft",
-                        quote = null,
-                        closeDescription = "Undo this message",
-                    ) { app.draftEdits.undoBubble() }
-                    is DraftEdit.Kind.NamingPerson -> AnsweringBar(
-                        heading = "Who is this?",
-                        quote = kind.title,
-                        closeDescription = "Cancel",
-                    ) { app.draftEdits.cancel() }
-                    is DraftEdit.Kind.ByWords -> Unit
-                }
+                AnsweringBar(activeEdit.title, activeEdit.label) { app.draftEdits.closeAnswer() }
             } else if (answering != null) {
                 AnsweringBar(quote = answering.quote) { thread.answeringQuestion = null }
             } else if (replying != null) {
@@ -742,28 +682,21 @@ private fun FieldKey(
     }
 }
 
-/** The card answer, draft edit, or question his next words address, with ✕ to return. */
+/** The question his next words answer ("Something else"), with the way back to the options. */
 @Composable
-private fun AnsweringBar(
-    quote: String?,
-    heading: String = "Your answer",
-    closeDescription: String = "Back to the answers",
-    drop: () -> Unit,
-) {
+private fun AnsweringBar(quote: String, heading: String = "Your answer", drop: () -> Unit) {
     val brand = Brand.current
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}.padding(vertical = 6.dp)) {
             BasicText(heading, style = small(brand.ink))
-            if (quote != null) {
-                BasicText(
-                    quote.replace(BLANKS, " ").trim().ifEmpty { "Life’s question" },
-                    style = small(brand.muted),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            BasicText(
+                quote.replace(BLANKS, " ").trim().ifEmpty { "Life’s question" },
+                style = small(brand.muted),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        IconButton(drop) { Icon(painterResource(R.drawable.ic_close), contentDescription = closeDescription, tint = brand.muted) }
+        IconButton(drop) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Back to the answers", tint = brand.muted) }
     }
 }
 
