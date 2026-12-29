@@ -72,8 +72,12 @@ data object PluginChatPage : Page {
         val network by app.store.network.network.collectAsStateWithLifecycle()
         PluginChatRoute(
             model = app.pluginChat,
+            dictationHost = app.dictationHost,
             isPaired = pairing.life != null,
             network = network,
+            onAttach = { _, uris, from, copied -> app.attachPluginChat(uris, from, copied) },
+            onToast = app.toasts::say,
+            onOpenFile = { app.pages.open(com.ericedouard.life.files.FilePage(it, isPluginChat = true)) },
             onGone = { if (app.pages.top.page == PluginChatPage) app.pages.back() },
             onLeave = app.pages::back,
         )
