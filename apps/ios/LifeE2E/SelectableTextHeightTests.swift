@@ -143,14 +143,15 @@ import XCTest
         XCTAssertEqual(SelectableText.measureHeight(of: attr, width: 0, in: view, assigned: &assigned), 0)
         XCTAssertEqual(SelectableText.measureHeight(of: attr, width: -10, in: view, assigned: &assigned), 0)
         XCTAssertEqual(SelectableText.measureHeight(of: attr, width: .infinity, in: view, assigned: &assigned), 0)
-        XCTAssertEqual(view.textContainer.size.width, 370, accuracy: 0.5, "probe widths must not mutate textContainer")
+        XCTAssertEqual(
+            view.textContainer.size.width, 370, accuracy: 0.001, "probe widths must not mutate textContainer")
         XCTAssertEqual(view.selectedRange, picked, "probe widths must preserve selection")
 
         // Resize to 520 pt and verify selection survives and container width matches.
         let resizedHeight = SelectableText.measureHeight(of: attr, width: 520, in: view, assigned: &assigned)
         view.bounds = CGRect(x: 0, y: 0, width: 520, height: resizedHeight)
         view.layoutIfNeeded()
-        XCTAssertEqual(view.textContainer.size.width, 520, accuracy: 0.5)
+        XCTAssertEqual(view.textContainer.size.width, 520, accuracy: 0.001)
         XCTAssertEqual(view.selectedRange, picked, "selection must survive resize")
     }
 
@@ -176,7 +177,7 @@ import XCTest
             let measured = SelectableText.measureHeight(of: attr, width: width, in: view, assigned: &assigned)
             view.bounds = CGRect(x: 0, y: 0, width: width, height: measured)
             view.layoutIfNeeded()
-            XCTAssertEqual(view.textContainer.size.width, width, accuracy: 0.5, "\(step): container width must match")
+            XCTAssertEqual(view.textContainer.size.width, width, accuracy: 0.001, "\(step): container width must match")
             guard let manager = view.textLayoutManager else {
                 XCTFail("expected TextKit 2 layout manager")
                 return
@@ -252,7 +253,7 @@ import XCTest
         for tv in textViews {
             XCTAssertGreaterThan(tv.bounds.width, 0, "\(label): bounds width must be positive")
             XCTAssertEqual(
-                tv.textContainer.size.width, tv.bounds.width, accuracy: 0.5,
+                tv.textContainer.size.width, tv.bounds.width, accuracy: 0.001,
                 "\(label): container width \(tv.textContainer.size.width) != bounds width \(tv.bounds.width)")
             if let manager = tv.textLayoutManager {
                 manager.ensureLayout(for: manager.documentRange)
@@ -321,7 +322,7 @@ import XCTest
             XCTAssertFalse(textViews.isEmpty, "\(step): expected hosted UITextView")
             for tv in textViews {
                 XCTAssertEqual(
-                    tv.textContainer.size.width, tv.bounds.width, accuracy: 0.5,
+                    tv.textContainer.size.width, tv.bounds.width, accuracy: 0.001,
                     "\(step): container width \(tv.textContainer.size.width) != bounds width \(tv.bounds.width)")
                 if let manager = tv.textLayoutManager {
                     manager.ensureLayout(for: manager.documentRange)
@@ -338,46 +339,86 @@ import XCTest
         }
     }
 
-    internal func testTotalResizeStepMeasurePlusLayoutAndDraw() {
-        let messages: [NSAttributedString] = (0..<10).map { i in
-            makeAttributed(
-                paragraphs: Self.longMultiParagraph.map { "[c-\(i)] \($0)" },
-                fontSize: 17,
-                lineSpacing: 9,
-                paragraphGap: 16
-            )
+    /// Builds a 2-word attributed string whose TextKit 2 wrapping threshold sits strictly between `narrower` and `wider`,
+    /// using binary search on positive kerning of the final space against TextKit 2 itself.
+    private func makeWrappingBoundaryText(wider: CGFloat, narrower: CGFloat, tag: String) -> NSAttributedString {
+        let font = UIFont.systemFont(ofSize: 17)
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 9
+        let full = "[\(tag)] Autumn ferry crossing end"
+        let spaceRange = (full as NSString).range(of: " ", options: .backwards)
+        func candidate(kern: CGFloat) -> NSAttributedString {
+            let attr = NSMutableAttributedString(
+                string: full, attributes: [.font: font, .paragraphStyle: style])
+            attr.addAttribute(.kern, value: kern, range: spaceRange)
+            return attr
         }
-        let startWidth: CGFloat = 370
-        let resizeWidth: CGFloat = 451
-        let views: [UITextView] = messages.map { msg in
-            let v = SelectableText.makeTextView()
-            v.textContainer.size = CGSize(width: startWidth, height: .greatestFiniteMagnitude)
-            v.attributedText = msg
-            v.bounds = CGRect(x: 0, y: 0, width: startWidth, height: 1100)
-            v.layoutIfNeeded()
-            if let m = v.textLayoutManager { m.ensureLayout(for: m.documentRange) }
-            return v
-        }
-        var assigned: [NSAttributedString?] = messages.map { $0 }
-        let clock = ContinuousClock()
-        let dur = clock.measure {
-            for i in 0..<10 {
-                let h = SelectableText.measureHeight(
-                    of: messages[i], width: resizeWidth, in: views[i], assigned: &assigned[i])
-                views[i].bounds = CGRect(x: 0, y: 0, width: resizeWidth, height: h)
-                views[i].layoutIfNeeded()
-                if let m = views[i].textLayoutManager { m.ensureLayout(for: m.documentRange) }
-                let renderer = UIGraphicsImageRenderer(
-                    size: CGSize(width: views[i].bounds.width, height: min(views[i].bounds.height, 256)))
-                _ = renderer.image { ctx in views[i].layer.render(in: ctx.cgContext) }
+        let oneLine = drawnHeight(of: candidate(kern: 0), width: 1000)
+        var lo: CGFloat = 0
+        var hi: CGFloat = 200
+        for _ in 0..<20 {
+            let mid = (lo + hi) / 2
+            if drawnHeight(of: candidate(kern: mid), width: wider) > oneLine + 5 {
+                hi = mid
+            } else {
+                lo = mid
             }
         }
-        let ms = Double(dur.components.seconds) * 1000 + Double(dur.components.attoseconds) / 1e15
-        #if DEBUG
-            let buildType = "Debug"
-        #else
-            let buildType = "Release"
-        #endif
-        print(String(format: "[STH] TOTAL10_C(%@)=%.2fms", buildType, ms))
+        // `lo` fits on 1 line at `wider`; step back slightly so it stays strictly inside `(narrower, wider)`.
+        let nudge = (wider - narrower) * 0.25
+        return candidate(kern: lo - nudge)
+    }
+
+    /// Regression for sub-point width drift across two views: a view whose container starts at 360.4 measured at 360.0
+    /// must update its container to 360.0 before measuring and caching, so a second view drawing at 360.0 never gets
+    /// the shorter 360.4 height.
+    internal func testSubPointWidthChange360_4To360_0AcrossTwoViewsDoesNotPoisonCache() {
+        let attr = makeWrappingBoundaryText(wider: 360.4, narrower: 360.0, tag: "two-view")
+        let drawnAt360_4 = drawnHeight(of: attr, width: 360.4)
+        let expectedAt360 = drawnHeight(of: attr, width: 360.0)
+        XCTAssertGreaterThan(expectedAt360, drawnAt360_4 + 5, "text must wrap one more line at 360.0 than at 360.4")
+
+        let view1 = SelectableText.makeTextView()
+        view1.textContainer.size = CGSize(width: CGFloat(360.4), height: .greatestFiniteMagnitude)
+        view1.attributedText = attr
+        var assigned1: NSAttributedString? = attr
+
+        let measured1 = SelectableText.measureHeight(of: attr, width: 360.0, in: view1, assigned: &assigned1)
+        XCTAssertEqual(view1.textContainer.size.width, 360.0, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(measured1, expectedAt360)
+        XCTAssertLessThanOrEqual(measured1, expectedAt360 + 1)
+
+        // Second view hits the shared cache at 360.0 and must get a height covering its actual drawn lines.
+        let view2 = SelectableText.makeTextView()
+        view2.attributedText = attr
+        var assigned2: NSAttributedString? = attr
+        let measured2 = SelectableText.measureHeight(of: attr, width: 360.0, in: view2, assigned: &assigned2)
+        view2.bounds = CGRect(x: 0, y: 0, width: 360.0, height: measured2)
+        view2.layoutIfNeeded()
+        XCTAssertEqual(view2.textContainer.size.width, 360.0, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(measured2, expectedAt360)
+        XCTAssertLessThanOrEqual(measured2, expectedAt360 + 1)
+    }
+
+    /// Regression for cumulative sub-point width drift on one view: 360.0 -> 359.6 -> 359.4 must update the container
+    /// and re-measure at each step so the final 359.4 width never wraps past its measured height.
+    internal func testSubPointWidthStep360_0To359_6To359_4OnOneView() {
+        let attr = makeWrappingBoundaryText(wider: 359.6, narrower: 359.4, tag: "one-view")
+        let drawnAt360 = drawnHeight(of: attr, width: 360.0)
+        let drawnAt359_4 = drawnHeight(of: attr, width: 359.4)
+        XCTAssertGreaterThan(drawnAt359_4, drawnAt360 + 5, "text must wrap one more line at 359.4 than at 360.0")
+
+        let view = SelectableText.makeTextView()
+        view.attributedText = attr
+        var assigned: NSAttributedString? = attr
+        for width: CGFloat in [360.0, 359.6, 359.4] {
+            let expected = drawnHeight(of: attr, width: width)
+            let measured = SelectableText.measureHeight(of: attr, width: width, in: view, assigned: &assigned)
+            view.bounds = CGRect(x: 0, y: 0, width: width, height: measured)
+            view.layoutIfNeeded()
+            XCTAssertEqual(view.textContainer.size.width, width, accuracy: 0.001)
+            XCTAssertGreaterThanOrEqual(measured, expected, "width \(width): measured \(measured) < drawn \(expected)")
+            XCTAssertLessThanOrEqual(measured, expected + 1)
+        }
     }
 }

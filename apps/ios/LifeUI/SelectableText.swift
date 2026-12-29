@@ -37,10 +37,12 @@ extension View {
     }
 }
 
+private let textWidthEpsilon: CGFloat = 0.001
+
 private final class WidthSyncedTextView: UITextView {
     override func layoutSubviews() {
         let width = bounds.width
-        if width > 0, abs(textContainer.size.width - width) > 0.5 {
+        if width > 0, abs(textContainer.size.width - width) > textWidthEpsilon {
             textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
         }
         super.layoutSubviews()
@@ -130,15 +132,12 @@ struct SelectableText: UIViewRepresentable {
         assigned: inout NSAttributedString?
     ) -> CGFloat {
         guard text.length > 0, width > 0, width.isFinite else { return 0 }
+        if abs(view.textContainer.size.width - width) > textWidthEpsilon {
+            view.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        }
         let heights = heightCache.object(forKey: text) ?? Heights()
         if let hit = heights.height(for: width) {
-            if abs(view.textContainer.size.width - width) > 0.5 {
-                view.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-            }
             return hit
-        }
-        if abs(view.textContainer.size.width - width) > 0.5 {
-            view.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
         }
         if !(assigned === text || assigned?.isEqual(to: text) == true) {
             view.attributedText = text
@@ -159,10 +158,10 @@ struct SelectableText: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0, width.isFinite else { return nil }
-        if let last = context.coordinator.measured, abs(last.width - width) < 0.5,
+        if let last = context.coordinator.measured, abs(last.width - width) <= textWidthEpsilon,
             last.text === text || last.text.isEqual(to: text)
         {
-            if abs(uiView.textContainer.size.width - width) > 0.5 {
+            if abs(uiView.textContainer.size.width - width) > textWidthEpsilon {
                 uiView.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
             }
             return CGSize(width: width, height: last.height)
