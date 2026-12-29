@@ -177,6 +177,14 @@ class SettingsMapTest {
         assertNull(SettingsMap.openingOfLink("vocabulary", null))
     }
 
+    @Test fun backupOpensOfflineBeforeSettingsLoad() {
+        val backup = SettingsOpening(listOf(Area(SettingsArea.Computer)), SettingsSheet.Own("backup"))
+        assertEquals(backup, SettingsMap.openingOfLink("backup", null))
+        assertEquals(backup, SettingsMap.openingOfLink("backup", wireSettings()))
+        assertNull(SettingsMap.openingOfLink("backup", view()))
+        assertNull(SettingsMap.openingOfLink("unknown", null))
+    }
+
     @Test fun aTapOpensASheetForOneTapAndAPageForTheRest() {
         val view = wireSettings()
         fun tap(key: String) = SettingsMap.openingOf(view.setting(key)!!)

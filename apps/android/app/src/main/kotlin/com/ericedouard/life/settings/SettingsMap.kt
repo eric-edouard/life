@@ -407,6 +407,7 @@ object SettingsMap {
      * it so back leads up; null when Life has none of that name, for Settings' home. */
     fun openingOfLink(raw: String, view: SettingsView?): SettingsOpening? {
         openingOfStaticLink(raw)?.let { return it }
+        if (view == null && raw == "backup") return SettingsOpening(computerPages.getValue(raw), SettingsSheet.Own(raw))
         val loaded = view ?: return null
         val place = place(raw, loaded) ?: return null
         val over = place.setting?.let(loaded::setting)?.let(::openingOf) ?: return SettingsOpening(place.path)
