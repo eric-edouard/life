@@ -29,7 +29,7 @@ Before an update changes stored data, Life saves a copy on your computer. If the
 
 ## Turn off update checks
 
-Open **Settings**, **Computer**, **Updates** (called **Check for Life updates** on Android) and turn off update checks. This stops automatic checks and checks from your phone. On a Mac, **Check for Updates** in Life's menu still contacts GitHub when you choose it.
+Open **Settings**, **Computer**, **Updates** and turn off update checks. This stops automatic checks and checks from your phone. On a Mac, **Check for Updates** in Life's menu still contacts GitHub when you choose it.
 
 ## Privacy and security
 

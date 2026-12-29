@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomInt } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { Hono } from "hono";
 import type { JWK } from "jose";
@@ -11,6 +12,7 @@ import {
 } from "jose";
 import { z } from "zod";
 
+import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
 import { clock, MIN } from "../../core/clock";
 import { digest, sha256Hasher } from "../../core/hash";
 import { same } from "../../core/secret";
@@ -414,8 +416,12 @@ const Authorize = z.object({
   state: z.string().optional(),
 });
 
-/** The approval page's look, in Life's brand (its CSP takes no inline style). */
-const CSS = `${TOKENS}
+/** Life's bundled DM Sans font, served directly from `/auth/DMSans.ttf` so the pairing page loads nothing from Google. */
+const DM_SANS_FONT = readFileSync(dmSans);
+
+/** The approval page's look, in Life's brand (its CSP takes no inline style and no external hosts). */
+const CSS = `@font-face{font-family:"DM Sans";font-weight:200 800;font-display:swap;src:url("/auth/DMSans.ttf") format("truetype");}
+${TOKENS}
 body{font:17px/1.55 var(--sans);max-width:30rem;margin:4rem auto;padding:0 16px;background:var(--bg);color:var(--fg)}h1{font:250 36px/1.1 var(--sans);margin:0 0 .5rem}input[name=pairing]{font:1.4rem var(--font-mono);letter-spacing:.2em;width:8em;padding:8px 12px;color:inherit;background:var(--card);border:0;border-radius:var(--control-radius)}button{font:700 16px var(--sans);padding:11px 22px;border-radius:var(--control-radius);border:1px solid var(--fg);background:var(--fg);color:var(--on)}.bad::before{content:"● ";color:var(--flag)}code,.host{font-family:var(--font-mono);font-size:.86em}`;
 const page = (body: string) =>
   new Response(
@@ -845,6 +851,13 @@ export function createIssuer(
       () =>
         new Response(CSS, {
           headers: { ...HEADERS, "content-type": "text/css" },
+        })
+    )
+    .all(
+      "/auth/DMSans.ttf",
+      () =>
+        new Response(DM_SANS_FONT, {
+          headers: { ...HEADERS, "content-type": "font/ttf" },
         })
     )
     .all("/auth/jwks", async () =>

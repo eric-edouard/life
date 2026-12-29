@@ -139,6 +139,8 @@ import Wire
     let payloads: [String: [AnyHashable: Any]] = try #require(raw as? [String: [AnyHashable: Any]])
     let expected: [String: NotificationRoute?] = [
         "calendar.added": .appointment("0123456789abcdef", kept: nil),
+        "chat.message": .chatMessage(pushId: "9f2c41d07ab35e68", chatRef: nil, life: nil, client: nil),
+        "chat.messages.removed": .chatMessagesRemoved(["9f2c41d07ab35e68", "0123456789abcdef"]),
         "exactAlert.matched": .exactAlert(pushId: "0123456789abcdef", life: nil, client: nil),
         "hostMove.started": .hostMove,
         "hostUpdate.available": .hostUpdate,
@@ -209,4 +211,127 @@ import Wire
     #expect(
         NotificationRoute(userInfo: push, title: "Confirm the Friday table?")
             == .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil))
+}
+
+@Test func chatMessageAndRemovalRoutesDecodeAndSpareResultNotices() {
+    let messagePush: [AnyHashable: Any] = [
+        "kind": "chat.message",
+        "pushId": "0123456789abcdef",
+        ChatMessageNotification.chatRefKey: "whatsapp:peer",
+        OwnerRequestNotification.lifeKey: "https://life.example",
+        OwnerRequestNotification.pairingKey: "client-1",
+    ]
+    #expect(
+        NotificationRoute(userInfo: messagePush)
+            == .chatMessage(
+                pushId: "0123456789abcdef", chatRef: "whatsapp:peer",
+                life: "https://life.example", client: "client-1"))
+
+    let removalPush: [AnyHashable: Any] = [
+        "kind": "chat.messages.removed",
+        "removed": ["0123456789abcdef"],
+    ]
+    #expect(NotificationRoute(userInfo: removalPush) == .chatMessagesRemoved(["0123456789abcdef"]))
+    #expect(NotificationRoute.isTakenByChatRemoval(messagePush, by: ["0123456789abcdef"], isResult: false))
+    #expect(!NotificationRoute.isTakenByChatRemoval(messagePush, by: ["0123456789abcdef"], isResult: true))
+    #expect(!NotificationRoute.isTakenByChatRemoval(messagePush, by: ["fedcba9876543210"], isResult: false))
+}
+
+@Test func chatMessageNotificationFormattingMatchesUISpec() throws {
+    let oneToOneJSON = #"""
+        {
+          "pushId": "0123456789abcdef",
+          "chatRef": "whatsapp:peer",
+          "source": "whatsapp",
+          "networkLabel": "WhatsApp",
+          "name": "Maya",
+          "isGroup": false,
+          "unreadNewCount": 1,
+          "canSend": true,
+          "isAlreadyRead": false,
+          "messages": [
+            { "id": "m1", "at": "2026-12-28T10:00:00Z", "fromMe": false, "kind": "text", "senderName": "Maya", "text": "See you at 8" }
+          ]
+        }
+        """#
+    let oneToOne = try ChatMessageNotificationPayload.parsed(oneToOneJSON)
+    let copy1 = ChatMessageNotification.formatted(oneToOne)
+    #expect(copy1.title == "Maya")
+    #expect(copy1.subtitle == "WhatsApp")
+    #expect(copy1.body == "See you at 8")
+
+    let groupJSON = #"""
+        {
+          "pushId": "0123456789abcdef",
+          "chatRef": "whatsapp:group",
+          "source": "whatsapp",
+          "networkLabel": "WhatsApp",
+          "name": "Weekend",
+          "isGroup": true,
+          "unreadNewCount": 3,
+          "canSend": true,
+          "isAlreadyRead": false,
+          "messages": [
+            { "id": "m1", "at": "2026-12-28T10:00:00Z", "fromMe": false, "kind": "text", "senderName": "Ben", "text": "First message that is definitely much longer than forty characters long" },
+            { "id": "m2", "at": "2026-12-28T10:01:00Z", "fromMe": false, "kind": "voice", "senderName": "Ada", "text": "", "voiceDurationMs": 24000 },
+            { "id": "m3", "at": "2026-12-28T10:02:00Z", "fromMe": false, "kind": "text", "senderName": "Ben", "text": "On my way" }
+          ]
+        }
+        """#
+    let group = try ChatMessageNotificationPayload.parsed(groupJSON)
+    let copy2 = ChatMessageNotification.formatted(group)
+    #expect(copy2.title == "Weekend")
+    #expect(copy2.subtitle == "WhatsApp · 3 new messages")
+    let lines = copy2.body.split(separator: "\n").map(String.init)
+    #expect(lines.count == 3)
+    #expect(lines[0].hasPrefix("Ben: "))
+    #expect(lines[0].count <= 40)
+    #expect(lines[1] == "Ada: Voice message, 0:24")
+    #expect(lines[2] == "Ben: On my way")
+
+    let reactionJSON = #"""
+        {
+          "pushId": "0123456789abcdef",
+          "chatRef": "whatsapp:peer",
+          "source": "whatsapp",
+          "networkLabel": "WhatsApp",
+          "name": "Maya",
+          "isGroup": false,
+          "unreadNewCount": 0,
+          "canSend": true,
+          "isAlreadyRead": false,
+          "messages": [],
+          "reaction": { "emoji": "❤️", "senderName": "Maya", "onText": "See you at 8", "at": "2026-12-28T10:03:00Z" }
+        }
+        """#
+    let reaction = try ChatMessageNotificationPayload.parsed(reactionJSON)
+    #expect(ChatMessageNotification.formatted(reaction).body == "Reacted ❤️ to “See you at 8”")
+}
+
+@Test func foregroundRouterToastsSameBodyChatMessagesWithDistinctMessageIDs() {
+    var router = ForegroundNotificationRouter()
+    let now = Date(timeIntervalSince1970: 1_766_900_000)
+    let route = NotificationRoute.chatMessage(
+        pushId: "0123456789abcdef", chatRef: "chat:whatsapp|peer", life: nil, client: nil)
+    let context = ForegroundNotificationRouter.Context(
+        isOnMainThread: true, isChatDestinationVisible: false, isCardDestinationVisible: false,
+        isPendantVisible: false, isHostUpdatesVisible: false, isSpokenListeningToastShown: false,
+        didShowInlineRing: false)
+    let first = ForegroundNotificationRouter.Event(
+        identifier: "req-1", title: "Maya", subtitle: "WhatsApp", body: "Ok",
+        route: route, kind: "chat.message", cardRef: nil, cardVersion: "msg:whatsapp|1",
+        reminderID: nil, isLocalRing: false, isHeyLifeLocal: false, isMacReach: false,
+        isResultReplacement: false, isDraftReady: false, isPairingMismatched: false, isHiddenSubject: false)
+    let second = ForegroundNotificationRouter.Event(
+        identifier: "req-2", title: "Maya", subtitle: "WhatsApp", body: "Ok",
+        route: route, kind: "chat.message", cardRef: nil, cardVersion: "msg:whatsapp|2",
+        reminderID: nil, isLocalRing: false, isHeyLifeLocal: false, isMacReach: false,
+        isResultReplacement: false, isDraftReady: false, isPairingMismatched: false, isHiddenSubject: false)
+
+    let d1 = router.decide(first, context: context, now: now)
+    let d2 = router.decide(second, context: context, now: now.addingTimeInterval(5))
+    #expect(d1.toast != nil)
+    #expect(d2.toast != nil)
+    #expect(!d1.isDuplicate)
+    #expect(!d2.isDuplicate)
 }

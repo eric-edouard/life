@@ -18,8 +18,8 @@ extension ChatNotify {
     var note: String {
         switch self {
         case .on, .unknown: "A notification when a draft is ready"
-        case .quiet: "Delivered quietly, with no sound"
-        case .off: "No notification. Drafts still wait in Life"
+        case .quiet: "Drafts arrive with no sound"
+        case .off: "No notification for drafts. They still wait in Life"
         }
     }
 }

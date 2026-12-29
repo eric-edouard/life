@@ -87,7 +87,6 @@
         "answer": {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         },
         "method": "POST",
@@ -165,8 +164,8 @@
     ],
     "exportedRows": {
       "alert_push_token": 1,
-      "change_log": 85,
-      "conversations": 6,
+      "change_log": 86,
+      "conversations": 7,
       "events": 28,
       "intelligence_calls": 6,
       "intelligence_runs": 6,
@@ -284,6 +283,24 @@
         },
         {
           "closed": true,
+          "endAt": "2026-10-12T11:00:20.000Z",
+          "endEdit": null,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "ownerTitle": null,
+          "ownerTitleAt": null,
+          "place": null,
+          "retired": null,
+          "runId": null,
+          "startAt": "2026-10-12T11:00:00.000Z",
+          "startEdit": null,
+          "state": "transcribed",
+          "title": null,
+          "tldr": null,
+          "waiting": null
+        },
+        {
+          "closed": true,
           "endAt": "2026-10-12T11:20:20.000Z",
           "endEdit": null,
           "id": "00000000-0000-8000-8000-01a12fd74700",
@@ -388,7 +405,6 @@
         {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         }
       ],
@@ -1180,6 +1196,11 @@
         },
         {
           "at": 1791803400000,
+          "kind": "conversation",
+          "ref": "00000000-0000-8000-8000-01a12fc4f780"
+        },
+        {
+          "at": 1791803400000,
           "kind": "job",
           "ref": "job pendant-1 150"
         },
@@ -1425,6 +1446,17 @@
           "source_id": "pendant-1",
           "state": "summarized",
           "turns_fp": "set",
+          "updated_at": 1791803400000
+        },
+        {
+          "capture_ended_at": 1791802820000,
+          "capture_started_at": 1791802800000,
+          "closed_at": 1791803400000,
+          "created_at": 1791803400000,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "source_id": "pendant-1",
+          "state": "transcribed",
           "updated_at": 1791803400000
         },
         {
@@ -1703,7 +1735,7 @@
           "created_at": 1791803100000,
           "ended_at": 1791802860000,
           "id": "id14",
-          "source": "mac",
+          "source": "playback",
           "started_at": 1791802740000
         }
       ],
@@ -2578,7 +2610,6 @@
         "answer": {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         },
         "method": "POST",
@@ -2656,8 +2687,8 @@
     ],
     "exportedRows": {
       "alert_push_token": 1,
-      "change_log": 86,
-      "conversations": 6,
+      "change_log": 87,
+      "conversations": 7,
       "events": 29,
       "intelligence_calls": 6,
       "intelligence_runs": 6,
@@ -2774,6 +2805,24 @@
         },
         {
           "closed": true,
+          "endAt": "2026-10-12T11:00:20.000Z",
+          "endEdit": null,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "ownerTitle": null,
+          "ownerTitleAt": null,
+          "place": null,
+          "retired": null,
+          "runId": null,
+          "startAt": "2026-10-12T11:00:00.000Z",
+          "startEdit": null,
+          "state": "transcribed",
+          "title": null,
+          "tldr": null,
+          "waiting": null
+        },
+        {
+          "closed": true,
           "endAt": "2026-10-12T11:20:20.000Z",
           "endEdit": null,
           "id": "00000000-0000-8000-8000-01a12fd74700",
@@ -2878,7 +2927,6 @@
         {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         }
       ],
@@ -3671,6 +3719,11 @@
         },
         {
           "at": 1791803400000,
+          "kind": "conversation",
+          "ref": "00000000-0000-8000-8000-01a12fc4f780"
+        },
+        {
+          "at": 1791803400000,
           "kind": "job",
           "ref": "job pendant-1 150"
         },
@@ -3916,6 +3969,17 @@
           "source_id": "pendant-1",
           "state": "summarized",
           "turns_fp": "set",
+          "updated_at": 1791803400000
+        },
+        {
+          "capture_ended_at": 1791802820000,
+          "capture_started_at": 1791802800000,
+          "closed_at": 1791803400000,
+          "created_at": 1791803400000,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "source_id": "pendant-1",
+          "state": "transcribed",
           "updated_at": 1791803400000
         },
         {
@@ -4195,7 +4259,7 @@
           "created_at": 1791803100000,
           "ended_at": 1791802860000,
           "id": "id14",
-          "source": "mac",
+          "source": "playback",
           "started_at": 1791802740000
         }
       ],
@@ -5058,7 +5122,6 @@
         "answer": {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         },
         "method": "POST",
@@ -5136,8 +5199,8 @@
     ],
     "exportedRows": {
       "alert_push_token": 1,
-      "change_log": 85,
-      "conversations": 6,
+      "change_log": 86,
+      "conversations": 7,
       "events": 28,
       "intelligence_calls": 6,
       "intelligence_runs": 6,
@@ -5255,6 +5318,24 @@
         },
         {
           "closed": true,
+          "endAt": "2026-10-12T11:00:20.000Z",
+          "endEdit": null,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "ownerTitle": null,
+          "ownerTitleAt": null,
+          "place": null,
+          "retired": null,
+          "runId": null,
+          "startAt": "2026-10-12T11:00:00.000Z",
+          "startEdit": null,
+          "state": "transcribed",
+          "title": null,
+          "tldr": null,
+          "waiting": null
+        },
+        {
+          "closed": true,
           "endAt": "2026-10-12T11:20:20.000Z",
           "endEdit": null,
           "id": "00000000-0000-8000-8000-01a12fd74700",
@@ -5359,7 +5440,6 @@
         {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         }
       ],
@@ -6229,6 +6309,11 @@
         },
         {
           "at": 1791803400000,
+          "kind": "conversation",
+          "ref": "00000000-0000-8000-8000-01a12fc4f780"
+        },
+        {
+          "at": 1791803400000,
           "kind": "job",
           "ref": "job pendant-1 150"
         },
@@ -6474,6 +6559,17 @@
           "source_id": "pendant-1",
           "state": "summarized",
           "turns_fp": "set",
+          "updated_at": 1791803400000
+        },
+        {
+          "capture_ended_at": 1791802820000,
+          "capture_started_at": 1791802800000,
+          "closed_at": 1791803400000,
+          "created_at": 1791803400000,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "source_id": "pendant-1",
+          "state": "transcribed",
           "updated_at": 1791803400000
         },
         {
@@ -6752,7 +6848,7 @@
           "created_at": 1791803100000,
           "ended_at": 1791802860000,
           "id": "id14",
-          "source": "mac",
+          "source": "playback",
           "started_at": 1791802740000
         }
       ],
@@ -7631,7 +7727,6 @@
         "answer": {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         },
         "method": "POST",
@@ -7709,8 +7804,8 @@
     ],
     "exportedRows": {
       "alert_push_token": 1,
-      "change_log": 73,
-      "conversations": 6,
+      "change_log": 74,
+      "conversations": 7,
       "events": 22,
       "intelligence_calls": 6,
       "intelligence_runs": 6,
@@ -7826,6 +7921,24 @@
         },
         {
           "closed": true,
+          "endAt": "2026-10-12T11:00:20.000Z",
+          "endEdit": null,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "ownerTitle": null,
+          "ownerTitleAt": null,
+          "place": null,
+          "retired": null,
+          "runId": null,
+          "startAt": "2026-10-12T11:00:00.000Z",
+          "startEdit": null,
+          "state": "transcribed",
+          "title": null,
+          "tldr": null,
+          "waiting": null
+        },
+        {
+          "closed": true,
           "endAt": "2026-10-12T11:20:20.000Z",
           "endEdit": null,
           "id": "00000000-0000-8000-8000-01a12fd74700",
@@ -7930,7 +8043,6 @@
         {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         }
       ],
@@ -8639,6 +8751,11 @@
         },
         {
           "at": 1791803400000,
+          "kind": "conversation",
+          "ref": "00000000-0000-8000-8000-01a12fc4f780"
+        },
+        {
+          "at": 1791803400000,
           "kind": "job",
           "ref": "job pendant-1 150"
         },
@@ -8859,6 +8976,17 @@
           "source_id": "pendant-1",
           "state": "summarized",
           "turns_fp": "set",
+          "updated_at": 1791803400000
+        },
+        {
+          "capture_ended_at": 1791802820000,
+          "capture_started_at": 1791802800000,
+          "closed_at": 1791803400000,
+          "created_at": 1791803400000,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "source_id": "pendant-1",
+          "state": "transcribed",
           "updated_at": 1791803400000
         },
         {
@@ -9131,7 +9259,7 @@
           "created_at": 1791803100000,
           "ended_at": 1791802860000,
           "id": "id14",
-          "source": "mac",
+          "source": "playback",
           "started_at": 1791802740000
         }
       ],
@@ -9717,7 +9845,6 @@
         "answer": {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         },
         "method": "POST",
@@ -9795,8 +9922,8 @@
     ],
     "exportedRows": {
       "alert_push_token": 1,
-      "change_log": 40,
-      "conversations": 6,
+      "change_log": 41,
+      "conversations": 7,
       "events": 15,
       "owner_voice": 1,
       "page_pieces": 2,
@@ -9898,6 +10025,24 @@
           "startAt": "2026-10-12T10:40:00.000Z",
           "startEdit": null,
           "state": "failed",
+          "title": null,
+          "tldr": null,
+          "waiting": null
+        },
+        {
+          "closed": true,
+          "endAt": "2026-10-12T11:00:20.000Z",
+          "endEdit": null,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "ownerTitle": null,
+          "ownerTitleAt": null,
+          "place": null,
+          "retired": null,
+          "runId": null,
+          "startAt": "2026-10-12T11:00:00.000Z",
+          "startEdit": null,
+          "state": "transcribed",
           "title": null,
           "tldr": null,
           "waiting": null
@@ -10008,7 +10153,6 @@
         {
           "endedAt": "2026-10-12T11:01:00.000Z",
           "id": "id14",
-          "isPhoneDictation": false,
           "startedAt": "2026-10-12T10:59:00.000Z"
         }
       ],
@@ -10299,6 +10443,11 @@
         },
         {
           "at": 1791803400000,
+          "kind": "conversation",
+          "ref": "00000000-0000-8000-8000-01a12fc4f780"
+        },
+        {
+          "at": 1791803400000,
           "kind": "job",
           "ref": "job pendant-1 150"
         },
@@ -10430,6 +10579,17 @@
           "updated_at": 1791803400000
         },
         {
+          "capture_ended_at": 1791802820000,
+          "capture_started_at": 1791802800000,
+          "closed_at": 1791803400000,
+          "created_at": 1791803400000,
+          "id": "00000000-0000-8000-8000-01a12fc4f780",
+          "kind": "conversation",
+          "source_id": "pendant-1",
+          "state": "transcribed",
+          "updated_at": 1791803400000
+        },
+        {
           "capture_ended_at": 1791804020000,
           "capture_started_at": 1791804000000,
           "closed_at": 1791804600000,
@@ -10531,7 +10691,7 @@
           "created_at": 1791803100000,
           "ended_at": 1791802860000,
           "id": "id14",
-          "source": "mac",
+          "source": "playback",
           "started_at": 1791802740000
         }
       ],

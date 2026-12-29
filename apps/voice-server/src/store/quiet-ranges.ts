@@ -1,6 +1,6 @@
-// Skipped audio (stored as quiet ranges): stretches the phone played a recording out loud or was dictated to
-// (`POST /quiet-ranges`), and those a Mac dictation left before 22 December 2026. Words inside one are hidden
-// (transcript.ts `keptWords`) and its audio is never sent.
+// Skipped audio (stored as quiet ranges): stretches the phone played a recording out loud (`POST /quiet-ranges`),
+// and those a Mac dictation left before 22 December 2026. Words inside one are hidden (transcript.ts `keptWords`)
+// and its audio is never sent.
 
 import { z } from "@hono/zod-openapi";
 import type { Db } from "@voice/db";
@@ -22,11 +22,7 @@ export const quietRangeInput = z
   .object({
     endedAt: OffsetInstant,
     id: z.uuid(),
-    source: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe('"playback" or "dictation", from the phone'),
+    source: z.literal("playback").describe('"playback", from the phone'),
     startedAt: OffsetInstant,
   })
   .refine((r) => Date.parse(r.endedAt) > Date.parse(r.startedAt), {
@@ -47,11 +43,9 @@ function insertQuietRange(
     .onConflictDoNothing()
     .returning({ id: quietRanges.id })
     .all();
-  if (stored.length > 0 && range.source === PHONE_DICTATION) {
-    logChange(tx, "quietRange", range.id);
-  } else if (stored.length > 0) {
+  if (stored.length > 0) {
     const span: [Date, Date] = [range.startedAt, range.endedAt];
-    // Dictation is not conversation: grouping covers it again (the tick, if nothing sooner).
+    // Historical Mac dictation is not conversation: grouping covers it again (the tick, if nothing sooner).
     if (range.source !== "playback") {
       markDirty(tx, pendantSources(tx), span);
     }
@@ -84,11 +78,10 @@ export function addQuietRange(
   return quietView(row);
 }
 
-/** A quiet range on the wire (the feed, the POST's answer): a restored phone tells its own dictation by `isPhoneDictation`. */
+/** A quiet range on the wire (the feed, the POST's answer). */
 export const quietView = (row: typeof quietRanges.$inferSelect) => ({
   endedAt: row.endedAt.toISOString(),
   id: row.id,
-  isPhoneDictation: row.source === PHONE_DICTATION,
   startedAt: row.startedAt.toISOString(),
 });
 
@@ -168,8 +161,9 @@ export function quietForTurns(
   };
 }
 
-export const PHONE_DICTATION = "dictation";
-export const processedQuiet = ne(quietRanges.source, PHONE_DICTATION);
+// Historical phone-dictation rows already in `quiet_ranges` stay ignored until a future migration purges them.
+const RETIRED_PHONE_DICTATION = "dictation";
+const processedQuiet = ne(quietRanges.source, RETIRED_PHONE_DICTATION);
 
 // Why a job's audio may not be sent, or null.
 export const heldBack = (
@@ -190,12 +184,16 @@ export function touchesQuiet(db: Db, map: JobMap, sourceId: string | null) {
   );
 }
 
-/** Feed rows by their logged ids, including the phone's own copy. */
+/** Feed rows by their logged ids, excluding retired phone-dictation rows. */
 export const quietRangesByIds = (db: Db, ids: string[]) =>
   ids.length
-    ? db.select().from(quietRanges).where(inArray(quietRanges.id, ids)).all()
+    ? db
+        .select()
+        .from(quietRanges)
+        .where(and(inArray(quietRanges.id, ids), processedQuiet))
+        .all()
     : [];
-/** Dictation divides conversations; playback only hides words. */
+/** Historical Mac dictation divides conversations; playback only hides words. */
 export const dictationRanges = (
   db: Pick<Db, "select">,
   sourceId: string,
@@ -204,4 +202,4 @@ export const dictationRanges = (
   quietOf(db, sourceId, [after, Number.POSITIVE_INFINITY], { playback: false });
 /** Same exclusions as dictationRanges, composed into the conversation classification query. */
 export const dictationContains = (_sourceId: string, from: SQL, to: SQL) =>
-  sql`exists (select 1 from quiet_ranges q where q.source not in ('playback', ${PHONE_DICTATION}) and q.started_at <= ${from} and q.ended_at >= ${to})`;
+  sql`exists (select 1 from quiet_ranges q where q.source not in ('playback', ${RETIRED_PHONE_DICTATION}) and q.started_at <= ${from} and q.ended_at >= ${to})`;

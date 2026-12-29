@@ -121,15 +121,24 @@ export function windowsBaseline(names: string[]) {
   return `v${versions[0]}`;
 }
 
+/** The Mac app a public feed carries: older than its release when that one changed nothing on the Mac. */
+export const appcastVersionOf = (appcast: string) =>
+  /<sparkle:version>(\d+\.\d+\.\d+)<\/sparkle:version>/u.exec(appcast)?.[1];
+
 if (import.meta.main) {
-  const { GITHUB_OUTPUT, GITHUB_SHA, GITHUB_EVENT_NAME, WINDOWS_ENABLED } =
-    process.env;
+  const {
+    GITHUB_OUTPUT,
+    GITHUB_SHA,
+    GITHUB_EVENT_NAME,
+    MAC_ONLY,
+    WINDOWS_ENABLED,
+  } = process.env;
   if (GITHUB_OUTPUT === undefined || GITHUB_SHA === undefined)
     throw new Error("Missing GitHub release context");
   const rehearsal = GITHUB_EVENT_NAME === "workflow_dispatch";
   let previous = "";
   let mac = true;
-  let windows = true;
+  let windows = MAC_ONLY !== "true";
   if (!rehearsal) {
     const notes = readFileSync("dist/approved-notes.md", "utf8");
     const tag = /^Since: (v\d+\.\d+\.0)$/mu.exec(notes)?.[1];
