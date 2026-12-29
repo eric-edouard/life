@@ -41,6 +41,10 @@ test("every push notification category is registered in IncidentNotifier and ric
       "ThreadNotification",
       "apps/ios/LifeWire/Sources/LifeWire/Models/ThreadNotification.swift",
     ],
+    [
+      "ChatMessageNotification",
+      "apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatMessageNotification.swift",
+    ],
   ];
 
   // Discover every `life.*` category constant defined in Kit (symbol -> id).
@@ -63,9 +67,14 @@ test("every push notification category is registered in IncidentNotifier and ric
     expect(allKitIds).toContain(id);
   }
 
+  // Local-only categories defined on IncidentNotifier itself (never sent by APNs or expanded in NotificationContent).
+  const localCategories = new Set(["mutedChatResultCategoryID"]);
+
   // Every Kit category must be registered in IncidentNotifier.swift.
   const registeredIds = [...notifier.matchAll(REGISTERED_IDENTIFIER)]
-    .map((m) => kitBySymbol.get(m[1] ?? "") ?? m[1] ?? "")
+    .map((m) => m[1] ?? "")
+    .filter((sym) => !localCategories.has(sym))
+    .map((sym) => kitBySymbol.get(sym) ?? sym)
     .sort();
   expect(registeredIds).toEqual(allKitIds);
 
@@ -83,7 +92,10 @@ test("every push notification category is registered in IncidentNotifier and ric
   expect(plistCats).toEqual(projectCats);
 
   const expectedRich = allKitIds.filter(
-    (id) => id.startsWith("life.requestForOwner") || id === "life.thread.ended"
+    (id) =>
+      id.startsWith("life.requestForOwner") ||
+      id === "life.thread.ended" ||
+      (id.startsWith("life.chat.message") && id !== "life.chat.message.unread")
   );
   expect(projectCats).toEqual(expectedRich);
 

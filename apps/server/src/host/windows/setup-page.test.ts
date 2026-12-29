@@ -468,6 +468,7 @@ for (const [how, email, reply] of [
           await page.locator("#cancel").click();
         }
         await page.locator('[data-src="source:git"] .ok').waitFor();
+        await page.locator("#go:enabled").waitFor();
         expect(saved).toEqual(["voice", "git"]);
         expect(await google.getAttribute("aria-checked")).toBe("true");
         expect(await google.locator(".why").count()).toBe(1);
@@ -1147,7 +1148,6 @@ test.skipIf(!browser)(
       const retry = page.locator("[data-retry-connection]");
       expect(await retry.isEnabled()).toBe(true);
       life.down = false;
-      await retry.click();
       expect(await pressableOf(page, false, controls)).toEqual([true, true]);
       await page.locator("#go").click();
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();

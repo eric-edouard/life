@@ -20,8 +20,20 @@ import { requestWithEventZones } from "../open-requests/open-requests";
 import { undoOf } from "../owner-requests/answer-undo";
 
 /** When his answer's send ended with the draft sent; null when it sent nothing. */
-const sentAtOf = (d: SubmittedRequestForOwner) =>
+export const sentAtOf = (d: SubmittedRequestForOwner) =>
   actOutcomeOf(d, "send")?.kind === "sent" ? { at: d.send?.at } : null;
+
+/** When a multi-message send stopped partway: how many went, out of how many, and the short reason. */
+const stoppedOf = (d: SubmittedRequestForOwner) => {
+  const send = actOutcomeOf(d, "send");
+  return send?.kind === "send-failed" && send.stopped
+    ? {
+        of: send.stopped.of,
+        sent: send.stopped.sent,
+        why: send.stopped.why,
+      }
+    : null;
+};
 
 /** What every closed card of one thread read is drawn with, read once. */
 export interface ClosedCardReads {
@@ -81,6 +93,7 @@ export const closedCardOf = (
     /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
     rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
     sent: sentAtOf(d),
+    ...(stoppedOf(d) ? { stopped: stoppedOf(d) } : {}),
     undo: undoOf(d),
     withdrawn: closedWhyOf(d),
   };

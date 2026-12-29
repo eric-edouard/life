@@ -12,7 +12,11 @@ import {
   ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
-import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  estimateOf,
+  nextOfHanded,
+  RESULT_ARRIVES,
+} from "../../agent-service-reads/agent-service-turn-reads";
 import {
   activeAssignmentOfMatter,
   stoppedCarrierOf,
@@ -298,7 +302,6 @@ export async function forwardOwnerAskToAgent(
     reportsTo,
   });
   eyesOn(agentService, turn);
-  const running = openTurn(db, agent);
   const kept = readLedgerAskById(told)?.after.context;
   return {
     agent,
@@ -310,28 +313,18 @@ export async function forwardOwnerAskToAgent(
           "not added: these words were already handed here with an earlier note",
       }),
     kind,
-    next: nextOf(running?.assignment_id, destination),
+    next: nextOfHanded(db, agent, destination),
     ...(kind === "redraft"
       ? { newCard: "none yet: nothing waits for his approval until it asks" }
       : {}),
     result:
       reportsTo !== undefined && reportsTo !== ""
         ? `goes to ${reportsTo}, which answers for the whole`
-        : "arrives in this conversation by itself, even after your reply",
+        : RESULT_ARRIVES,
     state: "handed",
     usually_takes: durationOf(estimateOf(db, kind)),
   };
 }
-
-/** What happens next to work handed to assignment `place`, whose agent runs a turn on `running` (none: idle). */
-const nextOf = (running: string | undefined, place: string): string => {
-  if (running === undefined) {
-    return "queued for pickup by the free agent";
-  }
-  return running === place
-    ? "its agent is on this work now and gets these words while it runs"
-    : "waits: its agent is busy with other work and takes this when that turn ends";
-};
 
 /**
  * His words `said` handed to assignment `place`: one ask of the agent service in the ledger under `ref` (so the same words to the

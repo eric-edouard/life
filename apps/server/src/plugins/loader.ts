@@ -479,7 +479,10 @@ async function reconcile(
         throw new Error(
           `manifest id "${manifest.id}" does not match folder "${id}"`
         );
-      if (!manifest.command) {
+      if (
+        !manifest.command ||
+        manifest.capabilities?.includes("live_voice") === true
+      ) {
         drop(id);
         result.loaded.push(id);
         continue;

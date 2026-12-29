@@ -125,8 +125,6 @@ class ConversationPlaybackController(
     val isCurrent: Boolean get() = playback.playingID == playbackID
     val isPlaying: Boolean get() = isCurrent && playback.isPlaying
 
-    val totalDurationSeconds: Double get() = spans.sumOf { maxOf(0.0, it.end - it.start) }
-
     fun toggle() {
         if (audioNotKept) return
         when {
@@ -136,62 +134,9 @@ class ConversationPlaybackController(
         }
     }
 
-    /** Seeks to `targetSeconds` within the conversation, cancelling any in-flight span fetch. */
-    fun seek(targetSeconds: Double) {
-        if (audioNotKept || spans.isEmpty()) return
-        val clamped = targetSeconds.coerceIn(0.0, totalDurationSeconds)
-        var remaining = clamped
-        var targetIndex = spans.lastIndex
-        var offsetInSpan = maxOf(0.0, spans[targetIndex].end - spans[targetIndex].start)
-        for ((index, span) in spans.withIndex()) {
-            val spanLength = maxOf(0.0, span.end - span.start)
-            if (remaining <= spanLength || index == spans.lastIndex) {
-                targetIndex = index
-                offsetInSpan = minOf(remaining, spanLength)
-                break
-            }
-            remaining -= spanLength
-        }
-        if (isCurrent && targetIndex == currentSpanIndex) {
-            playback.seek(spans[targetIndex].start + offsetInSpan)
-            if (!playback.isPlaying) scope.launch { playback.resume() }
-            return
-        }
-        cancelFetch()
-        playFrom(targetIndex, offsetInSpan)
-    }
-
-    /** Seeks directly to `startSeconds` inside the span for `jobId` (e.g. tapping a word in a turn). */
-    fun playFromJob(jobId: String, startSeconds: Double) {
-        if (audioNotKept || spans.isEmpty()) return
-        val normalized = jobId.lowercase()
-        val targetIndex = spans.indexOfFirst { it.jobId.lowercase() == normalized }
-        if (targetIndex < 0) return
-        val span = spans[targetIndex]
-        val clampedStart = startSeconds.coerceIn(span.start, span.end)
-        val offset = clampedStart - span.start
-        if (isCurrent && targetIndex == currentSpanIndex) {
-            playback.seek(clampedStart)
-            if (!playback.isPlaying) scope.launch { playback.resume() }
-            return
-        }
-        cancelFetch()
-        playFrom(targetIndex, offset)
-    }
-
-    private fun cancelFetch() {
-        generation++
-        fetchJob?.cancel()
-        fetchJob = null
-        isFetching = false
-    }
-
-    fun playFrom(index: Int, offsetSeconds: Double = 0.0) {
+    fun playFrom(index: Int) {
         if (audioNotKept || index !in spans.indices || isFetching) return
         val span = spans[index]
-        val spanLength = maxOf(0.0, span.end - span.start)
-        val clampedOffset = offsetSeconds.coerceIn(0.0, spanLength)
-        val start = span.start + clampedOffset
         val holder = playback.playingID
         val expectedPairing = pairingId() ?: run {
             failed = true
@@ -222,11 +167,11 @@ class ConversationPlaybackController(
                 // Never steal playback if the user switched to something else or re-paired while loading.
                 if (pairingId() != expectedPairing) return@launch
                 if (playback.playingID != null && playback.playingID != holder) return@launch
-                val length = maxOf(0.0, span.end - start)
+                val length = maxOf(0.0, span.end - span.start)
                 val played = playback.playFile(
                     id = playbackID,
                     file = file,
-                    startSeconds = start,
+                    startSeconds = span.start,
                     lengthSeconds = length,
                     initialRate = speed,
                     onEnd = {

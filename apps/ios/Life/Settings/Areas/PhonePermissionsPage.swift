@@ -97,7 +97,7 @@ private struct PhonePermissionsView: View {
         let focus = focus
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             PhonePermissionsLook(
-                all: permissions.lines(hasNoPendant: onboarding.record.hasNoPendant),
+                all: permissions.lines(hasNoPendant: onboarding.effectiveHasNoPendant),
                 asks: { $0 == .focus ? focus : PermissionsStore.kind($0).flatMap { permissions.asks[$0] } ?? .known },
                 ask: ask
             ) {

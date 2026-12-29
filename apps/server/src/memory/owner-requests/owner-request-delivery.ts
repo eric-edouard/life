@@ -145,4 +145,8 @@ export function deliveredAtOf(d: Gated, now = clock()) {
 export type { CardStep } from "./draft-send-parts";
 export { FRESHEN_MS, STEP, isAsStamped } from "./draft-send-parts";
 export type { HeldNow } from "./send-outcome";
-export { PARTLY_UNCONFIRMED, TURNED_AWAY } from "./send-outcome";
+export {
+  LIVE_VOICE_HELD,
+  PARTLY_UNCONFIRMED,
+  TURNED_AWAY,
+} from "./send-outcome";

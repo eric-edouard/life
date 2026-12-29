@@ -66,7 +66,7 @@ public final class HeyLifeRun {
         public var speechEnded: @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void
         /// Two consecutive live readings confirmed the speaker cancelled the ask in speech.
         public var spokenCancelled: @MainActor @Sendable (_ ask: UUID) -> Void
-        public var dismissHeld: @MainActor @Sendable (_ ask: UUID) -> Void
+        public var dismiss: @MainActor @Sendable (_ ask: UUID, _ why: String) -> Void
         /// The voice check of this ask began or ended.
         public var checking: @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) -> Void
         /// Sends his checked words; false when the ask no longer waits for them.
@@ -97,7 +97,7 @@ public final class HeyLifeRun {
             heardWords: @escaping @MainActor @Sendable (HeyLifeLiveWords.Preview) -> Void,
             speechEnded: @escaping @MainActor @Sendable (_ wakeStart: Date, _ at: Date, _ request: String?) -> Void,
             spokenCancelled: @escaping @MainActor @Sendable (_ ask: UUID) -> Void = { _ in },
-            dismissHeld: @escaping @MainActor @Sendable (_ ask: UUID) -> Void,
+            dismiss: @escaping @MainActor @Sendable (_ ask: UUID, _ why: String) -> Void,
             checking: @escaping @MainActor @Sendable (_ ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) -> Void,
             send:
                 @escaping @MainActor @Sendable (_ words: HeyLifeLiveWords.VerifiedWords, _ ask: UUID, _ speechEnd: Date)
@@ -121,7 +121,7 @@ public final class HeyLifeRun {
             self.heardWords = heardWords
             self.speechEnded = speechEnded
             self.spokenCancelled = spokenCancelled
-            self.dismissHeld = dismissHeld
+            self.dismiss = dismiss
             self.checking = checking
             self.send = send
         }
@@ -358,6 +358,33 @@ public final class HeyLifeRun {
 
     private var speculativeCheck: SpeculativeCheck?
 
+    /// The checks in a row that heard no "Hey Life" since `wake` while he still talks. One can be wrong (2 of 14 real
+    /// asks, 24 to 29 Dec 2026), two never were, and no recording ever held one they both missed: a false alarm closes
+    /// there, instead of checking all he says next.
+    private var noWakes: (wake: SpokenAskState.Wake, count: Int)?
+    private static let falseAlarmAt = 2
+
+    private func heardWhileTalking(_ result: SpeculativeResult, ask: UUID, wake: SpokenAskState.Wake, lastLoud: Date) {
+        guard let shown = needs.shown(), shown.id == ask, shown.phase == .listening, shown.sent == nil,
+            Self.activeWake(of: shown) == wake
+        else { return }
+        guard result.why == "no_wake" else {
+            if result.verified != nil || result.why != nil { noWakes = nil }
+            return
+        }
+        let count = (noWakes?.wake == wake ? noWakes?.count ?? 0 : 0) + 1
+        noWakes = (wake, count)
+        guard count >= Self.falseAlarmAt else { return }
+        noWakes = nil
+        needs.log("hey_life.false_alarm", ["checks": "\(count)"])
+        cancelSpeculative()
+        silenceWatchdog?.cancel()
+        silenceWatchdog = nil
+        // Its recording closes here, as at any speech end, so a wrong "no" is still put right by it.
+        needs.speechEnded(wake.start, lastLoud, nil)
+        needs.dismiss(ask, "no_wake")
+    }
+
     private func cancelSpeculative() {
         speculativeTimer?.cancel()
         speculativeTimer = nil
@@ -459,6 +486,13 @@ public final class HeyLifeRun {
         }
         speculativeCheck = SpeculativeCheck(
             ask: ask, wake: wake, speechEnd: speechEnd, through: through, isContinuation: isContinuation, task: task)
+        guard !isContinuation else { return }
+        Task { [weak self] in
+            let result = await task.value
+            if !task.isCancelled {
+                self?.heardWhileTalking(result, ask: ask, wake: wake, lastLoud: speechEnd)
+            }
+        }
     }
 
     /// Minimum inactivity past the pendant's normal ~1.5 s BLE page cadence before assuming firmware VAD paused pages.
@@ -682,12 +716,12 @@ public final class HeyLifeRun {
             needs.log(
                 "hey_life.auto_send_skipped",
                 timingFields.merging(["sinceSpeechEndS": since, "why": reason]) { _, new in new })
-            if reason == "held" {
-                // A quiet range held this wake; batch upload will also hold it, so clear the composer.
-                needs.dismissHeld(ask)
+            // A quiet range held this wake (the upload holds it too), or it was a false alarm: nothing to wait for.
+            if reason == "held" || reason == "no_wake" {
+                if !Task.isCancelled { needs.dismiss(ask, reason) }
                 return nil
             }
-            return reason == "no_wake" ? .missedWake : .recording
+            return .recording
         }
         guard !Task.isCancelled,
             let current = needs.shown(),

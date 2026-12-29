@@ -1,0 +1,128 @@
+{
+  "earlier": null,
+  "version": "at1-sent",
+  "items": [
+    {
+      "at": "2026-11-18T09:55:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:55:00.000Z",
+        "cardVersion": "0000000000000001",
+        "clips": [],
+        "context": "Dr. Moreau’s clinic offered Friday at 14:30 instead of Thursday morning. Your calendar is open then.",
+        "deadline": null,
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "isWaitingOnOwner": true,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": [],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "confirm",
+            "label": "Confirm Friday 14:30",
+            "doneLabel": "Confirmed",
+            "outgoing": false,
+            "takes": null
+          },
+          {
+            "id": "decline",
+            "label": "Keep Thursday",
+            "outgoing": false,
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "pushId": "push-dec_000000000091",
+        "question": "Move Thursday’s dentist to Friday at 14:30?",
+        "recommended": "confirm",
+        "ref": "dec_000000000091",
+        "replaces": null,
+        "title": "Move Thursday’s dentist"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000091",
+      "state": "needs_you"
+    },
+    {
+      "at": "2026-11-18T09:59:00.000Z",
+      "requestForOwner": {
+        "about": [],
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T09:59:00.000Z",
+        "cardVersion": "0000000000000001",
+        "clips": [],
+        "context": null,
+        "deadline": null,
+        "draft": {
+          "channel": "whatsapp",
+          "to": "Lena",
+          "chat": "156@s.whatsapp.net",
+          "bubbles": [
+            "Hey! It was so good to see you on Sunday.",
+            "I’ll send the lake photos tonight.",
+            "Are you free next Saturday for dinner?",
+            "We could try the new place by the canal."
+          ]
+        },
+        "group": "agent question",
+        "isPlan": false,
+        "isWaitingOnOwner": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": [],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "send",
+            "label": "Send to Lena",
+            "outgoing": true,
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "question": "Send Lena the message?",
+        "recommended": "send",
+        "ref": "dec_000000000092",
+        "replaces": null,
+        "title": "Reply to Lena about Sunday",
+        "answer": {
+          "at": "2026-11-18T10:00:05.000Z",
+          "note": null,
+          "options": ["send"]
+        },
+        "sent": { "at": "2026-11-18T10:00:05.000Z" }
+      },
+      "isOpen": false,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000092",
+      "state": "settled"
+    }
+  ]
+}

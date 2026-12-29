@@ -1,4 +1,5 @@
 import { HOUR, isMeasuredCopy, MIN } from "../../core/clock";
+import { checkHostTakeover } from "../../core/host-lease";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
@@ -14,7 +15,7 @@ import {
 import { readySources, SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../voice-server/voice-server-call";
-import { afterLinked } from "../bridges/bridges";
+import { afterLinked, stopBridges } from "../bridges/bridges";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { JobName } from "../health/job-status";
 import { supervisedJob } from "../health/job-status";
@@ -334,7 +335,13 @@ const WATCH_JOB_DEFINITIONS: {
   {
     every: MIN,
     name: "watch.process-logs",
-    run: () => {
+    run: async () => {
+      if (checkHostTakeover().stopped) {
+        await stopBridges().catch((e: unknown) => {
+          log("run.error", { ...errorOf(e), step: "watch.takeover" });
+        });
+        return;
+      }
       if (isOwnLife()) {
         rotateProcessLogs();
       }

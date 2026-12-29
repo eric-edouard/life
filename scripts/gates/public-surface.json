@@ -37,6 +37,7 @@
     "owner-requests/send-on-his-ask.ts",
     "platform/host-platform.ts",
     "platform/job-object.ts",
+    "settings/settings-gate.ts",
     "site-sign-in/signed-in-page.ts",
     "site-sign-in/signed-in-site-call.ts",
     "status/activity-words.ts",

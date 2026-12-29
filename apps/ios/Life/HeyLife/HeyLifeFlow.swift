@@ -426,7 +426,7 @@ import Timeline
             guard let self else { return }
             do {
                 let run = try await DictationCapture.begin(
-                    library: self.stores.sync.library, sync: self.stores.sync, encoding: .oggOpus, journalURL: nil,
+                    sync: self.stores.sync, encoding: .oggOpus, journalURL: nil,
                     capMillis: Int64(VoiceSampleLength.most * 1000), preflight: nil, atLimit: atLimit, ended: ended)
                 guard !Task.isCancelled else {
                     await Self.drop(run)

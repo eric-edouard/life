@@ -11,6 +11,8 @@ enum AID {
 
     // The Messaging tab (`MessagingTab`): its tab bar item, its chat list, each chat's row and a chat's page
     static let lifeTab = "life.tab"
+    /// What he replied to, over his words (`ReplyHeader`).
+    static let replyHeader = "thread.reply.header"
     static let answerCopy = "thread.answer.copy"
     static let answerReply = "thread.answer.reply"
     static let answerShare = "thread.answer.share"
@@ -98,6 +100,17 @@ enum AID {
     static let preferenceEdit = "settings.preferences.edit"
     static let preferenceSave = "settings.preferences.save"
     static let preferenceReset = "settings.preferences.reset"
+
+    // Live voice composer & Plugins settings
+    static let liveVoiceSlot = "liveVoice.slot"
+    static let liveVoiceLeft = "liveVoice.left"
+    static let liveVoiceBar = "liveVoice.bar"
+    static let liveVoiceWords = "liveVoice.words"
+    static let liveVoiceMute = "liveVoice.mute"
+    static let liveVoiceEnd = "liveVoice.end"
+    static let settingsPlugins = "settings.plugins"
+    static func settingsPlugin(_ id: String) -> String { "settings.plugin.\(id)" }
+    static func settingsPluginVoice(_ id: String) -> String { "settings.plugin.voice.\(id)" }
     static let preferenceResetAll = "settings.preferences.resetAll"
     static let preferenceUndo = "settings.preferences.undo"
 

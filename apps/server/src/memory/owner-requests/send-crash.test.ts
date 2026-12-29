@@ -85,7 +85,8 @@ async function sendAndCrash(
   let sends = 0;
   const spy = crash ? crashAt(crash) : undefined;
   await answerSubmittedRequest(id, ["send"], undefined, {
-    deliver: (_d, _txn, steps) => {
+    deliver: async (_d, _txn, steps) => {
+      await steps.beforeHandOff?.();
       sends += 1;
       return deliver(() => steps.onStep?.("handed"));
     },
@@ -115,19 +116,17 @@ afterEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
 });
 
-test("send-crash-after-answer-before-started: his answer stands, nothing was handed off, nothing ever sends it", async () => {
+test("send-crash-after-answer-before-started: nothing was handed off, nothing ever sends it, and past the limit it reopens as not sent", async () => {
   const { card, sends } = await sendAndCrash("send-started", () =>
     Promise.resolve(["$ev"])
   );
   expect(sends()).toBe(0);
-  expect(card?.state).toBe("answered");
+  expect(card?.state).toBe("open");
   expect(card?.sendStarted).toBeUndefined();
-  // What the fold makes of it past the limit, pinned: the safe side, "may have gone" (it cannot know the turn never
-  // came), so it is never sent again and he reads the chat before asking.
-  expect(card?.send?.kind).toBe("send-failed");
-  expect(
-    refusalOfWords((card?.send as { error: string } | undefined)?.error ?? "")
-  ).toBe("may_have_gone");
+  expect(card?.send).toBeUndefined();
+  // Since #6436 writes `send-started` right before hand-off, a crash before it means nothing left: past the limit
+  // the fold voids the answer as `not sent:` so the draft stays open and never sends on its own.
+  expect(card?.notSent?.error).toContain("not sent:");
 });
 
 test("send-crash-after-started-may-have-gone: started, crash before its outcome: may have gone, never sent again", async () => {

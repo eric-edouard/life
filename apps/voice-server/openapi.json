@@ -2808,15 +2808,12 @@
             "type": "string",
             "format": "uuid"
           },
-          "isPhoneDictation": {
-            "type": "boolean"
-          },
           "startedAt": {
             "type": "string",
             "format": "date-time"
           }
         },
-        "required": ["endedAt", "id", "isPhoneDictation", "startedAt"]
+        "required": ["endedAt", "id", "startedAt"]
       },
       "Switches": {
         "type": "object",
@@ -2971,9 +2968,8 @@
           },
           "source": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "\"playback\" or \"dictation\", from the phone"
+            "enum": ["playback"],
+            "description": "\"playback\", from the phone"
           },
           "startedAt": {
             "type": "string",
@@ -3156,13 +3152,6 @@
           "titleSource": {
             "type": "string",
             "enum": ["owner", "generated", "none"]
-          },
-          "turns": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConversationTurn"
-            },
-            "description": "Visible turns in chronological order with speaker names, prepared audio spans, and per-word read-along timings"
           }
         },
         "required": [
@@ -3174,8 +3163,7 @@
           "ownerTitleAt",
           "parts",
           "title",
-          "titleSource",
-          "turns"
+          "titleSource"
         ]
       },
       "IntelligenceRun": {
@@ -3591,77 +3579,6 @@
           }
         },
         "required": ["jobId", "segments", "separatorMs"]
-      },
-      "ConversationTurn": {
-        "type": "object",
-        "properties": {
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "audio": {
-            "type": ["object", "null"],
-            "properties": {
-              "end": {
-                "type": "number"
-              },
-              "jobId": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "start": {
-                "type": "number"
-              }
-            },
-            "required": ["end", "jobId", "start"]
-          },
-          "jobId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "personId": {
-            "type": ["string", "null"],
-            "format": "uuid"
-          },
-          "speaker": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "turnIndex": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "words": {
-            "type": "array",
-            "items": {
-              "type": "array",
-              "prefixItems": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "integer",
-                  "exclusiveMinimum": 0
-                }
-              ]
-            }
-          }
-        },
-        "required": [
-          "at",
-          "audio",
-          "jobId",
-          "personId",
-          "speaker",
-          "text",
-          "turnIndex",
-          "words"
-        ]
       },
       "LocationFix": {
         "type": "object",
@@ -4399,6 +4316,68 @@
           }
         },
         "x-scope": "device"
+      }
+    },
+    "/notifications/push-tokens": {
+      "delete": {
+        "description": "Deletes stored alert push tokens (Apple APNs or Android FCM) for a revoked paired phone, or all tokens except `keep` when `all` is true. LIFE token only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "all": {
+                    "type": "boolean"
+                  },
+                  "keep": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 600
+                    },
+                    "maxItems": 50
+                  },
+                  "tokens": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 600
+                    },
+                    "maxItems": 50
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cleared": {
+                      "type": "boolean"
+                    },
+                    "deleted": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": ["cleared", "deleted"]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "life"
       }
     },
     "/notifications/live-activity-token": {

@@ -29,10 +29,9 @@ import {
   retentionLabel,
 } from "../../models/runtime-auth";
 import type { OpenRouterCatalogModel } from "../../models/runtime-auth";
-import { readLoadedPluginIds } from "../../plugins/loader";
 import {
   listPluginSettingRows,
-  readPluginSummaries,
+  listSettingsPlugins,
 } from "../../plugins/plugin-settings";
 import { goalPartsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
@@ -570,9 +569,9 @@ async function readSettingsViewBody(
       (q.key === undefined || r.key === q.key) &&
       (q.section === undefined || r.section === q.section)
   );
-  const pluginSummaries =
+  const plugins =
     q.key === undefined && (q.section === undefined || q.section === "plugins")
-      ? readPluginSummaries(readLoadedPluginIds())
+      ? listSettingsPlugins()
       : [];
   if (q.key !== undefined && defs.length === 0 && pluginRows.length === 0) {
     throw new Error(
@@ -736,19 +735,18 @@ async function readSettingsViewBody(
         ?.myConversationsNeeds,
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    ...(plugins.length > 0 && { plugins }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
     ...(includes("sources") &&
       hiddenFromMemory !== undefined && { hiddenFromMemory }),
     // What never sleep is doing now (Your Mac / Your PC's live line); unlock stays uncached.
     ...(includes("host") &&
       (readHost ? await readHost() : await readDefaultHost(windows, scopeKey))),
-    ...(includes("plugins") &&
-      pluginSummaries.length > 0 && { plugins: pluginSummaries }),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||
         pluginRows.some((r) => r.section === s.id) ||
-        (s.id === "plugins" && pluginSummaries.length > 0) ||
+        (s.id === "plugins" && plugins.length > 0) ||
         steps.some((m) => m.section === s.id)
     ).map((section) => ({
       ...section,

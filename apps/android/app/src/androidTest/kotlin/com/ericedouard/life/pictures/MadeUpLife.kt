@@ -5,8 +5,12 @@ import com.ericedouard.life.Pairing
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -20,7 +24,6 @@ import java.io.IOException
 import java.net.InetAddress
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
@@ -39,6 +42,12 @@ class MadeUpLife(
     private val refusesFiles: String? = null,
     /** What `/plugin-chat` routes answer; null returns 204. */
     private val pluginChat: ((RecordedRequest) -> MockResponse)? = null,
+    /** Optional custom response (e.g. SSE progress stream) for `answer_request_for_owner`. */
+    private val onAnswer: ((RecordedRequest) -> MockResponse)? = null,
+    /** Optional dynamic response for `read_life_conversation` (e.g. advancing cards to closed/remainder after answers). */
+    private val onRead: (() -> String)? = null,
+    /** What `/live-voice` routes answer; null returns 204. */
+    private val liveVoice: ((RecordedRequest) -> MockResponse)? = null,
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -46,10 +55,19 @@ class MadeUpLife(
     /** The body of each sign-in the phone sent. */
     val signIns = CopyOnWriteArrayList<String>()
 
-    private val news = LinkedBlockingQueue<String>()
+    /** Events told via [tell], kept in order and replayed by cursor so an abandoned held poll never steals from a live one. */
+    private val newsLock = Object()
+    private val toldEvents = mutableListOf<Pair<String?, String>>()
+    private var isClosed = false
 
-    /** Ends the poll the phone holds with `events` (an `events/poll` result). */
-    fun tell(events: String) { news += events }
+    /** Appends `events` (an `events/poll` result) and wakes every waiting poll past its cursor. */
+    fun tell(events: String) {
+        val cursor = runCatching { Json.parseToJsonElement(events).jsonObject["cursor"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+        synchronized(newsLock) {
+            toldEvents += cursor to events
+            newsLock.notifyAll()
+        }
+    }
 
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
@@ -59,11 +77,21 @@ class MadeUpLife(
                 if (path == "/plugin-chat" || path.startsWith("/plugin-chat/")) {
                     return pluginChat?.invoke(request) ?: MockResponse(code = 204)
                 }
+                if (path == "/live-voice" || path.startsWith("/live-voice/")) {
+                    return liveVoice?.invoke(request) ?: MockResponse(code = 204)
+                }
                 val voicePath = path.removePrefix("/voice")
                 (voice[voicePath] ?: (voice + plain)[path])?.let {
                     return MockResponse.Builder().addHeader("content-type", "application/json").addHeader("Life-Protocol", "1-1").body(it).build()
                 }
-                if (request.headers["mcp-method"] == "events/poll") return poll(isHeld = "\"wait\"" in request.body?.utf8().orEmpty())
+                if (request.headers["mcp-method"] == "events/poll") {
+                    val body = request.body?.utf8().orEmpty()
+                    val params = runCatching { Json.parseToJsonElement(body).jsonObject["params"]?.jsonObject }.getOrNull()
+                    return poll(
+                        isHeld = params?.containsKey("wait") == true,
+                        cursor = params?.get("cursor")?.jsonPrimitive?.contentOrNull,
+                    )
+                }
                 if (request.url.encodedPath.startsWith("/files")) return when {
                     request.method == "GET" -> MockResponse.Builder().addHeader("content-type", "image/jpeg").body(Buffer().write(MadeUpFiles.photo)).build()
                     refusesFiles != null -> MockResponse.Builder().code(507).addHeader("content-type", "text/plain").body(refusesFiles).build()
@@ -71,12 +99,15 @@ class MadeUpLife(
                         .body("""{"id":"file_${request.body!!.sha256().hex()}","size":${request.bodySize}}""").build()
                 }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
-                if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
+                if (tool == "answer_request_for_owner") {
+                    answers += request.body?.utf8().orEmpty()
+                    onAnswer?.invoke(request)?.let { return it }
+                }
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
                 if (isOlder) Thread.sleep(OLDER_MILLIS)
                 val isArchived = tool == "read_chat_list" && "\"archived\":true" in request.body?.utf8().orEmpty()
                 val fetched = if (tool == "fetch") says.entries.firstOrNull { (key) -> key.startsWith("fetch ") && "\"${key.removePrefix("fetch ")}\"" in request.body?.utf8().orEmpty() }?.value else null
-                val text = if (isOlder) older else if (isArchived) says[ARCHIVED_CHATS] else fetched ?: says[tool] ?: fixture(tool)
+                val text = if (isOlder) older else if (tool == "read_life_conversation" && onRead != null) onRead.invoke() else if (isArchived) says[ARCHIVED_CHATS] else fetched ?: says[tool] ?: fixture(tool)
                 val answer = buildJsonObject {
                     put("jsonrpc", "2.0")
                     put("id", 1)
@@ -91,11 +122,31 @@ class MadeUpLife(
         start(InetAddress.getByName("127.0.0.1"), 0)
     }
 
-    /** What happened in his chats (`CHAT_CHANGES`, else nothing), told once; a held poll then waits, as Life's does. */
-    private fun poll(isHeld: Boolean): MockResponse {
-        val told = if (isHeld) news.poll(1, TimeUnit.MINUTES) else says[CHAT_CHANGES]
-        val news = told ?: """{"cursor":"made-up","events":[]}"""
-        return MockResponse.Builder().addHeader("content-type", "application/json").body("""{"jsonrpc":"2.0","id":1,"result":$news}""").build()
+    /** What happened in his chats (`CHAT_CHANGES`, else nothing), replayed by cursor; a held poll waits until an event past `cursor` arrives. */
+    private fun poll(isHeld: Boolean, cursor: String?): MockResponse {
+        val result = if (!isHeld) {
+            says[CHAT_CHANGES] ?: synchronized(newsLock) { """{"cursor":"made-up-${toldEvents.size}","events":[]}""" }
+        } else {
+            val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1)
+            synchronized(newsLock) {
+                val since = cursorIndex(cursor)
+                while (toldEvents.size <= since && !isClosed) {
+                    val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+                    if (remainingMs <= 0L) break
+                    newsLock.wait(remainingMs)
+                }
+                toldEvents.getOrNull(since)?.second ?: """{"cursor":"${cursor ?: "made-up-${toldEvents.size}"}","events":[]}"""
+            }
+        }
+        return MockResponse.Builder().addHeader("content-type", "application/json").body("""{"jsonrpc":"2.0","id":1,"result":$result}""").build()
+    }
+
+    /** Index in [toldEvents] of the next event after `cursor`. Must be called under [newsLock]. */
+    private fun cursorIndex(cursor: String?): Int {
+        if (cursor == null) return toldEvents.size
+        cursor.removePrefix("made-up-").toIntOrNull()?.let { return it }
+        val matched = toldEvents.indexOfLast { it.first == cursor }
+        return if (matched >= 0) matched + 1 else 0
     }
 
     /** The phone paired with it, as a pairing that went through leaves it. */
@@ -112,7 +163,10 @@ class MadeUpLife(
 
     /** The computer goes out of reach. */
     override fun close() {
-        repeat(4) { tell("""{"cursor":"made-up","events":[]}""") }
+        synchronized(newsLock) {
+            isClosed = true
+            newsLock.notifyAll()
+        }
         server.close()
     }
 

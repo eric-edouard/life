@@ -1,12 +1,25 @@
 package com.ericedouard.life.pictures
 
+import androidx.test.platform.app.InstrumentationRegistry
+import com.ericedouard.life.Store
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class PendantPictures : Pictures() {
+    private val pendantStore get() = Store.of(InstrumentationRegistry.getInstrumentation().targetContext).pendant
+
+    @Before fun pairPendant() {
+        pendantStore.recorder = "C0:00:00:00:00:01"
+    }
+
+    @After fun clearPendant() {
+        pendantStore.recorder = null
+    }
     @Test fun pendant() = at("settings-pendant", "Settings, Pendant", "The light with its picture, then speech to text and Hey Life.", "pendant", Light, Dark, LargeText, Wide) { see("Light brightness") }
 
     @Test fun pendantMore() = at("settings-pendant-more", "Settings, Voice and alerts", "Voice, alerts, names, custom words and sync.", "pendant", life = ::withVoice) {

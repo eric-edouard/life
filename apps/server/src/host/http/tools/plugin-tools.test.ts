@@ -581,6 +581,7 @@ return reply(req.id,{
       },
       hisWordsEntryOf: () => undefined,
       hisWords: (s) => s ?? "",
+      isMainSession: () => false,
       isSpoken: () => false,
       needsTapConfirm: true,
       ownsFaceIdRequest: () => false,

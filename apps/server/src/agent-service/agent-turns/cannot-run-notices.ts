@@ -27,7 +27,7 @@ import {
   moveOn,
   runtimeWordOf,
 } from "../../agent-service-reads/move-read";
-import { clock, HOUR, MIN } from "../../core/clock";
+import { clock, HOUR, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import {
   readMatterById,
@@ -54,10 +54,24 @@ import { insertNoticeEntry } from "../store/thread-writes";
 export const TELL_AFTER = 10 * MIN;
 /** Two refusals further apart than this are two outages. */
 const BROKEN_AFTER = HOUR;
-/** Once he is told, a start is tried this often: what is refused is refused at every tick. */
-const RETRY_EVERY = MIN;
-/** Refused again within this, its starts are being refused now. */
-const STILL_REFUSED_WITHIN = 5 * MIN;
+/** Refused again within this, its starts are being refused now (covers the 15-min backoff ceiling). */
+const STILL_REFUSED_WITHIN = 20 * MIN;
+
+/** Spacing before retrying a refused agent start: 15 s for 2 min, 1 min until told, then 5 min -> 15 min after told. Pure. */
+export function retryWaitOf(
+  state: Pick<CannotRun, "since" | "toldAt">,
+  nowMs = clock().getTime()
+): number {
+  if (state.toldAt !== undefined) {
+    const afterTold = Math.max(0, nowMs - Date.parse(state.toldAt));
+    return afterTold < 20 * MIN ? 5 * MIN : 15 * MIN;
+  }
+  if (state.since === undefined) {
+    return 0;
+  }
+  const elapsed = Math.max(0, nowMs - Date.parse(state.since));
+  return elapsed < 2 * MIN ? 15 * SECOND : MIN;
+}
 
 type Trouble = Pick<CannotRun, "kind" | "reason">;
 
@@ -235,10 +249,10 @@ export function recordRefusedStart(
     });
   }
   writing(db, () => {
-    // Every tick is refused: written only when it says something new.
+    // Persisted on each non-held retry so `last` advances the backoff window accurately.
     if (
       !isUnbroken ||
-      quietFor >= RETRY_EVERY ||
+      quietFor >= retryWaitOf(was, at.getTime()) ||
       was.reason !== trouble.reason
     ) {
       save(db, a.id, state);
@@ -329,16 +343,19 @@ export const refusedSinceOf = (db: Database, agent: string) => {
     : undefined;
 };
 
-/** The agents whose starts wait: he was told they can't run, and they were tried under `RETRY_EVERY` ago. */
-export const retryHeldAgents = (db: Database): Set<string> =>
-  new Set(
-    [...readAllCannotRun(db)].flatMap(([agent, state]) =>
-      state.toldAt !== undefined &&
-      clock().getTime() - Date.parse(state.last) < RETRY_EVERY
-        ? [agent]
-        : []
-    )
+/** The agents whose starts wait on backoff after a refused start (before and after he is told). */
+export const retryHeldAgents = (db: Database): Set<string> => {
+  const nowMs = clock().getTime();
+  return new Set(
+    [...readAllCannotRun(db)].flatMap(([agent, state]) => {
+      if (state.since === undefined) {
+        return [];
+      }
+      const wait = retryWaitOf(state, nowMs);
+      return wait > 0 && nowMs - Date.parse(state.last) < wait ? [agent] : [];
+    })
   );
+};
 
 /** Tells him the move he asked for (`m`) did not go, where what it moves stays, and why. In the transaction that fails it. */
 export function tellMoveNotDone(

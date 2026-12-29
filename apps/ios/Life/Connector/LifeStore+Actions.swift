@@ -90,7 +90,7 @@ extension LifeStore {
         let target: PairedLife
         switch route {
         case .refused:
-            await refuseUnpaired(key)
+            await refuseUnpaired(request)
             return state(of: key)
         case .notPaired: return .failed(ActionFailure(.notPaired), steps: [])
         case .sameAnswerRunning: return state(of: key)
@@ -134,21 +134,29 @@ extension LifeStore {
         -> Bool
     {
         let delivery = SendTap.delivery(for: request, on: requestForOwner)
-        if delivery == .sendNow, isOutOfReach { return false }
+        if delivery == .sendNow, isOutOfReach {
+            let reason =
+                requestForOwner.flatMap { card in
+                    request.options.compactMap { id in card.options.first { $0.id == id } }
+                        .compactMap { SendTap.outOfReachReason(for: $0, on: card) }.first
+                } ?? ActionFailure(.unreachable).reason
+            await failAnswer(request, ActionFailure(reason: reason, retry: .allowed))
+            return false
+        }
         var request = request
         if let requestForOwner, requestForOwner.unlocksHost(for: request) {
             switch await unlockHostOutcome() {
             case .unlocked: request.ownerVerified = true
             case .cancelled: return false
             case .failed(let why):
-                await runs.perform(.answer(ref: request.ref)) { emit in
-                    emit(.started)
-                    emit(.failed(ActionFailure(reason: why, retry: .allowed)))
-                }
+                await failAnswer(request, ActionFailure(reason: why, retry: .allowed))
                 return false
             }
         } else if let requestForOwner, requestForOwner.verifiesOwner(for: request) {
-            guard await Self.authenticateDeviceOwner(reason: PhoneServices.ownerReason) else { return false }
+            if let why = await Self.verifyDeviceOwner(reason: PhoneServices.ownerReason) {
+                await failAnswer(request, ActionFailure(reason: why, retry: .allowed))
+                return false
+            }
             request.ownerVerified = true
         }
         // A message he approved: followed outside Life when it is slow.
@@ -201,16 +209,61 @@ extension LifeStore {
         }
     }
 
-    /// Runs Face ID (with device passcode fallback) off the main thread; returns false on cancel or failure.
-    @concurrent nonisolated static func authenticateDeviceOwner(reason: String) async -> Bool {
+    #if DEBUG
+        nonisolated private static let e2eOwnerCheckConsumed = OSAllocatedUnfairLock(initialState: false)
+        nonisolated private static func consumeE2EOwnerCheckFailure() -> String? {
+            let args = CommandLine.arguments
+            guard E2E.isOn,
+                let idx = args.firstIndex(of: "-e2eOwnerCheckFailOnce"),
+                args.index(after: idx) < args.endIndex
+            else { return nil }
+            let reason = args[args.index(after: idx)]
+            guard !reason.isEmpty else { return nil }
+            let shouldFail = e2eOwnerCheckConsumed.withLock { consumed in
+                if consumed { return false }
+                consumed = true
+                return true
+            }
+            return shouldFail ? reason : nil
+        }
+    #endif
+
+    /// Runs Face ID (with device passcode fallback) off the main thread; returns nil on pass, or a short reason why
+    /// nothing was sent.
+    @concurrent nonisolated static func verifyDeviceOwner(reason: String) async -> String? {
+        #if DEBUG
+            if E2E.isOn {
+                return consumeE2EOwnerCheckFailure()
+            }
+        #endif
         let context = LAContext()
         var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return false }
-        do {
-            return try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
-        } catch {
-            return false
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            if let la = error as? LAError, la.code == .passcodeNotSet {
+                return "Set a passcode to confirm."
+            }
+            return "Could not confirm it’s you. Nothing was sent."
         }
+        do {
+            let passed = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+            return passed ? nil : "Could not confirm it’s you. Nothing was sent."
+        } catch let la as LAError {
+            switch la.code {
+            case .userCancel, .appCancel, .systemCancel:
+                return "You cancelled. Nothing was sent."
+            case .passcodeNotSet:
+                return "Set a passcode to confirm."
+            default:
+                return "Could not confirm it’s you. Nothing was sent."
+            }
+        } catch {
+            return "Could not confirm it’s you. Nothing was sent."
+        }
+    }
+
+    /// Runs Face ID (with device passcode fallback) off the main thread; returns false on cancel or failure.
+    @concurrent nonisolated static func authenticateDeviceOwner(reason: String) async -> Bool {
+        await verifyDeviceOwner(reason: reason) == nil
     }
 
     /// Cancels a queued answer taken while out of reach so the card returns to its choices (SHARED-RULES §5).
@@ -432,7 +485,7 @@ extension LifeStore {
         let key = ActionKey.answer(ref: request.ref)
         guard runs[key]?.isRunning != true else { return state(of: key) }
         guard let life else {
-            await refuseUnpaired(key)
+            await refuseUnpaired(request)
             return state(of: key)
         }
         guard life.generation == parties.generation.current else { return .idle }
@@ -445,16 +498,31 @@ extension LifeStore {
         // Silenced, its tap's key stays: the same tap may already run again with it.
         if !run.isSilenced, life.generation == runs.pairing {
             cards.taps.ended(request, as: run.outcome)
+            if case .failed(let failure, _) = run.outcome, let stopped = failure.stopped, stopped.remainder != nil,
+                let parent = cards.askOnAMatter(request.ref), let draft = parent.requestForOwner?.draft
+            {
+                let words =
+                    cards.editedWords(
+                        of: parent.ref, cardVersion: parent.requestForOwner?.cardVersion, in: nil)?.map(\.text)
+                    ?? draft.bubbleWords
+                cards.recordStoppedRemainder(
+                    parent: parent, stopped: stopped, request: request, words: words, at: now())
+            }
         }
         return life.generation == runs.pairing ? run.outcome : .idle
     }
 
-    /// An action with no Life to go to: refused before anything leaves the phone, as not paired.
-    private func refuseUnpaired(_ key: ActionKey) async {
-        await runs.perform(key) { emit in
+    /// Records a pre-send failure scoped to `request`'s card version so the card shows why nothing left and stays retryable.
+    private func failAnswer(_ request: AnswerRequest, _ failure: ActionFailure) async {
+        await runs.performAnswer(request, under: .answer(ref: request.ref), tap: nil) { emit in
             emit(.started)
-            emit(.failed(ActionFailure(.notPaired)))
+            emit(.failed(failure))
         }
+    }
+
+    /// An action with no Life to go to: refused before anything leaves the phone, as not paired.
+    private func refuseUnpaired(_ request: AnswerRequest) async {
+        await failAnswer(request, ActionFailure(.notPaired))
     }
 
     // MARK: Offline

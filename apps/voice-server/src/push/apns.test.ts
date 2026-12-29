@@ -922,4 +922,51 @@ describe("background nudge coalescing", (): void => {
     expect(targets.sort()).toStrictEqual([phoneA, phoneB]);
     expect(listPushTokens(env.db)).toStrictEqual([phoneA]);
   });
+
+  it("DELETE /notifications/push-tokens removes Apple and Android tokens by list or all-except-keep, LIFE token only", async (): Promise<void> => {
+    const phoneA = "aa".repeat(32);
+    const phoneB = "fcmDeviceB1234567890:APA91bExampleTokenForAndroid123456";
+    const legacy = "cc".repeat(32);
+    storePushToken(env.db, phoneA);
+    storePushToken(env.db, phoneB);
+    storePushToken(env.db, legacy);
+
+    const app = appWith(() => Promise.resolve({ body: "", status: HTTP_OK }));
+    const deleteReq = (token: string, body: object) =>
+      app.request("/notifications/push-tokens", {
+        body: JSON.stringify(body),
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        method: "DELETE",
+      });
+
+    // DEVICE token is refused (403) and unknown token is rejected (401).
+    expect((await deleteReq(OWNER_TOKEN, { all: true })).status).toBe(403);
+    expect((await deleteReq("unknown-token", { all: true })).status).toBe(401);
+
+    // Deleting one specific Apple token leaves Android and legacy tokens intact.
+    const one = await deleteReq("test-life-token", { tokens: [phoneA] });
+    expect(one.status).toBe(200);
+    expect(await one.json()).toEqual({ cleared: true, deleted: 1 });
+    expect(listPushTokens(env.db).sort()).toStrictEqual(
+      [phoneB, legacy].sort()
+    );
+
+    // Deleting all except `keep` removes legacy while preserving phoneB.
+    const keepB = await deleteReq("test-life-token", {
+      all: true,
+      keep: [phoneB],
+    });
+    expect(keepB.status).toBe(200);
+    expect(await keepB.json()).toEqual({ cleared: true, deleted: 1 });
+    expect(listPushTokens(env.db)).toStrictEqual([phoneB]);
+
+    // Deleting all removes Android token too.
+    const clearAll = await deleteReq("test-life-token", { all: true });
+    expect(clearAll.status).toBe(200);
+    expect(await clearAll.json()).toEqual({ cleared: true, deleted: 1 });
+    expect(listPushTokens(env.db)).toStrictEqual([]);
+  });
 });

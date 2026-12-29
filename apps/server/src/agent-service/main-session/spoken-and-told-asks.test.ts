@@ -1449,7 +1449,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expectOutcome(c, "Life replied with 👍.");
   });
 
-  test("a wake steered into a running turn groups with the shared reply instead of writing filler text", async () => {
+  test("a wake steered into a running turn holds the answer that follows it", async () => {
     using c = chain();
     spoken();
     await c.run();
@@ -1458,7 +1458,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.run();
     await c.finish();
     expect(c.s.fake.steered).toHaveLength(1);
-    expectOutcome(c, "");
+    expectOutcome(c, "Watered.");
   });
 
   test("a wake-marked ask skips the duplicate server thread.heard push and delivers the answer directly", async () => {
@@ -2990,6 +2990,55 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       "Hey Life check my calendar",
       "and call the bakery",
     ]);
+  });
+
+  // 29 Dec 2026: his × on a false alarm, tapped as he said the next "Hey Life", dropped that ask too.
+  test("a × drops the asks his phone knew of, never the Hey Life he was still saying", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
+    try {
+      const base = Date.now() - 120_000;
+      const at = (s: number) => new Date(base + s * 1000).toISOString();
+      await cancelMainSessionWake(d.s.agentService, at(0), at(80));
+      const said = (
+        quote: string,
+        start: number,
+        wake: number,
+        next?: string
+      ) => {
+        n += 1;
+        ask(
+          { at: at(start), quote, ref: `cross-${n}` },
+          {
+            agent: AGENT_SERVICE_ID,
+            confidence: "high",
+            conversation: "conv-cross",
+            turns: [n],
+            wakeStart: at(wake),
+            ...(next !== undefined && {
+              turnsSaid: [
+                { at: at(start), quote },
+                { at: at(start + 4), quote: next },
+              ],
+            }),
+          },
+          "watch",
+          "heard its wake",
+          undefined,
+          { arrived: at(start + 8), ended: at(start + 6) }
+        );
+      };
+      said("Hey Life, the one he closed", 70, 70);
+      said("Hey Life, water the plants", 79, 79.4, "and feed the cat");
+      await d.receive();
+      await flush();
+      expect(d.s.fake.said).toHaveLength(1);
+      expect(JSON.stringify(d.s.fake.said)).toContain("water the plants");
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
   });
 
   test("continuation of a cancelled wake (rootWakeStart) and pre-wake-start turns without wakeStart are both dropped", async () => {

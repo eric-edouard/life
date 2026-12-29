@@ -9,11 +9,14 @@ import SwiftUI
 struct AreaSettingLine: View {
     let key: String
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let view = settings.value
-        if let setting = view?.setting(key), isVisibleSetting(setting, view: view) {
+        if let setting = view?.setting(key),
+            isVisibleSetting(setting, view: view, place: onboarding?.pendantPlace ?? .none)
+        {
             if setting.control == .switch, !setting.isUnavailable {
                 LiveSettingRow(setting: setting, look: .line)
             } else {

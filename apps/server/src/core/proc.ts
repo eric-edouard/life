@@ -2,7 +2,8 @@
 // Every child is spawned hidden (`windowsHide`): life.exe is a GUI-subsystem program on Windows, so a console child
 // would open its own visible window on his desktop; a no-op on every other system.
 
-import { delimiter } from "node:path";
+import { existsSync } from "node:fs";
+import { delimiter, posix, win32 } from "node:path";
 
 import { cliEnv } from "./cli-env";
 import { MIN } from "./clock";
@@ -257,6 +258,83 @@ export function readProgram(name: string) {
     .join(delimiter);
   return Bun.which(name, { PATH: path }) ?? name;
 }
+
+const POSIX_TOOL_DIRS = [
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+  "/opt/local/bin",
+  "/usr/bin",
+];
+
+function windowsToolDirs(env: Record<string, string | undefined>): string[] {
+  const dirs: string[] = [];
+  if (env.LOCALAPPDATA !== undefined && env.LOCALAPPDATA !== "") {
+    dirs.push(win32.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"));
+  }
+  if (env.USERPROFILE !== undefined && env.USERPROFILE !== "") {
+    dirs.push(win32.join(env.USERPROFILE, "scoop", "shims"));
+  }
+  dirs.push("C:\\ProgramData\\chocolatey\\bin");
+  if (env.ProgramFiles !== undefined && env.ProgramFiles !== "") {
+    dirs.push(
+      win32.join(env.ProgramFiles, "ffmpeg", "bin"),
+      win32.join(env.ProgramFiles, "poppler", "Library", "bin")
+    );
+  }
+  return dirs;
+}
+
+/**
+ * Resolves a helper binary (such as `ffmpeg`, `pdftotext`, `pdftoppm`, `sips`, `textutil`) even when Life runs as a
+ * service with a minimal `PATH` (launchd omits `/opt/homebrew/bin`; Windows services omit user shims).
+ * Search order: explicit `configured` path -> `PATH` -> bundled `tools/bin` beside the executable -> standard OS dirs.
+ */
+export function resolveBinary(
+  name: string,
+  opts: {
+    configured?: string;
+    env?: Record<string, string | undefined>;
+    execPath?: string;
+    exists?: (path: string) => boolean;
+    extraDirs?: readonly string[];
+    which?: (bin: string, o?: { PATH?: string }) => string | null;
+    windows?: boolean;
+  } = {}
+): string | null {
+  if (opts.configured !== undefined && opts.configured.length > 0) {
+    return opts.configured;
+  }
+  const env = opts.env ?? process.env;
+  const which = opts.which ?? Bun.which;
+  const onPath = which(
+    name,
+    env.PATH === undefined ? undefined : { PATH: env.PATH }
+  );
+  if (onPath !== null && onPath.length > 0) {
+    return onPath;
+  }
+  const isWin = opts.windows ?? WINDOWS;
+  const path = isWin ? win32 : posix;
+  const exists = opts.exists ?? existsSync;
+  const execDir = path.dirname(opts.execPath ?? process.execPath);
+  const dirs = [
+    path.join(execDir, "tools", "bin"),
+    ...(opts.extraDirs ?? (isWin ? windowsToolDirs(env) : POSIX_TOOL_DIRS)),
+  ];
+  const filename =
+    isWin && !name.toLowerCase().endsWith(".exe") ? `${name}.exe` : name;
+  for (const dir of dirs) {
+    const candidate = path.join(dir, filename);
+    if (exists(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/** Resolved absolute path for `name`, or the bare `name` when not found (so `exec` reports a clear failure). */
+export const binaryPathOf = (name: string): string =>
+  resolveBinary(name) ?? name;
 
 /**
  * Runs `cmd` with `input` on its stdin, kept open (a server that quits at the end of its input before answering), to

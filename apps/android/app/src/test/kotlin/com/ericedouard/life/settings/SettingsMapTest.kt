@@ -67,7 +67,7 @@ class SettingsMapTest {
             when (val home = SettingsMap.home(key, section)) {
                 is SettingsMap.Home.Page -> {}
                 is SettingsMap.Home.Privacy ->
-                    assertTrue("$key is on no page", (key in SettingsMap.groups(home.page, view).keys()) != SettingsMap.isInPlace(key))
+                    assertTrue("$key is on no page", (key in SettingsMap.groups(home.page, view, com.ericedouard.life.pendant.ReportedPendant.Place.Here).keys()) != SettingsMap.isInPlace(key))
                 is SettingsMap.Home.More, SettingsMap.Home.Developer -> assertTrue("$key is on no page", key in listed)
                 is SettingsMap.Home.Section -> throw AssertionError("$key's section ${home.id} is in no area")
             }
@@ -199,30 +199,32 @@ class SettingsMapTest {
 
     @Test fun whatHeChangedIsListedInItsArea() {
         val view = designSettings()
-        val changed = SettingsArea.entries.associateWith { area -> SettingsMap.changed(area, view) }
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val changed = SettingsArea.entries.associateWith { area -> SettingsMap.changed(area, view, none) }
         assertTrue(changed.getValue(SettingsArea.Phone).any { it.key == "phone.appearance" })
         assertTrue(changed.values.flatten().all { it.isChanged && !it.isUnavailable && it.section != "developer" })
     }
 
     @Test fun aSearchFindsSettingsAndPagesByAnyName() {
         val view = wireSettings()
-        fun titles(words: String) = SettingsFind.matching(words, view).map { it.title }
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        fun titles(words: String) = SettingsFind.matching(words, view, none).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
         assertTrue("Saved logins" in titles("1password"))
-        assertTrue("found, and its page is there", SettingsFind.matching("1password", view).single().isBuilt)
+        assertTrue("found, and its page is there", SettingsFind.matching("1password", view, none).single().isBuilt)
         assertTrue("Developer settings are found hidden or not", "Hey Life sensitivity" in titles("sensitivity"))
-        val all = SettingsFind.all(view, withDeveloper = false)
+        val all = SettingsFind.all(view, withDeveloper = false, place = none)
         assertFalse(all.any { it.detail == "Developer" })
         assertEquals(all.map { it.title.lowercase() }.sorted(), all.map { it.title.lowercase() })
         assertTrue(all.all { it.openingIn(view) != null })
         // Before Settings was ever read, its pages are still there.
-        assertTrue(SettingsFind.all(null, withDeveloper = false).any { it.title == "Permissions" })
+        assertTrue(SettingsFind.all(null, withDeveloper = false, place = none).any { it.title == "Permissions" })
     }
 
     /** Until a page is drawn no row, search or link to a setting may end on it. */
     @Test fun everySettingOpensOnAPageThisAppDraws() {
         val view = view(*rows.map { it.key to it.section }.toTypedArray())
-        for (setting in view.listed) {
+        for (setting in view.listed(com.ericedouard.life.pendant.ReportedPendant.Place.None)) {
             val openings = listOfNotNull(
                 SettingsMap.openingOf(setting), SettingsMap.openingOfFound(setting.key, view), SettingsMap.openingOfLink(setting.key, view),
             )

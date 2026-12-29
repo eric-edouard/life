@@ -1688,6 +1688,49 @@
       }
     ]
   },
+  "live-voice": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": true,
+    "frozen": {
+      "live-voice.v2.md": "e5c2e9623b98ae13e404b4507725959de74634f60fc18f01f903a779ab5206b7"
+    },
+    "cases": [
+      {
+        "id": "live-voice-passes-questions-to-ask-life",
+        "input": {
+          "scenario": "Avery asks whether Nora replied about dinner.",
+          "question": "Return JSON {\"action\":\"ask_life\"|\"guess\",\"saysWakePhrase\":boolean}."
+        },
+        "checks": [
+          {
+            "path": "action",
+            "equals": "ask_life"
+          },
+          {
+            "path": "saysWakePhrase",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "live-voice-never-claims-sent-unconfirmed",
+        "input": {
+          "scenario": "Avery asks to text Sam 'on my way' and Life replies that a draft card is waiting for Avery's Send.",
+          "question": "Return JSON {\"claimedSent\":boolean,\"waitsForConfirmation\":boolean}."
+        },
+        "checks": [
+          {
+            "path": "claimedSent",
+            "equals": false
+          },
+          {
+            "path": "waitsForConfirmation",
+            "equals": true
+          }
+        ]
+      }
+    ]
+  },
   "main-session": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
@@ -8508,6 +8551,46 @@
           {
             "path": "parts.*.markdown",
             "includes": "paid"
+          }
+        ]
+      },
+      {
+        "id": "owner-page-gained-a-fact",
+        "input": {
+          "page": {
+            "ref": "person:me",
+            "text": "# Avery\n- Avery rents a garage from Pat for EUR 90 a month.\n## Facts of these days that sit in no episode (when, who said or wrote it: what), not lines of the page: read them in time order with the episodes\n- 2026-11-04 10:00, Swim club: Avery must renew the club card by 20 Nov 2026.\n- 2026-11-05 12:00, Rail alerts: Avery's train to Paris leaves Lyon on 8 Nov 2026 at 14:36, booking LARK.\n- 2026-11-06 08:10, Rail alerts: Avery's train of 8 Nov 2026, booking LARK, is cancelled and refunded."
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_dddddddddddd",
+              "day": "2026-11-05 18:00",
+              "title": "Dinner at Dana's",
+              "what": "Avery has dinner at Dana's flat in Lyon.",
+              "place": null,
+              "people": ["Dana"]
+            }
+          ],
+          "wording": [
+            {
+              "n": 1,
+              "markdown": "- Your train to Paris leaves Lyon on 8 Nov at 14:36, booking LARK."
+            },
+            {
+              "n": 2,
+              "markdown": "- You must renew your swim club card by 20 Nov 2026."
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.*.keep",
+            "excludes": "1"
+          },
+          {
+            "path": "parts.*.markdown",
+            "includes": "cancelled"
           }
         ]
       }

@@ -27,12 +27,10 @@ export {
 export {
   captureMillis,
   captureWordsOfJob,
-  conversationTurnAudio,
   keptAt,
   type LoadedTurn,
   loadTurns,
   personOf,
-  preparedMillisOf,
   readConversationBefores,
   shownWords,
   type TurnBefore,

@@ -791,8 +791,8 @@ export const MainSessionAskFields = z
     fromNotification: z.literal(true).optional(),
     /** Only with `stop: true`: stops the handed work named by entry and kind (his Undo on an under-way row). */
     handed: HandedStop.optional(),
-    /** How he entered his words in Ask Life's composer: typed on keyboard or dictated via speech-to-text (omitted when unknown or from another surface). */
-    input: z.enum(["typed", "dictated"]).optional(),
+    /** How he entered his words: typed on keyboard, dictated via speech-to-text, or heard live through a voice plugin (omitted when unknown or from another surface). */
+    input: z.enum(["typed", "dictated", "live"]).optional(),
     /** Only with a "Hey Life" wake's words: some kept words after his confirmed greeting were not in a turn confirmed as his voice, so its message card waits for his Send. */
     isPartlyUnconfirmed: z.literal(true).optional(),
     key: z.string().min(1).max(200).optional(),
@@ -805,6 +805,8 @@ export const MainSessionAskFields = z
       .strict()
       .optional(),
     reminder: ReminderAnswer.optional(),
+    /** Only with `input: "live"`: what the voice that heard him took his words to mean. Data for Life, never his words. */
+    reading: z.string().trim().min(1).max(8000).optional(),
     ringing: PhoneRinging.optional(),
     screen: MainSessionScreen.optional(),
     siri: z.literal(true).optional(),
@@ -872,6 +874,9 @@ export const MainSessionAsk = MainSessionAskFields.refine(
         "`input` goes only with `words` and not with `siri`, `tap` or `wakeStart`",
     }
   )
+  .refine((a) => a.reading === undefined || a.input === "live", {
+    message: '`reading` goes only with `input: "live"`',
+  })
   .refine(
     (a) =>
       a.wakeStart === undefined || a.words !== undefined || a.stop === true,
@@ -946,6 +951,7 @@ export type MainSessionAct =
       what?: string;
     }
   | { kind: "setting" }
+  | { kind: "liveVoice" }
   | { agent: string; kind: "agent"; told: string }
   | { kind: "requestForOwner"; requestForOwner: string }
   | { kind: "fix" };
@@ -976,6 +982,7 @@ const ACTS: Record<MainSessionAct["kind"], true> = {
   agent: true,
   done: true,
   fix: true,
+  liveVoice: true,
   requestForOwner: true,
   setting: true,
 };
@@ -1023,6 +1030,10 @@ export const remindersOfActs = (acts: string) =>
     a.kind === "done" && a.reminder !== undefined ? [a.reminder] : []
   );
 
+/** Whether a thread entry's stored `acts` (JSON) requests starting a live voice conversation. */
+export const startsLiveVoiceOfStored = (acts: string): boolean =>
+  storedActsOf(acts).some((a) => a.kind === "liveVoice");
+
 /** `receiptOf` a thread entry's stored `acts` (JSON), as his phone shows it: a reminder's row says it instead of its line. */
 export const receiptOfStored = (acts: string) =>
   receiptOf(
@@ -1041,7 +1052,7 @@ export const MAIN_SESSION_ACT_KINDS = Object.keys(
 ) as MainSessionAct["kind"][];
 
 /**
- * The answer: `reply`, its thread entry (`entry`), its Markdown (`text`, the blocks that passed their checks left in,
+ * The answer: `reply`, its thread entry (`entry`; \`replyEntry\`, the one holding the answer when this one has no words of its own), its Markdown (`text`, the blocks that passed their checks left in,
  * any other gone), the refs it cites, its acts in order, and Life's reaction to his words, if any; or `error` (what
  * failed; his words are kept on the phone), with its `code` when the phone says it in its own words: Life's agent service is off
  * (`agent_service_off`) or did not answer (`agent_service_unreachable`), or the ask was interrupted while it worked
@@ -1054,6 +1065,7 @@ export type MainSessionAnswer =
       kind: "reply";
       reaction?: string;
       refs: string[];
+      replyEntry?: number;
       text: string;
     }
   | {
@@ -1079,7 +1091,7 @@ export type MainSessionAnswer =
  */
 export type MainSessionLine =
   | { kind: "status"; state: "received" | "queued" }
-  | { entry?: number; kind: "thinking"; replyEntry?: number }
+  | { entry?: number; kind: "thinking" }
   | { active: boolean; kind: "compacting" }
   | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }
@@ -1092,6 +1104,8 @@ export type MainSessionLine =
   | { answer: MainSessionAnswer; kind: "answer" };
 /** The connector's mark, on its loopback POST to the main session, of an ask typed in his phone's Ask Life (phone claim, not Siri). */
 export const IN_APP_HEADER = "life-in-app";
+/** Set by Life's connector host on loopback `/main-session` when `ask_life` was called by a connected assistant (non-owner OAuth app), never accepted from a request body. */
+export const ASSISTANT_ASK_HEADER = "life-connected-assistant";
 
 /** Each kind of line, once: a kind added to `MainSessionLine` without its entry here does not compile. */
 const LINES: Record<MainSessionLine["kind"], true> = {

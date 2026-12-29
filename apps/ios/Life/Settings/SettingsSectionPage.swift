@@ -8,6 +8,7 @@ import SwiftUI
 struct SettingsSectionPage: View {
     let id: String
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
 
@@ -18,9 +19,10 @@ struct SettingsSectionPage: View {
                 if let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
                     MacStepRows(steps: view.macSteps(in: id), words: words)
                 }
-                ForEach(view.settings(in: id).filter { isVisibleSetting($0, view: view) }) { setting in
+                let place = onboarding?.pendantPlace ?? .none
+                ForEach(view.settings(in: id).filter { isVisibleSetting($0, view: view, place: place) }) { setting in
                     let rowID = zoomID(zoomScope, setting.key)
-                    LiveSettingRow(setting: setting) { door.openSettings(.value(setting.key), zoom: .from(rowID)) }
+                    LiveSettingRow(setting: setting) { door.openSetting(setting, zoom: .from(rowID)) }
                         .pageZoomSource(rowID)
                 }
             } else {

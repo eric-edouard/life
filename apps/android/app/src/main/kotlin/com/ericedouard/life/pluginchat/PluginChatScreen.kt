@@ -45,11 +45,19 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -58,6 +66,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -79,6 +89,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.R
 import com.ericedouard.life.shell.READING_WIDTH
+import com.ericedouard.life.thread.AnswerRoomTracker
+import com.ericedouard.life.thread.Jump
+import com.ericedouard.life.thread.ThreadAnswerRoom
+import com.ericedouard.life.thread.ThreadScrollState
+import com.ericedouard.life.thread.isAtBottom
+import com.ericedouard.life.thread.rememberKeepBottom
+import com.ericedouard.life.thread.reportHeight
+import kotlinx.coroutines.flow.filterNotNull
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -549,7 +567,7 @@ private fun PluginChatSwitchRow(
 }
 
 @Composable
-private fun MessagesBody(
+internal fun MessagesBody(
     messages: List<PluginChatMessage>,
     pendingSend: PluginChatModel.PendingSend?,
     isReplying: Boolean,
@@ -559,28 +577,112 @@ private fun MessagesBody(
     onTryAgain: () -> Unit,
 ) {
     val design = LocalDesign.current
+    val density = LocalDensity.current
     val listState = rememberLazyListState()
+    val room = remember { mutableIntStateOf(0) }
+    var widthEpoch by remember { mutableIntStateOf(0) }
+    val lastWidth = remember { intArrayOf(0) }
+    val answerRoom = remember(widthEpoch, density.fontScale) { AnswerRoomTracker() }
+    val currentAnswerRoom by rememberUpdatedState(answerRoom)
+    val currentIsReplying by rememberUpdatedState(isReplying)
+    var scroll by remember { mutableStateOf(ThreadScrollState()) }
     val hasPendingBubble = pendingSend != null && messages.none { it.id == pendingSend.id }
     val showLiveRow = isReplying || hasPendingBubble
     val totalItems = messages.size + (if (hasPendingBubble) 1 else 0) + (if (showLiveRow) 1 else 0)
+    val lastOwnerIndex = remember(messages, hasPendingBubble) {
+        if (hasPendingBubble) messages.size else messages.indexOfLast { it.isOwner }
+    }
+    val lastIndex = totalItems - 1
+    val viewportBarsPx = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding()).roundToPx() }
+    val bottomEdgePx = with(density) { 16.dp.roundToPx() }
+    val sentEndInsetPx = with(density) { (ThreadAnswerRoom.SENT_END_INSET_DP * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
+    val ownerCount = remember(messages, hasPendingBubble) {
+        messages.count { it.isOwner } + (if (hasPendingBubble) 1 else 0)
+    }
 
-    val isAtBottom by remember {
-        derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems == 0 || lastVisible >= totalItems - 2
+    val keepBottom = rememberKeepBottom(
+        list = listState,
+        lastIndex = lastIndex.coerceAtLeast(0),
+        viewportHeightPx = { room.intValue - viewportBarsPx },
+        keepsBottom = scroll.keepsBottom,
+        wasAtBottom = scroll.isAtBottom,
+    )
+    val hand = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val holds = currentIsReplying && currentAnswerRoom.hasRoom
+                scroll = scroll.seen(listState.isAtBottom, holdsAnswerRoom = holds)
+                    .let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { if (listState.layoutInfo.visibleItemsInfo.isEmpty()) null else listState.isScrollInProgress to listState.isAtBottom }
+            .filterNotNull()
+            .collect { (isMoving, isAtBottom) ->
+                val holds = currentIsReplying && currentAnswerRoom.hasRoom
+                scroll = scroll.seen(isAtBottom, holdsAnswerRoom = holds).let { if (isMoving) it else it.rested() }
+            }
+    }
+
+    // Scroll to the bottom on initial load or when a new owner bubble is sent; never auto-follow streaming text (#6).
+    val prevOwners = remember { intArrayOf(-1) }
+    LaunchedEffect(ownerCount) {
+        if (totalItems <= 0) return@LaunchedEffect
+        val isSend = prevOwners[0] in 0..<ownerCount
+        prevOwners[0] = ownerCount
+        if (isSend) scroll = scroll.jumped(Jump.Target.Sent)
+        withFrameNanos {}
+        listState.scrollToItem(lastIndex, 1_000_000)
+    }
+
+    val allKeys = remember(messages, hasPendingBubble, pendingSend, showLiveRow) {
+        buildList {
+            messages.forEachIndexed { index, msg -> add(msg.id.ifBlank { "msg-$index" }) }
+            if (hasPendingBubble && pendingSend != null) add("pending-${pendingSend.id}")
+            if (showLiveRow) add("live-reply")
+        }
+    }
+    val lastOwnerKey = allKeys.getOrNull(lastOwnerIndex)
+    val lastRowKey = allKeys.lastOrNull()
+    val trackedKeys = remember(allKeys, lastOwnerIndex) {
+        if (lastOwnerIndex < 0 || lastOwnerIndex >= allKeys.lastIndex) emptyList()
+        else allKeys.subList(lastOwnerIndex, allKeys.lastIndex)
+    }
+    answerRoom.syncActive(lastOwnerKey, trackedKeys)
+    val speakerGapPx = with(density) { design[DesignBasic.SpeakerGap].dp.roundToPx() }
+    fun roomModifier(key: String) = answerRoom.rowModifier(
+        key = key, ownerKey = lastOwnerKey, lastKey = lastRowKey, trackedKeys = trackedKeys,
+        viewportHeight = { room.intValue - viewportBarsPx }, sentEndInset = { sentEndInsetPx },
+        bottomEdge = bottomEdgePx, gapAfter = speakerGapPx,
+    )
+    @Composable
+    fun anchorTrailing(key: String) {
+        if (key == lastRowKey) {
+            SideEffect {
+                if (scroll.keepsBottom) {
+                    keepBottom()
+                } else if ((isReplying || hasPendingBubble) && streamingReply.isEmpty() && !scroll.hasScrolled && !listState.isScrollInProgress) {
+                    listState.requestScrollToItem(lastIndex, 1_000_000)
+                }
+            }
         }
     }
 
-    LaunchedEffect(totalItems, streamingReply.length) {
-        if (totalItems > 0 && isAtBottom) {
-            listState.scrollToItem(totalItems - 1)
-        }
-    }
-
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Box(
+        Modifier.fillMaxSize().onSizeChanged {
+            room.intValue = it.height
+            if (it.width > 0) {
+                if (lastWidth[0] != 0 && lastWidth[0] != it.width) widthEpoch++
+                lastWidth[0] = it.width
+            }
+        },
+        contentAlignment = Alignment.TopCenter,
+    ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.widthIn(max = READING_WIDTH).fillMaxSize(),
+            modifier = Modifier.widthIn(max = READING_WIDTH).fillMaxSize().nestedScroll(hand),
             contentPadding = PaddingValues(
                 start = design[DesignBasic.Gutter].dp,
                 end = design[DesignBasic.Gutter].dp,
@@ -593,33 +695,50 @@ private fun MessagesBody(
                 items = messages,
                 key = { index, msg -> msg.id.ifBlank { "msg-$index" } },
             ) { index, message ->
-                if (message.isOwner) {
-                    OwnerBubble(message.text)
-                } else {
-                    ModelReplyRow(
-                        message = message,
-                        isLatest = index == messages.lastIndex,
-                        canRetry = canRetry,
-                        onTryAgain = onTryAgain,
-                    )
+                val rowKey = message.id.ifBlank { "msg-$index" }
+                anchorTrailing(rowKey)
+                Box(roomModifier(rowKey)) {
+                    if (message.isOwner) {
+                        OwnerBubble(
+                            message.text,
+                            Modifier.reportHeight(if (rowKey == lastOwnerKey) { h -> answerRoom.recordOwnerBubbleHeight(rowKey, h) } else null),
+                        )
+                    } else {
+                        ModelReplyRow(
+                            message = message,
+                            isLatest = index == messages.lastIndex,
+                            canRetry = canRetry,
+                            onTryAgain = onTryAgain,
+                        )
+                    }
                 }
             }
 
             if (hasPendingBubble && pendingSend != null) {
-                item(key = "pending-${pendingSend.id}") {
-                    OwnerBubble(pendingSend.text)
+                val pendingKey = "pending-${pendingSend.id}"
+                item(key = pendingKey) {
+                    anchorTrailing(pendingKey)
+                    Box(roomModifier(pendingKey)) {
+                        OwnerBubble(
+                            pendingSend.text,
+                            Modifier.reportHeight(if (pendingKey == lastOwnerKey) { h -> answerRoom.recordOwnerBubbleHeight(pendingKey, h) } else null),
+                        )
+                    }
                 }
             }
 
             if (showLiveRow) {
                 item(key = "live-reply") {
-                    if (streamingReply.isNotEmpty()) {
-                        MarkdownWords(streamingReply, isAnswer = true, isLive = true)
-                    } else {
-                        ShimmerText(
-                            text = "Thinking…",
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
+                    anchorTrailing("live-reply")
+                    Box(roomModifier("live-reply")) {
+                        if (streamingReply.isNotEmpty()) {
+                            MarkdownWords(streamingReply, isAnswer = true, isLive = true)
+                        } else {
+                            ShimmerText(
+                                text = "Thinking…",
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
                     }
                 }
             }
@@ -628,11 +747,11 @@ private fun MessagesBody(
 }
 
 @Composable
-private fun OwnerBubble(text: String) {
+private fun OwnerBubble(text: String, modifier: Modifier = Modifier) {
     val brand = Brand.current
     val design = LocalDesign.current
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(start = design[DesignBasic.OwnerInset].dp),
         contentAlignment = Alignment.CenterEnd,

@@ -187,9 +187,10 @@ test("owner-requests-lock-edit-vs-answer: an edit from another process after his
   const read = versionOf(id);
   const sent: string[] = [];
   await answerSubmittedRequest(id, ["send"], undefined, {
-    deliver: (draft) => {
+    deliver: async (draft, _txn, steps) => {
+      await steps.beforeHandOff?.();
       sent.push(draft.text ?? "");
-      return Promise.resolve(["$ev"]);
+      return ["$ev"];
     },
     version: { named: read, shown: read },
     via: "connector",
@@ -324,9 +325,14 @@ test("owner-requests-lock-bounded: a turn another process holds past the wait is
 test("owner-requests-lock-undo-then-send: a send whose answer was undone and answered again goes nowhere; only the newer answer sends, once", async () => {
   const { id } = await ask();
   const sent: string[] = [];
-  const deliver = (draft: { text?: string }) => {
+  const deliver = async (
+    draft: { text?: string },
+    _txn: string,
+    steps: { beforeHandOff?: () => Promise<void> }
+  ) => {
+    await steps.beforeHandOff?.();
     sent.push(draft.text ?? "");
-    return Promise.resolve([`$ev${sent.length}`]);
+    return [`$ev${sent.length}`];
   };
   // His first Send, recorded as his app's answer writes it, its send not yet had its turn (as after a crash between them).
   const stored0 = readAll().get(id);

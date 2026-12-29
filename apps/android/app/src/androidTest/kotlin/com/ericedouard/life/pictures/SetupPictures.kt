@@ -2,7 +2,9 @@ package com.ericedouard.life.pictures
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.Store
+import com.ericedouard.life.onboarding.SetupPage
 import com.ericedouard.life.onboarding.SetupRecord
+import com.ericedouard.life.onboarding.SetupWalkCursor
 import org.junit.Test
 
 class SetupPictures : Pictures() {
@@ -12,43 +14,40 @@ class SetupPictures : Pictures() {
         life()
     }
 
-    /** One walk in four pictures: each starts where the last one stopped, as setup goes on after a restart. The last closes it. */
+    /** Opening setup from Settings lands on the Day setup intro; each phone step opens directly by cursor. */
     @Test fun setup() {
         picture(
-            "setup-notifications", "Setup, opened from Settings", "What notifications are for, with an example, and Android's question behind one button.",
+            "setup-intro", "Setup, opened from Settings", "The Day setup intro, opened from Settings.",
             life = at(SetupRecord(isBegun = true)),
         ) {
             tapIcon("Settings")
             tap("Set up your phone")
+            see("Let’s switch on your day")
+            see("Start with the night")
+        }
+        picture(
+            "setup-notifications", "Setup, notifications", "What notifications are for, with an example, and Android's question behind one button.",
+            life = at(SetupRecord(isBegun = true, isOpen = true)),
+            cursor = SetupWalkCursor(page = SetupPage.Notifications.id),
+        ) {
             see("Allow notifications")
         }
-        picture("setup-pendant", "Setup, the pendant", "Which pendant he wears, and what pairing does with its recordings.") {
-            tap("Not now")
-            see("Pair a pendant")
-        }
-        picture("setup-all-set", "Setup, its end", "The pendant left for later, by name, and the one switch for reports.") {
-            tap("Finish later")
-            see("for later: Your pendant")
-        }
-        picture("setup-closed", "Life", "Setup closed: the thread again.") {
-            tap("Open Life")
-            see(MadeUpDay.WORKING)
+        picture(
+            "setup-pendant", "Setup, the pendant", "Which pendant he wears, and what pairing does with its recordings.",
+            life = at(SetupRecord(isBegun = true, isOpen = true)),
+            cursor = SetupWalkCursor(page = SetupPage.Pendant.id),
+        ) {
+            see("Do you wear a pendant?")
         }
     }
 
-    /** Asked only once this phone has its pendant: a made-up one. */
     @Test fun setupLocation() {
-        val pendant = Store.of(InstrumentationRegistry.getInstrumentation().targetContext).pendant
-        pendant.recorder = "C0:00:00:00:00:01"
-        try {
-            picture(
-                "setup-location", "Setup, location", "What location is for, that it goes on with the app closed, and Android's question behind one button.",
-                Look.Light, Look.Dark, Look.LargeText, life = at(SetupRecord(isBegun = true, isOpen = true, later = setOf("notifications", SetupRecord.PENDANT))),
-            ) { see("Allow location") }
-        } finally {
-            pendant.recorder = null
-            at(SetupRecord(isBegun = true))().close()
-        }
+        picture(
+            "setup-location", "Setup, location", "What location is for, that it goes on with the app closed, and Android's question behind one button.",
+            Look.Light, Look.Dark, Look.LargeText,
+            life = at(SetupRecord(isBegun = true, isOpen = true)),
+            cursor = SetupWalkCursor(page = SetupPage.Place.id),
+        ) { see("Allow location") }
     }
 
     @Test fun interview() = picture(
@@ -75,14 +74,9 @@ class SetupPictures : Pictures() {
 
     /** The same screens after a first pairing, each opened by itself, in the other looks. */
     @Test fun setupInOtherLooks() {
-        val first = SetupRecord(isBegun = true, isOpen = true)
-        val second = first.copy(later = setOf("notifications"))
-        val end = second.copy(later = second.later + SetupRecord.PENDANT)
+        val open = SetupRecord(isBegun = true, isOpen = true)
         val looks = arrayOf(Look.Dark, Look.LargeText)
-        picture("setup-notifications", "Setup, notifications", "What notifications are for, with an example.", *looks, life = at(first)) { see("Notifications") }
-        picture("setup-pendant", "Setup, the pendant", "Which pendant he wears.", *looks, life = at(second)) { see("Your pendant") }
-        picture("setup-all-set", "Setup, its end", "Both left for later, by name, and the switch for reports.", *looks, life = at(end)) { see("You’re all set") }
-        // Closed again: the next pictures are of the app behind it.
-        at(SetupRecord(isBegun = true))().close()
+        picture("setup-notifications", "Setup, notifications", "What notifications are for, with an example.", *looks, life = at(open), cursor = SetupWalkCursor(page = SetupPage.Notifications.id)) { see("Allow notifications") }
+        picture("setup-pendant", "Setup, the pendant", "Which pendant he wears.", *looks, life = at(open), cursor = SetupWalkCursor(page = SetupPage.Pendant.id)) { see("Do you wear a pendant?") }
     }
 }

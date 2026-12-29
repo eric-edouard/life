@@ -102,6 +102,9 @@ struct SettingsPageView: View {
         case .connectionDetails: ConnectionDetailsPage()
         case .goalEdit(let number): GoalEditRoute(number: number)
         case .addLanguage: AddLanguageRoute()
+        case .plugins: PluginsPage()
+        case .plugin(let id): PluginPage(pluginID: id)
+        case .pluginVoice(let pluginID, let settingKey): PluginVoicePage(pluginID: pluginID, settingKey: settingKey)
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif

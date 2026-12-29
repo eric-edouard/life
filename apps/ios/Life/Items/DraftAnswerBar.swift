@@ -18,6 +18,12 @@ struct DraftAnswerBar: View {
     let state: DraftBarState
     /// Its network has it.
     var isSent = false
+    /// 5 s passed with no news from Life while sending: shows "Still working" where the edit icons were.
+    var isStillWorking = false
+    /// True on a remainder card (`remainderOf != nil`): suppresses Later and quick edits.
+    var isRemainder = false
+    /// How many messages of a multi-message draft are confirmed sent.
+    var confirmed = 0
     /// What Life is doing to the draft while it rewrites it, beside Stop.
     var step = Self.rewriting
     /// Send names who it goes to: Life only guesses it, or nothing else on the page says it.
@@ -80,12 +86,6 @@ struct DraftAnswerBar: View {
                 .accessibilityIdentifier(AID.askBlocked(ref))
                 .appears(Motion.fade)
             }
-            if let line {
-                Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
-                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier(AID.askFailure(ref))
-                    .appears(Motion.fade)
-            }
             if !row.controls.isEmpty {
                 // One container, no closer than they stand: neighbours never melt into each other.
                 GlassEffectContainer(spacing: Metrics.Spacing.zero) {
@@ -94,12 +94,21 @@ struct DraftAnswerBar: View {
                             rewritingStep.appears(
                                 .asymmetric(insertion: Motion.fade, removal: .opacity.animation(Motion.yields)))
                         }
-                        ForEach(row.controls, id: \.self) { control(for: $0).appears(Motion.fade) }
+                        if isHeld && state == .sending && isStillWorking {
+                            Text("Still working")
+                                .font(.line)
+                                .foregroundStyle(Palette.muted)
+                                .accessibleLineLimit(1)
+                                .padding(.trailing, Metrics.Spacing.s)
+                                .frame(minHeight: Metrics.tapTarget)
+                                .appears(Motion.fade)
+                        }
+                        ForEach(row.controls, id: \.self) { item in
+                            control(for: item)
+                                .heldOutOfSight(isHeld && item != .send)
+                                .appears(Motion.fade)
+                        }
                     }
-                }
-                .heldOutOfSight(isHeld)
-                .overlay(alignment: .trailing) {
-                    if isHeld { progress.appears(Motion.fade) }
                 }
                 .padding(.vertical, -DraftPill.margin)
                 .appears(Motion.fade)
@@ -109,16 +118,23 @@ struct DraftAnswerBar: View {
                     .heldOutOfSight(isHeld)
                     .appears(Motion.fade)
             }
+            if let line {
+                Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(AID.askFailure(ref))
+                    .appears(Motion.fade)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: state)
+        .motion(Motion.standard, value: isStillWorking)
         .motion(Motion.standard, value: line?.words)
         .motion(Motion.standard, value: blockedBy)
     }
 
-    /// In the thread his answer is on its way, or just taken: the buttons go but keep their room, so nothing around the
-    /// draft moves until its card gives way to its settled row, once.
-    private var isHeld: Bool { context == .matter && (state == .sending || state == .done) }
+    /// On card and matter pages, keep the button row and quiet row in place while sending or confirmed so nothing
+    /// around the draft moves or resizes.
+    private var isHeld: Bool { (context == .card || context == .matter) && (state == .sending || state == .done) }
     /// While he still has the choice.
     private var showsBlock: Bool {
         switch state {
@@ -128,20 +144,6 @@ struct DraftAnswerBar: View {
     }
     /// The state whose buttons are laid out.
     private var row: DraftBarState { isHeld ? .open(failure: nil) : state }
-
-    /// Where Send stood: that it is going, then that it went.
-    private var progress: some View {
-        ZStack(alignment: .trailing) {
-            if state == .sending {
-                ShimmerText(text: Text(UICopy.sending)).font(.line)
-                    .accessibilityElement(children: .ignore).accessibilityLabel(UICopy.sending)
-                    .transition(.opacity)
-            } else if isSent {
-                Text("✓ \(GlanceCopy.sent)").font(.lineStrong).foregroundStyle(Palette.ok).transition(.opacity)
-            }
-        }
-        .accessibleLineLimit(1, accessibility: 1).fixedSize()
-    }
 
     /// Life's step, one cross-fading into the next, in the row that is already there: nothing moves.
     private var rewritingStep: some View {
@@ -160,9 +162,16 @@ struct DraftAnswerBar: View {
     private var line: (words: String, isTrouble: Bool)? {
         switch state {
         case .notSent(let why): (words: why, isTrouble: true)
-        case .partlySent(let why): (words: why, isTrouble: true)
+        case .partlySent(let why, _): (words: why, isTrouble: true)
         case .open(let failure?): (words: failure, isTrouble: true)
-        case .mayHaveGone: (words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
+        case .mayHaveGone:
+            confirmed > 0
+                ? (
+                    words:
+                        "Message \(confirmed + 1) may have gone. Check \(NetworkName.app(destination.network ?? "Mail")).",
+                    isTrouble: true
+                )
+                : (words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
         case .later(let until?): (words: LaterWords.backLine(until, now: now), isTrouble: false)
         case .open(nil), .busy: (notice ?? whyNotSend).map { (words: $0, isTrouble: notice != nil) }
         case .writing, .suggesting, .redrafting, .later(nil), .sending, .done: nil
@@ -227,10 +236,13 @@ struct DraftAnswerBar: View {
     @ViewBuilder private func send(_ label: String) -> some View {
         if let option = answers.send {
             let optionWhy = whyNotOption(option)
+            let isSendingHere = isHeld && state == .sending
+            let isDoneHere = isHeld && state == .done && isSent
             Button(label) { pick(option) }
-                .buttonStyle(DraftPill(filled: look))
+                .buttonStyle(DraftPill(filled: look, isBusy: isSendingHere, isDone: isDoneHere))
                 .disabled(
-                    whyNotSend != nil || optionWhy != nil || isBusy || isEditing || blockedBy?.canSend == false
+                    !isSendingHere && !isDoneHere
+                        && (whyNotSend != nil || optionWhy != nil || isBusy || isEditing || blockedBy?.canSend == false)
                 )
                 .accessibilityIdentifier(AID.askAnswer(ref, option.id))
                 .accessibilityHint(optionWhy ?? (namesRecipient ? "" : destination.sentTo))
@@ -241,6 +253,7 @@ struct DraftAnswerBar: View {
 
     private var showsQuietRow: Bool {
         guard context == .card || context == .matter else { return false }
+        guard !isRemainder else { return false }
         return switch row {
         case .open, .notSent, .busy: answers.hasLater || answers.closes != nil || !more.isEmpty
         case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone, .partlySent: false
@@ -327,7 +340,12 @@ struct DraftAnswerBar: View {
 
 extension View {
     /// Gone from sight and from reach, its room kept: what stands around it stays put.
-    func heldOutOfSight(_ isHeld: Bool) -> some View {
-        opacity(isHeld ? 0 : 1).disabled(isHeld).accessibilityHidden(isHeld)
+    /// Uses `hidden()` rather than `opacity(0)` so Liquid Glass pills inside `GlassEffectContainer` actually vanish.
+    @ViewBuilder func heldOutOfSight(_ isHeld: Bool) -> some View {
+        if isHeld {
+            hidden().disabled(true).accessibilityHidden(true)
+        } else {
+            self
+        }
     }
 }

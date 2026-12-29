@@ -31,6 +31,7 @@ import { dayNow } from "../../memory/time/zone-store";
 import { sourceByName, SOURCES } from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
 import { preparePluginSettingChange } from "../../plugins/plugin-settings";
+import { findEnabledLiveVoicePlugin } from "../../plugins/plugin-state";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { reportAccountProblemOf } from "../../sources/mail/mail-nightly-report-send";
 import { readRecordingChoice } from "../../voice-server/recording-choice";
@@ -594,7 +595,9 @@ export async function changeSettingOf(
   setupChoice?: EngineChoice,
   acceptsRetention?: string,
   /** His tap on his paired phone, proved by its own token: what he keeps of recordings changes no other way. */
-  isPhoneTap = false
+  isPhoneTap = false,
+  /** True when the change came from a connected assistant (directly or via `ask_life`). */
+  isFromConnectedAssistant = false
 ): Promise<ChangedSetting[]> {
   if (!isPhoneTap && changes.some((c) => c.key in RECORDING_CHOICE_KEYS)) {
     throw notDone("only he changes this, in Life on his phone.");
@@ -623,7 +626,9 @@ export async function changeSettingOf(
       confirmed,
       setupChoice,
       undefined,
-      acceptsRetention
+      acceptsRetention,
+      undefined,
+      isFromConnectedAssistant
     );
   }
   if (changes.length > 1) {
@@ -704,7 +709,8 @@ async function changePartsOf(
   setupChoice?: EngineChoice,
   restored?: AutomationUndo["agentService"],
   acceptsRetention?: string,
-  pluggedInOnly?: boolean
+  pluggedInOnly?: boolean,
+  isFromConnectedAssistant = false
 ): Promise<ChangedSetting[]> {
   if (changes.length === 0 && acceptsRetention === undefined) {
     throw new Error("Not done: name a setting to change.");
@@ -719,7 +725,13 @@ async function changePartsOf(
   // Validate every plugin setting up front before any built-in or plugin write commits (all-or-nothing).
   const preparedPluginChanges = pluginChanges.map((change) => ({
     change,
-    prepared: preparePluginSettingChange(change.key, change.value),
+    prepared: preparePluginSettingChange(
+      change.key,
+      change.value,
+      undefined,
+      undefined,
+      { isFromConnectedAssistant }
+    ),
   }));
   const needsPluginConfirm = preparedPluginChanges.find(
     (entry) => entry.prepared.requiresConfirm === true
@@ -976,6 +988,10 @@ async function changePartsOf(
     ...pluginResults,
   ];
 }
+
+/** Whether a `live_voice` plugin is currently enabled (computed from manifest and state without starting it). */
+export const hasLiveVoicePlugin = (): boolean =>
+  findEnabledLiveVoicePlugin() !== undefined;
 
 /** Install the opt-out under the settings lock before the new owner folder becomes visible. */
 export function deferInitialAI() {

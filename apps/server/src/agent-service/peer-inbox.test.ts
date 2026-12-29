@@ -361,7 +361,11 @@ describe("peer-inbox & peer-tools", () => {
         mode: "direct",
       });
       expect(sent).toHaveLength(2);
-      expect(sent[1]?.frame.text).not.toContain("4111 1111 1111 1111");
+      const secondFrame = sent[1]?.frame;
+      expect(secondFrame?.kind).toBe("reply");
+      expect(
+        secondFrame?.kind === "reply" ? secondFrame.text : ""
+      ).not.toContain("4111 1111 1111 1111");
       expect(turnOf(svc.db, directTurnId)?.outcome).toBe("finished");
       expect(turnOf(svc.db, directTurnId)?.heard_at).not.toBeNull();
       // Pick 6a (`log: A`): direct answers appear individually in the owner's Life chat with structured metadata,
@@ -915,6 +919,203 @@ describe("peer-inbox & peer-tools", () => {
       } else {
         writeFileSync(marksPath, prevMarks);
       }
+      db.close();
+    }
+  });
+
+  test("declined approval card notifies the asking peer once, and an unanswered outbound ask settles after 24h even with an empty inbox", async () => {
+    const dir = makeDir();
+    const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
+    const svc = stubSvc(db);
+    try {
+      const peerId = peerIdOf("peer-decline-notify");
+      recordPairedPeer(
+        { endpointId: peerId, name: "Mina", trust: "ask_first" },
+        dir
+      );
+      appendPeerExchange(
+        {
+          approveOptionId: "send",
+          at: "2026-12-25T10:00:00.000Z",
+          cardId: "card_declined_1",
+          exchangeId: "pex_declined_1",
+          kind: "approval_card",
+          peerId,
+          redactedText: "Private answer",
+        },
+        dir
+      );
+      const sentFrames: { frame: PeerFrame; remoteId: string }[] = [];
+      await drainPeerInbox(svc, {
+        readCards: () => [
+          {
+            answer: { options: ["decline"] },
+            id: "card_declined_1",
+            state: "answered",
+          },
+        ],
+        sendPeer: (input) => {
+          sentFrames.push(input);
+          return Promise.resolve({ id: input.frame.exchangeId, ok: true });
+        },
+        stateDir: dir,
+      });
+      expect(sentFrames).toHaveLength(1);
+      expect(sentFrames[0]).toMatchObject({
+        frame: { exchangeId: "pex_declined_1", kind: "declined" },
+        remoteId: peerId,
+      });
+
+      // Outbound ask older than 24h settles locally with a stated outcome even when inbox.jsonl is empty.
+      const workerAgent = insertAgent(svc.db, {
+        brief: "worker brief",
+        runtime: "codex",
+      });
+      const workerAssignment = openAssignment(svc, workerAgent.id, {
+        openedBy: "owner",
+      });
+      const oldAt = new Date(clock().getTime() - 25 * 3_600_000).toISOString();
+      appendPeerExchange(
+        {
+          assignmentId: workerAssignment,
+          at: oldAt,
+          direction: "outbound",
+          exchangeId: "pex_expired_1",
+          kind: "ask",
+          peerId,
+          peerName: "Mina",
+          text: "Are you free Thursday?",
+        },
+        dir
+      );
+      await drainPeerInbox(svc, { stateDir: dir });
+      expect(
+        readPeerExchanges(dir).some(
+          (e) =>
+            e.kind === "declined" &&
+            e.exchangeId === "pex_expired_1" &&
+            e.reason === "no_response"
+        )
+      ).toBe(true);
+      const entry = svc.db
+        .query<{ answer: string; kind: string }, [string]>(
+          "select answer, kind from thread_entry where ask_key = ?"
+        )
+        .get("peer_reply:pex_expired_1");
+      expect(entry?.kind).toBe("peer_reply");
+      expect(entry?.answer).toContain("Mina's Life");
+      const woken = svc.db
+        .query<{ payload: string }, [string, string]>(
+          "select payload from event where assignment_id = ? and name = ?"
+        )
+        .all(workerAssignment, PEER_REPLY_EVENT);
+      expect(woken).toHaveLength(1);
+
+      // Inbound declined and delivery_failed inbox items end the question with a stated outcome.
+      appendPeerExchange(
+        {
+          at: clock().toISOString(),
+          direction: "outbound",
+          exchangeId: "pex_inbound_declined",
+          kind: "ask",
+          peerId,
+          peerName: "Mina",
+          text: "Any plans?",
+        },
+        dir
+      );
+      enqueuePeerInbox(
+        {
+          at: clock().toISOString(),
+          exchangeId: "pex_inbound_declined",
+          id: "pin_declined_1",
+          kind: "declined",
+          peerId,
+          peerName: "Mina",
+          reason: "delivery_failed",
+        },
+        dir
+      );
+      await drainPeerInbox(svc, { stateDir: dir });
+      const deliveryFailedEntry = svc.db
+        .query<{ answer: string; kind: string }, [string]>(
+          "select answer, kind from thread_entry where ask_key = ?"
+        )
+        .get("peer_reply:pex_inbound_declined");
+      expect(deliveryFailedEntry?.kind).toBe("peer_reply");
+      expect(deliveryFailedEntry?.answer).toContain(
+        "could not deliver its answer"
+      );
+
+      // Non-offline reply send failure sends one-time delivery_failed; offline failure sends none; paused peer decline sends none.
+      const sentOnFail: { frame: PeerFrame; remoteId: string }[] = [];
+      appendPeerExchange(
+        {
+          approveOptionId: "send",
+          at: clock().toISOString(),
+          cardId: "card_fail_reachable",
+          exchangeId: "pex_fail_reachable",
+          kind: "approval_card",
+          peerId,
+          redactedText: "Too big",
+        },
+        dir
+      );
+      await drainPeerInbox(svc, {
+        readCards: () => [
+          {
+            answer: { options: ["send"] },
+            id: "card_fail_reachable",
+            state: "answered",
+          },
+        ],
+        sendPeer: (input) => {
+          sentOnFail.push(input);
+          if (input.frame.kind === "reply") {
+            return Promise.resolve({ error: "peer inbox full", ok: false });
+          }
+          return Promise.resolve({ id: input.frame.exchangeId, ok: true });
+        },
+        stateDir: dir,
+      });
+      expect(sentOnFail.map((s) => s.frame.kind)).toEqual([
+        "reply",
+        "declined",
+      ]);
+
+      const sentOffline: { frame: PeerFrame; remoteId: string }[] = [];
+      appendPeerExchange(
+        {
+          approveOptionId: "send",
+          at: clock().toISOString(),
+          cardId: "card_fail_offline",
+          exchangeId: "pex_fail_offline",
+          kind: "approval_card",
+          peerId,
+          redactedText: "Offline peer",
+        },
+        dir
+      );
+      await drainPeerInbox(svc, {
+        readCards: () => [
+          {
+            answer: { options: ["send"] },
+            id: "card_fail_offline",
+            state: "answered",
+          },
+        ],
+        sendPeer: (input) => {
+          sentOffline.push(input);
+          return Promise.resolve({
+            error: "peer timed out",
+            offline: true,
+            ok: false,
+          });
+        },
+        stateDir: dir,
+      });
+      expect(sentOffline.map((s) => s.frame.kind)).toEqual(["reply"]);
+    } finally {
       db.close();
     }
   });

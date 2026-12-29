@@ -1,6 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 
 import {
+  clearRevokedPhonePush,
+  clearVoicePushTokens,
   notifyLiveActivity,
   notifyPhone,
   readPhonePushFailing,
@@ -107,6 +109,52 @@ test("chat.message and chat.messages.removed failures do not raise phone-push-fa
       })
     ).toBe(false);
     expect(readPhonePushFailing()).toBeUndefined();
+  } finally {
+    missing.mockRestore();
+    write.mockRestore();
+  }
+});
+
+test("clearVoicePushTokens is allowed by VOICE_SERVER_WRITES and clearRevokedPhonePush fails closed on voice-server outage", async () => {
+  const call = await import("../voice-server/voice-server-call");
+  expect(call.VOICE_SERVER_WRITES).toContain(
+    "DELETE /notifications/push-tokens"
+  );
+  const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
+  const write = spyOn(call, "writeVoiceServer");
+  try {
+    // When voice server is down during revocation of a legacy/last phone, pendingClearAll blocks notifyPhone fail-closed.
+    write.mockRejectedValue(new Error("voice down"));
+    await clearRevokedPhonePush(["legacy-phone-1"], {}, false);
+    expect(
+      await notifyPhone({
+        kind: "requestForOwner.new",
+        pushId: "0123456789abcdef",
+      })
+    ).toBe(false);
+
+    // Once voice server recovers, notifyPhone flushes DELETE /notifications/push-tokens before sending the push.
+    const calls: { method?: string; path: string }[] = [];
+    write.mockImplementation((req) => {
+      calls.push({ method: req.method, path: req.path });
+      if (req.path === "/notifications/push-tokens") {
+        return Promise.resolve({ cleared: true, deleted: 1 });
+      }
+      return Promise.resolve({ sent: true, stored: true });
+    });
+    expect(
+      await notifyPhone({
+        kind: "requestForOwner.new",
+        pushId: "0123456789abcdef",
+      })
+    ).toBe(true);
+    expect(calls).toEqual([
+      { method: "DELETE", path: "/notifications/push-tokens" },
+      { method: "POST", path: "/notifications" },
+    ]);
+    expect(await clearVoicePushTokens({ tokens: ["aa".repeat(32)] })).toBe(
+      true
+    );
   } finally {
     missing.mockRestore();
     write.mockRestore();

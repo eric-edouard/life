@@ -68,7 +68,7 @@ struct SettingRow: View {
                     value: Binding(get: { value.number ?? 0 }, set: { change(.number(Double($0))) }),
                     range: (min ?? 0)...(max ?? 999), unit: setting.unit)
             }
-        case .number, .text, .date, .list, .multi, .page, .unknown:
+        case .number, .text, .date, .list, .multi, .page, .voice, .unknown:
             Button(action: open) {
                 HStack(spacing: Metrics.Spacing.m) {
                     heading()

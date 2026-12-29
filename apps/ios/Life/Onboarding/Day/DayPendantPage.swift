@@ -5,6 +5,7 @@ import LifeOnboarding
 import LifeUI
 import LifeWire
 import PendantProtocol
+import ServerAPI
 import SwiftUI
 
 /// The pendant, found, paired and updated from here. What it says and when is `PendantPairing`'s; this page only draws
@@ -14,12 +15,14 @@ struct DayPendantPage: View {
     let leave: (DayLeave) -> Void
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(CaptureStore.self) private var capture
+    @Environment(ReportedPendantStore.self) private var reported: ReportedPendantStore?
     @State private var kind: DeviceKind?
     @State private var attemptedKind: DeviceKind?
     @State private var pairingSince: Date?
     @State private var hasGivenUp = false
     @State private var isStarting = false
     @State private var showsLights = false
+    @State private var wantsPairHere = false
 
     private var name: String { kind == .limitless ? "Limitless" : "Omi" }
 
@@ -51,9 +54,24 @@ struct DayPendantPage: View {
     /// This phone knows the pendant and no update holds it: setup goes on, even if its link drops now.
     private var isConnected: Bool { isLit && !capture.omiUpdate.holdsPairing }
 
+    private var elsewhereReport: ReportedPendant? {
+        guard !capture.hasKnownPendant, !wantsPairHere else { return nil }
+        return reported?.place(
+            isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
+        ).reported
+    }
+
     var body: some View {
-        DaySwap(id: isPicking, value: isPicking) { isPicking in
-            if isPicking { which } else { worn }
+        DaySwap(
+            id: elsewhereReport != nil ? 2 : isPicking ? 1 : 0, value: elsewhereReport != nil ? 2 : isPicking ? 1 : 0
+        ) { mode in
+            if mode == 2, let report = elsewhereReport {
+                linkedElsewhere(report)
+            } else if mode == 1 {
+                which
+            } else {
+                worn
+            }
         }
         .onChange(of: pairing) { _, pairing in
             switch pairing {
@@ -78,6 +96,25 @@ struct DayPendantPage: View {
     }
 
     private var isPicking: Bool { !isConnected && kind == nil && !capture.omiUpdate.isActiveAtSetup }
+
+    private func linkedElsewhere(_ report: ReportedPendant) -> some View {
+        let viewer = reported?.viewer ?? PhoneServices.pendantViewer
+        return DayPage(
+            title: "Your pendant is ready",
+            lead: report.linkedLine(for: viewer)
+        ) {
+            WornPendantPicture(light: 1, isSquare: false, isConnected: true)
+        } foot: {
+            DayButton(title: "Next") { leave(.next) }
+            DayQuiet(title: ReportedPendant.pairHereTitle(for: viewer) ?? "Pair a pendant here") {
+                wantsPairHere = true
+            }
+            DayQuiet(title: "I don’t use one") {
+                onboarding.setNoPendant(true)
+                leave(.next)
+            }
+        }
+    }
 
     private var which: some View {
         DayPage(

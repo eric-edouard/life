@@ -10,6 +10,7 @@ import {
   AGENT_SERVICE_RUN,
   assignmentOf,
   HIS_ASK_CAUSES,
+  openTurn,
 } from "./agent-service-read";
 
 // The agent service store's turns as spending reads them (`host/health/spending.ts`, the nightly's token rows), and how long handed work
@@ -228,6 +229,21 @@ export const HANDED_END =
 
 /** What `HANDED_END` reads, joined to handed work row `h` (each row its own group: `group by h.ask`): its assignment `s` and the turns `t` that began after the hand-over. */
 export const HANDED_END_JOINS = `left join assignment s on s.id = h.assignment_id left join turn t on h.kind <> 'project' and t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and t.${AGENT_SERVICE_RUN}`;
+
+/** Where the result of work handed on from Ask Life goes, as its receipt says it. */
+export const RESULT_ARRIVES =
+  "arrives in this conversation by itself, even after your reply";
+
+/** What happens next to work handed to `agent`'s assignment `place`, from the turn it runs now. */
+export function nextOfHanded(db: Database, agent: string, place: string) {
+  const running = openTurn(db, agent)?.assignment_id;
+  if (running === undefined) {
+    return "queued for pickup by the free agent";
+  }
+  return running === place
+    ? "its agent is on this work now and gets these words while it runs"
+    : "waits: its agent is busy with other work and takes this when that turn ends";
+}
 
 /** How many of a kind's last hand-overs `estimateOf` reads, and how many it needs before it trusts them over its guess. */
 const ESTIMATE_OF_LAST = 20;

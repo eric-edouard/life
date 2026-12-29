@@ -32,7 +32,9 @@ struct ThreadActionRequestBody: View {
 
     private var look: AskLook { AskLook(requestForOwner: card) }
     private var title: String { look.title(fallback: info.title) }
-    private var action: ActionState<ActionProof> { life.state(of: .answer(ref: ask.ref)) }
+    private var action: ActionState<ActionProof> {
+        life.cardActionState(for: ask.ref, version: card.cardVersion)
+    }
     private var showsFullBody: Bool { !requiresExpandGate }
 
     private var isInteractive: Bool {
@@ -204,7 +206,7 @@ struct ThreadActionRequestBody: View {
             .disabled(!isInteractive)
 
         if let wordsOption = look.answers.first(where: { $0.takes == .note }) {
-            Field(prompt: GlanceCopy.yourWords, text: $words) {
+            Field(prompt: GlanceCopy.yourWords, text: $words, recoveryTarget: "card:\(ask.ref)") {
                 if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id) }
             }
             .disabled(!isInteractive)
@@ -286,6 +288,7 @@ struct ThreadActionRequestBody: View {
 
     private func tap(_ request: AnswerRequest, showing pill: String? = nil) {
         let pill = pill ?? request.options.first
+        life.forget(.answer(ref: request.ref))
         tapped = pill
         let target = life.pairedLife
         let ref = ask.ref
@@ -304,6 +307,7 @@ struct ThreadActionRequestBody: View {
     }
 
     private func later() {
+        life.forget(.answer(ref: ask.ref))
         tapped = AnswerPills.later
         let target = life.pairedLife
         Task { await life.later(ask.ref, for: target) }

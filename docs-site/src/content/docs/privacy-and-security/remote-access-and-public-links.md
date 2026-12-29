@@ -19,7 +19,7 @@ Life's relays carry encrypted traffic they cannot read, except Live Activities o
 | Web relay | Assistants and public links reach your computer | No |
 | Push relay | Notifications | Only Live Activities on iPhone |
 
-Your web address, `<name>.hostedbyme.app`, is public: every certificate is listed in public logs. Choose a name that does not identify you if that matters. Life checks those logs about once a day for a certificate it did not request. A false one could go unnoticed until that check succeeds.
+Your web address, `<name>.hostedbyme.app`, is public: every certificate is listed in public logs. Choose a name that does not identify you if that matters. Life checks those logs once a day for a certificate it did not request, and retries hourly if a check fails. A false one could go unnoticed until that check succeeds.
 
 ## What each app can do
 
@@ -27,7 +27,7 @@ Your web address, `<name>.hostedbyme.app`, is public: every certificate is liste
 | --- | --- |
 | Your phone | Everything: chats, drafts, settings, screen control and unlocking your Mac |
 | Mac app | Most of what your phone can do. Screen control, unlocking, administrator commands and some backup, voice and reminder actions need your phone |
-| Connected assistant, such as ChatGPT or Claude | Read your memory and chats, change settings and instructions, approve drafts and plugins, delete from memory, and start agents with full access to your computer |
+| Connected assistant, such as ChatGPT or Claude | Read your memory and chats, change most settings and instructions, approve drafts, ask for a deletion that you confirm in the Life app, and start agents with full access to your computer |
 | Second Mac | Send words on screen and photo details to your main computer. No screenshots, no photos |
 
 An assistant connects with a six-character code that works once, for 5 minutes. Remove any app in **Settings**, **Security**, **Connected apps**.

@@ -147,7 +147,7 @@ The owner can accept an update on the phone or at the computer. On Windows, an u
 
 - **Second Mac update** (Computer): Installs the host's version automatically from GitHub while the host's update checks are on.
 
-   The host returns its version and update-check setting on each heartbeat. Every 15 minutes and after wake, the second Mac checks that version and uses Sparkle to download and install the matching signed release without a click. Sparkle refuses older versions.
+   The host returns its version and update-check setting on each heartbeat. Every minute the second Mac checks for a new host version and uses Sparkle to download and install the matching signed release without a click; a failed update retries every 15 minutes or after wake. Sparkle refuses older versions.
 
    After three failures for the same version, or if the app is not writable by the user account, it stops retrying and asks on the second Mac instead. No recovery watcher runs because a second Mac converts no stored data.
 

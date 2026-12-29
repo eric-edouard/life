@@ -26,7 +26,7 @@ export const REMOVE_OR_RESTORE_LIFE_APPOINTMENT = sharedWrite({
   agentTool: {
     fields: { said: z.string().min(1).max(8000) },
   },
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: z.object({
     action: z.enum(["remove", "restore"]),
     appointment: AppointmentId,

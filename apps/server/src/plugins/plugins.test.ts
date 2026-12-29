@@ -61,6 +61,8 @@ function writePlugin(
 afterEach(() => {
   setSystemTime();
   closePlugins();
+  unregisterPaymentsBackend("bank-demo");
+  unregisterPaymentsBackend("dup-pay");
   delete process.env.LIFE_TEST_ALLOWED_SECRET;
   delete process.env.LIFE_TEST_FORBIDDEN_SECRET;
   for (const dir of createdDirs.splice(0)) {
@@ -953,5 +955,56 @@ if (req.method === "tools.call") {
       (t) => t.name === "cap_sub_settings"
     );
     expect(await subTool?.run({})).toEqual({ limit: 42 });
+  });
+
+  test("turns a broken stdin pipe (EPIPE) during RPC write into exited unexpectedly", async () => {
+    const root = makeTempDir();
+    writePlugin(
+      root,
+      "sub-epipe",
+      {
+        command: ["bun", "server.mjs"],
+        id: "sub-epipe",
+        name: "Sub Epipe",
+        timeoutMs: 2000,
+      },
+      "server.mjs",
+      `
+import { closeSync } from "node:fs";
+import { createInterface } from "node:readline";
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+for await (const line of rl) {
+  const req = JSON.parse(line);
+  if (req.method === "initialize") {
+    // Close OS stdin fd before replying so the next RPC write hits EPIPE before proc.exited fires.
+    rl.close();
+    closeSync(0);
+    console.log(JSON.stringify({
+      id: req.id,
+      jsonrpc: "2.0",
+      result: {
+        id: "sub-epipe",
+        name: "Sub Epipe",
+        payments: {
+          integration: {
+            privacy: "Local EPIPE test.",
+            requirements: [],
+            value: { ask: "Spent?", answer: "0." },
+          },
+        },
+      },
+    }));
+    setTimeout(() => process.exit(0), 5000);
+    break;
+  }
+}
+`
+    );
+
+    expect(await loadPlugins(root)).toEqual({
+      loaded: ["sub-epipe"],
+      skipped: [],
+    });
+    await expect(payments()?.readSync()).rejects.toThrow(/exited unexpectedly/);
   });
 });

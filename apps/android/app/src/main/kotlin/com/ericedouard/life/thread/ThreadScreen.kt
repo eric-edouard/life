@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
@@ -48,9 +49,11 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -98,6 +101,7 @@ import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
@@ -123,19 +127,24 @@ import kotlinx.coroutines.flow.filterNotNull
 @Composable
 fun ThreadScreen(app: App, padding: PaddingValues) {
     val model = app.thread
+    val localRemainders by app.store.answers.localRemainders.collectAsStateWithLifecycle()
     val pending by app.store.presses.pending.collectAsStateWithLifecycle()
-    val allLines = remember(model.timeline.lines, pending) {
-        val visible = model.timeline.lines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
+    val baseLines = remember(model.timeline.lines, localRemainders, model.page) {
+        if (localRemainders.isEmpty()) model.timeline.lines
+        else model.timelineWith(localRemainders).lines
+    }
+    val allLines = remember(baseLines, pending) {
+        val visible = baseLines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
         val waiting = pending.map { it.id }.toSet()
-        val lines = if (waiting.isEmpty()) model.timeline.lines else model.timeline.lines.map { line ->
-            if (line is Line.Turn && line.response?.pressId in waiting) line.copy(isPendingPress = true) else line
+        val lines = if (waiting.isEmpty()) baseLines else baseLines.map { line ->
+            if (line is Line.Turn && line.entry.pressId in waiting) line.copy(isPendingPress = true) else line
         }
         lines + pending.filterNot { it.id in visible }.map { press ->
             val entry = ThreadEntry(
                 id = "press-${press.id}", at = java.time.Instant.ofEpochMilli(press.at),
                 phase = ThreadEntry.Phase.Sending, pressId = press.id,
             )
-            Line.Turn(entry, origin = null, response = entry, day = null, isPendingPress = true)
+            Line.Turn(entry, origin = null, day = null, isPendingPress = true)
         }
     }
     val entryLoadState = threadEntryLoadState(app.entryToShow, allLines, model.pagesRead)
@@ -152,7 +161,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    if (allLines.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
+    val queuedAsks = model.queuedAsks
+    if (allLines.isEmpty() && queuedAsks.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
 
     val queued by model.answers.queued.collectAsStateWithLifecycle()
     val states by model.answers.states.collectAsStateWithLifecycle()
@@ -191,8 +201,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    if (lines.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
+    if (lines.isEmpty() && queuedAsks.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
     val currentVisibleLines by rememberUpdatedState(lines)
+    val currentQueuedCount by rememberUpdatedState(queuedAsks.size)
 
     val design = LocalDesign.current
     val focus = LocalFocusManager.current
@@ -214,7 +225,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val isAtTop by remember(list) { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     val headerOffset = threadHeaderOffset(hasPeopleRow)
     // Header rows before `lines[0]`: day mark, plus optional `PeopleRow`.
-    val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow))
+    val last by rememberUpdatedState(threadBottomIndex(lines.size, hasPeopleRow, queuedAsks.size))
     val rowOffset by rememberUpdatedState(headerOffset)
     DisposableEffect(model, list) {
         val read = {
@@ -227,21 +238,30 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         model.rowsInView = read
         onDispose { if (model.rowsInView === read) model.rowsInView = { emptyList() } }
     }
-    val keepBottom = remember(list) {
-        { if (scroll.keepsBottom && !list.isScrollInProgress && list.isAtBottom) list.requestScrollToItem(last, PAST_ITS_END) }
-    }
+    val room = remember { mutableIntStateOf(0) }
+    var widthEpoch by remember { mutableIntStateOf(0) }
+    val lastWidth = remember { intArrayOf(0) }
+    val density = LocalDensity.current
+    val viewportBarsPx = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding()).roundToPx() }
+    val answerRoom = remember(widthEpoch, density.fontScale) { AnswerRoomTracker() }
+    val currentAnswerRoom by rememberUpdatedState(answerRoom)
+    val keepBottom = rememberKeepBottom(
+        list = list,
+        lastIndex = last,
+        viewportHeightPx = { room.intValue - viewportBarsPx },
+        keepsBottom = scroll.keepsBottom,
+        wasAtBottom = scroll.isAtBottom,
+    )
     // At the very top nothing above holds his place: the row he had there keeps it as older ones come in over it.
-    val oldest = lines.first().key
+    val oldest = lines.firstOrNull()?.key
     val drawnOldest = remember(list) { arrayOf(oldest) }
     SideEffect {
         val before = drawnOldest[0]
         drawnOldest[0] = oldest
         val top = list.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 && list.firstVisibleItemIndex == 0 }
-        val now = if (before == oldest || top == null) -1 else lines.indexOfFirst { it.key == before }
+        val now = if (before == null || before == oldest || top == null) -1 else lines.indexOfFirst { it.key == before }
         if (now > 0) list.requestScrollToItem(threadListIndex(now, hasPeopleRow), list.firstVisibleItemScrollOffset - top!!.size)
     }
-    // The keyboard, a new row, another text size: all of them draw this again.
-    SideEffect(keepBottom)
 
     val hand = remember(list, focus, keyboard) {
         object : NestedScrollConnection {
@@ -254,7 +274,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                scroll = scroll.seen(list.isAtBottom).let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
+                val holds = model.isWorking && currentAnswerRoom.hasRoom
+                scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = holds)
+                    .let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
                 return Offset.Zero
             }
         }
@@ -262,7 +284,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     LaunchedEffect(list) {
         // Before its first layout the list knows nothing of where it stands.
         snapshotFlow { if (list.layoutInfo.visibleItemsInfo.isEmpty()) null else list.isScrollInProgress to list.isAtBottom }.filterNotNull().collect { (isMoving, isAtBottom) ->
-            scroll = scroll.seen(isAtBottom).let { if (isMoving) it else it.rested() }
+            val holds = model.isWorking && currentAnswerRoom.hasRoom
+            scroll = scroll.seen(isAtBottom, holdsAnswerRoom = holds).let { if (isMoving) it else it.rested() }
             model.isAtRest = isAtBottom && !isMoving
         }
     }
@@ -280,39 +303,37 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 ||
                 openVoiceRefs(model.page?.cards.orEmpty(), liveQueuedRefs).isNotEmpty()
             val index = when (val to = jump.target) {
-                Jump.Target.Bottom -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
-                is Jump.Target.Pin -> {
-                    val pinnedRow = pinRowFor(to.row, to.isAdding, scroll.mode)
-                    currentLines.indexOfLast { it.key == pinnedRow }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
-                }
+                Jump.Target.Bottom, Jump.Target.Sent -> threadBottomIndex(currentLines.size, currentHasPeopleRow, currentQueuedCount)
                 is Jump.Target.Row -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
             }
             if (index < threadHeaderOffset(currentHasPeopleRow)) return@collectLatest
-            scroll = scroll.jumped(jump.target)
+            scroll = scroll.jumped(jump.target, holdsAnswerRoom = model.isWorking && currentAnswerRoom.hasRoom)
             // The rows that came with it are laid out first.
             withFrameNanos {}
             list.animateScrollToItem(index)
-            if (jump.target == Jump.Target.Bottom) list.animateScrollBy(list.belowPx.toFloat())
+            if (jump.target == Jump.Target.Bottom || jump.target == Jump.Target.Sent) list.animateScrollBy(list.belowPx.toFloat())
         }
     }
-    val room = remember { mutableIntStateOf(0) }
-    val density = LocalDensity.current
     // What Life said since he last read, and where it starts against what he sees.
     val readThrough = model.readThrough
     val unread = remember(lines, readThrough) { readThrough?.let { ThreadUnread.of(lines, it) } }
     val lifeLastSpokeAt = remember(lines) { ThreadUnread.lifeLastSpokeAt(lines) }
     val unreadIndex = unread?.let { threadListIndex(it.index, hasPeopleRow) }
+    val unreadQuestionHeightPx = remember(unread?.first) { mutableIntStateOf(0) }
+    val speakerGapPx = with(density) { design[DesignBasic.SpeakerGap].dp.roundToPx() }
     val slack = with(density) { 48.dp.roundToPx() }
-    val unreadStart by remember(list, unreadIndex) {
+    val unreadStart by remember(list, unreadIndex, unread, speakerGapPx) {
         derivedStateOf {
             val drawn = list.layoutInfo.visibleItemsInfo
             val row = drawn.firstOrNull { it.index == unreadIndex }
+            val unreadLine = unread?.let { lines.getOrNull(it.index) }
+            val answerOffset = if (unreadLine is Line.Turn && unreadLine.hasQuestion && unreadQuestionHeightPx.intValue > 0) {
+                unreadQuestionHeightPx.intValue + speakerGapPx
+            } else 0
             when {
                 unreadIndex == null || drawn.isEmpty() -> UnreadStart.Elsewhere
                 row == null -> if (unreadIndex < drawn.first().index) UnreadStart.Above else UnreadStart.Elsewhere
-                row.offset < -slack -> UnreadStart.Above
-                row.offset < list.layoutInfo.run { viewportEndOffset - afterContentPadding } -> UnreadStart.OnScreen
-                else -> UnreadStart.Elsewhere
+                else -> unreadStartOf(row.offset, answerOffset, list.layoutInfo.run { viewportEndOffset - afterContentPadding }, slack)
             }
         }
     }
@@ -338,10 +359,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         delay(600)
         model.hasRead(lifeLastSpokeAt)
     }
-    val bars = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding() + EDGE * 2).roundToPx() }
+    val edgePx = with(density) { EDGE.roundToPx() }
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
-    val pinned = scroll.pinned(lines.last().key, isAdding = model.isWorking)
+    val lastOwnerIndex = remember(lines) { lines.indexOfLast { it is Line.Turn && it.hasQuestion } }
+    val headerRoom = if ((lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.entry?.about != null) ThreadAnswerRoom.REPLY_HEADER_ROOM_DP else 0f
+    val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + headerRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
@@ -384,7 +407,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     LaunchedEffect(app.thread.pagesRead) { app.store.agents.refreshWork() }
     val agentWork = app.store.agents.work
     Box(
-        Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
+        Modifier.fillMaxSize().onSizeChanged {
+            room.intValue = it.height
+            if (it.width > 0) {
+                if (lastWidth[0] != 0 && lastWidth[0] != it.width) widthEpoch++
+                lastWidth[0] = it.width
+            }
+        }
             // A tap beside the rows puts the keyboard away.
             .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
         contentAlignment = Alignment.BottomCenter,
@@ -393,7 +422,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         val clock = hisClock()
         val nowInstant = remember(lines.size, queuedRefs) { Instant.now() }
         val columnWidthDp = (READING_WIDTH - gutter * 2).value.toDouble()
-        val availableHeightDp = if (room.intValue > 0) (room.intValue - bars).coerceAtLeast(240) / density.density.toDouble() else 640.0
+        val availableHeightDp = if (room.intValue > 0) (room.intValue - viewportBarsPx - edgePx * 2).coerceAtLeast(240) / density.density.toDouble() else 640.0
         val requestSpace = remember(availableHeightDp, columnWidthDp, density.fontScale) {
             ThreadRequestSpace(
                 availableHeight = availableHeightDp,
@@ -401,12 +430,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 textScale = density.fontScale.toDouble(),
             )
         }
-        val volumePlan = remember(lines, model.page, queuedRefs, gone, requestSpace) {
-            val currentPage = model.page
+        val volumePlan = remember(lines, model.page, localRemainders, queuedRefs, gone, requestSpace) {
+            val currentPage = model.page?.withLocalRemainders(localRemainders)
             val lookup: (String) -> RequestThreadItem? = { ref -> currentPage?.card(ref) }
             ThreadRequestVolume.standalonePlan(
                 lines = lines,
-                latestRef = { ref -> currentPage?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref },
+                latestRef = { ref -> currentPage?.latestRef(ref) ?: ref },
                 ask = lookup,
                 isWithdrawn = { ref -> lookup(ref)?.closed?.withdrawn != null },
                 isQueued = { ref -> ref in queuedRefs },
@@ -414,6 +443,24 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 space = requestSpace,
             )
         }
+        val lastOwnerKey = remember(lines, lastOwnerIndex) { lines.getOrNull(lastOwnerIndex)?.key }
+        val lastRowKey = remember(lines, queuedAsks) {
+            queuedAsks.lastOrNull()?.let { "queued:${it.id}" } ?: lines.lastOrNull()?.key
+        }
+        val trackedKeys = remember(lines, queuedAsks, lastOwnerIndex) {
+            if (lastOwnerIndex < 0) emptyList()
+            else buildList {
+                val total = lines.size + queuedAsks.size
+                for (i in lastOwnerIndex until (total - 1)) {
+                    add(if (i < lines.size) lines[i].key else "queued:${queuedAsks[i - lines.size].id}")
+                }
+            }
+        }
+        answerRoom.syncActive(lastOwnerKey, trackedKeys)
+        fun roomModifier(key: String) = answerRoom.rowModifier(
+            key = key, ownerKey = lastOwnerKey, lastKey = lastRowKey, trackedKeys = trackedKeys,
+            viewportHeight = { room.intValue - viewportBarsPx }, sentEndInset = { sentEndInsetPx }, bottomEdge = edgePx,
+        )
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
@@ -422,7 +469,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            item(key = "top") { lines.first().day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
+            item(key = "top") { lines.firstOrNull()?.day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) } }
             if (hasPeopleRow) {
                 item(key = "people-walk") {
                     Column(
@@ -440,11 +487,11 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
             itemsIndexed(lines, key = { _, line -> line.key }, contentType = { _, line -> line is Line.Turn }) { index, line ->
                 val below = lines.getOrNull(index + 1)
+                if (line.key == lastRowKey) SideEffect(keepBottom)
                 Column(
                     Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth()
                         .animateItem()
-                        // His words just sent reach the top of the screen: their turn is never shorter than it.
-                        .then(if (line.key == pinned) Modifier.atLeast { room.intValue - bars } else Modifier),
+                        .then(roomModifier(line.key)),
                 ) {
                     when (line) {
                         is Line.Turn -> {
@@ -462,6 +509,14 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                 voiceBatcher.candidate(currentVoicePairing, turnRef.jobId, turnRef.turnIndex)
                             } else null
                             val timelineIndex = timelineIndexByKey[line.key] ?: -1
+                            val isLastOwner = index == lastOwnerIndex
+                            val isFirstUnread = unread?.index == index
+                            val onQuestionHeight: ((Int) -> Unit)? = if (isLastOwner || isFirstUnread) {
+                                { h ->
+                                    if (isLastOwner) answerRoom.recordOwnerBubbleHeight(line.key, h)
+                                    if (isFirstUnread) unreadQuestionHeightPx.intValue = h
+                                }
+                            } else null
                             Turn(
                                 line, app,
                                 isLatest = line.key == lastAsk,
@@ -479,6 +534,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                                         }
                                     }
                                 },
+                                onQuestionHeight = onQuestionHeight,
                                 drawn = keepBottom,
                             )
                         }
@@ -534,6 +590,26 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                         below.day?.let { DayMark(it, Modifier.padding(bottom = turnGap)) }
                     }
                 }
+            }
+            itemsIndexed(queuedAsks, key = { _, it -> "queued:${it.id}" }) { _, queuedAsk ->
+                val rowKey = "queued:${queuedAsk.id}"
+                if (rowKey == lastRowKey) SideEffect(keepBottom)
+                QueuedAskRow(
+                    queued = queuedAsk,
+                    sendNow = { model.sendQueuedAskNow(queuedAsk.id) },
+                    edit = {
+                        val item = model.takeQueuedAskForEdit(queuedAsk.id) ?: return@QueuedAskRow
+                        app.draft("").setTextAndPlaceCursorAtEnd(item.words)
+                        app.wantsField = true
+                    },
+                    cancel = { model.cancelQueuedAsk(queuedAsk.id) },
+                    modifier = Modifier
+                        .widthIn(max = READING_WIDTH - gutter * 2)
+                        .fillMaxWidth()
+                        .animateItem()
+                        .then(roomModifier(rowKey))
+                        .padding(top = turnGap),
+                )
             }
         }
         if (entryLoadState == EntryLoadState.Loading) {
@@ -621,9 +697,85 @@ internal fun threadHeaderOffset(hasPeopleRow: Boolean): Int = if (hasPeopleRow) 
 /** LazyColumn item index for `lines[rowIndex]`. */
 internal fun threadListIndex(rowIndex: Int, hasPeopleRow: Boolean): Int = rowIndex + threadHeaderOffset(hasPeopleRow)
 
-/** LazyColumn item index for the last line in `lines`. */
-internal fun threadBottomIndex(lineCount: Int, hasPeopleRow: Boolean): Int =
-    (lineCount - 1).coerceAtLeast(0) + threadHeaderOffset(hasPeopleRow)
+/** LazyColumn item index for the last line in `lines` (plus any queued follow-up rows). */
+internal fun threadBottomIndex(lineCount: Int, hasPeopleRow: Boolean, queuedCount: Int = 0): Int =
+    (lineCount + queuedCount - 1).coerceAtLeast(0) + threadHeaderOffset(hasPeopleRow)
+
+/** A queued ask waiting for the active turn to finish: dimmed owner bubble with inline Send now, Edit and Cancel. */
+@Composable
+private fun QueuedAskRow(
+    queued: QueuedAsk,
+    sendNow: () -> Unit,
+    edit: () -> Unit,
+    cancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val brand = Brand.current
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (queued.words.isNotEmpty() || queued.files.isNotEmpty()) {
+            val shown = queued.words.ifEmpty {
+                if (queued.files.size == 1) "1 attachment" else "${queued.files.size} attachments"
+            }
+            Box(
+                Modifier
+                    .alpha(0.6f)
+                    .clip(RoundedCornerShape(Brand.panel))
+                    .background(brand.card)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                BasicText(shown, style = body(brand.ink))
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText("Queued", style = small(brand.muted))
+            Row(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClick = sendNow)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_send), contentDescription = null, modifier = Modifier.size(14.dp), tint = brand.ink)
+                BasicText("Send now", style = small(brand.ink))
+            }
+            Row(
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClick = edit)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_pencil), contentDescription = null, modifier = Modifier.size(14.dp), tint = brand.muted)
+                BasicText("Edit", style = small(brand.muted))
+            }
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Cancel queued message", onClick = cancel),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = "Cancel queued message",
+                    modifier = Modifier.size(15.dp),
+                    tint = brand.muted,
+                )
+            }
+        }
+    }
+}
 
 /** Tells TalkBack that an answer ended: its words come in unsaid, and the line of what Life does only goes away. */
 @Composable
@@ -660,13 +812,10 @@ private fun Stale(why: String, modifier: Modifier, tryAgain: () -> Unit) =
 private fun gapBetween(above: Line, line: Line, model: ThreadModel) = remember(line, above) {
     derivedStateOf {
         val isAlone = above is Line.Turn && line is Line.Turn && line.day == null && line.hasQuestion &&
-            !above.showsLife(above.response?.let { model.live[it.id] }, above.response != null && model.working?.id == above.response.id)
+            !above.showsLife(model.live[above.entry.id], model.working?.id == above.entry.id)
         if (isAlone) 12.dp else null
     }
 }.value ?: LocalDesign.current[DesignBasic.TurnGap].dp
-
-/** Where the oldest unread words start, against what he sees. */
-private enum class UnreadStart { Above, OnScreen, Elsewhere }
 
 /** More than a screen above the newest words. */
 private val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding }
@@ -753,28 +902,161 @@ private val LazyListLayoutInfo.belowPx: Int
     }
 
 /** Near enough: a last line half out of sight is still the bottom. Nothing laid out yet is too. */
-private val LazyListState.isAtBottom: Boolean
+internal val LazyListState.isAtBottom: Boolean
     get() = layoutInfo.run { (visibleItemsInfo.isEmpty() || visibleItemsInfo.last().index == totalItemsCount - 1) && belowPx <= NEAR_PX }
 
-/** Not shorter than `height` says, read as it is laid out: the keyboard moves it without drawing the row again. */
-private fun Modifier.atLeast(height: () -> Int) = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints.copy(minHeight = height().coerceIn(constraints.minHeight, constraints.maxHeight)))
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+/** Shared bottom-keeper for `ThreadScreen` and `PluginChatScreen`: anchors to bottom when [keepsBottom] is true OR
+ * when the viewport shrinks (keyboard / composer) while [wasAtBottom] is true — never following content growth while
+ * reading (#2, #3, #6, #7). */
+@Composable
+internal fun rememberKeepBottom(
+    list: LazyListState,
+    lastIndex: Int,
+    viewportHeightPx: () -> Int,
+    keepsBottom: Boolean,
+    wasAtBottom: Boolean,
+): () -> Unit {
+    val last by rememberUpdatedState(lastIndex)
+    val anchored by rememberUpdatedState(keepsBottom)
+    val atBottom by rememberUpdatedState(wasAtBottom)
+    val readViewport by rememberUpdatedState(viewportHeightPx)
+    val keep = remember(list) {
+        { if (anchored && !list.isScrollInProgress && list.isAtBottom) list.requestScrollToItem(last, PAST_ITS_END) }
+    }
+    LaunchedEffect(list) {
+        var prevViewport = 0
+        var prevAtBottom = true
+        snapshotFlow { readViewport() to atBottom }.collect { (vp, bottom) ->
+            if (prevViewport > 0 && vp in 1..<prevViewport && prevAtBottom && !list.isScrollInProgress) {
+                list.requestScrollToItem(last, PAST_ITS_END)
+            } else {
+                prevAtBottom = bottom
+            }
+            prevViewport = vp
+        }
+    }
+    SideEffect(keep)
+    return keep
 }
+
+/** Keyed height tracker for answer room: unmeasured rows between owner and last yield zero room, and the last row
+ * remeasures only when a tracked row in that range changes height (never on scroll). */
+internal class AnswerRoomTracker {
+    private var ownerBubbleKey: String? = null
+    private var ownerBubbleHeightPx: Int = 0
+    private var activeOwnerKey: String? = null
+    private var activeTrackedKeys: Set<String> = emptySet()
+    private val rowHeights = HashMap<String, Int>()
+    var version by mutableIntStateOf(0)
+        private set
+    var hasRoom: Boolean = false
+
+    fun syncActive(ownerKey: String?, trackedKeys: List<String>) {
+        activeOwnerKey = ownerKey
+        activeTrackedKeys = if (trackedKeys.isEmpty()) emptySet() else trackedKeys.toHashSet()
+    }
+
+    fun recordOwnerBubbleHeight(key: String, height: Int) {
+        if (ownerBubbleKey != key || ownerBubbleHeightPx != height) {
+            ownerBubbleKey = key
+            ownerBubbleHeightPx = height
+            if (key == activeOwnerKey && activeTrackedKeys.isNotEmpty()) {
+                Snapshot.withMutableSnapshot { version++ }
+            }
+        }
+    }
+
+    fun recordRowHeight(key: String, height: Int) {
+        if (rowHeights[key] != height) {
+            rowHeights[key] = height
+            if (key in activeTrackedKeys) {
+                Snapshot.withMutableSnapshot { version++ }
+            }
+        }
+    }
+
+    fun ownerBubbleHeight(ownerKey: String): Int? =
+        if (ownerBubbleKey == ownerKey && ownerBubbleHeightPx > 0) ownerBubbleHeightPx else null
+
+    /** Total measured height between the bottom of the owner bubble at [ownerKey] and the top of the last row.
+     * Returns `null` if the owner bubble or any row in [trackedKeys] is unmeasured (no phantom room). */
+    fun belowBubbleBeforeLast(ownerKey: String, trackedKeys: List<String>): Int? {
+        val bubbleH = ownerBubbleHeight(ownerKey) ?: return null
+        if (trackedKeys.isEmpty()) return 0
+        var total = 0
+        for (key in trackedKeys) {
+            val h = rowHeights[key] ?: return null
+            total += if (key == ownerKey) (h - bubbleH).coerceAtLeast(0) else h
+        }
+        return total
+    }
+
+    /** Shared modifier for both `ThreadScreen` and `PluginChatScreen`. Called inside each `LazyColumn` item's own
+     * scope so only the trailing item observes [version] when rows sit between owner and last (never on scroll). */
+    fun rowModifier(
+        key: String,
+        ownerKey: String?,
+        lastKey: String?,
+        trackedKeys: List<String>,
+        viewportHeight: () -> Int,
+        sentEndInset: () -> Int,
+        bottomEdge: Int,
+        gapAfter: Int = 0,
+    ): Modifier = when {
+        ownerKey == null || lastKey == null -> Modifier
+        key == lastKey -> {
+            val v = if (trackedKeys.isNotEmpty()) version else 0
+            Modifier.layout { measurable, constraints ->
+                @Suppress("UNUSED_EXPRESSION")
+                v
+                val placeable = measurable.measure(constraints)
+                val vp = viewportHeight()
+                val before = if (vp > 0) belowBubbleBeforeLast(ownerKey, trackedKeys) else null
+                val finalHeight = if (before == null) {
+                    hasRoom = false
+                    placeable.height
+                } else {
+                    val bubbleH = ownerBubbleHeight(ownerKey) ?: 0
+                    val belowInLast = if (trackedKeys.isEmpty()) (placeable.height - bubbleH).coerceAtLeast(0) else placeable.height
+                    val h = ThreadAnswerRoom.itemHeight(
+                        naturalItemHeight = placeable.height,
+                        belowBubbleInLastItem = belowInLast,
+                        belowBubbleBeforeLast = before,
+                        viewportHeight = vp,
+                        sentEndInset = sentEndInset(),
+                        bottomEdge = bottomEdge,
+                    )
+                    hasRoom = h > placeable.height
+                    h
+                }
+                layout(placeable.width, finalHeight.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+                    placeable.place(0, 0)
+                }
+            }
+        }
+        key in trackedKeys -> Modifier.reportHeight { h -> recordRowHeight(key, h + gapAfter) }
+        else -> Modifier
+    }
+}
+
+internal fun Modifier.reportHeight(onHeight: ((Int) -> Unit)?): Modifier =
+    if (onHeight == null) this else layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        onHeight(placeable.height)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
 
 private val SCROLL_SAVER = Saver<ThreadScrollState, List<String>>(
     save = { state ->
-        when (val mode = state.mode) {
+        when (state.mode) {
             ThreadScrollState.Mode.Bottom -> listOf("bottom")
             ThreadScrollState.Mode.Reading -> listOf("reading")
-            is ThreadScrollState.Mode.Pinned -> listOf("pinned", mode.row)
         }
     },
     restore = { kept ->
         ThreadScrollState(
             when (kept[0]) {
                 "reading" -> ThreadScrollState.Mode.Reading
-                "pinned" -> ThreadScrollState.Mode.Pinned(kept[1])
                 else -> ThreadScrollState.Mode.Bottom
             },
         )

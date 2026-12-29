@@ -13,6 +13,7 @@ final class LifeActivityHost {
 
     var onEvent: [(Event) -> Void] = []
     var sendToken: (@MainActor (String, UUID?) async -> Void)?
+    var clearTokens: (@MainActor () async -> Void)?
     var showing: UUID? { nil }
     var live: [LifeActivityState] { [] }
 

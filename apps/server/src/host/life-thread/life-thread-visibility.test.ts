@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { SOUNDLESS_ENTRIES_CURSOR } from "../../agent-service-reads/soundless-entries";
+import { threadPushIdOf } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
 import {
   AGENT_SERVICE_PROMPT_SUGGESTION,
@@ -24,7 +25,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import * as peopleMod from "../../memory/people/read-people";
 import { CHAT_MARKS, changeLocalChatState } from "../messaging/chat-marks";
 import * as openRequestsMod from "../open-requests/open-requests";
-import { readLifeConversation } from "./life-thread";
+import { readLifeConversation, threadEntriesHolding } from "./life-thread";
 
 // Made-up asks, answers and cards throughout.
 
@@ -241,6 +242,32 @@ it("answer-names-a-hidden-person: someone he hid never links, even while he show
   });
 });
 
+it("voice-provider-hidden: his own ask about someone he hid shows in his chat and never goes to a voice provider", async () => {
+  const at = new Date(clock().getTime() - 60_000).toISOString();
+  const add = (id: number, words: string, refs: string[]) =>
+    db.run(
+      "insert into thread_entry (id, asked_at, words, answer, answered_at, refs) values (?, ?, ?, 'Done.', ?, ?)",
+      [id, at, words, at, JSON.stringify(refs)]
+    );
+  add(1, "What did she say?", ["person:test-ana"]);
+  add(2, "Is it raining?", []);
+  await changeLocalChatState(
+    { hiddenInLife: true, person: "person:test-ana" },
+    { clientId: "phone" },
+    undefined,
+    (r) => r
+  );
+  restorers.push(() => rmSync(CHAT_MARKS, { force: true }));
+  const idsOf = async (o: Parameters<typeof readLifeConversation>[0]) => {
+    const page = await readLifeConversation(o);
+    return "items" in page
+      ? page.items.flatMap((i) => (i.kind === "entry" ? [i.id] : []))
+      : [];
+  };
+  expect(await idsOf({})).toEqual([1, 2]);
+  expect(await idsOf({ isForProvider: true })).toEqual([2]);
+});
+
 it("an agent's open card and Life's own open question wait side by side, each there once", async () => {
   // This card is really open: the stub of every other test here says nothing waits.
   spyOn(openRequestsMod, "readOpenRequests").mockRestore();
@@ -281,7 +308,7 @@ it("an agent's open card and Life's own open question wait side by side, each th
   ).toEqual(["needs_you"]);
 });
 
-it("promptSuggestion is included only for the latest answered reply entry (steered turns included), bumps version, and hides on older pages or deletions", async () => {
+it("promptSuggestion is included only for the latest answered entry, bumps version, and hides on older pages or deletions", async () => {
   const now = clock().toISOString();
   db.run(
     "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (1, ?, 'Check flights', 'Found 2 flights.', ?, 10)",
@@ -306,14 +333,18 @@ it("promptSuggestion is included only for the latest answered reply entry (steer
   });
   expect(withSuggestion.version).not.toBe(before.version);
 
-  // A steered follow-up shares turn_id = 10 (replyEntry = 1) and still gets entry 1's suggestion.
+  // It is offered under his newest message of the turn, the one it was made for.
   db.run(
     "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (2, ?, 'Non-stop only', '', ?, 10)",
     [now, now]
   );
+  writePrivate(
+    AGENT_SERVICE_PROMPT_SUGGESTION,
+    JSON.stringify({ entry: 2, text: "Book the morning one" })
+  );
   const steered = await readLifeConversation({ isHisPhone: true });
   expect(steered).toMatchObject({
-    promptSuggestion: { entry: 1, text: "Book the morning one" },
+    promptSuggestion: { entry: 2, text: "Book the morning one" },
   });
 
   // Older page never carries promptSuggestion.
@@ -335,4 +366,37 @@ it("promptSuggestion is included only for the latest answered reply entry (steer
     "promptSuggestion" in running ? running.promptSuggestion : undefined
   ).toBeUndefined();
   rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+});
+
+it("reply-header: his words on a matter say so on the page and by push, not once he hid it, and a deletion finds its title", async () => {
+  const matter = "matter_0000000000a1";
+  db.run(
+    "insert into thread_entry (id, asked_at, words, screen) values (1, ?, 'Ask Sam too', ?)",
+    [
+      new Date(clock().getTime() - 60_000).toISOString(),
+      JSON.stringify({ open: matter, tab: "thread", title: "Cabin trip" }),
+    ]
+  );
+  const about = { kind: "matter", line: "Matter", ref: matter };
+  const pushId = threadPushIdOf(1);
+  expect(await readLifeConversation()).toMatchObject({ items: [{ about }] });
+  expect(await readLifeConversation({ pushId })).toMatchObject({
+    items: [{ about }],
+  });
+  expect(
+    threadEntriesHolding((texts) => texts.includes("Cabin trip"))
+  ).toHaveLength(1);
+  await changeLocalChatState(
+    { hiddenInLife: true, matter },
+    { clientId: "phone" },
+    undefined,
+    (r) => r
+  );
+  restorers.push(() => rmSync(CHAT_MARKS, { force: true }));
+  for (const read of [
+    await readLifeConversation(),
+    await readLifeConversation({ pushId }),
+  ]) {
+    expect(JSON.stringify(read)).not.toContain("Cabin trip");
+  }
 });

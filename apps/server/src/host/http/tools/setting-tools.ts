@@ -209,6 +209,13 @@ export const CHANGE_SETTING = sharedWrite({
     if (changes.length === 0 && acceptsRetention === undefined) {
       throw notDone("name a setting in `changes`.");
     }
+    const hasPluginChange = changes.some((c) => c.key.startsWith("plugin."));
+    const isFromConnectedAssistant =
+      hasPluginChange &&
+      ((caller.askedVia.via === "connector" && !isOwnersApp(caller)) ||
+        (caller.askedVia.via === "session" &&
+          caller.can.word === "his" &&
+          caller.isAssistantWords?.(authorization.words) === true));
     const kept = await changeSettingOf(
       changes,
       authorization.words,
@@ -216,7 +223,8 @@ export const CHANGE_SETTING = sharedWrite({
       authorization.confirmed,
       undefined,
       acceptsRetention,
-      authorization.isPhoneTap
+      authorization.isPhoneTap,
+      isFromConnectedAssistant
     );
     // A setting set to the value it had changed nothing: no receipt for it.
     const moved = kept.filter((s) => s.changed);
@@ -251,7 +259,7 @@ export const SETTING_TOOLS = [READ_SETTINGS];
 export const OPEN_MAC_SETUP_STEP = sharedWrite({
   access: "reversible",
   agentTool: { fields: { said: z.string().min(1).max(2000) } },
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: z.object({
     said: z
       .string()

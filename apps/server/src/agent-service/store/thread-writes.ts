@@ -62,19 +62,27 @@ export const markFromNotification = (db: Database, id: number) =>
     "1",
   ]);
 
-/** What `isRequestClosed` and `requestSendHoldOf` read of `thread_entry` `id`: its closed and unconfirmed marks, wake and ask key. */
+/** Marks his request in `thread_entry` `id` as heard live through a voice plugin, so outgoing messages wait for his Send. */
+export const markLiveVoiceInput = (db: Database, id: number) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `thread_live_voice:${id}`,
+    "1",
+  ]);
+
+/** What `isRequestClosed` and `requestSendHoldOf` read of `thread_entry` `id`: its closed, unconfirmed and live-voice marks, wake and ask key. */
 export const requestCloseOf = (db: Database, id: number) =>
   db
     .query<
       {
         askKey: string | null;
+        isLiveVoice: number;
         isMarked: number;
         isPartlyUnconfirmed: number;
         wakeStart: string | null;
       },
       [number]
     >(
-      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked, unconfirmed.name is not null as isPartlyUnconfirmed from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id left join cursor unconfirmed on unconfirmed.name = 'thread_partly_unconfirmed:' || thread_entry.id where id = ?"
+      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked, unconfirmed.name is not null as isPartlyUnconfirmed, live_voice.name is not null as isLiveVoice from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id left join cursor unconfirmed on unconfirmed.name = 'thread_partly_unconfirmed:' || thread_entry.id left join cursor live_voice on live_voice.name = 'thread_live_voice:' || thread_entry.id where id = ?"
     )
     .get(id);
 
@@ -104,7 +112,9 @@ export function insertThreadEntryWithFiles(
   e: {
     askedAt: string;
     files?: readonly { id: string; name: string; type: string }[];
+    isFromConnectedAssistant?: boolean;
     isFromNotification?: boolean;
+    isLiveVoice?: boolean;
     isPartlyUnconfirmed?: boolean;
     key: string | null;
     /** The pendant press that opens it: its key is a hash his phone could not match. */
@@ -149,8 +159,17 @@ export function insertThreadEntryWithFiles(
   if (e.isPartlyUnconfirmed === true) {
     markPartlyUnconfirmed(db, id);
   }
+  if (e.isLiveVoice === true) {
+    markLiveVoiceInput(db, id);
+  }
   if (e.isFromNotification === true) {
     markFromNotification(db, id);
+  }
+  if (e.isFromConnectedAssistant === true) {
+    runWrite(db, "insert into cursor (name, value) values (?, ?)", [
+      `thread_assistant:${id}`,
+      "1",
+    ]);
   }
   for (const [position, f] of (e.files ?? []).entries()) {
     runWrite(
@@ -333,6 +352,33 @@ export function insertPeerEntry(
       );
     }
     return id;
+  });
+}
+
+/**
+ * Inserts what a voice answered him without asking Life (`kind` `voice_exchange`): `words` stays null, so no reader takes
+ * what he said for an ask, a consent or a quote; it is kept beside, as data. Once a `key`. What the voice said is a
+ * provider's text: its code fences go, so none of Life's own blocks (a question, a page) can come from it.
+ */
+export function insertVoiceExchangeEntry(
+  db: Database,
+  e: { at: string; heard: string; key: string; said: string }
+) {
+  const said = e.said.replaceAll(/[`~]{3,}/g, "").trim();
+  if (said === "") return;
+  writing(db, () => {
+    const added = runWrite(
+      db,
+      "insert or ignore into thread_entry (ask_key, asked_at, answer, answered_at, kind) values (?1, ?2, ?3, ?2, 'voice_exchange')",
+      [e.key, e.at, said]
+    );
+    if (added.changes > 0) {
+      runWrite(
+        db,
+        "insert or replace into cursor (name, value) values (?, ?)",
+        [`voice_exchange:${added.lastInsertRowid}`, e.heard]
+      );
+    }
   });
 }
 
@@ -615,6 +661,7 @@ export function blankThreadEntries(
       })();
       clearProgress.run(`thread_progress:${id}`);
       clearProgress.run(`peer_direct:${id}`);
+      clearProgress.run(`voice_exchange:${id}`);
       // `thread_speech_start` stays, like `wake_start`: without it a deleted follow-up reads as its wake cancelled.
       question.run(id);
       unowe.run(`work:${id}`);

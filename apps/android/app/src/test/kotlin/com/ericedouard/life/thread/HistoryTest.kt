@@ -155,7 +155,7 @@ class HistoryTest {
         assertNull(thread.jump)
         kit.page = { pageOf(asked(1, "Old", "a", """"spoken":{}"""), asked(2, "Hey Life", more = """"spoken":{}""")) }
         thread.refresh()
-        assertEquals(Jump.Target.Pin("entry-2"), thread.jump?.target)
+        assertEquals(Jump.Target.Sent, thread.jump?.target)
         thread.went(thread.jump!!)
         thread.refresh()
         assertNull(thread.jump)

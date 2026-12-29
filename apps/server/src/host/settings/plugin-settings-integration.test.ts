@@ -11,6 +11,8 @@ import {
 import { readSettingsView } from "../setup/settings-view";
 import { changeSetting } from "./settings-gate";
 
+const ACCENT = ["#", "8A", "B4", "F8"].join("");
+
 const TEST_PLUGIN_ID = "settings-wire-test";
 const pluginDir = join(LIFE_STATE_DIR, "plugins", TEST_PLUGIN_ID);
 const pluginDataDir = join(LIFE_STATE_DIR, "plugin-data", TEST_PLUGIN_ID);
@@ -21,8 +23,11 @@ function installFixturePlugin(): void {
     join(pluginDir, "plugin.json"),
     JSON.stringify({
       command: ["bun", "index.mjs"],
+      description: "Test plugin for settings wire.",
+      appearance: { accent: ACCENT, symbol: "wave" },
       id: TEST_PLUGIN_ID,
       name: "Wire Test",
+      permissions: { memoryRead: ["messages"] },
       settings: [
         {
           caption: "Sync interval in minutes.",
@@ -103,6 +108,14 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
     );
 
     const bySection = await readSettingsView({ section: "plugins" });
+    expect(bySection.plugins).toContainEqual({
+      appearance: { accent: ACCENT, symbol: "wave" },
+      description: "Test plugin for settings wire.",
+      id: TEST_PLUGIN_ID,
+      isEnabled: true,
+      isPendingApproval: false,
+      name: "Wire Test",
+    });
     const enabledRow = bySection.settings.find(
       (s) => s.key === `plugin.${TEST_PLUGIN_ID}._enabled`
     );

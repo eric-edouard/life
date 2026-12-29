@@ -11,11 +11,13 @@ import { off } from "../../../core/outputs";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
 import { BLOCKS } from "../../../wire/answer-blocks";
+import type { LiveVoiceExchange } from "../../../wire/live-voice";
 import type {
   MainSessionAnswer,
   MainSessionLine,
 } from "../../../wire/main-session-wire";
 import {
+  ASSISTANT_ASK_HEADER,
   IN_APP_HEADER,
   isAskOf,
   MainSessionAsk,
@@ -25,11 +27,13 @@ import { readAgentWork } from "../../agents/agent-work";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,
+  startOnOwnerAsk,
   WAIT_MS,
 } from "../../agents/change-registered-agent";
 import { readRegisteredAgents } from "../../agents/registered-agents";
 import {
   AGENT_TOOL_PORT,
+  LIVE_VOICE_EXCHANGE_PATH,
   MAIN_SESSION_PATH,
 } from "../../connector/connector-http";
 import { localKey } from "../../connector/local-key";
@@ -56,6 +60,22 @@ const error = (
   code?: "agent_service_off" | "agent_service_unreachable"
 ): MainSessionAnswer => ({ kind: "error", what, ...(code && { code }) });
 
+/** Leaves what a voice answered him by itself in his chat, through the agent service, the one writer of its store. */
+export async function keepVoiceExchange(
+  exchange: LiveVoiceExchange,
+  url = `http://127.0.0.1:${AGENT_TOOL_PORT}${LIVE_VOICE_EXCHANGE_PATH}`
+): Promise<void> {
+  const res = await fetch(url, {
+    body: JSON.stringify(exchange),
+    headers: { authorization: `Bearer ${localKey()}` },
+    method: "POST",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) {
+    throw notDone(`the agent service refused: ${res.status}`);
+  }
+}
+
 /**
  * Hands `ask` to the agent service at `url`: with words or files (each uploaded first, `POST /files`), each line it streams goes to `report` and its answer is returned; with
  * none, his Stop, his reaction or his presence (`{done, why}`). An agent service that is off, can't be reached, or ends with no
@@ -66,7 +86,8 @@ export async function askLifeMainSession(
   report: (line: MainSessionLine) => void,
   url = MAIN_SESSION_URL,
   left?: AbortSignal,
-  isInApp = false
+  isInApp = false,
+  isFromConnectedAssistant = false
 ) {
   const why = off("agentService");
   if (why !== undefined) {
@@ -82,6 +103,7 @@ export async function askLifeMainSession(
       headers: {
         authorization: `Bearer ${localKey()}`,
         ...(isInApp ? { [IN_APP_HEADER]: "1" } : {}),
+        ...(isFromConnectedAssistant ? { [ASSISTANT_ASK_HEADER]: "1" } : {}),
       },
       method: "POST",
       // His phone going ends the relay, never the turn: the agent service then notifies him of the answer.
@@ -151,13 +173,16 @@ const BLOCK_KINDS = Object.keys(BLOCKS)
  */
 export const CHANGE_REGISTERED_AGENT = sharedWrite({
   access: "write",
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: RegisteredAgentChange,
   isHisOnly: true,
   name: "change_registered_agent",
   run: async ({ said, ...change }, caller) => {
     if (caller.agent !== undefined && change.agent === caller.agent) {
-      throw notDone("the main session never changes itself.");
+      throw notDone("an agent never changes itself.");
+    }
+    if (caller.can.word === "agent" && caller.isMainSession(change.agent)) {
+      throw notDone("only the owner changes the main session.");
     }
     const { context, ...keyed } = change;
     if (context !== undefined && change.action !== "start") {
@@ -172,32 +197,36 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
       change: keyed,
       words,
     });
-    const done = await changeRegisteredAgent(
-      { ...change, said: words },
-      caller,
-      WAIT_MS,
-      ref !== undefined ? { entry, ref, via: "ask-life" } : { via: "connector" }
-    );
-    if (["started", "done", "asked"].includes(done.state)) {
+    const startedBy = caller.can.word === "agent" ? caller.agent : undefined;
+    const done =
+      change.action === "start" && ref !== undefined && entry !== undefined
+        ? await startOnOwnerAsk(
+            { ...change, action: "start", said: words },
+            caller,
+            { entry, ref, startedBy }
+          )
+        : await changeRegisteredAgent(
+            { ...change, said: words },
+            caller,
+            WAIT_MS,
+            ref !== undefined
+              ? { entry, ref, startedBy, via: "ask-life" }
+              : { via: "connector" }
+          );
+    if (["started", "handed", "done", "asked"].includes(done.state)) {
       caller.acted({
         agent: caller.agentNameOf(done.agent),
         kind: "agent",
         told: words,
       });
     }
-    return entry !== undefined && done.state === "started"
-      ? {
-          ...done,
-          result:
-            "arrives in this conversation by itself, even after your reply",
-        }
-      : done;
+    return done;
   },
   says: [
     "Manage {{owner}}'s registered agents (Life's durable workers) on {{owner}}'s word: `start` one on a Matter (`step`) or a new one, {{owner}}'s words its brief; `stop`, `resume`, `rename`, `change_model`; `re_point` or `hand_over` work to another Matter, agent or runtime. A new task for an existing agent is {{owner}}'s ask passed on, not a new agent. Acts within seconds; returns what it did or why not.",
     [
       "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: a coding-capable one when its project has a repo, else the default; {{owner}}'s words, verbatim, reach the agent as its brief), or start a new agent (in `folder`, else a folder of its own), with `name`, `runtime`, `model`, `options` (its effort or speed), else the agent service's defaults, {{owner}}'s words its brief; `stop` or `resume` one; `re_point` it to another matter (`step`); `rename` it (`name`); `change_model`; `hand_over` (`step` with `agent`, the",
-      "matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told which agent or runtime it came from, with a link to the old session, and that its workspace beats what it was told, and the move's phase is then on `read_matter` or the agent's `switch`). Through the agent tool server, never on the main session itself. Recorded as {{owner}}'s ask of the agent service, which acts within seconds (Ask Life only: the same change twice in one ask is done once); returns what it did or why not.",
+      "matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told which agent or runtime it came from, with a link to the old session, and that its workspace beats what it was told, and the move's phase is then on `read_matter` or the agent's `switch`). Through the agent tool server, never on the main session itself. Recorded as {{owner}}'s ask of the agent service, which acts within seconds (Ask Life only: the same change twice in one ask is done once); returns what it did or why not. A start on {{owner}}'s ask is `handed` (assigned, not done): `next` says whether it is picked up now or waits, `result` where it goes, so there is nothing to poll.",
     ].join(" "),
   ],
 });
@@ -252,7 +281,8 @@ export const AGENT_TOOLS = [
   }),
   connectorTool({
     access: "reversible",
-    input: MainSessionAskFields.omit({ key: true }),
+    // `reading` comes only from the gateway's own live conversation.
+    input: MainSessionAskFields.omit({ key: true, reading: true }),
     isHisOnly: true,
     name: "ask_life",
     run: async (ask, call) => {
@@ -318,7 +348,8 @@ export const AGENT_TOOLS = [
         (line) => call.report({ ...line, step: line.kind }),
         MAIN_SESSION_URL,
         call.left,
-        call.isHisPhone === true && ask.siri !== true
+        call.isHisPhone === true && ask.siri !== true,
+        !isOwnersApp(call)
       );
       if (
         call.isHisPhone === true &&
@@ -335,8 +366,8 @@ export const AGENT_TOOLS = [
       [
         "Ask Life. {{owner}}'s paired phone alone may send `press` (id, at, turns by speaker), with a key and optional `screen` alone. {{owner}}'s `words` (as {{owner}} sent them, verbatim) to Life's main session, and `files`, the files {{owner}} attached (in {{owner}}'s order: each `id` as `POST /files` answered it, its `name` and `type`; with {{owner}}'s words or alone), with `screen`, the refs on {{owner}}'s screen (`tab`, `open`: the ref open, `visible`: up to 20 refs in view; never text), and `catalog`, the version of Life's blocks {{owner}}'s phone draws. With `words` only:",
         "`phoneChanges`, what changed on {{owner}}'s phone since {{owner}}'s last ask (`at`, `key`, `value`, from closed lists; data for the prompt, never {{owner}}'s words), and `wroteAt`, when {{owner}} wrote them (words sent late). With `words`, `matter` identifies the open matter; `wakeStart`, {{owner}}'s phone only, the start of the \"Hey Life\" wake whose live words {{owner}} sent by {{owner}}'s tap in its bubble (with optional `speechStart` carrying the captured audio start independently of wake identity, and `closed` true when that request ended because {{owner}} turned to something else: a message it asks for then waits for {{owner}}'s Send): asked once per wake (an error, its entry named, when that wake is already an entry), and the pendant’s asks of what {{owner}} said from that wake to {{owner}}'s tap then open none. That refusal’s error has `code` `wake_already_asked`. `fromNotification`, with words and a key: {{owner}} tapped an answer to Life’s question in a notification, so its ending is always pushed, and a question no longer open refuses it (`code` `question_closed`). With `words` and a key alone, `siri` true: Siri handed them over, {{owner}}'s ask like any, refused while {{owner}}'s `phone.siri` setting is off. An ask during a turn steers it unless the runtime refuses, in which case it waits.",
-        `Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\` (on acceptance, \`entry\` and, for a steer, \`replyEntry\` holding the shared answer); \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${BLOCK_KINDS}); \`reaction\` (\`with\`: Life's reaction to {{owner}}'s words). A \`step\` after words starts the words and blocks again. Returns its answer (JSON): \`reply\` (\`entry\`, its thread`,
-        "entry; `text`, its Markdown with its checked blocks fenced as ```life:<type>; `refs`, the `life:` refs it cites; `acts`, what it did, in order: `done`, `agent`, `requestForOwner`, `fix`, `setting` (`key`, `value`: a phone setting to set now); `reaction`) or `error` (`what`; {{owner}}'s words stay {{owner}}'s to send again). Without `words`: `stop` true stops the ask its tap's `life/answerKey` names (refused without one), or with `handed` (`{ entry, kind }`) stops that entry's handed work of that kind (`{ done, outcome, why }`); `react` (`entry`, `with`) puts {{owner}}'s reaction",
+        `Its progress notifications stream what it does as it goes, each a JSON line: \`thinking\` (on acceptance, \`entry\`); \`step\` (\`verb\`, \`what\`: what it does now); \`words\` (\`text\`, a chunk of its Markdown); \`block\` (\`type\`, \`block\`: one of Life's components, once checked: ${BLOCK_KINDS}); \`reaction\` (\`with\`: Life's reaction to {{owner}}'s words). A \`step\` after words starts the words and blocks again. Returns its answer (JSON): \`reply\` (\`entry\`, its thread`,
+        "entry, with `replyEntry`, the entry whose answer holds this one's when it has no words of its own; `text`, its Markdown with its checked blocks fenced as ```life:<type>; `refs`, the `life:` refs it cites; `acts`, what it did, in order: `done`, `agent`, `requestForOwner`, `fix`, `setting` (`key`, `value`: a phone setting to set now); `reaction`) or `error` (`what`; {{owner}}'s words stay {{owner}}'s to send again). Without `words`: `stop` true stops the ask its tap's `life/answerKey` names (refused without one), or with `handed` (`{ entry, kind }`) stops that entry's handed work of that kind (`{ done, outcome, why }`); `react` (`entry`, `with`) puts {{owner}}'s reaction",
         "on one of Life's entries (never {{owner}}'s word for an act, and it starts no turn); neither is {{owner}}'s presence on the screen, which warms the runtime without starting a turn (`{done, why}`), nor `opened`, {{owner}}'s phone only and alone: {{owner}} opened the app on the thread, so Life may put its first message there, at most one a day (`{done, spoke}`), nor `reminder`, {{owner}}'s phone or Mac app and alone: {{owner}}'s tap on one (`id`, `revision` and `ring` as its entry gives them, `answer` `done`, `later` with `at` or `minutes`, an hour without, `stop`, or on {{owner}}'s phone `undo` with the `answeredAt` it shows), safe to repeat (`{done, why, reminder}`, the reminder as it now stands), nor `ringing`, {{owner}}'s phone only and alone: whether it may show notifications (`isAllowed`), its `pushToken` and the rings it holds (`held`), answered `{plan, gone}`: the next rings it sets itself and the reminders {{owner}} deleted. The tap's `life/answerKey` makes a retry ask once. It acts on {{owner}}'s words when {{owner}} asks ({{owner}}'s agents, {{owner}}'s cards, a matter done, a correction); anything outward goes through a card {{owner}} taps, except a message {{owner}} explicitly asks it to send, which Life may send at once unless {{owner}} set Always ask before sending there.",
       ].join(" "),
     ],

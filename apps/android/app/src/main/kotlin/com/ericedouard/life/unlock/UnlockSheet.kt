@@ -152,7 +152,7 @@ data object UnlockPage : SettingsPlace {
                         )
                         if (state.canUnlockNow && !isOutOfReach) {
                             Pill(
-                                if (unlock.phase.isBusy) unlock.phase.caption ?: "Unlocking…" else "Unlock now",
+                                if (unlock.phase.isBusy) unlock.phase.caption ?: "Unlocking…" else "Unlock",
                                 primary = true,
                                 Modifier.inset.padding(vertical = 4.dp),
                             ) {

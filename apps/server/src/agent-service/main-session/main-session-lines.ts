@@ -252,6 +252,7 @@ const ACTIVITIES = new Map<string, [string, string]>([
   ["remove_or_restore_life_appointment", ["Updating", "your calendar"]],
   ["answer_follow_up", ["Answering", "your other question"]],
   ["deliver_part", ["Sending", "part of your answer"]],
+  ["start_live_voice", ["Starting", "live voice"]],
   ["change_registered_agent", ["Arranging", "the work"]],
   ["change_reminder", ["Updating", "your reminders"]],
   ["change_todo_item", ["Updating", "your list"]],
@@ -416,11 +417,14 @@ export function hearAnswer(
   );
   let parts: string[] = [];
   let refs: string[] = [];
+  /** What it had said before its last tool call: its answer, if his next message then takes the turn on. */
+  let before: { refs: string[]; text: string } = { refs: [], text: "" };
   let reaction: string | undefined;
   let generation = 0;
   let pending = 0;
   /** The last step said, until words or a block are said after it. */
   let lastStep: string | undefined;
+  let isSaid = false;
   const active = new Map<string, ReturnType<typeof stepOf>>();
   const say = (l: MainSessionLine) => {
     if (l.kind === "step") {
@@ -473,6 +477,13 @@ export function hearAnswer(
     ) {
       lastStep = undefined;
       say({ kind: "thinking" });
+    }
+  };
+  /** Its words so far, kept when a tool call starts them again. */
+  const keepSaid = () => {
+    const text = parts.join("").trim();
+    if (text) {
+      before = { refs, text };
     }
   };
   let out: Promise<void> = Promise.resolve();
@@ -554,7 +565,9 @@ export function hearAnswer(
       }),
     words: (text) =>
       inOrder(() => {
-        let t = text;
+        // A later message starts with a blank line: none over the first words of an answer.
+        let t = isSaid ? text : text.trimStart();
+        isSaid ||= t !== "";
         const r = parts.length === 0 && !reaction && LIFE_REACTION.exec(t);
         if (r) {
           const [all, emoji = ""] = r;
@@ -587,6 +600,7 @@ export function hearAnswer(
           // A new call bounds the final answer. A completion cannot erase its first words.
           splitter.end();
           generation += 1;
+          keepSaid();
           parts = [];
           refs = [];
         }
@@ -600,6 +614,13 @@ export function hearAnswer(
     },
     get refs() {
       return refs;
+    },
+    /** What it had said when the turn went on with his next message. */
+    async left() {
+      splitter.end();
+      await out;
+      keepSaid();
+      return before;
     },
     async text() {
       splitter.end();

@@ -214,7 +214,17 @@ export type T3TurnItem = z.infer<typeof T3TurnItem>;
 
 export type T3ProviderThread = z.infer<typeof T3ProviderThread>;
 
+export const T3Attachment = z.object({
+  id: z.string(),
+  mimeType: z.string(),
+  name: z.string(),
+  sizeBytes: z.number(),
+  type: z.string(),
+});
+export type T3Attachment = z.infer<typeof T3Attachment>;
+
 export const T3Message = z.object({
+  attachments: z.array(T3Attachment).optional(),
   id: z.string(),
   role: z.string(),
   runId: z.string().nullable().optional(),

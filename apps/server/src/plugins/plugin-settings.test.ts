@@ -197,6 +197,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
         command: ["bun", "index.mjs"],
         id: "acme",
         name: "Acme",
+        permissions: { memoryRead: ["messages"] },
         settings: SAMPLE_FIELDS,
       })
     );
@@ -353,6 +354,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
       JSON.stringify({
         capabilities: ["events", "annotations"],
         command: ["bun", "index.mjs"],
+        events: ["message.received"],
         id: "bare",
         name: "Bare Plugin",
       })

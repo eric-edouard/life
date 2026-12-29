@@ -61,7 +61,7 @@ The address is created after a phone (iPhone or Android) is paired. New addresse
 
    Let’s Encrypt asks the address for a one-time answer. The web relay passes that question to the host, which answers from memory. The host renews the certificate after two thirds of its life and tries again within minutes if the first one fails.
 
-   The name becomes public in the certificate logs. Once a day the host searches those logs through Cert Spotter for a certificate made with another key, because the owner of the domain could in theory obtain one.
+   The name becomes public in the certificate logs. Once a day the host searches those logs through Cert Spotter for a certificate made with another key, because the owner of the domain could in theory obtain one; a failed check retries every hour.
 
 4. **Active address** (Computer): The new address becomes the one assistants use, unless the owner already set another address.
 
@@ -115,9 +115,9 @@ The address is created after a phone (iPhone or Android) is paired. New addresse
 
 - **Assistant tool permissions** (Computer): It can search memory, chats and payments, and carry out the owner’s words. Phone-only actions are refused.
 
-   An ordinary paired assistant counts as the owner. It can change to-do items and settings, correct and delete memory, propose a draft, start agents with full access and record the owner’s answer to a request. Choosing the send option of a draft sends it exactly as shown. The tool’s instructions allow this only after the owner’s explicit answer in that chat, so the owner relies on the assistant to follow them.
+   An ordinary paired assistant counts as the owner. It can change to-do items and most settings, correct memory, preview a deletion (confirming sends a 10-minute card to the owner’s Life app), propose a draft, start agents with full access and record the owner’s answer to an ordinary request. Choosing the send option of a draft sends it exactly as shown. The tool’s instructions allow this only after the owner’s explicit answer in that chat, so the owner relies on the assistant to follow them.
 
-   Only the owner’s phone or Mac app can make pairing codes, act inside a chat, or confirm “Are you sure?”. Only the phone can show the screen or unlock a Mac.
+   Only the owner’s phone or Mac app can make pairing codes, act inside a chat, approve a plugin or its action, turn a plugin on, let a plugin read more chats, confirm a connected assistant’s memory deletion, or confirm “Are you sure?”. Only the phone can show the screen or unlock a Mac.
 
    An app paired under an agent’s name has less: tools reserved for the owner are refused, and its reads are cut to a fixed size. See [Draft approval and sending](approved-send.md).
 

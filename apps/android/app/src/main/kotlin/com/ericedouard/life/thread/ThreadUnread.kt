@@ -27,14 +27,14 @@ data class ThreadUnread(
             is Line.Turn -> {
                 val reminder = line.entry.reminder
                 if (reminder != null) line.entry.at.takeIf { reminder.state == Reminder.State.WAITING }
-                else line.response?.takeIf { it.phase == ThreadEntry.Phase.Answered && !it.answer.isNullOrEmpty() }?.let { it.answeredAt ?: it.at }
+                else line.entry.takeIf { it.phase == ThreadEntry.Phase.Answered && !it.answer.isNullOrEmpty() }?.let { it.answeredAt ?: it.at }
             }
             is Line.Card -> line.card.at.takeIf { line.card.state == RequestThreadItem.State.NEEDS_YOU && !isPartOfAnswer(lines, index, line.card) }
         }
 
         /** One under the answer that names it is part of that answer. */
         private fun isPartOfAnswer(lines: List<Line>, index: Int, card: RequestThreadItem): Boolean {
-            val answer = lines.subList(0, index).lastOrNull { it is Line.Turn }.let { (it as? Line.Turn)?.response?.answer } ?: return false
+            val answer = lines.subList(0, index).lastOrNull { it is Line.Turn }.let { (it as? Line.Turn)?.entry?.answer } ?: return false
             return listOfNotNull(card.ref, card.card?.replaces).any(answer::contains)
         }
     }

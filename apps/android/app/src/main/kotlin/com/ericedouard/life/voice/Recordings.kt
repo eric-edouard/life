@@ -112,42 +112,12 @@ data class ConversationPart(
     }
 }
 
-/** One visible turn of a recorded conversation (`GET /conversations/{id}`'s `turns`, matching `ConversationTurn` in Swift). */
-@Serializable
-data class ConversationTurn(
-    val at: WireInstant,
-    val audio: TurnClip.Audio? = null,
-    val jobId: String,
-    val personId: String? = null,
-    val speaker: String,
-    val text: String,
-    val turnIndex: Int,
-    val words: List<List<Long>> = emptyList(),
-) {
-    /** Builds the `ReadAlongSource` consumed directly by `ReadAlongWords`. */
-    fun toReadAlongSource(): ReadAlongSource {
-        val clipAudio = audio?.let { a ->
-            if (a.end > a.start) {
-                RecordingRef.normalizeUuid(a.jobId)?.let { job -> ReadAlongSource.Audio.Clip(job, a.start, a.end) }
-            } else {
-                null
-            }
-        }
-        return ReadAlongSource(
-            audio = clipAudio,
-            text = text,
-            words = words.takeIf { it.isNotEmpty() },
-        )
-    }
-}
-
 /** A recorded conversation as `GET /conversations/{id}` returns it (`RecordedConversation.swift`). */
 @Serializable
 data class RecordedConversation(
     val captureStartedAt: WireInstant,
     val captureEndedAt: WireInstant,
     val parts: List<ConversationPart> = emptyList(),
-    val turns: List<ConversationTurn> = emptyList(),
 ) {
     /** Per job, in order, the audio from the first moment inside the capture range to the last. */
     val spans: List<RecordingSpan>

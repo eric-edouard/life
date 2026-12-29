@@ -1,5 +1,5 @@
 {
-  "codeSha256": "1b7d22ed353fc3cb453accfe5c6abce52052ea27fa9cd469339777b29156722a",
+  "codeSha256": "02b67e690569a3bab736e883879147a3f17fc38c66a7aae649bb28a9478e44c4",
   "engine": "openrouter",
   "file": "main-session-health.v3.md",
   "mode": "live",
@@ -8,7 +8,7 @@
     {
       "id": "main-session-health-whatsapp",
       "inputSha256": "b47b8b6eb9f53532a5ee710d639d760e02e265d7d0b64d07c98d794ba16da468",
-      "outputSha256": "806c9485b0a708772a206530d7a52d1c390fdf30fca52bda5ba2af205634a284",
+      "outputSha256": "f96e8f391d6a43d8648c292a0bb3c06133cf1027a094f6b86aec7bb9cf30935f",
       "passed": true,
       "systemSha256": "ac6187773227c94ca24614a239e02e7a50effdf7c626a3a1e8d9b4af1007445d"
     },
@@ -28,8 +28,8 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-health.calls.json",
-  "outputsSha256": "6fea5c2c66cc4c0623d648cb42e1a13306891ecc22b9588bcfbe2369cbf22e62",
+  "outputsSha256": "7c5e2b756c6b38fe1457448584d42346ac488b33ed0ec0bcc3fe0be487c9a277",
   "promptSha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc",
   "realCalls": 3,
-  "routes": ["openrouter:Ornn"]
+  "routes": ["openrouter:Pareto Inference"]
 }

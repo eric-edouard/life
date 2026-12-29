@@ -1,4 +1,8 @@
 import {
+  HELD_FOR,
+  holdingTurnStart,
+} from "../../agent-service-reads/main-turn-hold";
+import {
   ownerAsksSince,
   toldNowKeys,
 } from "../../agent-service-reads/thread-reads";
@@ -52,8 +56,9 @@ async function deliver(
   tell: NonNullable<Prepared["tell"]>
 ) {
   const holds = (now: Date) =>
-    prepared.day === dayNow(now) &&
-    (tell.until === null || now.getTime() < Date.parse(tell.until)) &&
+    (tell.until === null
+      ? prepared.day === dayNow(now)
+      : now.getTime() < Date.parse(tell.until)) &&
     !hasDeletedSince(new Date(prepared.built));
   const drop = () => {
     rewritePreparedTell(prepared, { tell: null });
@@ -115,6 +120,13 @@ async function deliver(
     if (v.verdict === "hold" && !(isOnlyAsked || isMuted || waits)) {
       return { after: v.until };
     }
+    // The main session is answering him: it waits for the end of that turn, unless its chance would close first.
+    if (
+      holdingTurnStart(db, now) !== null &&
+      (tell.until === null || Date.parse(tell.until) - now.getTime() > HELD_FOR)
+    ) {
+      return "waits";
+    }
     const at = now.toISOString();
     const id = insertToldNowEntry(db, {
       answer: tell.message,
@@ -141,6 +153,9 @@ async function deliver(
     });
     return rings ? id : "done";
   });
+  if (entry === "waits") {
+    return;
+  }
   if (typeof entry === "object") {
     rewritePreparedTell(prepared, { tell: { ...tell, after: entry.after } });
     return;

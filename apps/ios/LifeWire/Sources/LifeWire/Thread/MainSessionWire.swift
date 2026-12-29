@@ -242,6 +242,8 @@ public enum MainSessionAct: Equatable, Sendable {
     case fix
     /// A setting Life changed on his words: the phone reads `read_settings` again on receipt.
     case setting
+    /// Life starts a live voice conversation on his explicit request in this turn.
+    case liveVoice
 
     public init?(_ o: [String: Any]) {
         switch o["kind"] as? String {
@@ -257,6 +259,7 @@ public enum MainSessionAct: Equatable, Sendable {
             self = .requestForOwner(requestForOwner)
         case "fix": self = .fix
         case "setting": self = .setting
+        case "liveVoice": self = .liveVoice
         default: return nil
         }
     }

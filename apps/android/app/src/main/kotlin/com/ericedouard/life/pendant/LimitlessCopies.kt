@@ -51,6 +51,7 @@ class LimitlessCopies(
     private val now: () -> Long = System::currentTimeMillis,
     private val waits: Waits = Waits(),
     private val onLivePage: ((LimitlessPage) -> Unit)? = null,
+    private val wantedLight: () -> Int? = { null },
 ) {
     data class Waits(
         val reply: Long = 10_000,
@@ -106,10 +107,12 @@ class LimitlessCopies(
             store.pressGate.linked()
             // Asked before this link was up, he may have changed his mind since.
             store.recordingAsked.tryReceive()
+            store.lightAsked.tryReceive()
             // Set on each link: without it, a Pendant that started again would not record.
             device.send(LimitlessCommand.SetClock(now()))
             val info = ask(device, LimitlessCommand.DeviceInfo) { (it as? LimitlessMessage.Info)?.info }
             beginLife(info)
+            applyWantedLight(device)
             while (true) copyLife(device, settled)
         } finally {
             recording.linkLost()
@@ -388,6 +391,14 @@ class LimitlessCopies(
         }
     }
 
+    private suspend fun applyWantedLight(device: LimitlessDevice, level: Int? = wantedLight()) {
+        val wanted = level?.coerceIn(0, 100) ?: return
+        if (wanted == store.lastLightBrightnessSent) return
+        attempt { device.send(LimitlessCommand.SetLedBrightness(wanted)) }.onSuccess {
+            store.lastLightBrightnessSent = wanted
+        }
+    }
+
     /** Its next whole message; null once `millis` passed without a notification, or `until` ended. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun next(device: LimitlessDevice, millis: Long?, until: Job? = null): LimitlessReply? {
@@ -399,6 +410,7 @@ class LimitlessCopies(
             val notification = select<ByteArray?> {
                 device.notifications.onReceive { it }
                 store.recordingAsked.onReceive { toRecord -> askRecording(device, toRecord); NOTHING }
+                store.lightAsked.onReceive { level -> applyWantedLight(device, level); NOTHING }
                 if (question != null) onTimeout(question) { confirm(device); NOTHING }
                 if (until != null) until.onJoin { null }
                 if (millis != null) onTimeout(millis) { null }

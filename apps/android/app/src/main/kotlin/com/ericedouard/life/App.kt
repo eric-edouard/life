@@ -176,7 +176,10 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     private fun <T> T.resetWith(block: T.() -> Unit): T = apply { registerReset { block() } }
 
-    val store = Store.of(application)
+    val store = Store.of(application).also { s ->
+        s.onLiveVoiceRefreshThread = { viewModelScope.launch { thread.refresh() } }
+        s.onBeforeLiveVoiceStart = { dictationHost.dictation.stop() }
+    }
     val pages = TabbedPages(
         surfaceOf = ::pageSurface,
         onDwell = { surface, prevSurface, dwellSeconds ->
@@ -240,6 +243,7 @@ class App(application: Application) : AndroidViewModel(application) {
         },
         showsHiddenInLife = { hidden.showsHiddenInLife },
         hiddenEpoch = { hidden.epoch },
+        onLiveVoiceAct = { store.startLiveVoiceFromAct() },
     ) { pairingId, page ->
         val activeScope = store.pairing.load()?.takeIf { it.pairingId == pairingId }?.let {
             DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId)
@@ -276,6 +280,9 @@ class App(application: Application) : AndroidViewModel(application) {
             )
         }
         store.syncHeyLifeEntries(wakeUpdates, store.currentVoicePairingId())
+        pendingLiveVoiceEntryId?.let { targetId ->
+            if (tryStartLiveVoiceFromPage(targetId, page)) pendingLiveVoiceEntryId = null
+        }
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
             if (inFront) {
@@ -714,16 +721,7 @@ class App(application: Application) : AndroidViewModel(application) {
         // Surface any unlanded thread dictation recovery clip once paired (never auto-uploading it).
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().collect { isPaired ->
-                if (!isPaired) return@collect
-                val recovered = withContext(Dispatchers.IO) {
-                    val pending = store.dictationRecovery.latestPending("thread") ?: return@withContext null
-                    val pcm = runCatching { store.dictationRecovery.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
-                        ?: return@withContext null
-                    pending.id to pcm
-                } ?: return@collect
-                if (store.pairing.status.value.isPairedWithLife && dictationHost.owner == ComposerOwner.Thread) {
-                    dictationHost.restorePendingRecovery(recovered.first, recovered.second)
-                }
+                if (isPaired) restoreThreadDictationRecovery()
             }
         }
         // Voice-only re-pair or unpair drops cached owner-voice status and candidate clips immediately.
@@ -864,12 +862,26 @@ class App(application: Application) : AndroidViewModel(application) {
         if (store.chatPictureBitmap === chatPictureBitmap) store.chatPictureBitmap = null
     }
 
+    /** Surfaces any unlanded thread dictation recovery clip once paired (never auto-uploading it). */
+    private suspend fun restoreThreadDictationRecovery() {
+        val recovered = withContext(Dispatchers.IO) {
+            val pending = store.dictationRecovery.latestPending("thread") ?: return@withContext null
+            val pcm = runCatching { store.dictationRecovery.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
+                ?: return@withContext null
+            Triple(pending.id, pcm, pending.createdAtMs)
+        } ?: return
+        if (store.pairing.status.value.isPairedWithLife && dictationHost.owner == ComposerOwner.Thread) {
+            dictationHost.restorePendingRecovery(recovered.first, recovered.second, createdAtMs = recovered.third)
+        }
+    }
+
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
         val computer = store.pairing.load()?.endpoint?.let { it.macLink?.mac ?: it.origin }
         setup.begin(on = computer)
         forget(kept = PairPage)
+        viewModelScope.launch { restoreThreadDictationRecovery() }
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
         viewModelScope.launch { laterVersion.read() }
@@ -1226,7 +1238,11 @@ class App(application: Application) : AndroidViewModel(application) {
             Kind.Projects -> pages.open(ProjectPage(find.ref, find.title))
             Kind.Settings -> {
                 val view = store.settingsModel.view
-                SettingsFind.all(view, true).firstOrNull { it.searchID == find.ref && it.isBuilt }?.openingIn(view)?.let { openSettings(it) }
+                val place = store.reportedPendant.state.value.place(
+                    isConnectedHere = store.pendant.status.value.link.isConnectedHere,
+                    hasKnownPendant = store.pendant.chosen.value != null,
+                )
+                SettingsFind.all(view, true, place).firstOrNull { it.searchID == find.ref && it.isBuilt }?.openingIn(view)?.let { openSettings(it) }
             }
             Kind.AskedLife -> {
                 pages.closeAll(Tab.Life)
@@ -1312,10 +1328,39 @@ class App(application: Application) : AndroidViewModel(application) {
             is ScreenLink.Entry -> {
                 pages.closeAll(Tab.Life)
                 entryToShow = EntryToShow(screen.id, thread.pagesRead)
+                maybeStartLiveVoiceForEntry(screen.id)
                 refresh()
             }
             ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight, ScreenLink.AgentWork, ScreenLink.Voices -> Unit
         }
+    }
+
+    private var pendingLiveVoiceEntryId: Int? = null
+    private var lastLiveVoiceStartedEntryId: Int? = null
+
+    /** Starts live voice with `greets = true` if the tapped answer notification's entry has `startsLiveVoice: true`
+     * and is under a minute old. Never from the background. */
+    private fun maybeStartLiveVoiceForEntry(entryId: Int) {
+        if (!store.isAppInFront && !thread.isInFront) return
+        val existing = thread.page
+        if (existing != null && tryStartLiveVoiceFromPage(entryId, existing)) {
+            pendingLiveVoiceEntryId = null
+            return
+        }
+        pendingLiveVoiceEntryId = entryId
+    }
+
+    private fun tryStartLiveVoiceFromPage(entryId: Int, page: com.ericedouard.life.thread.ThreadPage): Boolean {
+        val entry = page.entries.firstOrNull { it.id == entryId } ?: return false
+        if (!entry.startsLiveVoice) return true
+        if (lastLiveVoiceStartedEntryId == entryId) return true
+        val anchor = entry.answeredAt ?: entry.at
+        val ageMs = Instant.now().toEpochMilli() - anchor.toEpochMilli()
+        if (com.ericedouard.life.livevoice.isLiveVoiceNotificationFresh(ageMs) && (store.isAppInFront || thread.isInFront)) {
+            lastLiveVoiceStartedEntryId = entryId
+            store.liveVoice.start(greets = true)
+        }
+        return true
     }
 
     private companion object {

@@ -25,8 +25,8 @@ Each code works once for 5 minutes. Too many wrong tries cancel it; tap to get a
 
 Life treats a connected assistant as you. Connect only an assistant you trust with your computer.
 
-- Can do: search and read your memory and chats, save to memory, report your answers to drafts and cards, approve a plugin or its action, close or reopen matters, confirm most deletions from memory, change settings, start agents with full access to your computer, and ask Life in your name. Through Ask Life, it can also send a message without a second approval or publish a page.
-- Cannot do: control your screen, unlock your Mac, approve administrator commands or website sign-ins, or pair devices.
+- Can do: search and read your memory and chats, save to memory, report your answers to drafts and most cards, close or reopen matters, preview and ask for memory deletions (you confirm the card in the Life app on your phone or Mac within 10 minutes), change most settings, start agents with full access to your computer, and ask Life in your name. Through Ask Life, it can also send a message without a second approval or publish a page.
+- Cannot do: confirm a deletion, approve a plugin or its action, turn a plugin on, let a plugin read more chats, control your screen, unlock your Mac, approve administrator commands or website sign-ins, or pair devices.
 
 The instruction **Always ask before sending**, in **Settings**, **Automation**, **Instructions**, stops the direct send. A connected assistant can still approve a draft, or change the instruction.
 
@@ -40,7 +40,7 @@ Open **Settings**, **Security**, **Connected apps**, tap the assistant, then tap
 
 - Reads: Memory, chats and status the assistant requests through Life's connector tools.
 - Stored: The assistant's registration and token hashes are stored on your computer.
-- Leaves your computer: Responses are sent over an encrypted connection through Life's web relay (decrypted on your computer) to the assistant's servers. The sign-in page loads fonts from Google Fonts.
+- Leaves your computer: Responses are sent over an encrypted connection through Life's web relay (decrypted on your computer) to the assistant's servers. The sign-in page loads its font from Life itself.
 - Who approves: You, with the 6-character code. Once connected, the assistant reports your answers to drafts, and Life trusts that report.
 - Turn it off: Tap **Revoke** in **Settings**, **Security**, **Connected apps**, or turn off **Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection**.
 - Limits: A malicious text in a chat with the assistant could make it read your memory, answer a draft or give Life a task in your name. Life cannot check that the words are yours.

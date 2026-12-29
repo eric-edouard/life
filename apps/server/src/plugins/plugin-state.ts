@@ -34,13 +34,16 @@ import { removePluginSecrets } from "./plugin-secrets";
 export { readPluginState } from "./plugin-authority";
 
 export interface InstalledPluginInfo {
-  chat?: PluginManifest["chat"];
+  appearance?: PluginManifest["appearance"];
   capabilities?: PluginManifest["capabilities"];
+  chat?: PluginManifest["chat"];
+  description?: PluginManifest["description"];
   dir: string;
   enabled: boolean;
   error?: string;
   events?: PluginManifest["events"];
-  hasCommand?: boolean;
+  /** It runs a program of its own here (`command`), where a chat plugin may run none. */
+  hasCommand?: true;
   id?: string;
   installId?: string;
   name?: string;
@@ -123,18 +126,47 @@ function changeEnabled(state: PluginState, id: string, enabled: boolean) {
 const locked = <T>(dir: string, run: () => T) =>
   withSyncLock(join(dir, "state.lock"), run);
 
-function checkChatSlot(
+const isLiveVoicePlugin = (
+  plugin?: Pick<InstalledPluginInfo, "capabilities">
+) => plugin?.capabilities?.includes("live_voice") === true;
+
+function checkExclusiveSlots(
   dir: string,
   id: string,
-  chat = listInstalledPlugins(dir).find((p) => p.id === id)?.chat
+  target?: Pick<InstalledPluginInfo, "capabilities" | "chat">
 ) {
+  const installed = listInstalledPlugins(dir);
+  const current = target ?? installed.find((p) => p.id === id);
   if (
-    chat &&
-    listInstalledPlugins(dir).some(
-      (p) => p.id !== id && p.enabled && p.chat !== undefined
-    )
-  )
+    current?.chat &&
+    installed.some((p) => p.id !== id && p.enabled && p.chat !== undefined)
+  ) {
     throw new Error("Turn off the other chat plugin first.");
+  }
+  if (
+    isLiveVoicePlugin(current) &&
+    installed.some((p) => p.id !== id && p.enabled && isLiveVoicePlugin(p))
+  ) {
+    throw new Error("Turn off the other live voice plugin first.");
+  }
+}
+
+/** Returns the enabled `live_voice` plugin without starting it, or `undefined`. */
+export function findEnabledLiveVoicePlugin(
+  dir = defaultPluginsDir()
+): (InstalledPluginInfo & { id: string; name: string }) | undefined {
+  for (const p of listInstalledPlugins(dir)) {
+    if (
+      p.error === undefined &&
+      p.id !== undefined &&
+      p.name !== undefined &&
+      p.enabled &&
+      isLiveVoicePlugin(p)
+    ) {
+      return { ...p, id: p.id, name: p.name };
+    }
+  }
+  return undefined;
 }
 
 export function setPluginEnabled(
@@ -160,7 +192,7 @@ export function setPluginEnabled(
     ) {
       state.installs = { ...state.installs, [key]: randomUUID() };
     }
-    if (enabled || requestingApproval) checkChatSlot(dir, key);
+    if (enabled || requestingApproval) checkExclusiveSlots(dir, key);
     changeEnabled(state, key, enabled);
     writeState(dir, state);
     return state.installs?.[key];
@@ -186,6 +218,15 @@ export function setPluginPendingApproval(
     };
     writeState(dir, state);
   });
+}
+
+export function isPendingPluginApproval(
+  requestId: string,
+  dir = defaultPluginsDir()
+): boolean {
+  return Object.values(readPluginState(dir).pendingApproval ?? {}).some(
+    (entry) => entry.requestId === requestId
+  );
 }
 
 export function settlePluginApproval(
@@ -215,7 +256,7 @@ export function settlePluginApproval(
       );
     }
     const approved = chosenOptions.includes("allow");
-    if (approved) checkChatSlot(dir, id);
+    if (approved) checkExclusiveSlots(dir, id);
     changeEnabled(state, id, approved);
     writeState(dir, state);
     return { approved, id };
@@ -255,22 +296,26 @@ function inspectPluginEntry(
     const pending = pendingApproval[manifest.id];
     const needsApproval = installId === undefined && pending === undefined;
     return {
+      ...(manifest.appearance ? { appearance: manifest.appearance } : {}),
       ...(manifest.capabilities ? { capabilities: manifest.capabilities } : {}),
+      ...(manifest.chat ? { chat: manifest.chat } : {}),
+      ...(manifest.description !== undefined
+        ? { description: manifest.description }
+        : {}),
       dir: entryName,
       enabled:
         installId !== undefined &&
         !disabled.has(manifest.id) &&
         pending === undefined,
       ...(manifest.events ? { events: manifest.events } : {}),
-      hasCommand: manifest.command !== undefined,
       id: manifest.id,
       installId,
       name: manifest.name,
       ...(needsApproval ? { needsApproval: true } : {}),
-      ...(manifest.chat ? { chat: manifest.chat } : {}),
       ...(pending
         ? { pendingApproval: true, requestId: pending.requestId }
         : {}),
+      ...(manifest.command ? { hasCommand: true as const } : {}),
       ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
       ...(manifest.settings ? { settings: manifest.settings } : {}),
     };
@@ -374,8 +419,8 @@ export function installPluginFromDir(
         throw new Error(
           `plugin "${manifest.id}" is already installed (use --force to overwrite)`
         );
-      if (manifest.chat && opts?.enabled !== false)
-        checkChatSlot(realPluginsDir, manifest.id, manifest.chat);
+      if (opts?.enabled !== false)
+        checkExclusiveSlots(realPluginsDir, manifest.id, manifest);
       const state = readPluginState(realPluginsDir);
       state.installs = { ...state.installs, [manifest.id]: installId };
       changeEnabled(state, manifest.id, false);
@@ -395,17 +440,21 @@ export function installPluginFromDir(
         writeState(realPluginsDir, state);
       }
       return {
+        ...(manifest.appearance ? { appearance: manifest.appearance } : {}),
         ...(manifest.capabilities
           ? { capabilities: manifest.capabilities }
+          : {}),
+        ...(manifest.chat ? { chat: manifest.chat } : {}),
+        ...(manifest.description !== undefined
+          ? { description: manifest.description }
           : {}),
         dir: manifest.id,
         enabled,
         ...(manifest.events ? { events: manifest.events } : {}),
-        hasCommand: manifest.command !== undefined,
         id: manifest.id,
         installId,
         name: manifest.name,
-        ...(manifest.chat ? { chat: manifest.chat } : {}),
+        ...(manifest.command ? { hasCommand: true as const } : {}),
         ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
         ...(manifest.settings ? { settings: manifest.settings } : {}),
       };

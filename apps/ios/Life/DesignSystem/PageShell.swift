@@ -31,6 +31,7 @@ struct PageShell: View {
     private let hasActionsPane: Bool
     private let hasTrailing: Bool
     private let showsDraftPill: Bool
+    private let stackSpacing: CGFloat
     private let content: () -> AnyView
     private let actions: () -> AnyView
     private let trailing: () -> AnyView
@@ -77,6 +78,7 @@ struct PageShell: View {
         self.hasActionsPane = false
         self.hasTrailing = false
         self.showsDraftPill = false
+        self.stackSpacing = Metrics.Spacing.l
         self.content = { AnyView(content()) }
         self.actions = { AnyView(EmptyView()) }
         self.trailing = { AnyView(EmptyView()) }
@@ -94,6 +96,7 @@ struct PageShell: View {
         self.hasActionsPane = false
         self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.showsDraftPill = false
+        self.stackSpacing = Metrics.Spacing.l
         self.content = { AnyView(content()) }
         self.actions = { AnyView(EmptyView()) }
         self.trailing = { AnyView(trailing()) }
@@ -106,6 +109,7 @@ struct PageShell: View {
         isLoading: Bool = false,
         hasActions: Bool = true,
         hasTrailing: Bool = true,
+        stackSpacing: CGFloat = Metrics.Spacing.l,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions
@@ -116,6 +120,7 @@ struct PageShell: View {
         self.hasActionsPane = hasActions
         self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.showsDraftPill = false
+        self.stackSpacing = stackSpacing
         self.content = { AnyView(content()) }
         self.actions = { AnyView(actions()) }
         self.trailing = { AnyView(trailing()) }
@@ -128,6 +133,7 @@ struct PageShell: View {
         hasActions: Bool = true,
         hasTrailing: Bool = true,
         showsDraftPill: Bool = false,
+        stackSpacing: CGFloat = Metrics.Spacing.l,
         @ViewBuilder trailing: @escaping () -> Trailing,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder actions: @escaping () -> Actions,
@@ -138,6 +144,7 @@ struct PageShell: View {
         self.hasActionsPane = hasActions
         self.hasTrailing = hasTrailing && Trailing.self != EmptyView.self
         self.showsDraftPill = showsDraftPill
+        self.stackSpacing = stackSpacing
         self.content = { AnyView(content()) }
         self.actions = { AnyView(actions()) }
         self.trailing = { AnyView(trailing()) }
@@ -159,7 +166,7 @@ struct PageShell: View {
             PagePanesLayout(
                 isSplit: isSplit,
                 columnSpacing: Metrics.Spacing.xl,
-                stackSpacing: Metrics.Spacing.l,
+                stackSpacing: stackSpacing,
                 fallbackWidth: max(0, containerSize.width),
                 splitHeight: max(0, containerSize.height)
             ) {
@@ -266,7 +273,7 @@ struct PageShell: View {
                 return
             }
             let targetY = scrollState.recomputeSingleOffset(
-                contextHeight: Double(newHeight), spacing: Double(Metrics.Spacing.l))
+                contextHeight: Double(newHeight), spacing: Double(stackSpacing))
             pendingRestore = .toSingle(y: targetY, needsContextHeight: false)
             scheduleScrollRestore()
         }
@@ -300,7 +307,7 @@ struct PageShell: View {
     }
 
     private func restoreScrollAfterRotation(wasSplit: Bool, nowSplit: Bool) {
-        let spacing = Double(Metrics.Spacing.l)
+        let spacing = Double(stackSpacing)
         let measuredContext = Double(contextHeight)
         if !wasSplit, nowSplit {
             let target = scrollState.enterSplit(contextHeight: measuredContext, spacing: spacing)
@@ -437,8 +444,9 @@ private struct PagePaneScroll: View {
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, isSplit ? Metrics.Spacing.s : Metrics.Spacing.zero)
             .padding(.top, isSplit ? splitTopPadding : Metrics.Spacing.zero)
-            .padding(.bottom, isSplit ? Metrics.Spacing.s : Metrics.Spacing.zero)
+            .padding(.bottom, isSplit ? Metrics.Spacing.l : Metrics.Spacing.zero)
             .optionalEditedDraftFoot(editedFoot)
             .optionalWaitingDraftFrame(waitingDraftFrame)
             .onGeometryChange(for: CGFloat.self) {
@@ -449,6 +457,10 @@ private struct PagePaneScroll: View {
         }
         // In single-column mode the inner scroll is disabled and sized to its content's natural height so the outer
         // ScrollView drives one unified vertical scroll without changing SwiftUI view identity on rotation.
+        // Disable clipping when non-scrolling (and widen split scroll bounds symmetrically) so Liquid Glass shadows
+        // and negative-margin pill rows never clip along the bottom or trailing edges.
+        .padding(.horizontal, isSplit ? -Metrics.Spacing.s : Metrics.Spacing.zero)
+        .scrollClipDisabled(!isSplit)
         .frame(height: isSplit ? nil : (measuredHeight > 0 ? measuredHeight : nil))
         .scrollDisabled(!isSplit)
         .scrollBounceBehavior(isSplit ? .always : .basedOnSize, axes: .vertical)

@@ -146,9 +146,7 @@ func spansAreSearchedFromTheRangeNotTheFirstRecording(continuing: Bool) async th
 @Test func spansOverlappingARangeIncludeEveryOneStillGoingOn() throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: "spans-\(UUID().uuidString)")
     let store = try TimelineStore(
-        file: directory.appending(path: "timeline.sqlite"),
-        derived: DerivedAudioDirectory(url: directory.appending(path: "derived")), deviceID: "omi-pendant",
-        flushes: false)
+        file: directory.appending(path: "timeline.sqlite"), deviceID: "omi-pendant", flushes: false)
     let spans = [(0, 1), (2, 20), (4, 6), (12, 14), (30, 31)].enumerated().map { index, seconds in
         CaptureSpan(
             interval: at(Double(seconds.0))..<at(Double(seconds.1)), pages: UInt64(index)...UInt64(index), breaks: [])
@@ -229,38 +227,25 @@ func aDictationIsLeftOutWhereTheSkewedPendantClockPlacesItsSpeechAndShrinksAtIts
         deviceID: "limitless-pendant")
     try await fixture.store(0..<30, shift: skew)
     let scanner = try fixture.scanner()
-    // Stored up to the cap before the microphone opens; at its end, cut to what was recorded (same start).
-    try await fixture.library.setQuiet(.dictation, at(10)..<at(620), open: true)
-    #expect(try await scanner.scan().kept(in: at(0)..<at(30)) == [at(0)..<at(10)])
-    try await fixture.library.closeDictation(at(10)..<at(14))
+    try await fixture.library.setQuiet(.playback, at(10)..<at(14))
     #expect(try await scanner.scan().kept(in: at(0)..<at(30)) == [at(0)..<at(10), at(14)..<at(30)])
 }
 
-@Test func speechWhoseClockNothingBoundsIsNotSentOnceThePhoneWasDictatedToAndALongOpenEpochWidensIt() async throws {
-    // No set at all: nothing bounds the clock, so its speech goes only while the owner never dictated to this phone.
-    let never = try ScannerFixture()
-    try await never.store(0..<30)
-    #expect(try await never.scanner().scan().kept(in: at(0)..<at(30)) == [at(0)..<at(30)])
-    try await never.library.setQuiet(.dictation, at(10)..<at(14))
-    #expect(try await never.scanner().scan().kept(in: at(0)..<at(30)).isEmpty)
+@Test func unanchoredSpeechIsNotWithheldAndALongOpenEpochWidensPlaybackQuietRanges() async throws {
+    // Unanchored speech is kept; playback quiet ranges still exclude overlapping audio.
+    let unanchored = try ScannerFixture()
+    try await unanchored.store(0..<30)
+    #expect(try await unanchored.scanner().scan().kept(in: at(0)..<at(30)) == [at(0)..<at(30)])
+    try await unanchored.library.setQuiet(.playback, at(10)..<at(14))
+    #expect(try await unanchored.scanner().scan().kept(in: at(0)..<at(30)) == [at(0)..<at(10), at(14)..<at(30)])
 
-    // A restored phone: its own dictation two days away came back from the feed, with no source.
-    let restored = try ScannerFixture()
-    try await restored.store(0..<30)
-    let far =
-        #"{"id":"q1","startedAt":"\#(at(172_800).date.formatted(.iso8601))","endedAt":"\#(at(172_804).date.formatted(.iso8601))","isPhoneDictation":true}"#
-    try await restored.library.apply(feed: Data(#"{"cursor":"1","more":false,"quietRanges":[\#(far)]}"#.utf8)) {
-        _ in /* unused */
-    }
-    #expect(try await restored.scanner().scan().kept(in: at(0)..<at(30)).isEmpty)
-
-    // Set 10 hours before, not read since: up to 3.6 s of drift either way, left out around the dictation too.
+    // Set 10 hours before, not read since: up to 3.6 s of drift either way, left out around playback too.
     let open = try ScannerFixture()
     try await open.source.recordClockSync(
         ClockSync(firstPageIndex: 0, phoneMillis: base - 36_000_000, deviceMillisBeforeSet: nil),
         deviceID: "limitless-pendant")
     try await open.store(0..<30)
-    try await open.library.setQuiet(.dictation, at(10)..<at(14))
+    try await open.library.setQuiet(.playback, at(10)..<at(14))
     #expect(try await open.scanner().scan().kept(in: at(0)..<at(30)) == [at(0)..<at(6.4), at(17.6)..<at(30)])
 }
 
@@ -316,9 +301,7 @@ private final class AnsweringServer: URLProtocol {
     try await fixture.store(0..<5)
     try await fixture.scanner().scan()
     let store = try TimelineStore(
-        file: fixture.directory.appending(path: "timeline.sqlite"), derived: fixture.derived,
-        deviceID: "limitless-pendant",
-        flushes: false)
+        file: fixture.directory.appending(path: "timeline.sqlite"), deviceID: "limitless-pendant", flushes: false)
     #expect(try store.clock(deviceID: "limitless-pendant").count == 11)
     // The last sync at or below the first page, those inside, the first past the last.
     #expect(

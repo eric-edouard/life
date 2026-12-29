@@ -155,9 +155,8 @@ async function installReleaseStubs(
     "memory_pressure",
     'echo "System-wide memory free percentage: 90%"'
   );
-  await Promise.all(
-    ["gh", "resend", "claude"].map((name) => stub(name, "exit 1"))
-  );
+  await Promise.all(["gh", "claude"].map((name) => stub(name, "exit 1")));
+  await stub("resend", `echo "mail key: $RESEND_API_KEY" >>'${calls}'; exit 1`);
   // Never the real one: it would start a release job here.
   await stub(
     "launchctl",
@@ -316,6 +315,15 @@ export async function release({
     ["due.since", dueSince],
   ]);
   const calls = join(root, "calls");
+  // The owner's shell: its keys come from 1Password, once per process tree, and each load is counted here.
+  await writeFile(
+    join(root, ".zshrc"),
+    `if [ -z "$AGENT_KEYS_LOADED" ]; then
+  echo "keys loaded" >>'${calls}'
+  export FLY_API_TOKEN=fake-fly-token RESEND_PERSONAL_API_KEY=fake-mail-key AGENT_KEYS_LOADED=1
+fi
+`
+  );
   const { launcher, stub } = await installReleaseStubs(root, stubs, calls, {
     agentsLoaded,
     checksFail,
@@ -335,7 +343,6 @@ export async function release({
     ...Object.fromEntries([
       ["LIFE_RELEASE_AGENT", hasRepairAgent ? launcher : ""],
       ["UNRELATED_CANARY", "must-not-reach-release-child"],
-      ["FLY_API_TOKEN", "fake-fly-token"],
       ["USER", "fixture-user"],
       ["LOGNAME", "fixture-user"],
     ]),
@@ -394,6 +401,14 @@ export async function release({
   await git(repo, "push", "-q", "origin", "HEAD:main");
   if (macFeed !== undefined) {
     await git(repo, "push", "-q", "origin", "HEAD:production");
+    // As on the live Mac: GitHub alone makes the version's tag, and the checkout's plain fetch leaves tags out.
+    await git(repo, "config", "remote.origin.tagOpt", "--no-tags");
+    await git(origin, "tag", "v1.6.1", "production");
+    // A release being cut here: its own tag differs from origin's, and another is not pushed yet.
+    await git(origin, "tag", "v1.5.0", "production");
+    await git(repo, "tag", "v1.5.0", "HEAD^{tree}");
+    await git(repo, "tag", "v1.7.0", "HEAD^{tree}");
+    await git(repo, "config", "fetch.prune", "true");
   }
   await git(repo, "checkout", "-q", "-B", "main", "--track", "origin/main");
   const first = await git(repo, "rev-parse", "HEAD");

@@ -138,14 +138,14 @@ data class UnsureSend(val cardVersion: String?, val isLifesWord: Boolean)
 fun RequestForOwner.mayHaveGone(request: AnswerRequest, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): Boolean {
     if (isSend(request) && unsureSends[request.ref]?.let { it.cardVersion == request.cardVersion } == true) return true
     if (state !is ActionState.Failed || given?.copy(ownerVerified = null) != request) return false
-    return state.failure.mayHaveHappened || (isSend(request) && DraftDelivery.of(state) == DraftDelivery.MayHaveGone)
+    return state.failure.mayHaveHappened || (isSend(request) && DraftDelivery.of(state) is DraftDelivery.MayHaveGone)
 }
 
 /** Whether his send of this version stopped partway (`state`, of the `given` answer): its first messages went, so nothing is
  * answered here again. Life asks the unsent ones on a card of their own, whose Send shows exactly what goes. */
 fun RequestForOwner.isSentInPart(state: ActionState?, given: AnswerRequest?): Boolean =
-    state != null && given != null && given.ref == ref && given.cardVersion == cardVersion &&
-        DraftDelivery.of(state) is DraftDelivery.PartlySent
+    state != null && DraftDelivery.of(state) is DraftDelivery.PartlySent &&
+        given != null && given.ref == ref && given.cardVersion == cardVersion
 
 fun RequestForOwner.verifiesOwner(request: AnswerRequest): Boolean = picked(request).any { it.verifiesOwner }
 

@@ -16,39 +16,5 @@
     }
   ],
   "title": null,
-  "titleSource": "none",
-  "turns": [
-    {
-      "at": "2026-10-14T10:00:00.000Z",
-      "audio": {
-        "end": 2.8,
-        "jobId": "00000000-0000-4000-8000-000000000003",
-        "start": 0
-      },
-      "jobId": "00000000-0000-4000-8000-000000000003",
-      "personId": null,
-      "speaker": "Speaker 1",
-      "text": "Remember the plumber.",
-      "turnIndex": 0,
-      "words": [
-        [0, 800, 8],
-        [1000, 1800, 4],
-        [2000, 2800, 9]
-      ]
-    },
-    {
-      "at": "2026-10-14T10:00:05.000Z",
-      "audio": {
-        "end": 9,
-        "jobId": "00000000-0000-4000-8000-000000000003",
-        "start": 5
-      },
-      "jobId": "00000000-0000-4000-8000-000000000003",
-      "personId": null,
-      "speaker": "Speaker 2",
-      "text": "Monday at nine.",
-      "turnIndex": 1,
-      "words": []
-    }
-  ]
+  "titleSource": "none"
 }
