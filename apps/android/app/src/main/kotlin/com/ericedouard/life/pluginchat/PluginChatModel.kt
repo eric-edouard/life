@@ -326,7 +326,8 @@ class PluginChatModel(
         val pending = pendingSend
         if (
             pending != null &&
-            (next.isReplying || next.isDeleting || next.messages.any { it.id == pending.id })
+            // Only its own id proves it arrived: the computer says replying while it still reads the files.
+            (next.isDeleting || next.messages.any { it.id == pending.id })
         ) {
             deleteInFlightFiles()
             activeSend = null
@@ -334,11 +335,12 @@ class PluginChatModel(
         }
         unconfirmed?.takeIf { sent -> next.messages.any { it.id == sent.id } }?.let { sent ->
             unconfirmed = null
-            if (draftText.trim() == sent.text && pendingFiles.map { it.id } == sent.fileIds) {
-                draftText = ""
-                clearPendingFiles()
-                error = null
-            }
+            // What was given back is in the chat now; what he wrote or picked since stays.
+            if (draftText.trim() == sent.text) draftText = "" else if (sent.text.isNotEmpty()) draftText = draftText.removePrefix(sent.text + "\n")
+            val (arrived, newer) = pendingFiles.partition { it.id in sent.fileIds }
+            pendingFiles = newer
+            deleteFiles(arrived)
+            error = null
             if (sent.stoppedByOwner) {
                 // Owner stopped this send while acceptance was unknown, and it turned out the computer had taken it:
                 // stop any reply still running. Words changed since are new ones and stay.
@@ -564,13 +566,15 @@ class PluginChatModel(
         if (isStopping || isDeleting) return
         val currentApi = api() ?: return
         val inFlight = activeSend
-        if (inFlight != null && state?.isReplying != true) {
+        if (inFlight != null) {
             isStopping = true
             error = null
             val jobToCancel = sendJob
             sendJob = null
             scope.launch {
                 jobToCancel?.cancelAndJoin()
+                // Ends what the computer may still be doing with it; nothing to end is no failure.
+                runCatching { currentApi.stopPluginChat() }
                 val reread = runCatching { currentApi.readPluginChat() }
                 withContext(mainDispatcher) {
                     // A delete or a newer send started while stopping: do not overwrite it.
@@ -579,7 +583,7 @@ class PluginChatModel(
                     val confirmed = reread.getOrNull()
                     when {
                         reread.isSuccess && confirmed == null -> clearForGone(markGone = true)
-                        confirmed != null && (confirmed.messages.any { it.id == inFlight.id } || confirmed.isReplying) -> {
+                        confirmed != null && confirmed.messages.any { it.id == inFlight.id } -> {
                             // Computer already accepted the send: apply its state and stop any reply. Nothing was given
                             // back yet, so what is in the composer was written since and stays.
                             unconfirmed = null
@@ -602,12 +606,10 @@ class PluginChatModel(
                         }
                         else -> {
                             // Not accepted (or acceptance unknown on network failure): give words & files back;
-                            // `unconfirmed` keeps the same id so a later state read or retry never duplicates.
-                            if (confirmed != null) {
-                                applyState(confirmed)
-                            } else if (unconfirmed?.id == inFlight.id) {
-                                unconfirmed = unconfirmed?.copy(stoppedByOwner = true)
-                            }
+                            // `unconfirmed` keeps the same id so a later state read or retry never duplicates, and
+                            // one that still arrives is stopped.
+                            if (unconfirmed?.id == inFlight.id) unconfirmed = unconfirmed?.copy(stoppedByOwner = true)
+                            if (confirmed != null) applyState(confirmed)
                             if (inFlight.isFromDraft && isPageOpen) {
                                 restoreDraft(inFlight.text, inFlight.files)
                             } else {
@@ -696,7 +698,7 @@ class PluginChatModel(
     }
 
     private fun restoreDraft(text: String, files: List<PendingFile>) {
-        if (draftText.isEmpty() && text.isNotEmpty()) draftText = text
+        if (text.isNotEmpty()) draftText = if (draftText.isEmpty()) text else "$text\n$draftText"
         if (files.isNotEmpty()) {
             val existingIds = pendingFiles.mapTo(HashSet()) { it.id }
             val toRestore = files.filter { it.id !in existingIds && it.file.exists() }

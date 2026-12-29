@@ -50,6 +50,7 @@ import java.nio.file.Files
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class PluginChatTest {
     private val life = FakeLife()
@@ -1501,8 +1502,75 @@ class PluginChatTest {
                 ),
             )
             assertEquals("Something new", model.draftText)
-            assertEquals(1, model.pendingFiles.size)
+            // The file is in the chat now: kept here it would go twice.
+            assertTrue(model.pendingFiles.isEmpty())
             assertTrue(stopCalled.await(5, TimeUnit.SECONDS))
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    /** The computer says replying while it still reads the files: that alone is no proof the message arrived. */
+    @Test
+    fun stopWhileComputerStillReadsFilesGivesEverythingBackAndALateArrivalIsStopped() = runBlocking {
+        val cacheDir = Files.createTempDirectory("plugin-chat-stop-reading").toFile()
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined, newId = { "read-1" })
+            val base = PluginChatState(name = "Side chat", model = PluginChatModelChoice("example/flash", "Example 4 Flash"))
+            model.applyState(base)
+            val dir = File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val pdf = File(dir, "f-read").apply { writeText("pdf") }
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("f-read", "Quote.pdf", "application/pdf", pdf.length(), pdf)))
+            model.draftText = "First words"
+
+            val postStarted = CountDownLatch(1)
+            val stops = AtomicInteger()
+            life.pluginChat = { exchange ->
+                when (exchange.requestURI.path) {
+                    "/plugin-chat/send" -> {
+                        postStarted.countDown()
+                        Thread.sleep(2_000)
+                        exchange.answer(202)
+                    }
+                    "/plugin-chat" -> exchange.answer(
+                        200,
+                        """{"name":"Side chat","model":{"id":"example/flash","name":"Example 4 Flash"},"models":[],"switches":{"continueConversation":false,"knowsSituation":true,"accessToLife":false},"messages":[],"isReplying":true}""",
+                    )
+                    "/plugin-chat/stop" -> {
+                        stops.incrementAndGet()
+                        exchange.answer(202)
+                    }
+                    else -> exchange.answer(404)
+                }
+            }
+
+            assertTrue(model.send())
+            assertTrue(postStarted.await(5, TimeUnit.SECONDS))
+            model.applyState(base.copy(isReplying = true))
+            assertTrue("the file is still being sent", pdf.exists())
+            model.draftText = "Next words"
+
+            model.stop()
+            withTimeout(5_000L) { while (model.pendingSend != null) yield() }
+            assertEquals("First words\nNext words", model.draftText)
+            assertEquals(listOf("f-read"), model.pendingFiles.map { it.id })
+            assertTrue(pdf.exists())
+            assertEquals(1, stops.get())
+
+            model.applyState(base.copy(isReplying = false))
+            model.applyState(
+                base.copy(
+                    messages = listOf(PluginChatMessage("read-1", "owner", "First words", "2026-12-29T10:00:00Z", "done")),
+                    isReplying = true,
+                ),
+            )
+            assertEquals("Next words", model.draftText)
+            assertTrue(model.pendingFiles.isEmpty())
+            assertFalse(pdf.exists())
+            withTimeout(5_000L) { while (stops.get() < 2) yield() }
         } finally {
             scope.cancel()
             cacheDir.deleteRecursively()
