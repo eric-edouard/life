@@ -805,7 +805,7 @@ struct ThreadView: View, Equatable {
             // He answered the thread as it stands: nothing in it is left to catch up on.
             if let lifeLastSpokeAt { thread.hasRead(through: lifeLastSpokeAt) }
         }
-        .onChange(of: isInFront, initial: true) { _, isInFront in inFrontSince = isInFront ? .now : nil }
+        .onChange(of: isInFront, initial: true) { _, isInFront in inFrontSince = isInFront ? life.now() : nil }
         // Days away: what he has not read goes further back than the newest page. A failed read is tried again on his
         // next look, never by itself.
         .task(id: UnreadGap(cursor: thread.historyCursor, isOpen: isInFront && !thread.holdsAllUnread)) {

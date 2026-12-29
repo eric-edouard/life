@@ -70,19 +70,18 @@ struct AnswerRoomLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let child = subviews.first else { return .zero }
-        let natural = child.sizeThatFits(proposal)
         let dims = child.dimensions(in: proposal)
         let sentEnd = dims[explicit: .sentBubbleEnd]
         let height = CGFloat(
             ThreadAnswerRoom.contentHeight(
-                naturalHeight: Double(natural.height),
+                naturalHeight: Double(dims.height),
                 sentBubbleEnd: sentEnd.map(Double.init),
                 viewportHeight: Double(viewportHeight),
                 sentEndInset: Double(sentEndInset)
             )
         )
-        flag.hasRoom = height > natural.height + 0.5
-        return CGSize(width: natural.width, height: height)
+        flag.hasRoom = height > dims.height + 0.5
+        return CGSize(width: dims.width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
