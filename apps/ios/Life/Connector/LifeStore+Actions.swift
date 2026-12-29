@@ -445,6 +445,15 @@ extension LifeStore {
         // Silenced, its tap's key stays: the same tap may already run again with it.
         if !run.isSilenced, life.generation == runs.pairing {
             cards.taps.ended(request, as: run.outcome)
+            if case .failed(let failure, _) = run.outcome, let stopped = failure.stopped, stopped.remainder != nil,
+                let parent = cards.askOnAMatter(request.ref), let draft = parent.requestForOwner?.draft
+            {
+                let words =
+                    cards.editedWords(
+                        of: parent.ref, cardVersion: parent.requestForOwner?.cardVersion, in: nil) ?? draft.bubbleWords
+                cards.recordStoppedRemainder(
+                    parent: parent, stopped: stopped, request: request, words: words, at: now())
+            }
         }
         return life.generation == runs.pairing ? run.outcome : .idle
     }

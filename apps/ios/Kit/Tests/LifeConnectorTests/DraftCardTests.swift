@@ -1,3 +1,4 @@
+@testable import LifeReadState
 @testable import LifeThreadState
 @testable import LifeWire
 import Foundation
@@ -368,17 +369,148 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(bar == .done)
 }
 
-/// A2: `DraftDelivery.offset(by:)` keeps earlier bubbles solid, maps remainder confirmations and `mayHaveGone` to
-/// their true bubble indices, and accumulates counts across a second stop inside the remainder.
-@Test func draftDeliveryOffsetPreservesEarlierConfirmedBubbles() {
-    let start = DraftDelivery.notSent.offset(by: 2)
-    #expect(!start.isDrafted(bubble: 0) && !start.isDrafted(bubble: 1) && start.isDrafted(bubble: 2))
-    let thirdConfirmed = DraftDelivery.handed(bubbles: 1, confirmed: 1).offset(by: 2)
-    #expect(!thirdConfirmed.isDrafted(bubble: 2) && thirdConfirmed.isDrafted(bubble: 3))
-    let unsure = DraftDelivery.mayHaveGone(confirmed: 0).offset(by: 2)
-    #expect(unsure == .mayHaveGone(confirmed: 2))
-    let secondStop = DraftDelivery.partlySent(sent: 1, of: 2).offset(by: 2)
-    #expect(secondStop == .partlySent(sent: 3, of: 4))
+/// Remainder-as-card chain: walks `remainderOf` across multiple stops (counting each sent bubble once), guards against
+/// cycles and missing links, handles older hosts without `remainderOf`/`stopped`, and drives `DraftBarState` natively.
+@Test func remainderChainWalksStopsGuardsCyclesAndHandlesOlderHost() throws {
+    func item(_ json: String) throws -> RequestThreadItem {
+        try JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
+    }
+    let rootClosed = try item(
+        """
+        {"ref":"dec_root","state":"settled","isOpen":false,"requestForOwner":{
+          "ref":"dec_root","cardVersion":"v1","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
+          "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]},
+          "stopped":{"sent":2,"of":4,"why":"Lena wrote since"}
+        }}
+        """)
+    let rem1Closed = try item(
+        """
+        {"ref":"dec_rem1","state":"settled","isOpen":false,"requestForOwner":{
+          "ref":"dec_rem1","cardVersion":"v2","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "remainderOf":"dec_root",
+          "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
+          "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B3","B4"]},
+          "stopped":{"sent":1,"of":2,"why":"Lena wrote again"}
+        }}
+        """)
+    let rem2Open = try item(
+        """
+        {"ref":"dec_rem2","state":"needs_you","isOpen":true,"requestForOwner":{
+          "ref":"dec_rem2","cardVersion":"v3","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "remainderOf":"dec_rem1",
+          "options":[{"id":"send","label":"Send","outgoing":true},{"id":"wait","label":"Later","role":"put-off"}],
+          "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B4"]}
+        }}
+        """)
+    let map = ["dec_root": rootClosed, "dec_rem1": rem1Closed, "dec_rem2": rem2Open]
+
+    // 1. Multi-stop chain counts each confirmed bubble once (B1, B2, B3) and formats stop line.
+    let chain = RemainderChain.of(rem2Open) { map[$0] }
+    #expect(chain?.sentBubbles == ["B1", "B2", "B3"])
+    #expect(chain?.stopLine(remaining: 1) == "3 of 4 sent. Lena wrote again.")
+
+    // 2. Open remainder with stopLine shows `.partlySent` (Send only, no Later); failure before leaving offers Try again;
+    //    mayHaveGone offers Check (never Send).
+    let openBar = DraftBarState.of(
+        action: .idle, tapped: nil, send: "send", isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
+    #expect(openBar == .partlySent("3 of 4 sent. Lena wrote again."))
+    #expect(openBar.controls == [.send])
+    let notSentBar = DraftBarState.of(
+        action: .failed(ActionFailure(reason: "Offline", retry: .allowed)), tapped: "send", send: "send",
+        isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
+    #expect(notSentBar == .notSent("Offline"))
+    #expect(notSentBar.controls.contains(.tryAgain))
+    let unsureBar = DraftBarState.of(
+        action: .failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true)), tapped: "send", send: "send",
+        isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
+    #expect(unsureBar == .mayHaveGone)
+    #expect(unsureBar.controls == [.check])
+
+    // 3. Missing link / older host (root absent): chain is nil, remainder draws alone cleanly with Send.
+    #expect(RemainderChain.of(rem2Open) { $0 == "dec_rem2" ? rem2Open : nil } == nil)
+    let olderHostBar = DraftBarState.of(
+        action: .idle, tapped: nil, send: "send", isRedrafting: false, stopLine: nil)
+    #expect(olderHostBar == .open(failure: nil))
+
+    // 4. Cycle guard (A -> B -> A): terminates cleanly without infinite loop.
+    let cycA = try item(
+        """
+        {"ref":"dec_a","state":"settled","isOpen":false,"requestForOwner":{
+          "ref":"dec_a","cardVersion":"v1","group":"agent question","title":"R","question":"Q","asker":"planner",
+          "remainderOf":"dec_b","options":[],"draft":{"channel":"whatsapp","to":"Lena","bubbles":["A1"]},
+          "stopped":{"sent":1,"of":2,"why":"Stop A"}
+        }}
+        """)
+    let cycB = try item(
+        """
+        {"ref":"dec_b","state":"needs_you","isOpen":true,"requestForOwner":{
+          "ref":"dec_b","cardVersion":"v2","group":"agent question","title":"R","question":"Q","asker":"planner",
+          "remainderOf":"dec_a","options":[],"draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1"]}
+        }}
+        """)
+    let cycMap = ["dec_a": cycA, "dec_b": cycB]
+    let cycChain = RemainderChain.of(cycB) { cycMap[$0] }
+    #expect(cycChain?.sentBubbles == ["A1"])
+
+    // 5. Local remainder synthesis between stop and host refresh preserves hand edits.
+    let openRoot = try item(
+        """
+        {"ref":"dec_root","state":"needs_you","isOpen":true,"requestForOwner":{
+          "ref":"dec_root","cardVersion":"v1","group":"agent question","title":"Reply","question":"Send?","asker":"planner",
+          "options":[{"id":"send","label":"Send","outgoing":true}],
+          "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]}
+        }}
+        """)
+    let stopped = AnswerResult.Stopped(
+        sent: 2, of: 4, remainder: "dec_rem1", remainderCardVersion: "v2", why: "Lena wrote since")
+    let pair = openRoot.stopped(
+        stopped, request: AnswerRequest(ref: "dec_root", options: ["send"], cardVersion: "v1"),
+        words: ["B1", "B2", "B3 edited", "B4"], at: Date(timeIntervalSince1970: 100))
+    #expect(pair?.closedParent.isAnswerable == false)
+    #expect(pair?.closedParent.closed?.stopped?.sent == 2)
+    #expect(pair?.remainder.ref == "dec_rem1")
+    #expect(pair?.remainder.requestForOwner?.cardVersion == "v2")
+    #expect(pair?.remainder.requestForOwner?.remainderOf == "dec_root")
+    #expect(pair?.remainder.requestForOwner?.draft?.bubbleWords == ["B3 edited", "B4"])
+}
+
+/// Thread hiding & relaunch rules: closed root is hidden ONLY when its remainder is drawn; if the remainder was
+/// answered, discarded, or withdrawn, the honest end of the chain shows with never a Send; relaunch with only the host
+/// read derives the chain with zero local memory.
+@MainActor @Test func threadRequestsRemainderHidingAndRelaunchFromReadAlone() throws {
+    let readJson = """
+        {"earlier":null,"version":"v1","items":[
+          {"ref":"dec_root","at":"2026-11-18T09:59:00.000Z","state":"settled","isOpen":false,"kind":"ask","requestForOwner":{
+            "ref":"dec_root","cardVersion":"v1","group":"agent question","isWaitingOnOwner":false,"title":"Reply","question":"Send?","asker":"planner",
+            "options":[{"id":"send","label":"Send","outgoing":true}],
+            "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]},
+            "answer":{"at":"2026-11-18T10:00:00.000Z","note":null,"options":["send"]},
+            "stopped":{"sent":2,"of":4,"why":"Lena wrote since"}
+          }},
+          {"ref":"dec_rem1","at":"2026-11-18T10:00:00.000Z","state":"needs_you","isOpen":true,"kind":"ask","requestForOwner":{
+            "ref":"dec_rem1","cardVersion":"v2","group":"agent question","isWaitingOnOwner":true,"title":"Reply","question":"Send?","asker":"planner",
+            "remainderOf":"dec_root",
+            "options":[{"id":"send","label":"Send","outgoing":true}],
+            "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B3","B4"]}
+          }}
+        ]}
+        """
+    let read = try JSONDecoder.wire.decode(ThreadRead.self, from: Data(readJson.utf8))
+    let cards = ThreadRequests(readStore: ReadStore<ThreadRead>())
+    cards.read = .loaded(read)
+
+    // 1. Relaunch (zero local memory): latestRef follows to rem1, chain derives B1+B2, threadRows shows rem1 ONCE (root hidden).
+    #expect(cards.latestRef(from: "dec_root") == "dec_rem1")
+    #expect(cards.remainderChain(of: "dec_rem1")?.sentBubbles == ["B1", "B2"])
+    #expect(cards.remainderChain(of: "dec_rem1")?.stopLine(remaining: 2) == "2 of 4 sent. Lena wrote since.")
+    let rowsOpen = cards.threadRows { _ in false }
+    #expect(rowsOpen.map(\.ref) == ["dec_rem1"])
+
+    // 2. If remainder is discarded (not drawn), closed root stays visible as honest end (not answerable, never a Send).
+    let rowsDiscarded = cards.threadRows { $0.ref == "dec_rem1" }
+    #expect(rowsDiscarded.map(\.ref) == ["dec_root"])
+    #expect(rowsDiscarded.first?.isAnswerable == false)
 }
 
 /// Life's refusal of a tap on an older version names no card: it is his draft that changed.

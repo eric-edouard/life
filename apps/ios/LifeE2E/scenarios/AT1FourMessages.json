@@ -2,7 +2,8 @@
   "name": "AT1 four messages confirm one by one over SSE progress",
   "origins": { "a": "ABC234" },
   "steps": [
-    { "reads": { "read_life_conversation": "e2e/at1_thread.json" } }
+    { "reads": { "read_life_conversation": "e2e/at1_thread.json" } },
+    { "reads": { "read_life_conversation": "e2e/at1_thread_sent.json" } }
   ],
   "answers": [
     {
@@ -20,6 +21,7 @@
         { "step": "confirmed", "part": 4, "of": 4 }
       ],
       "pace": 1.1,
+      "advance": true,
       "then": "e2e/at1_draft_sent.json"
     }
   ],

@@ -90,8 +90,8 @@ class CardPage(
     override fun toString(): String = "CardPage(ref=$ref)"
 
     @Composable override fun Content(app: App) {
-        val page = app.thread.page
-        val activeRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
+        val page = app.thread.shownPage
+        val activeRef = page?.latestRef(ref) ?: ref
         val ask = page?.card(activeRef) ?: app.matters.askOnAMatter(activeRef) ?: app.matters.askOnAMatter(ref)
         val gone by app.discards.gone.collectAsStateWithLifecycle()
         val answersOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
@@ -123,8 +123,7 @@ class CardPage(
         val cardAnswer = cardAnswers[activeRef]?.takeIf {
             ask?.card?.cardVersion == null || it.rootVersion == null || it.rootVersion == ask.card.cardVersion
         }
-        val runRef = cardAnswer?.activeRef ?: activeRef
-        val runGiven = cardAnswer?.request ?: app.store.answers.answerGiven(runRef, ask?.card?.cardVersion)
+        val runGiven = cardAnswer?.request ?: app.store.answers.answerGiven(activeRef, ask?.card?.cardVersion)
         // Held at page level so a thread refresh settling the card (and Answers.saw clearing state/given) never cancels auto-return.
         var submittedLocally by remember(activeRef) { mutableStateOf(false) }
         var lastSubmittedCard by remember(activeRef) { mutableStateOf<RequestForOwner?>(null) }
@@ -135,22 +134,22 @@ class CardPage(
         var didConfirmCompletion by remember(activeRef) { mutableStateOf(false) }
         val autoReturnTick = pageAutoReturnTick(
             submittedLocally = submittedLocally,
-            state = states[runRef],
+            state = states[activeRef],
             given = runGiven,
             card = ask?.card ?: ask?.asked ?: lastSubmittedCard,
             latchedTick = confirmedTick,
         )
         if (confirmedTick == null && autoReturnTick != null) confirmedTick = autoReturnTick
         // Keep the Ask page in place during the running action and the 1 s confirmed settle so it never flips to "Already handled".
-        val phase = if (rawPhase == CardLoadPhase.AlreadyHandled && ask != null && (confirmedTick != null || states[runRef]?.isRunning == true)) {
+        val phase = if (rawPhase == CardLoadPhase.AlreadyHandled && ask != null && (confirmedTick != null || states[activeRef]?.isRunning == true)) {
             CardLoadPhase.Ask(ask.ref)
         } else {
             rawPhase
         }
-        LaunchedEffect(runRef) {
+        LaunchedEffect(activeRef) {
             // As his answer moves on, never for where it already stood when he opened the card.
             app.store.answers.states
-                .map { it[runRef]?.let { state -> Triple(state.isRunning, state is ActionState.Succeeded, state is ActionState.Failed) } }
+                .map { it[activeRef]?.let { state -> Triple(state.isRunning, state is ActionState.Succeeded, state is ActionState.Failed) } }
                 .distinctUntilChanged().drop(1).collect { stands ->
                     val (isRunning, hasSucceeded, hasFailed) = stands ?: return@collect
                     when {
@@ -258,6 +257,7 @@ class CardPage(
                                 submittedLocally = true
                             },
                             contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
+                            remainderChain = page?.remainderChain(shown.ref),
                             visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                             api = app.store::api,
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
@@ -298,7 +298,7 @@ class CardPage(
 
 /** Resolves an answerable card with thread precedence so a closed card on `thread.page` never falls back to a stale `matterChecks` copy. */
 internal fun App.cardToAnswerWithMatter(ref: String, fallbackRef: String = ref): RequestForOwner? {
-    val threadItem = thread.page?.card(ref)
+    val threadItem = thread.shownPage?.card(ref)
     if (threadItem != null) return threadItem.takeIf { it.isAnswerable }?.card
     return (matters.askOnAMatter(ref) ?: matters.askOnAMatter(fallbackRef))?.takeIf { it.isAnswerable }?.card
 }
@@ -306,9 +306,9 @@ internal fun App.cardToAnswerWithMatter(ref: String, fallbackRef: String = ref):
 /** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks,
  * to [DraftLandingPage] for an open plain chat draft with a known chat, else the card. */
 internal fun App.cardPage(ref: String): Page {
-    val page = thread.page
+    val page = thread.shownPage
     val answers = store.answers
-    val ask = page?.card(RequestThreadItem.latestRef(ref, page::card))
+    val ask = page?.card(page.latestRef(ref))
         ?: matters.askOnAMatter(ref)
         ?: return CardPage(ref, allowDirectComputerLaunch = true)
     // Individual voice cards always route into the direct-to-deck VoicesPage (matching iOS `RootView.swift:1090-1091`).

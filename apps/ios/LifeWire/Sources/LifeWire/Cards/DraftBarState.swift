@@ -30,11 +30,11 @@ public enum DraftBarState: Sendable, Equatable {
     /// option, `action` the card's answer action as it stands.
     public static func of(
         action: ActionState<ActionProof>, tapped: String?, send: String?, isRedrafting: Bool,
-        laterUntil: Date? = nil, isAnswerable: Bool = true, priorConfirmed: Int = 0
+        laterUntil: Date? = nil, isAnswerable: Bool = true, stopLine: String? = nil
     ) -> Self {
         let isSend = tapped != nil && tapped == send
         if let tapped {
-            let delivery = DraftDelivery(action).offset(by: priorConfirmed)
+            let delivery = DraftDelivery(action)
             switch action {
             case .running:
                 if isSend, delivery == .sent { return .done }
@@ -48,16 +48,7 @@ public enum DraftBarState: Sendable, Equatable {
                     switch delivery {
                     case .sent: return .done
                     case .mayHaveGone: return .mayHaveGone
-                    case .partlySent(let sent, let of):
-                        let why = failure.stopped?.why.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                        let reason: String
-                        if priorConfirmed > 0, !why.isEmpty {
-                            let end = why.last.map { ".!?".contains($0) } == true ? why : "\(why)."
-                            reason = "\(sent) of \(of) sent. \(end)"
-                        } else {
-                            reason = failure.reason
-                        }
-                        return .partlySent(reason)
+                    case .partlySent: return .partlySent(failure.reason)
                     case .handed, .notSent: break
                     }
                 }
@@ -68,6 +59,7 @@ public enum DraftBarState: Sendable, Equatable {
         }
         if let laterUntil { return .later(until: laterUntil) }
         if !isAnswerable { return .done }
+        if let stopLine { return .partlySent(stopLine) }
         return isRedrafting ? .redrafting : .open(failure: nil)
     }
 

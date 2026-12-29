@@ -92,9 +92,10 @@ struct DraftCard: View {
         }
         .motion(Motion.turn, value: isDiscarded)
         .task(id: isRedrafting) { await followSteps() }
-        .task(id: life.runs.heardAt(.answer(ref: actionRef))) { await watchStillWorking() }
+        .task(id: life.runs.heardAt(.answer(ref: card.ref))) { await watchStillWorking() }
         .onChange(of: confirmedCount) { old, new in
-            guard new > old, let total = shownDraft?.bubbleWords.count, total > 1 else { return }
+            let total = priorBubbles.count + (shownDraft?.bubbleWords.count ?? 0)
+            guard new > old, total > 1 else { return }
             let announcement = new >= total ? GlanceCopy.sent : "\(new) of \(total) sent"
             UIAccessibility.post(notification: .announcement, argument: announcement)
         }
@@ -172,19 +173,18 @@ struct DraftCard: View {
     private var answers: DraftAnswers {
         DraftAnswers(options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isDebt)
     }
-    /// The one shared answer fact for this card (survives leaving/reopening and tracks remainder sends).
+    /// The one shared answer fact for this card (survives leaving/reopening).
     private var cardAnswer: ActionRuns<LifeStore.ActionKey>.CardAnswer? {
         life.runs.cardAnswer(on: card.ref, version: card.cardVersion)
     }
-    private var actionRef: String { cardAnswer?.activeRef ?? card.active?.activeRef ?? card.ref }
-    private var priorConfirmed: Int { cardAnswer?.priorConfirmed ?? 0 }
+    private var remainderChain: RemainderChain? { cards.remainderChain(of: card.ref) }
+    private var priorBubbles: [String] { remainderChain?.sentBubbles ?? [] }
     private var action: ActionState<ActionProof> {
         guard cardAnswer != nil || card.active != nil else { return .idle }
-        return life.state(of: .answer(ref: actionRef))
+        return life.state(of: .answer(ref: card.active?.activeRef ?? card.ref))
     }
     private var confirmedCount: Int {
-        let remaining = max(0, (shownDraft?.bubbleWords.count ?? 0) - priorConfirmed)
-        return priorConfirmed + ChatPageSends.confirmedCount(of: action, total: remaining)
+        priorBubbles.count + ChatPageSends.confirmedCount(of: action, total: shownDraft?.bubbleWords.count ?? 0)
     }
     private var sends: ChatSends? { card.chatTarget.map { messaging.sends($0) } }
     private var isDiscarded: Bool {
@@ -225,10 +225,10 @@ struct DraftCard: View {
 
     private func watchStillWorking() async {
         isStillWorking = false
-        guard let heard = life.runs.heardAt(.answer(ref: actionRef)) else { return }
+        guard let heard = life.runs.heardAt(.answer(ref: card.ref)) else { return }
         let remaining = max(0, MacSilence.stillWorkingAfter - life.now().timeIntervalSince(heard))
         do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
-        if life.runs.heardAt(.answer(ref: actionRef)) == heard { isStillWorking = true }
+        if life.runs.heardAt(.answer(ref: card.ref)) == heard { isStillWorking = true }
     }
 
     /// His answer out of reach waits for Life (never a send): the card says so, with Cancel.
@@ -249,12 +249,13 @@ struct DraftCard: View {
         }
         return DraftBarState.of(
             action: action, tapped: tapped, send: answers.send?.id, isRedrafting: isRedrafting,
-            laterUntil: card.laterUntil, isAnswerable: isAnswerable, priorConfirmed: priorConfirmed)
+            laterUntil: card.laterUntil, isAnswerable: isAnswerable,
+            stopLine: remainderChain?.stopLine(remaining: shownDraft?.bubbleWords.count ?? 0))
     }
     private var delivery: DraftDelivery {
         if isSent { return .sent }
         if card.active != nil || (tapped != nil && tapped == answers.send?.id) {
-            return DraftDelivery(action).offset(by: priorConfirmed)
+            return DraftDelivery(action)
         }
         return .notSent
     }
@@ -289,7 +290,7 @@ struct DraftCard: View {
         return DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
-            confirmed: confirmedCount, step: card.step,
+            confirmed: confirmedCount, priorBubbles: priorBubbles, step: card.step,
             suggestions: card.suggestions,
             pickSuggestion: life.isOutOfReach ? nil : { pickSuggestion($0) },
             reveal: reveal,
@@ -297,7 +298,8 @@ struct DraftCard: View {
             // While he says what to change, its bubbles only show what that is about.
             edit: isOpen && card.canHandEdit && !isAsking && !life.isOutOfReach ? { beginEdit($0) } : nil,
             editing: editing, isAside: isAsking,
-            thumbnails: life.draftThumbnails, landed: isInChat ? sends?.landed(actionRef) ?? 0 : 0,
+            thumbnails: life.draftThumbnails,
+            landed: isInChat ? sends?.landed(card.active?.activeRef ?? card.ref) ?? 0 : 0,
             continuesRun: continuesRun, openChat: isInChat ? nil : openChat,
             section: context == .card && (isDuoSplitPane || card.activeVisual != nil) ? .outgoing : .all,
             isGuessed: card.isGuessed)
@@ -311,7 +313,7 @@ struct DraftCard: View {
             destination: DraftDestination(
                 draft: draft, name: card.recipient.name, network: network, isGuessed: card.isGuessed),
             look: .of(draft.channel), state: state, isSent: delivery == .sent, isStillWorking: isStillWorking,
-            confirmed: confirmedCount, step: step,
+            isRemainder: card.request?.remainderOf != nil, confirmed: confirmedCount, step: step,
             // The matter page draws no head: only Send says who it goes to.
             isMessageEdit: draft.replacesMessage != nil, namesRecipient: card.isGuessed || context == .matter,
             notice: taps.refusal(of: card.ref, cardVersion: card.cardVersion) ?? (isNotChanged ? "Not changed" : nil),
@@ -376,20 +378,8 @@ struct DraftCard: View {
             return
         }
         answered?(option.id)
-        let request: AnswerRequest
-        if option.outgoing == true, case .failed(let failure, _) = action,
-            let stopped = failure.stopped, let remainder = stopped.remainder
-        {
-            let nextPrior = priorConfirmed + stopped.sent
-            request = AnswerRequest(
-                ref: remainder, options: [option.id], cardVersion: stopped.remainderCardVersion)
-            life.runs.forget(.answer(ref: remainder))
-            life.runs.trackRemainder(
-                rootRef: card.ref, rootVersion: card.cardVersion, request: request, priorConfirmed: nextPrior)
-        } else {
-            request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
-            life.forget(.answer(ref: request.ref))
-        }
+        let request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
+        life.forget(.answer(ref: request.ref))
         if option.outgoing == true {
             var approval = request
             approval.approvedEdit = card.draft?.replacesMessage

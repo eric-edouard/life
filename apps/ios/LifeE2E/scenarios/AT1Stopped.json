@@ -2,7 +2,9 @@
   "name": "AT1 four messages stopped after two",
   "origins": { "a": "ABC234" },
   "steps": [
-    { "reads": { "read_life_conversation": "e2e/at1_thread.json" } }
+    { "reads": { "read_life_conversation": "e2e/at1_thread.json" } },
+    { "reads": { "read_life_conversation": "e2e/at1_thread_stopped2.json" } },
+    { "reads": { "read_life_conversation": "e2e/at1_thread_sent.json" } }
   ],
   "answers": [
     {
@@ -13,6 +15,7 @@
         { "step": "confirmed", "part": 2, "of": 4 }
       ],
       "pace": 0.1,
+      "advance": true,
       "then": "e2e/at1_stopped2.json"
     },
     {
@@ -26,6 +29,7 @@
         { "step": "confirmed", "part": 2, "of": 2 }
       ],
       "pace": 1.1,
+      "advance": true,
       "then": "e2e/at1_draft_sent.json"
     }
   ],

@@ -387,6 +387,7 @@ public final class ThreadRequests {
         (read, queued, flushingRef, caughtUp, taps, pushedCards, answeredAsks, matterChecks, openedAsks) = (
             ReadState(), QueuedAnswers(), nil, nil, AnswerTaps(), PushedCards(), [:], [:], OpenedCards()
         )
+        localRemainders.removeAll()
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
         (savedEdits, keptEdits, heldChanges, asked) = ([:], [:], [:], nil)
@@ -398,13 +399,27 @@ public final class ThreadRequests {
         readStore.startOver()
         resolutions = [:]
         (pushedCards, answeredAsks, matterChecks) = (PushedCards(), [:], [:])
+        localRemainders.removeAll()
     }
 
     // MARK: Asks
 
-    /// Prefer the local answer, then the newest thread read, then the tapped push.
+    /// Local remainder cards synthesized between a partial stop and the host's refresh (replaced on read).
+    private var localRemainders: [String: RequestThreadItem] = [:]
+
+    /// Records the closed parent and local open remainder between a partial stop and the host's refresh.
+    public func recordStoppedRemainder(
+        parent: RequestThreadItem, stopped: AnswerResult.Stopped, request: AnswerRequest, words: [String], at: Date
+    ) {
+        guard let pair = parent.stopped(stopped, request: request, words: words, at: at) else { return }
+        answeredAsks[parent.ref] = pair.closedParent
+        localRemainders[pair.remainder.ref] = pair.remainder
+    }
+
+    /// Prefer the host read over a local remainder once it lands; otherwise local remainder, local answer, thread read, or push.
     public func ask(_ ref: String) -> RequestThreadItem? {
-        answeredAsks[ref] ?? read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
+        if let local = localRemainders[ref] { return read.value?.ask(ref) ?? local }
+        return answeredAsks[ref] ?? read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
     }
 
     /// Only matter pages and their Ask pages fall back to matter checks. Routing still uses `ask`.
@@ -422,8 +437,20 @@ public final class ThreadRequests {
         matterChecks = matterChecks.filter { kept.contains($0.key) }
     }
 
-    /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
-    public func latestRef(from ref: String) -> String { RequestThreadItem.latestRef(from: ref, ask: ask) }
+    private func remainderChild(of ref: String) -> String? {
+        let all = (read.value?.cards ?? []) + Array(localRemainders.values) + Array(answeredAsks.values)
+        return all.first { ($0.requestForOwner ?? $0.asked)?.remainderOf == ref }?.ref
+    }
+
+    /// The newest card standing in for `ref` (`replacedBy` or `remainderOf` child), or `ref` itself.
+    public func latestRef(from ref: String) -> String {
+        RequestThreadItem.latestRef(from: ref, ask: ask, remainderChild: remainderChild(of:))
+    }
+
+    /// Confirmed bubbles and stop reason from closed `remainderOf` ancestors of `ref`.
+    public func remainderChain(of ref: String) -> RemainderChain? {
+        ask(ref).flatMap { RemainderChain.of($0, ask: ask) }
+    }
 
     /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
     public var voiceAsks: [RequestThreadItem] {
@@ -456,31 +483,38 @@ public final class ThreadRequests {
     /// Resolves to one live revision per chain; drops superseded, withdrawn, broken-setup, and discarded cards.
     public func threadRows(isDiscarded: (RequestForOwner) -> Bool) -> [RequestThreadItem] {
         var seen = Set<String>()
-        let candidates = (read.value?.cards ?? []) + Array(answeredAsks.values)
-        return candidates.compactMap { candidate in
-            let liveRef = latestRef(from: candidate.ref)
-            guard seen.insert(liveRef).inserted,
-                let live = ask(liveRef),
-                !isWithdrawn(liveRef)
-            else { return nil }
-            if live.isAnswerable {
-                guard let card = live.requestForOwner,
+        let candidates = (read.value?.cards ?? []) + Array(localRemainders.values) + Array(answeredAsks.values)
+        func row(for item: RequestThreadItem) -> RequestThreadItem? {
+            guard !isWithdrawn(item.ref) else { return nil }
+            if item.isAnswerable {
+                guard let card = item.requestForOwner,
                     card.isWaitingOnOwner == true,
                     card.replacedBy == nil,
                     !card.isBrokenSetup,
-                    !isQueued(live.ref),
+                    !isQueued(item.ref),
                     !isDiscarded(card)
                 else { return nil }
-                return live
+                return item
             }
-            // Keep acted-on / settled / later / in-progress requests in place as compact collapsed receipt rows.
-            guard live.closed?.withdrawn == nil,
-                live.state == .settled || live.state == .later
-                    || live.state == .underWay || live.state == .waitingOnSomeone
+            guard item.closed?.withdrawn == nil,
+                item.state == .settled || item.state == .later
+                    || item.state == .underWay || item.state == .waitingOnSomeone
             else { return nil }
-            let source = live.asked ?? live.requestForOwner
+            let source = item.asked ?? item.requestForOwner
             guard source?.isBrokenSetup != true, source?.group != .voice else { return nil }
-            return live
+            return item
+        }
+        return candidates.compactMap { candidate in
+            let liveRef = latestRef(from: candidate.ref)
+            if let live = ask(liveRef), let drawn = row(for: live) {
+                return seen.insert(drawn.ref).inserted ? drawn : nil
+            }
+            // Hide a closed root only when its remainder is really drawn; if the remainder was withdrawn or discarded,
+            // fall back to the closed card itself (honest end of chain, never a Send).
+            guard liveRef != candidate.ref, !candidate.isAnswerable, let fallback = row(for: candidate) else {
+                return nil
+            }
+            return seen.insert(fallback.ref).inserted ? fallback : nil
         }
     }
 
@@ -652,6 +686,7 @@ public final class ThreadRequests {
         }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
+        localRemainders = localRemainders.filter { read.ask($0.key) == nil }
         // Safe bounded cleanup: drop dismissed signatures for requests that closed, moved, or changed evidence.
         let liveWaiting = read.waiting.compactMap { candidate -> RequestThreadItem? in
             let liveRef = RequestThreadItem.latestRef(from: candidate.ref) { read.ask($0) }

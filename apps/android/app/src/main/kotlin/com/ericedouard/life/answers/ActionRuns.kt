@@ -28,14 +28,11 @@ class ActionRuns<Key : Any>(
      * computer went silent, and its call may still run. */
     data class Run(val outcome: ActionState, val isSilenced: Boolean = false)
 
-    /** The one shared fact per root card: which answer is running or last ran, the root card's version it was given
-     * for, which card ref it executes (root or `stopped.remainder`), how many bubbles were already confirmed before
-     * `activeRef` began, and when its call finished (`null` while running). */
+    /** The one shared fact per card: which answer is running or last ran, the card's version it was given for,
+     * and when its call finished (`null` while running). */
     data class CardAnswer(
         val request: AnswerRequest,
         val rootVersion: String? = request.cardVersion,
-        val activeRef: String = request.ref,
-        val priorConfirmed: Int = 0,
         val finishedAt: Instant? = null,
     )
 
@@ -70,15 +67,14 @@ class ActionRuns<Key : Any>(
     fun forget(key: Key) = book.forget(key)
 
     fun forgetAnswer(ref: String) {
-        val active = cardAnswersFlow.value[ref]?.activeRef ?: ref
-        if (active in inFlightAnswers || ref in inFlightAnswers) return
+        if (ref in inFlightAnswers) return
         cardAnswersFlow.value -= ref
     }
 
     /** Drops finished answers for open, answerable cards when a fresh read begun AFTER the answer finished says the
      * card is still open (e.g. Later returned, undo elsewhere, or Life rewrote the draft to a new version). Never
      * drops a running answer, a read begun before the answer finished, or "may have gone" / "partly sent" for the
-     * same version. Returns the root refs whose answers were dropped. */
+     * same version. Returns the refs whose answers were dropped. */
     fun reconcileOpenCards(
         open: List<Pair<String, String?>>, readStarted: Instant, keyOf: (String) -> Key,
     ): Set<String> {
@@ -86,13 +82,12 @@ class ActionRuns<Key : Any>(
         for ((ref, version) in open) {
             val answer = cardAnswersFlow.value[ref] ?: continue
             val finishedAt = answer.finishedAt ?: continue
-            val activeKey = keyOf(answer.activeRef)
-            if (answer.activeRef in inFlightAnswers || ref in inFlightAnswers || book[activeKey]?.isRunning == true) continue
+            val actionKey = keyOf(ref)
+            if (ref in inFlightAnswers || book[actionKey]?.isRunning == true) continue
             if (!readStarted.isAfter(finishedAt)) continue
             val sameVersion = version == null || answer.rootVersion == null || answer.rootVersion == version
-            if (sameVersion && book[activeKey] is ActionState.Failed) continue
-            book.forget(activeKey)
-            if (answer.activeRef != ref) book.forget(keyOf(ref))
+            if (sameVersion && book[actionKey] is ActionState.Failed) continue
+            book.forget(actionKey)
             cardAnswersFlow.value -= ref
             dropped += ref
         }
@@ -165,27 +160,21 @@ class ActionRuns<Key : Any>(
     /** `perform`, held as `runningAnswer` while in flight and kept in `cardAnswers` until `forgetAnswer`,
      * `reconcileOpenCards`, or `startOver`. */
     suspend fun performAnswer(
-        request: AnswerRequest, key: Key, tap: String, rootRef: String? = null, rootVersion: String? = null,
-        priorConfirmed: Int = 0,
+        request: AnswerRequest, key: Key, tap: String,
         succeeded: () -> Unit = {}, body: suspend (emit: (ActionEvent) -> Unit) -> Unit,
     ): Run {
         if (isHeld(key) || book[key]?.isRunning == true) return Run(book[key] ?: ActionState.Idle)
         val running = Running(request)
-        val existingRoot = cardAnswersFlow.value.entries.firstOrNull { it.value.activeRef == request.ref }?.key
-        val root = rootRef ?: existingRoot ?: request.ref
-        val existing = cardAnswersFlow.value[root]
-        val version = rootVersion ?: (if (existingRoot != null) existing?.rootVersion else null) ?: request.cardVersion
-        val prior = if (priorConfirmed > 0) priorConfirmed else (if (existingRoot != null) existing?.priorConfirmed ?: 0 else 0)
         inFlightAnswers[request.ref] = running
-        cardAnswersFlow.value += (root to CardAnswer(request, version, request.ref, prior, finishedAt = null))
+        cardAnswersFlow.value += (request.ref to CardAnswer(request, request.cardVersion, finishedAt = null))
         try {
             return perform(key, tap, succeeded = succeeded, body = body)
         } finally {
             if (inFlightAnswers[request.ref] === running) {
                 inFlightAnswers -= request.ref
-                val current = cardAnswersFlow.value[root]
-                if (current != null && current.activeRef == request.ref && current.finishedAt == null) {
-                    cardAnswersFlow.value += (root to current.copy(finishedAt = now()))
+                val current = cardAnswersFlow.value[request.ref]
+                if (current != null && current.finishedAt == null) {
+                    cardAnswersFlow.value += (request.ref to current.copy(finishedAt = now()))
                 }
             }
         }

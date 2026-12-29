@@ -86,6 +86,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     @Serializable(with = DraftReader::class) val draft: Draft? = null,
     val head: Head? = null,
     val replaces: String? = null,
+    /** The closed card whose multi-message send stopped partway and produced this remainder card; null for most cards. */
+    val remainderOf: String? = null,
     /** Private review/proof files bound to this request revision for inspection before deciding. */
     val reviewFiles: List<ReviewFile> = emptyList(),
     val isPlan: Boolean = false,

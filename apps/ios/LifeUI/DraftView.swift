@@ -63,6 +63,8 @@ public struct DraftView: View {
     public var isSending: Bool
     /// How many bubbles their network confirmed, in order.
     public var confirmed: Int
+    /// Bubbles already confirmed on closed `remainderOf` ancestors, drawn solid above this card's unsent bubbles.
+    public var priorBubbles: [String]
     /// What Life is doing while it writes the draft; nil once it has words.
     public var step: String?
     /// What it could be about, when nothing obvious waits to be written (`DraftSuggestions`); nil for a draft.
@@ -105,7 +107,7 @@ public struct DraftView: View {
     public init(
         card: String, draft: RequestForOwner.Draft, recipient: Recipient, context: Context,
         delivery: DraftDelivery = .notSent, note: String? = nil, isHandEdited: Bool = false, isSending: Bool = false,
-        confirmed: Int = 0, step: String? = nil,
+        confirmed: Int = 0, priorBubbles: [String] = [], step: String? = nil,
         suggestions: [LifeBlock.Question.Answer]? = nil, pickSuggestion: ((String) -> Void)? = nil,
         reveal: DraftReveal = .still,
         check: String? = nil, isRedrafting: Bool = false, edit: ((Int) -> Void)? = nil, editing: Int? = nil,
@@ -118,7 +120,9 @@ public struct DraftView: View {
         self.isGuessed = isGuessed
         self.section = section
         (self.delivery, self.note, self.check, self.isRedrafting) = (delivery, note, check, isRedrafting)
-        (self.isHandEdited, self.isSending, self.confirmed) = (isHandEdited, isSending, confirmed)
+        (self.isHandEdited, self.isSending, self.confirmed, self.priorBubbles) = (
+            isHandEdited, isSending, confirmed, priorBubbles
+        )
         (self.step, self.reveal) = (step, reveal)
         (self.suggestions, self.pickSuggestion) = (suggestions, pickSuggestion)
         (self.edit, self.thumbnails, self.landed, self.isBoxed) = (edit, thumbnails, landed, isBoxed)
@@ -350,12 +354,13 @@ public struct DraftView: View {
             // As each path sends it: where a caption goes apart (iMessage), each file then the words; else the words
             // on the first file, then each next file alone. On the chat page, a bubble whose message landed leaves.
             let files = draft.files ?? []
+            let priorCount = priorBubbles.count
             let leadingFileEntries =
                 isCaptionApart ? (hasDraftPhotoGallery ? otherDraftFiles : indexedFiles(files[...])) : []
             let trailingFileEntries =
                 !isCaptionApart ? (hasDraftPhotoGallery ? otherDraftFiles : indexedFiles(files.dropFirst())) : []
             let hasLeadingGallery = hasDraftPhotoGallery && isCaptionApart
-            let leadingCount = (hasLeadingGallery ? 1 : 0) + leadingFileEntries.count
+            let leadingCount = priorCount + (hasLeadingGallery ? 1 : 0) + leadingFileEntries.count
             let hasPrimary = landed < 1
             let trailingOffset = leadingCount + (hasPrimary ? 1 : 0)
             let extraWords = Array(draft.bubbleWords.enumerated().dropFirst(max(1, landed)))
@@ -365,13 +370,25 @@ public struct DraftView: View {
                 continuesRun: continuesRun || landed > 0
             )
 
+            ForEach(Array(priorBubbles.enumerated()), id: \.offset) { index, bubble in
+                DraftBubble(
+                    look: look, isFirstOfRun: run.isFirst(at: index), isLastOfRun: run.isLast(at: index),
+                    isSolid: true
+                ) {
+                    formattedBubbleText(bubble, mentions: []).font(.body15)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Sent: \(bubble)")
+            }
+
             if hasLeadingGallery {
                 drafted(
-                    draftPhotoGallery, isFirstOfRun: run.isFirst(at: 0), isLastOfRun: run.isLast(at: 0)
+                    draftPhotoGallery, isFirstOfRun: run.isFirst(at: priorCount),
+                    isLastOfRun: run.isLast(at: priorCount)
                 ).messageSide(isMine: true)
             }
             if !leadingFileEntries.isEmpty {
-                fileBubbles(leadingFileEntries, startAt: hasLeadingGallery ? 1 : 0, in: run)
+                fileBubbles(leadingFileEntries, startAt: priorCount + (hasLeadingGallery ? 1 : 0), in: run)
             }
             // One view from Life's first step to the message: what it holds changes, never the bubble.
             if hasPrimary {

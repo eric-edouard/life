@@ -183,9 +183,8 @@ class ActionRunsTest {
         assertEquals(DraftBarState.Done, DraftBarState.of(state, tapped = "send", send = "send", isRedrafting = false))
     }
 
-    /** Findings 1 & 3: `cardAnswer` persists after completion until `forgetAnswer`/`startOver`, and `trackRemainder`
-     * keeps earlier confirmed bubbles solid across a remainder send and a second stop inside the remainder. */
-    @Test fun cardAnswerPersistsAfterCompletionAndTracksRemainderOffset() = runBlocking {
+    /** Finding 3: `cardAnswer` persists after completion until `forgetAnswer` or `startOver`. */
+    @Test fun cardAnswerPersistsAfterCompletion() = runBlocking {
         book.performAnswer(send, "obs_1", "tap-1") { emit ->
             emit(ActionEvent.Started)
             emit(ActionEvent.Failed(ActionFailure("Lost", isRetryAllowed = false, mayHaveHappened = true)))
@@ -200,28 +199,6 @@ class ActionRunsTest {
         book.forget("obs_1")
         book.forgetAnswer("obs_1")
         assertNull(book.cardAnswer("obs_1"))
-
-        val rem1 = AnswerRequest("obs_rem1", listOf("send"), "v2")
-        book.performAnswer(rem1, "obs_rem1", "tap-2", rootRef = "obs_1", rootVersion = "v1", priorConfirmed = 2) { emit ->
-            emit(ActionEvent.Started)
-            emit(ActionEvent.Passed("confirmed", time, mapOf("part" to "1", "of" to "2")))
-            emit(
-                ActionEvent.Failed(
-                    ActionFailure(
-                        "1 of 2 sent. Offline.",
-                        isRetryAllowed = true,
-                        stopped = AnswerResult.Stopped(1, 2, "obs_rem2", "v3", "Offline"),
-                    ),
-                ),
-            )
-        }
-        val tracked = book.cardAnswer("obs_1", version = "v1")!!
-        assertEquals("obs_rem1", tracked.activeRef)
-        assertEquals(2, tracked.priorConfirmed)
-        assertNull(book.cardAnswer("obs_1", version = "v2"))
-        val delivery = DraftDelivery.of(book["obs_rem1"]!!).offset(tracked.priorConfirmed)
-        assertEquals(DraftDelivery.PartlySent(3, 4), delivery)
-        assertTrue(!delivery.isDrafted(0) && !delivery.isDrafted(1) && !delivery.isDrafted(2) && delivery.isDrafted(3))
 
         book.startOver("b")
         assertNull(book.cardAnswer("obs_1"))

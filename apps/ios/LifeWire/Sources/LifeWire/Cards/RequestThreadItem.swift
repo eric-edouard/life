@@ -60,6 +60,8 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         public let answer: Answer?
         public let rate: Rate?
         public let sent: Sent?
+        /// When a multi-message send stopped partway: how many went, out of how many, and the short reason.
+        public let stopped: AnswerResult.Stopped?
         public let undo: Undo?
         public let withdrawn: Withdrawn?
         /// What his answer's `adds` option made, kept on the closed card so a reopened page still says it.
@@ -148,14 +150,51 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
                 title: title, ask: nil, question: question, context: requestForOwner?.context,
                 options: requestForOwner?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
-                rate: nil, sent: sent, undo: nil, withdrawn: nil, added: nil, ran: nil)
+                rate: nil, sent: sent, stopped: nil, undo: nil, withdrawn: nil, added: nil, ran: nil)
         return ask
     }
-    /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
-    public static func latestRef(from ref: String, ask: (String) -> Self?) -> String {
+
+    /// Synthesizes the closed parent and open local remainder card between a partial stop and the host's refresh.
+    public func stopped(
+        _ stopped: AnswerResult.Stopped, request: AnswerRequest, words: [String], at: Date
+    ) -> (closedParent: Self, remainder: Self)? {
+        guard let remRef = stopped.remainder, let card = requestForOwner else { return nil }
+        let sentCount = min(max(stopped.sent, 0), words.count)
+        let unsent = Array(words.dropFirst(sentCount))
+        guard !unsent.isEmpty else { return nil }
+        let askedWithEdits = card.withEditedDraft(words)
+        let closedParent = Self(
+            ref: ref, at: self.at, state: .settled, later: nil, requestForOwner: nil, rawPushId: nil,
+            closed: Closed(
+                title: title, ask: nil, question: question, context: card.context, options: card.options,
+                answer: .init(at: at, note: request.note, options: request.options),
+                rate: nil, sent: nil, stopped: stopped, undo: nil, withdrawn: nil, added: nil, ran: nil),
+            asked: askedWithEdits)
+        let remCard = askedWithEdits.asRemainder(
+            ref: remRef, cardVersion: stopped.remainderCardVersion ?? card.cardVersion, unsent: unsent)
+        let remainder = Self(
+            ref: remRef, at: at, state: .needsYou, later: nil, requestForOwner: remCard, rawPushId: nil,
+            closed: nil, asked: nil)
+        return (closedParent, remainder)
+    }
+
+    private init(
+        ref: String, at: Date?, state: ThreadRequestState, later: Date?, requestForOwner: RequestForOwner?,
+        rawPushId: String?, closed: Closed?, asked: RequestForOwner?
+    ) {
+        (self.ref, self.at, self.state, self.later, self.requestForOwner, self.rawPushId, self.closed, self.asked) = (
+            ref, at, state, later, requestForOwner, rawPushId, closed, asked
+        )
+    }
+
+    /// The newest card standing in for `ref`: each `replacedBy` or `remainderOf` child, followed while `ask` knows it.
+    public static func latestRef(
+        from ref: String, ask: (String) -> Self?, remainderChild: (String) -> String? = { _ in nil }
+    ) -> String {
         var (current, seen) = (ref, Set([ref]))
         while let item = ask(current),
-            let next = item.closed?.withdrawn?.replacedBy ?? item.requestForOwner?.replacedBy,
+            let next = item.closed?.withdrawn?.replacedBy ?? item.requestForOwner?.replacedBy
+                ?? remainderChild(current),
             seen.insert(next).inserted, ask(next) != nil
         {
             current = next
@@ -184,6 +223,48 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     public func rowLongPressLaterEffect(isQueued: Bool, now: Date) -> String? {
         guard isAnswerable, !isQueued, let ownerRequest = requestForOwner, !ownerRequest.isAboutWho else { return nil }
         return ownerRequest.laterEffect(now: now)
+    }
+}
+
+/// Confirmed bubbles and stop reason gathered by walking a remainder card's `remainderOf` ancestors.
+public struct RemainderChain: Equatable, Sendable {
+    public let sentBubbles: [String]
+    public let why: String?
+
+    public init(sentBubbles: [String], why: String?) {
+        (self.sentBubbles, self.why) = (sentBubbles, why)
+    }
+
+    /// Walks `remainderOf` backward from `item` (cycle- and missing-link-guarded). Returns nil when `item` is not a
+    /// remainder or has no closed ancestor in `ask`.
+    public static func of(_ item: RequestThreadItem, ask: (String) -> RequestThreadItem?) -> Self? {
+        guard let firstParent = (item.requestForOwner ?? item.asked)?.remainderOf else { return nil }
+        var seen: Set<String> = [item.ref]
+        var cursor: String? = firstParent
+        var segments: [[String]] = []
+        var immediateWhy: String?
+        while let ref = cursor, seen.insert(ref).inserted, let parent = ask(ref) {
+            let words = (parent.asked ?? parent.requestForOwner)?.draft?.bubbleWords ?? []
+            if let stopped = parent.closed?.stopped {
+                if immediateWhy == nil { immediateWhy = stopped.why }
+                let taken = min(max(stopped.sent, 0), words.count)
+                if taken > 0 { segments.append(Array(words.prefix(taken))) }
+            }
+            cursor = (parent.asked ?? parent.requestForOwner)?.remainderOf
+        }
+        let prior = segments.reversed().flatMap(\.self)
+        guard !prior.isEmpty || immediateWhy != nil else { return nil }
+        return Self(sentBubbles: prior, why: immediateWhy)
+    }
+
+    /// `"2 of 4 sent. Lena wrote since."` for the remaining unsent bubbles.
+    public func stopLine(remaining: Int) -> String? {
+        guard !sentBubbles.isEmpty else { return nil }
+        let total = sentBubbles.count + remaining
+        let cleanWhy = why?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !cleanWhy.isEmpty else { return "\(sentBubbles.count) of \(total) sent." }
+        let end = cleanWhy.last.map { ".!?".contains($0) } == true ? cleanWhy : "\(cleanWhy)."
+        return "\(sentBubbles.count) of \(total) sent. \(end)"
     }
 }
 

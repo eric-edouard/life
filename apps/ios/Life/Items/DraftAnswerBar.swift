@@ -20,6 +20,8 @@ struct DraftAnswerBar: View {
     var isSent = false
     /// 5 s passed with no news from Life while sending: shows "Still working" where the edit icons were.
     var isStillWorking = false
+    /// True on a remainder card (`remainderOf != nil`): suppresses Later and quick edits.
+    var isRemainder = false
     /// How many messages of a multi-message draft are confirmed sent.
     var confirmed = 0
     /// What Life is doing to the draft while it rewrites it, beside Stop.
@@ -250,7 +252,7 @@ struct DraftAnswerBar: View {
     // MARK: Later, and what else the card offers
 
     private var showsQuietRow: Bool {
-        guard context == .card || context == .matter else { return false }
+        guard !isRemainder, context == .card || context == .matter else { return false }
         return switch row {
         case .open, .notSent, .busy: answers.hasLater || answers.closes != nil || !more.isEmpty
         case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone, .partlySent: false

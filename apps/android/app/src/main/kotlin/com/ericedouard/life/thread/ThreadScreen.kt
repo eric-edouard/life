@@ -407,12 +407,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 textScale = density.fontScale.toDouble(),
             )
         }
-        val volumePlan = remember(lines, model.page, queuedRefs, gone, requestSpace) {
-            val currentPage = model.page
+        val volumePlan = remember(lines, model.shownPage, queuedRefs, gone, requestSpace) {
+            val currentPage = model.shownPage
             val lookup: (String) -> RequestThreadItem? = { ref -> currentPage?.card(ref) }
             ThreadRequestVolume.standalonePlan(
                 lines = lines,
-                latestRef = { ref -> currentPage?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref },
+                latestRef = { ref -> currentPage?.latestRef(ref) ?: ref },
                 ask = lookup,
                 isWithdrawn = { ref -> lookup(ref)?.closed?.withdrawn != null },
                 isQueued = { ref -> ref in queuedRefs },

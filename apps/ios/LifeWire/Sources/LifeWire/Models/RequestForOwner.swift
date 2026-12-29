@@ -424,9 +424,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public var shownMatter: MatterRef? { matter ?? onMatters?.first }
 
     public var id: String { ref }
-    public let ref: String
+    public private(set) var ref: String
     /// Digest of the card's act-read fields (`cardVersionOf`), sent back on acting answers and `edit`.
-    public let cardVersion: String
+    public private(set) var cardVersion: String
     /// An opaque id of this card that a push carries (never its `ref`).
     public let pushId: String?
     public let group: RequestForOwnerGroup
@@ -447,11 +447,13 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let context: String?
     /// The goal of his step's matter, the one Hand over hands the agent.
     public let goal: String?
-    public let draft: Draft?
+    public private(set) var draft: Draft?
     /// A draft card's chat as the card heads it; nil for other cards.
     public let head: Head?
     /// The older draft card into the same chat that this one replaces (his Send withdraws it); nil for most cards.
     public let replaces: String?
+    /// The closed card whose multi-message send stopped partway and produced this remainder card; nil for most cards.
+    public private(set) var remainderOf: String?
     /// Private review/proof files (images or PDFs) bound to this request revision for inspection before deciding.
     public let reviewFiles: [ReviewFile]?
     /// A request that is a plan card: it gives `plan`, its steps; nil on other kinds, or from a Life that predates
@@ -600,6 +602,23 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// He may tick several options and send them together with Done (`multiSelect`); its plain no stays one tap.
     public let multiSelect: Bool?
     public var isMultiSelect: Bool { multiSelect == true }
+    /// Returns a copy with its draft words replaced (e.g. preserving hand edits when building a local remainder).
+    public func withEditedDraft(_ words: [String]) -> Self {
+        var copy = self
+        if let draft { copy.draft = Draft(draft, edited: words) }
+        return copy
+    }
+
+    /// Builds a local remainder card from this stopped card until the host's refresh delivers the stored one.
+    public func asRemainder(ref: String, cardVersion: String, unsent: [String]) -> Self {
+        var copy = self
+        copy.ref = ref
+        copy.cardVersion = cardVersion
+        copy.remainderOf = self.ref
+        if let draft { copy.draft = Draft(draft, edited: unsent) }
+        return copy
+    }
+
     /// A redraft: the older card this one took the place of, and what changed (`changed`).
     public let replacedBy: String?
     /// A draft card's quick edits, a few words each ("More concise"): a tap redrafts (`MainSessionRequest.tap`).

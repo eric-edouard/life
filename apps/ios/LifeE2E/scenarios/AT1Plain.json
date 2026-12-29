@@ -2,7 +2,8 @@
   "name": "AT1 plain request states and frame stability",
   "origins": { "a": "ABC234" },
   "steps": [
-    { "reads": { "read_life_conversation": "e2e/at1_thread.json" } }
+    { "reads": { "read_life_conversation": "e2e/at1_thread.json" } },
+    { "reads": { "read_life_conversation": "e2e/at1_thread_plain_closed.json" } }
   ],
   "answers": [
     {
@@ -12,6 +13,7 @@
         { "step": "recorded" }
       ],
       "pace": 0.05,
+      "advance": true,
       "then": "e2e/at1_plain_ok.json"
     },
     {

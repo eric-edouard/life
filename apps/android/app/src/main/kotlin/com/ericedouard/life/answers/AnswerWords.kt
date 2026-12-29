@@ -19,18 +19,6 @@ sealed interface DraftDelivery {
     /** The first `sent` of `of` went; the rest surely did not. */
     data class PartlySent(val sent: Int, val of: Int) : DraftDelivery
 
-    /** Shifts a remainder send's delivery by `priorConfirmed` bubbles already confirmed on earlier attempts. */
-    fun offset(priorConfirmed: Int): DraftDelivery {
-        if (priorConfirmed <= 0) return this
-        return when (this) {
-            NotSent -> Handed(priorConfirmed, priorConfirmed)
-            Sent -> Sent
-            is MayHaveGone -> MayHaveGone(priorConfirmed + confirmed)
-            is Handed -> Handed(priorConfirmed + bubbles, priorConfirmed + confirmed)
-            is PartlySent -> PartlySent(priorConfirmed + sent, priorConfirmed + of)
-        }
-    }
-
     /** Whether message `i` (from 0) is still a draft (dashed): solid only when `i < confirmed` or `Sent`. */
     fun isDrafted(i: Int): Boolean = when (this) {
         NotSent -> true

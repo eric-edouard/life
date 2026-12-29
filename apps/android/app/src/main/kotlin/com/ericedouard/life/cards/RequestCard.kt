@@ -149,6 +149,8 @@ fun RequestCard(
     showOwnWordsField: Boolean = true,
     /** Life's record says it went, while this card gives way to its row. */
     isSentOnRecord: Boolean = false,
+    /** Confirmed bubbles and stop reason from closed `remainderOf` ancestors, when this card is a remainder. */
+    remainderChain: com.ericedouard.life.answers.RemainderChain? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -161,9 +163,7 @@ fun RequestCard(
     val flows by signIns.flows.collectAsStateWithLifecycle()
     val adminFlows = adminRuns?.flows?.collectAsStateWithLifecycle()?.value.orEmpty()
     val cardAnswer = cardAnswers[ask.ref]?.takeIf { card?.cardVersion == null || it.rootVersion == null || it.rootVersion == card.cardVersion }
-    val activeRef = cardAnswer?.activeRef ?: ask.ref
-    val priorConfirmed = cardAnswer?.priorConfirmed ?: 0
-    val state = if (cardAnswer != null || card == null) states[activeRef] else null
+    val state = if (cardAnswer != null || card == null) states[ask.ref] else null
     val given = cardAnswer?.request ?: answers.answerGiven(ask.ref, card?.cardVersion)?.takeIf { card == null || it.cardVersion == null || it.cardVersion == card.cardVersion }
     val clock = hisClock()
     val openLink = LocalOpenLink.current
@@ -175,12 +175,14 @@ fun RequestCard(
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var earlierDraftState by remember { mutableStateOf(EarlierDraftState()) }
     val draftWordsKey = (ask.draft ?: card?.draft)?.bubbleWords
-    LaunchedEffect(ask.ref, card?.replaces, draftWordsKey) {
-        earlierDraftState = earlierDraftState.advance(
-            currentRef = ask.ref,
-            replacesRef = card?.replaces,
-            currentWords = draftWordsKey,
-        )
+    LaunchedEffect(ask.ref, card?.replaces, card?.remainderOf, draftWordsKey) {
+        if (card?.remainderOf == null) {
+            earlierDraftState = earlierDraftState.advance(
+                currentRef = ask.ref,
+                replacesRef = card?.replaces,
+                currentWords = draftWordsKey,
+            )
+        }
     }
     val isSavingEdit = draftEdits?.isSavingEdit(ask.ref, (card ?: ask.asked)?.cardVersion) == true
     val isEditingDraft = draftEdits?.isEditing(ask.ref) == true
@@ -204,8 +206,8 @@ fun RequestCard(
     }
     // A sent card says so until its row takes its place: the read that closes it forgets this phone's own run.
     val doneTick = doneTickLabel(state, given, card) ?: "✓ Sent".takeIf { isSentOnRecord }
-    val isHeld = doneTick != null || holdsStill(state, given, card, priorConfirmed = priorConfirmed)
-    val activeRequest = cardAnswer?.request ?: answers.runningAnswer(activeRef)
+    val isHeld = doneTick != null || holdsStill(state, given, card)
+    val activeRequest = cardAnswer?.request ?: answers.runningAnswer(ask.ref)
     val isRelaunchBusy = ask.state == RequestThreadItem.State.UNDER_WAY && state?.isRunning != true && activeRequest == null && tappedId == null && !isSentOnRecord
     val activeTappedId = when {
         activeRequest != null && card?.multiSelect == true && activeRequest.options.size > 1 -> MULTI_SELECT_DONE_ID
@@ -213,14 +215,14 @@ fun RequestCard(
         isRelaunchBusy && !isOutOfReach -> card?.options?.firstOrNull { it.outgoing }?.id ?: tappedId
         else -> tappedId
     }
-    var isStillWorking by remember(activeRef) { mutableStateOf(false) }
-    val heardAt = answers.heardAt(activeRef)
+    var isStillWorking by remember(ask.ref) { mutableStateOf(false) }
+    val heardAt = answers.heardAt(ask.ref)
     LaunchedEffect(heardAt) {
         isStillWorking = false
         if (heardAt != null) {
             val elapsedMs = java.time.Duration.between(heardAt, Instant.now()).toMillis()
             delay((MacSilence.STILL_WORKING_AFTER.toMillis() - elapsedMs).coerceAtLeast(0L))
-            if (answers.heardAt(activeRef) == heardAt) isStillWorking = true
+            if (answers.heardAt(ask.ref) == heardAt) isStillWorking = true
         }
     }
     if (doneTick != null && activeTappedId != null && onDone != null) {
@@ -334,11 +336,11 @@ fun RequestCard(
                 deliveryOf(
                     ask, state, given, unsure,
                     isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true,
-                    priorConfirmed = priorConfirmed,
                     isOutOfReach = isOutOfReach,
                 ),
                 editingBubble = activeEdit?.bubble,
                 editedWords = overlayWords,
+                priorBubbles = remainderChain?.sentBubbles.orEmpty(),
                 onTapBubble = if (editableCard == null || draftEdits == null) null else { index ->
                     if (activeEdit != null) {
                         draftEdits.selectBubble(index)
@@ -391,7 +393,7 @@ fun RequestCard(
                 signIns.left(ask.ref)
                 adminRuns?.left(ask.ref)
             }
-            Line(closedLine(ask, state, given, clock, priorConfirmed = priorConfirmed))
+            Line(closedLine(ask, state, given, clock))
             return@Column
         }
         if (queued.any { it.request.ref == ask.ref }) {
@@ -402,7 +404,7 @@ fun RequestCard(
         }
         val changing = card.changeUnderWay(state, given)
         val draft = card.draft?.let { DraftAnswers(card.options, card.askAgainAt, card.isPayment) }
-        val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs, priorConfirmed = priorConfirmed)
+        val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
             .let { all -> draft?.inOrder?.filter { it in all } ?: all }
         val buttons = card.splitButtons(offered, draft)
         val mainOptions = buttons.main
@@ -412,7 +414,8 @@ fun RequestCard(
         val isSaidInField = isHeld && state?.isRunning == true && activeTappedId == null && given?.note != null && showOwnWordsField && card.takesOwnWords
         val block = card.sendBlock(state, given)?.takeIf { state?.isRunning != true && !card.isUnsure(state, given, unsure) }
         val isSaidByBlock = block != null && (state as? ActionState.Failed)?.failure?.wrote != null
-        val failureLine = openLine(state, given, card, unsure, clock, priorConfirmed = priorConfirmed)?.takeUnless {
+        val stopChainLine = remainderChain?.stopLine(card.draft?.bubbleWords?.size ?: 0)?.let { CardLine(it, isProblem = true) }
+        val failureLine = (openLine(state, given, card, unsure, clock) ?: stopChainLine)?.takeUnless {
             doneTick != null || isSaidByBlock || isSaidOnButton || isSaidInField || isSavingEdit || (changing != null && state?.isRunning == true)
         }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
@@ -458,7 +461,6 @@ fun RequestCard(
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
         val tap = { option: Option ->
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
-                val isPartlySent = card.isSentInPart(state, given, priorConfirmed = priorConfirmed)
                 tappedId = option.id
                 when {
                     option.takes == Option.Takes.PERSON_OR_NAME -> {
@@ -470,7 +472,7 @@ fun RequestCard(
                         discard(option)
                     }
                     else -> {
-                        if (!isPartlySent) answers.forget(ask.ref)
+                        answers.forget(ask.ref)
                         card.answer(option)?.let {
                             val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
                             if (answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) {
@@ -650,7 +652,7 @@ fun RequestCard(
                         Modifier.fillMaxWidth().alpha(optionAlpha(it)),
                     ) { tap(it) }
                 }
-                val back = card.laterEffect(now, clock)?.takeIf { !card.isSentInPart(state, given) }
+                val back = card.laterEffect(now, clock)?.takeIf { card.remainderOf == null && !card.isSentInPart(state, given) }
                 val rest = @Composable { width: Modifier ->
                     others.forEach {
                         OptionButton(
@@ -725,7 +727,7 @@ fun RequestCard(
             } else {
                 // Life names when it comes back, or there is no Later.
                 (draft?.laterEffect(now, clock) ?: card.laterEffect(now, clock))
-                    ?.takeIf { !card.isReplyToALife && !card.isSentInPart(state, given) }?.let { back ->
+                    ?.takeIf { card.remainderOf == null && !card.isReplyToALife && !card.isSentInPart(state, given) }?.let { back ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Pill("Later", primary = false) { answers.tell(AnswerRequest.later(ask.ref)) }
                             BasicText(back, Modifier.weight(1f, fill = false), style = small(brand.muted))

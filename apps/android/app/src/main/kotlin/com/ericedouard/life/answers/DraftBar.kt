@@ -39,7 +39,7 @@ sealed interface DraftBarState {
         /** `tapped`: the option he tapped (null: none yet); `send`: the card's outgoing option; `action`: its answer. */
         fun of(
             action: ActionState, tapped: String?, send: String?, isRedrafting: Boolean, laterUntil: Instant? = null,
-            isAnswerable: Boolean = true, priorConfirmed: Int = 0,
+            isAnswerable: Boolean = true,
         ): DraftBarState {
             if (tapped == null) return when {
                 laterUntil != null -> Later(laterUntil)
@@ -47,7 +47,7 @@ sealed interface DraftBarState {
                 else -> if (isRedrafting) Redrafting else Open()
             }
             val isSend = tapped == send
-            val delivery = DraftDelivery.of(action).offset(priorConfirmed)
+            val delivery = DraftDelivery.of(action)
             return when (action) {
                 ActionState.Idle, is ActionState.Running -> when {
                     isSend && delivery == DraftDelivery.Sent -> Done

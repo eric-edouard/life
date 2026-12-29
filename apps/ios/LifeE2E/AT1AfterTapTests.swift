@@ -102,15 +102,24 @@ import XCTest
         appears(send, "Send button on 4-message draft")
         send.tap()
 
-        // Stopped after 2: bubbles 1 & 2 solid, 3 & 4 dashed, Send returns.
-        appears(element(AID.askFailure(Self.draftRef)), "Stopped after 2 reason", within: 10)
+        // Stopped after 2: card transitions natively to remainder `dec_000000000093`,
+        // bubbles 1 & 2 stay solid above 3 & 4 dashed, and remainder's Send returns.
+        let remRef = "dec_000000000093"
+        let remSend = element(AID.askAnswer(remRef, "send"))
+        appears(element(AID.askFailure(remRef)), "Stopped after 2 reason", within: 10)
         XCTAssertTrue(sentBubble(0).exists && sentBubble(1).exists, "bubbles 1 & 2 stay solid after stop")
         XCTAssertFalse(sentBubble(2).exists || sentBubble(3).exists, "bubbles 3 & 4 stay dashed after stop")
-        appears(send, "Send returned for remainder")
-        Thread.sleep(forTimeInterval: 0.4)
+        appears(remSend, "Send returned for remainder")
+        if let outDir {
+            Thread.sleep(forTimeInterval: 0.4)
+            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            try saveShot("\(shotPrefix)-light-stopped-after-refresh", into: outDir)
+        } else {
+            Thread.sleep(forTimeInterval: 0.4)
+        }
 
         // Tap Send for the remainder: bubbles 1 & 2 NEVER revert to dashed; 3 then 4 confirm one by one.
-        send.tap()
+        remSend.tap()
         XCTAssertTrue(
             sentBubble(0).exists && sentBubble(1).exists, "bubbles 1 & 2 never revert to dashed on remainder tap")
         appears(sentBubble(2), "bubble 3 confirmed from remainder part 1 of 2", within: 15)
@@ -118,7 +127,7 @@ import XCTest
         XCTAssertFalse(sentBubble(3).exists, "bubble 4 still dashed while only 3 is confirmed")
         appears(sentBubble(3), "bubble 4 confirmed from remainder part 2 of 2", within: 15)
         // Page returns automatically after the 1 s green check.
-        vanishes(send, "page auto-returns after remainder finishes", within: 10)
+        vanishes(remSend, "page auto-returns after remainder finishes", within: 10)
     }
 
     /// Measures button frame and description-to-button gap across rest, "Still working", green, and failed,

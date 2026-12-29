@@ -3,12 +3,15 @@ package com.ericedouard.life.pictures
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.Light
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import okio.Buffer
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A1 + A2 after-a-tap states on Android: still working, green, failed, 2 of 4 confirmed, and stopped after 2. */
 class AfterTapPictures : Pictures() {
@@ -52,11 +55,18 @@ class AfterTapPictures : Pictures() {
         "Confirmed: the tapped button turns calm sage with a tick before returning.",
         Light, Dark,
         life = {
+            val step = AtomicInteger(0)
             MadeUpLife(
-                mapOf(
-                    "read_life_conversation" to plainThread(),
-                    "answer_request_for_owner" to """{"asker":{"name":"owner","told":"recorded"},"changed":{"options":["confirm"],"requestForOwner":"dec_after_tap_plain","state":"answered"},"done":[],"doneSeen":null,"kind":"agent question","ref":"dec_after_tap_plain","send":null,"start":null}""",
-                ),
+                onRead = { if (step.get() == 0) plainThread() else plainThread(closed = true) },
+                onAnswer = {
+                    step.incrementAndGet()
+                    val reply = """{"asker":{"name":"owner","told":"recorded"},"changed":{"options":["confirm"],"requestForOwner":"dec_after_tap_plain","state":"answered"},"done":[],"doneSeen":null,"kind":"agent question","ref":"dec_after_tap_plain","send":null,"start":null}"""
+                    val escaped = reply.replace("\\", "\\\\").replace("\"", "\\\"")
+                    MockResponse.Builder()
+                        .addHeader("content-type", "application/json")
+                        .body("""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"$escaped"}]}}""")
+                        .build()
+                },
             )
         },
     ) {
@@ -99,11 +109,18 @@ class AfterTapPictures : Pictures() {
         "Stopped after two: first two stay solid, remaining two dashed, with reason underneath.",
         Light, Dark,
         life = {
+            val step = AtomicInteger(0)
             MadeUpLife(
-                mapOf(
-                    "read_life_conversation" to fourBubbleThread(),
-                    "answer_request_for_owner" to """{"asker":{"name":"owner","told":"recorded"},"changed":{"options":["send"],"requestForOwner":"dec_after_tap_draft","state":"answered"},"done":[],"doneSeen":null,"kind":"agent question","ref":"dec_after_tap_draft","send":{"at":"2026-11-18T10:00:05.000Z","canRetry":false,"reason":"2 of 4 sent. Lena wrote since.","state":"may_have_gone"},"stopped":{"of":4,"remainder":"dec_after_tap_rem","remainderCardVersion":"0000000000000002","sent":2,"why":"Lena wrote since"},"start":null}""",
-                ),
+                onRead = { if (step.get() == 0) fourBubbleThread() else stoppedAfterTwoThread("dec_after_tap_rem") },
+                onAnswer = {
+                    step.incrementAndGet()
+                    val reply = """{"asker":{"name":"owner","told":"recorded"},"changed":{"options":["send"],"requestForOwner":"dec_after_tap_draft","state":"answered"},"done":[],"doneSeen":null,"kind":"agent question","ref":"dec_after_tap_draft","send":{"at":"2026-11-18T10:00:05.000Z","canRetry":false,"reason":"2 of 4 sent. Lena wrote since.","state":"may_have_gone"},"stopped":{"of":4,"remainder":"dec_after_tap_rem","remainderCardVersion":"0000000000000002","sent":2,"why":"Lena wrote since"},"start":null}"""
+                    val escaped = reply.replace("\\", "\\\\").replace("\"", "\\\"")
+                    MockResponse.Builder()
+                        .addHeader("content-type", "application/json")
+                        .body("""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"$escaped"}]}}""")
+                        .build()
+                },
             )
         },
     ) {
@@ -118,38 +135,45 @@ class AfterTapPictures : Pictures() {
         val stop1 = """{"asker":{"name":"owner","told":"recorded"},"changed":{"options":["send"],"requestForOwner":"dec_after_tap_draft","state":"answered"},"done":[],"doneSeen":null,"kind":"agent question","ref":"dec_after_tap_draft","send":{"at":"2026-11-18T10:00:05.000Z","canRetry":false,"reason":"2 of 4 sent. Lena wrote since.","state":"may_have_gone"},"stopped":{"of":4,"remainder":"dec_after_tap_rem1","remainderCardVersion":"0000000000000002","sent":2,"why":"Lena wrote since"},"start":null}"""
         val stop2 = """{"asker":{"name":"owner","told":"recorded"},"changed":{"options":["send"],"requestForOwner":"dec_after_tap_rem1","state":"answered"},"done":[],"doneSeen":null,"kind":"agent question","ref":"dec_after_tap_rem1","send":{"at":"2026-11-18T10:00:08.000Z","canRetry":false,"reason":"1 of 2 sent. Lena wrote again.","state":"may_have_gone"},"stopped":{"of":2,"remainder":"dec_after_tap_rem2","remainderCardVersion":"0000000000000003","sent":1,"why":"Lena wrote again"},"start":null}"""
         val allSent = """{"asker":{"name":"owner","told":"recorded"},"changed":{"options":["send"],"requestForOwner":"dec_after_tap_rem2","state":"answered"},"done":[],"doneSeen":null,"kind":"agent question","ref":"dec_after_tap_rem2","send":{"at":"2026-11-18T10:00:11.000Z","canRetry":false,"reason":null,"state":"sent"},"start":null}"""
+        fun makeLife(): MadeUpLife {
+            val step = AtomicInteger(0)
+            return MadeUpLife(
+                onRead = {
+                    when (step.get()) {
+                        0 -> fourBubbleThread()
+                        1 -> stoppedAfterTwoThread("dec_after_tap_rem1")
+                        2 -> stoppedAfterThreeThread()
+                        else -> allSentThread()
+                    }
+                },
+                onAnswer = { req ->
+                    val body = req.body?.utf8().orEmpty()
+                    val ref = Regex(""""ref"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
+                    val ver = Regex(""""cardVersion"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
+                    seenRefs += (ref to ver)
+                    val reply = when (step.incrementAndGet()) {
+                        1 -> stop1
+                        2 -> stop2
+                        else -> allSent
+                    }
+                    val escaped = reply.replace("\\", "\\\\").replace("\"", "\\\"")
+                    MockResponse.Builder()
+                        .addHeader("content-type", "application/json")
+                        .body("""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"$escaped"}]}}""")
+                        .build()
+                },
+            )
+        }
         picture(
             "after-tap-rem-stop3", "Four-message draft",
             "Second stop inside remainder shows 3 of 4 sent, then tapping Send sends the final bubble.",
             Light,
-            life = {
-                MadeUpLife(
-                    mapOf("read_life_conversation" to fourBubbleThread()),
-                    onAnswer = { req ->
-                        val body = req.body?.utf8().orEmpty()
-                        val ref = Regex(""""ref"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
-                        val ver = Regex(""""cardVersion"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
-                        seenRefs += (ref to ver)
-                        val reply = when (seenRefs.size) {
-                            1 -> stop1
-                            2 -> stop2
-                            else -> allSent
-                        }
-                        val escaped = reply.replace("\\", "\\\\").replace("\"", "\\\"")
-                        MockResponse.Builder()
-                            .addHeader("content-type", "application/json")
-                            .body("""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"$escaped"}]}}""")
-                            .build()
-                    },
-                )
-            },
+            life = { makeLife() },
         ) {
             tap("Show full draft")
             scrollTo("Send it")
-            // 1. First tap stops at 2 of 4
             tap("Send it")
             see("2 of 4 sent. Lena wrote since.")
-            // 2. Second tap sends remainder 1 -> stops at 3 of 4
             tap("Send it")
             see("3 of 4 sent. Lena wrote again.")
             org.junit.Assert.assertEquals(
@@ -158,33 +182,12 @@ class AfterTapPictures : Pictures() {
             )
             org.junit.Assert.assertEquals("0000000000000002", seenRefs[1].second)
         }
-        // Also verify tapping Send from the 3-of-4 stop reaches dec_after_tap_rem2 (v3) and turns green.
         seenRefs.clear()
         picture(
             "after-tap-rem-green", "Four-message draft",
             "After second stop, tapping Send sends the 4th bubble and turns green.",
             Light,
-            life = {
-                MadeUpLife(
-                    mapOf("read_life_conversation" to fourBubbleThread()),
-                    onAnswer = { req ->
-                        val body = req.body?.utf8().orEmpty()
-                        val ref = Regex(""""ref"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
-                        val ver = Regex(""""cardVersion"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
-                        seenRefs += (ref to ver)
-                        val reply = when (seenRefs.size) {
-                            1 -> stop1
-                            2 -> stop2
-                            else -> allSent
-                        }
-                        val escaped = reply.replace("\\", "\\\\").replace("\"", "\\\"")
-                        MockResponse.Builder()
-                            .addHeader("content-type", "application/json")
-                            .body("""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"$escaped"}]}}""")
-                            .build()
-                    },
-                )
-            },
+            life = { makeLife() },
         ) {
             tap("Show full draft")
             scrollTo("Send it")
@@ -202,7 +205,18 @@ class AfterTapPictures : Pictures() {
         }
     }
 
-    private fun plainThread(): String {
+    private fun closedItem(item: JsonObject, extra: Map<String, kotlinx.serialization.json.JsonElement>): JsonObject {
+        val inner = JsonObject(item.getValue("requestForOwner").jsonObject + extra)
+        return JsonObject(
+            item + mapOf(
+                "isOpen" to JsonPrimitive(false),
+                "state" to JsonPrimitive("settled"),
+                "requestForOwner" to inner,
+            ),
+        )
+    }
+
+    private fun plainThread(closed: Boolean = false): String {
         val card = MadeUpDay.card(
             "dec_after_tap_plain", "09:55", "Move Thursday’s dentist",
             "Move Thursday’s dentist to Friday at 14:30?",
@@ -212,19 +226,98 @@ class AfterTapPictures : Pictures() {
             ).jsonArray.map { it.jsonObject },
             recommended = "confirm",
         )
-        return MadeUpDay.thread(listOf(card))
+        val item = if (closed) {
+            closedItem(card, mapOf("answer" to Json.parseToJsonElement("""{"at":"2026-11-18T09:56:00.000Z","note":null,"options":["confirm"]}""")))
+        } else card
+        return MadeUpDay.thread(listOf(item))
     }
 
-    private fun fourBubbleThread(): String {
-        val card = MadeUpDay.card(
-            "dec_after_tap_draft", "09:59", "Reply to Lena about Sunday",
-            "Send Lena the message?", "", options = null, recommended = "send",
-            draft = Json.parseToJsonElement(
-                """{"channel":"whatsapp","to":"Lena","bubbles":["Hey! It was so good to see you on Sunday.","I’ll send the lake photos tonight.","Are you free next Saturday for dinner?","We could try the new place by the canal."]}""",
-            ).jsonObject,
-        )
-        return MadeUpDay.thread(listOf(card))
-    }
+    private fun rootDraftCard(): JsonObject = MadeUpDay.card(
+        "dec_after_tap_draft", "09:59", "Reply to Lena about Sunday",
+        "Send Lena the message?", "", options = null, recommended = "send",
+        draft = Json.parseToJsonElement(
+            """{"channel":"whatsapp","to":"Lena","bubbles":["Hey! It was so good to see you on Sunday.","I’ll send the lake photos tonight.","Are you free next Saturday for dinner?","We could try the new place by the canal."]}""",
+        ).jsonObject,
+    )
+
+    private fun rem1DraftCard(ref: String): JsonObject = MadeUpDay.card(
+        ref, "10:00", "Reply to Lena about Sunday",
+        "Send Lena the message?", "", options = null, recommended = "send",
+        draft = Json.parseToJsonElement(
+            """{"channel":"whatsapp","to":"Lena","bubbles":["Are you free next Saturday for dinner?","We could try the new place by the canal."]}""",
+        ).jsonObject,
+        more = Json.parseToJsonElement("""{"cardVersion":"0000000000000002","remainderOf":"dec_after_tap_draft"}""").jsonObject,
+    )
+
+    private fun rem2DraftCard(): JsonObject = MadeUpDay.card(
+        "dec_after_tap_rem2", "10:01", "Reply to Lena about Sunday",
+        "Send Lena the message?", "", options = null, recommended = "send",
+        draft = Json.parseToJsonElement(
+            """{"channel":"whatsapp","to":"Lena","text":"We could try the new place by the canal."}""",
+        ).jsonObject,
+        more = Json.parseToJsonElement("""{"cardVersion":"0000000000000003","remainderOf":"dec_after_tap_rem1"}""").jsonObject,
+    )
+
+    private fun fourBubbleThread(): String = MadeUpDay.thread(listOf(rootDraftCard()))
+
+    private fun stoppedAfterTwoThread(remRef: String): String = MadeUpDay.thread(
+        listOf(
+            closedItem(
+                rootDraftCard(),
+                mapOf(
+                    "answer" to Json.parseToJsonElement("""{"at":"2026-11-18T10:00:05.000Z","note":null,"options":["send"]}"""),
+                    "stopped" to Json.parseToJsonElement("""{"of":4,"sent":2,"why":"Lena wrote since"}"""),
+                ),
+            ),
+            rem1DraftCard(remRef),
+        ),
+    )
+
+    private fun stoppedAfterThreeThread(): String = MadeUpDay.thread(
+        listOf(
+            closedItem(
+                rootDraftCard(),
+                mapOf(
+                    "answer" to Json.parseToJsonElement("""{"at":"2026-11-18T10:00:05.000Z","note":null,"options":["send"]}"""),
+                    "stopped" to Json.parseToJsonElement("""{"of":4,"sent":2,"why":"Lena wrote since"}"""),
+                ),
+            ),
+            closedItem(
+                rem1DraftCard("dec_after_tap_rem1"),
+                mapOf(
+                    "answer" to Json.parseToJsonElement("""{"at":"2026-11-18T10:00:08.000Z","note":null,"options":["send"]}"""),
+                    "stopped" to Json.parseToJsonElement("""{"of":2,"sent":1,"why":"Lena wrote again"}"""),
+                ),
+            ),
+            rem2DraftCard(),
+        ),
+    )
+
+    private fun allSentThread(): String = MadeUpDay.thread(
+        listOf(
+            closedItem(
+                rootDraftCard(),
+                mapOf(
+                    "answer" to Json.parseToJsonElement("""{"at":"2026-11-18T10:00:05.000Z","note":null,"options":["send"]}"""),
+                    "stopped" to Json.parseToJsonElement("""{"of":4,"sent":2,"why":"Lena wrote since"}"""),
+                ),
+            ),
+            closedItem(
+                rem1DraftCard("dec_after_tap_rem1"),
+                mapOf(
+                    "answer" to Json.parseToJsonElement("""{"at":"2026-11-18T10:00:08.000Z","note":null,"options":["send"]}"""),
+                    "stopped" to Json.parseToJsonElement("""{"of":2,"sent":1,"why":"Lena wrote again"}"""),
+                ),
+            ),
+            closedItem(
+                rem2DraftCard(),
+                mapOf(
+                    "answer" to Json.parseToJsonElement("""{"at":"2026-11-18T10:00:11.000Z","note":null,"options":["send"]}"""),
+                    "sent" to Json.parseToJsonElement("""{"at":"2026-11-18T10:00:11.000Z"}"""),
+                ),
+            ),
+        ),
+    )
 
     private fun sseHold(request: mockwebserver3.RecordedRequest, messages: List<String>, holdSeconds: Long): MockResponse {
         val raw = request.body?.utf8().orEmpty()

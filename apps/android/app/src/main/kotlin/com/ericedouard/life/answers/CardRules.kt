@@ -143,9 +143,9 @@ fun RequestForOwner.mayHaveGone(request: AnswerRequest, state: ActionState?, giv
 
 /** Whether his send of this version stopped partway (`state`, of the `given` answer): its first messages went, so nothing is
  * answered here again. Life asks the unsent ones on a card of their own, whose Send shows exactly what goes. */
-fun RequestForOwner.isSentInPart(state: ActionState?, given: AnswerRequest?, priorConfirmed: Int = 0): Boolean =
+fun RequestForOwner.isSentInPart(state: ActionState?, given: AnswerRequest?): Boolean =
     state != null && DraftDelivery.of(state) is DraftDelivery.PartlySent &&
-        (priorConfirmed > 0 || (given != null && given.ref == ref && given.cardVersion == cardVersion))
+        given != null && given.ref == ref && given.cardVersion == cardVersion
 
 fun RequestForOwner.verifiesOwner(request: AnswerRequest): Boolean = picked(request).any { it.verifiesOwner }
 
