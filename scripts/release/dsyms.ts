@@ -12,8 +12,10 @@ import { clock, DAY } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
 import { Glob } from "bun";
+import { z } from "zod";
 
 const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;
+const KEPT_BUILD = z.object({ archivedAt: z.string().default("") });
 const UUID_LINE = /^UUID: ([0-9A-F-]{36}) \((\w+)\) (.+)$/gm;
 
 interface Dwarf {
@@ -63,10 +65,10 @@ export async function deleteOldSymbols(store = STORE) {
   const builds = [...new Glob("*/build.json").scanSync(store)];
   await Promise.all(
     builds.map(async (file) => {
-      const { archivedAt } = (await Bun.file(`${store}/${file}`).json()) as {
-        archivedAt?: string;
-      };
-      if (clock().getTime() - Date.parse(archivedAt ?? "") > DAY) {
+      const { archivedAt } = KEPT_BUILD.parse(
+        await Bun.file(`${store}/${file}`).json()
+      );
+      if (clock().getTime() - Date.parse(archivedAt) > DAY) {
         await rm(`${store}/${dirname(file)}`, { force: true, recursive: true });
       }
     })
