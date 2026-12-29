@@ -241,6 +241,32 @@ it("answer-names-a-hidden-person: someone he hid never links, even while he show
   });
 });
 
+it("voice-provider-hidden: his own ask about someone he hid shows in his chat and never goes to a voice provider", async () => {
+  const at = new Date(clock().getTime() - 60_000).toISOString();
+  const add = (id: number, words: string, refs: string[]) =>
+    db.run(
+      "insert into thread_entry (id, asked_at, words, answer, answered_at, refs) values (?, ?, ?, 'Done.', ?, ?)",
+      [id, at, words, at, JSON.stringify(refs)]
+    );
+  add(1, "What did she say?", ["person:test-ana"]);
+  add(2, "Is it raining?", []);
+  await changeLocalChatState(
+    { hiddenInLife: true, person: "person:test-ana" },
+    { clientId: "phone" },
+    undefined,
+    (r) => r
+  );
+  restorers.push(() => rmSync(CHAT_MARKS, { force: true }));
+  const idsOf = async (o: Parameters<typeof readLifeConversation>[0]) => {
+    const page = await readLifeConversation(o);
+    return "items" in page
+      ? page.items.flatMap((i) => (i.kind === "entry" ? [i.id] : []))
+      : [];
+  };
+  expect(await idsOf({})).toEqual([1, 2]);
+  expect(await idsOf({ isForProvider: true })).toEqual([2]);
+});
+
 it("an agent's open card and Life's own open question wait side by side, each there once", async () => {
   // This card is really open: the stub of every other test here says nothing waits.
   spyOn(openRequestsMod, "readOpenRequests").mockRestore();

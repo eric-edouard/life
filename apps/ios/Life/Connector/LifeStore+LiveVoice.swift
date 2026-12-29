@@ -38,7 +38,12 @@ extension LifeStore {
     ) {
         #if DEBUG
             if let demo = liveVoiceDemoDriver {
-                liveVoiceSession.start(greets: greets, network: demo.network, audio: demo.audio)
+                liveVoiceSession.start(
+                    greets: greets,
+                    network: demo.network,
+                    audio: demo.audio,
+                    readScreen: { [weak self] in self?.readScreenInFront() ?? .init() }
+                )
                 return
             }
         #endif
@@ -50,6 +55,7 @@ extension LifeStore {
             greets: greets,
             network: network,
             audio: audio,
+            readScreen: { [weak self] in self?.readScreenInFront() ?? .init() },
             onPlaybackChanged: { isPlaying in
                 playbackQuiet.setPlaying(isPlaying)
             }

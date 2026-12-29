@@ -69,6 +69,8 @@ data class ThreadEntry(
     val memoryReceipt: MemoryReceipt? = null,
     /** Structured metadata for a direct peer answer (`peer_direct`). */
     val peerDirect: PeerDirect? = null,
+    /** Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`). */
+    val voiceExchange: VoiceExchange? = null,
     /** Structured metadata for a computer update announcement (`host_update:<target>`). */
     val hostUpdate: WireEntry.HostUpdateNotice? = null,
     /** Life's reaction to the owner's bubble (row A079). */
@@ -120,7 +122,7 @@ data class ThreadEntry(
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, answeredAt = w.answeredAt, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
             action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isPendantPaused = w.isPendantPaused, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
-            memoryReceipt = w.memoryReceipt, peerDirect = w.peerDirect, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
+            memoryReceipt = w.memoryReceipt, peerDirect = w.peerDirect, voiceExchange = w.voiceExchange, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
             answersQuestionsOf = AskKey.parseQuestion(w.askKey)?.entry,
             startsLiveVoice = w.startsLiveVoice,
         )

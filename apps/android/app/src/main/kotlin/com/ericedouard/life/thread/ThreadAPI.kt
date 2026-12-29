@@ -162,6 +162,9 @@ data class ThreadPage(
 /** What he may want to say after the answer of entry `entry`. */
 @Serializable data class PromptSuggestion(val entry: Int, val text: String)
 
+/** What he said to a live voice and it answered without asking Life (`voice_exchange`). */
+@Serializable data class VoiceExchange(val heard: String)
+
 /** One exchange in Life's record: his words and Life's answer to them (`answer` null while Life is on it). With no words
  * of his, what came later: on his ask `follows`, or a notice of Life's own when that is null too. */
 @Serializable
@@ -199,6 +202,8 @@ data class WireEntry(
     val memoryReceipt: MemoryReceipt? = null,
     /** Structured metadata for a direct peer answer (`peer_direct`). */
     val peerDirect: PeerDirect? = null,
+    /** Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`). */
+    val voiceExchange: VoiceExchange? = null,
     /** Structured metadata for a computer update announcement (`host_update:<target>`). */
     val hostUpdate: HostUpdateNotice? = null,
     /** Both sides' reactions on this exchange (`by`: `"owner"` or `"life"`, rows A078 & A079). */

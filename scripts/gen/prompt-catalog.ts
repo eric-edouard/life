@@ -193,9 +193,9 @@ export const CATALOG: Record<string, Entry> = {
   "live-voice": {
     frame: "brief",
     input:
-      "Input: `instructions` (`LIVE_VOICE_PROMPT`, `readCurrentSituation` Now and Coming up, the last 6 exchanges from `readLifeConversation`) and `names` (`readPeople`).",
+      "Input: `instructions` (`LIVE_VOICE_PROMPT`, the last 6 exchanges from `readLifeConversation`) and `names` (Life’s own two, then `readPeople`).",
     subgroup: "Briefs",
-    when: "When a live voice conversation opens (`createLiveVoiceManager`, `host/http/live-voice-conversation.ts`).",
+    when: "When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`).",
   },
   "main-session": {
     frame: "brief",

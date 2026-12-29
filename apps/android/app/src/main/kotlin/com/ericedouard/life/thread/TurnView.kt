@@ -466,6 +466,7 @@ private fun SettledWords(
 ) {
     val direct = remember(entry.peerDirect) { DirectAnswer.of(entry.peerDirect) }
     if (direct != null) return DirectAnswerRow(livesScene(app), direct, entry.at)
+    entry.voiceExchange?.let { return VoiceExchangeRow(it, entry.answer.orEmpty()) }
     entry.hostUpdate?.let { return com.ericedouard.life.update.HostUpdateThreadRow(app, it.target) }
     val context = LocalContext.current
     val parts = remember(entry.answer) { AnswerPart.of(entry.answer.orEmpty()) }
@@ -545,6 +546,29 @@ private fun SettledWords(
                     }
                 }
             }
+        }
+    }
+}
+
+/** One exchange a live voice answered without asking Life: his heard words in his bubble, the voice's answer as Life's
+ * ordinary text, and one quiet muted line beneath. No button, border, or color of its own; TalkBack reads the three in order. */
+@Composable
+private fun VoiceExchangeRow(exchange: VoiceExchange, answer: String) {
+    val design = LocalDesign.current
+    val brand = Brand.current
+    Column(verticalArrangement = Arrangement.spacedBy(design[DesignBasic.SpeakerGap].dp)) {
+        if (exchange.heard.isNotBlank()) {
+            BasicText(
+                exchange.heard,
+                Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp).wrapContentWidth(Alignment.End)
+                    .clip(RoundedCornerShape(Brand.block)).background(brand.tint)
+                    .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
+                style = questionStyle(),
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MarkdownWords(answer, isAnswer = true)
+            Caption(R.drawable.ic_wave, "Answered by the voice")
         }
     }
 }

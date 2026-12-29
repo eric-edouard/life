@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { IntegrationAppearanceSchema } from "./integration";
+import { MainSessionScreen } from "./main-session-wire";
 
 // Wire contracts for live voice conversations (`GET /live-voice*`, `POST /live-voice/*`)
 // and the plugin summary in `read_settings`. Pure schemas and bounds only.
@@ -94,6 +95,22 @@ export const LiveVoiceInputResponse = z.strictObject({
   taken: z.enum(["taken", "repeated"]),
 });
 export type LiveVoiceInputResponse = z.infer<typeof LiveVoiceInputResponse>;
+
+/** `POST /live-voice/screen` body (returns 204, 409 once the conversation has ended): what is on his screen now, for his next spoken question. Never given to the plugin. */
+export const LiveVoiceScreenRequest = z.strictObject({
+  conversation: z.string().min(1).max(64),
+  screen: MainSessionScreen,
+});
+export type LiveVoiceScreenRequest = z.infer<typeof LiveVoiceScreenRequest>;
+
+/** The gateway's word to the agent service (`LIVE_VOICE_EXCHANGE_PATH`): what he said to a voice and what it answered without asking Life. */
+export const LiveVoiceExchange = z.strictObject({
+  heard: z.string().trim().min(1).max(8000),
+  /** `live:<conversation>:said:<n>`, once each. */
+  key: z.string().regex(/^live:[\w-]{1,64}:said:\d{1,6}$/),
+  said: z.string().trim().min(1).max(8000),
+});
+export type LiveVoiceExchange = z.infer<typeof LiveVoiceExchange>;
 
 /** `POST /live-voice/end` body (returns 204). */
 export const LiveVoiceEndRequest = z.strictObject({

@@ -323,7 +323,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
   dictating, editing a draft, or outside Life's thread). Starting a conversation shows a live voice bar with the words
   as they are said, audio level, mute, and end; typed words go into the conversation, and files go as an ordinary
-  message. Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
+  message. It is one conversation with the Life chat: a question carries the screen in front of him, what lands in the
+  chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
+  answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
   notification tap). Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
   page (switch, voice picker with samples for `live_voice` plugins, and custom fields). With no `live_voice` plugin
   enabled, none of the voice UI or tool appears.
@@ -424,6 +426,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   until a try clears it or the computer reads open. Every outcome and its words:
   `plan/2026-12-23-unlock-options.md`, section 9.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
+- See the [onboarding grid](onboarding.md) for the order, platform differences, skipped paths and gaps.
 - **Computer setup** keeps the same choices on Mac and Windows. Welcome shows platform readiness. Mac offers
   Full Disk Access before identity. Both show name and optional email, with phone under a disclosure. **Set up later**
   on the AI picker creates the local folder without signing in. The optional `aiDeferred` setting blocks provider

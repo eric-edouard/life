@@ -815,6 +815,8 @@ export const MainSessionAskFields = z
       .strict()
       .optional(),
     reminder: ReminderAnswer.optional(),
+    /** Only with `input: "live"`: what the voice that heard him took his words to mean. Data for Life, never his words. */
+    reading: z.string().trim().min(1).max(8000).optional(),
     ringing: PhoneRinging.optional(),
     screen: MainSessionScreen.optional(),
     siri: z.literal(true).optional(),
@@ -882,6 +884,9 @@ export const MainSessionAsk = MainSessionAskFields.refine(
         "`input` goes only with `words` and not with `siri`, `tap` or `wakeStart`",
     }
   )
+  .refine((a) => a.reading === undefined || a.input === "live", {
+    message: '`reading` goes only with `input: "live"`',
+  })
   .refine(
     (a) =>
       a.wakeStart === undefined || a.words !== undefined || a.stop === true,
