@@ -110,8 +110,23 @@ class Answers(
         ) return null
         val delivery = if (queueIfOutOfReach) SendTap.delivery(request, card) else DeliveryMode.SEND_NOW
         if (delivery == DeliveryMode.SEND_NOW && outOfReach.value) return null
-        if (card.mayHaveGone(request, runs[request.ref], given[request.ref], unsure.value)) return null
-        if (card.isSentInPart(runs[request.ref], given[request.ref])) return null
+        val activeRef = runs.cardAnswer(card.ref)?.activeRef ?: card.ref
+        val activeState = runs[activeRef]
+        if (card.mayHaveGone(request, activeState, given[activeRef], unsure.value)) return null
+        val isPartlySent = card.isSentInPart(activeState, given[activeRef]) ||
+            (activeRef != card.ref && activeState != null && DraftDelivery.of(activeState) is DraftDelivery.PartlySent)
+        if (isPartlySent) {
+            if (!isSend) return null
+            val stopped = (activeState as? ActionState.Succeeded)?.proof as? ActionProof.Stopped ?: return null
+            val remainder = stopped.remainder ?: return null
+            val prior = (runs.cardAnswer(card.ref)?.priorConfirmed ?: 0) + stopped.sent
+            val remainderRequest = AnswerRequest(
+                ref = remainder.ref,
+                options = request.options,
+                cardVersion = remainder.cardVersion,
+            )
+            return leave(remainderRequest, delivery, isSend = true, rootRef = card.ref, priorConfirmed = prior) { remainderRequest }
+        }
         // Never asks for his finger for an answer that already runs.
         if (card.verifiesOwner(request) && runs[request.ref]?.isRunning == true) return null
         val target = pairing()
@@ -280,16 +295,23 @@ class Answers(
     }
 
     /** The answer `ready` gives (null: none), sent to the pairing held at the tap and no other. One at a time per card. */
-    private fun leave(request: AnswerRequest, delivery: DeliveryMode, isSend: Boolean = false, ready: suspend () -> AnswerRequest?): Job? {
+    private fun leave(
+        request: AnswerRequest,
+        delivery: DeliveryMode,
+        isSend: Boolean = false,
+        rootRef: String = request.ref,
+        priorConfirmed: Int = 0,
+        ready: suspend () -> AnswerRequest?,
+    ): Job? {
         val target = pairing()
-        if (!leaving.add(request.ref)) return null
+        if (!leaving.add(rootRef)) return null
         return scope.launch {
             val answer = try {
                 ready()
             } finally {
-                leaving -= request.ref
+                leaving -= rootRef
             }
-            if (answer != null) send(answer, target, delivery, isSend)
+            if (answer != null) send(answer, target, delivery, isSend, rootRef = rootRef, priorConfirmed = priorConfirmed)
         }
     }
 
@@ -372,11 +394,25 @@ class Answers(
         return ChatAnswerEnd.Answered(request.ref, state)
     }
 
-    private suspend fun send(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean) {
-        sendAndWait(request, target, delivery, isSend)
+    private suspend fun send(
+        request: AnswerRequest,
+        target: String?,
+        delivery: DeliveryMode,
+        isSend: Boolean,
+        rootRef: String = request.ref,
+        priorConfirmed: Int = 0,
+    ) {
+        sendAndWait(request, target, delivery, isSend, rootRef = rootRef, priorConfirmed = priorConfirmed)
     }
 
-    private suspend fun sendAndWait(request: AnswerRequest, target: String?, delivery: DeliveryMode, isSend: Boolean): ActionState {
+    private suspend fun sendAndWait(
+        request: AnswerRequest,
+        target: String?,
+        delivery: DeliveryMode,
+        isSend: Boolean,
+        rootRef: String = request.ref,
+        priorConfirmed: Int = 0,
+    ): ActionState {
         follow()
         val isRunning = runs[request.ref]?.isRunning == true
         val route = AnswerRoute.of(
@@ -403,7 +439,7 @@ class Answers(
                     fail(request, failure)
                     return ActionState.Failed(failure)
                 }
-                val state = run(request, key, route.pairingId)
+                val state = run(request, key, route.pairingId, rootRef = rootRef, priorConfirmed = priorConfirmed)
                 if (runs.pairing != route.pairingId) return state
                 if (isSend && DraftDelivery.of(state) is DraftDelivery.MayHaveGone) {
                     val failure = (state as? ActionState.Failed)?.failure
@@ -415,10 +451,16 @@ class Answers(
         }
     }
 
-    private suspend fun run(request: AnswerRequest, key: String, pairingId: String): ActionState {
+    private suspend fun run(
+        request: AnswerRequest,
+        key: String,
+        pairingId: String,
+        rootRef: String = request.ref,
+        priorConfirmed: Int = 0,
+    ): ActionState {
         given[request.ref] = request
         succeededAt -= request.ref
-        val run = runs.performAnswer(request, request.ref, key, succeeded = {
+        val run = runs.performAnswer(request, request.ref, key, rootKey = rootRef, priorConfirmed = priorConfirmed, succeeded = {
             if (runs.pairing == pairingId) succeededAt[request.ref] = readTurn
         }) { emit ->
             actions.answer(request, key, pairingId, isPaired = { pairing() == pairingId }, emit)
