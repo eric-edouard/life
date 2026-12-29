@@ -64,9 +64,6 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -106,16 +103,14 @@ fun SetupScreen(app: App) {
     }
     val undo: () -> Unit by rememberUpdatedState(activePhoneStep?.onLeave(app) ?: {})
 
-    suspend fun reread() = coroutineScope {
+    suspend fun reread() {
         val granted = runCatching {
             HealthConnectReader.grantedPermissions(app.getApplication<Application>())
         }.getOrDefault(emptySet())
         app.store.setHealthGranted(granted)
         setup.refresh()
-        val settingsJob = async { settingsModel.refresh() }
-        val integrationsJob = async { settingsModel.refreshIntegrations() }
-        settingsJob.await()
-        integrationsJob.await()
+        scope.launch { settingsModel.refresh() }
+        scope.launch { settingsModel.refreshIntegrations() }
     }
 
     fun moveTo(target: DayStage, direction: Int, beforeEnter: (() -> Unit)? = null) {
@@ -150,13 +145,8 @@ fun SetupScreen(app: App) {
         }
         isResuming = true
         reread()
-        var tries = 0
-        while (tries < 20 && (settingsModel.view == null || settingsModel.integrations == null)) {
-            delay(100L)
-            tries++
-        }
         val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations, app.store.reportedPendant.state.value)
-        val landed: DayStage = if (currentWalk.standing(saved) == SetupWalk.Standing.Open && saved !in setup.laterSetupPages) {
+        val landed: DayStage = if (saved in currentWalk.dayPages && currentWalk.standing(saved) == SetupWalk.Standing.Open && saved !in setup.laterSetupPages) {
             visited.clear()
             visited += saved
             DayStage.Moment(saved)
@@ -179,10 +169,7 @@ fun SetupScreen(app: App) {
 
     LaunchedEffect(walk) {
         val notificationsLit = walk.lights(SetupPage.Notifications, since = previousWalk)
-        val celebrated = listOf(
-            SetupPage.Health, SetupPage.Notifications, SetupPage.Place,
-            SetupPage.Past, SetupPage.Pendant, SetupPage.Voice, SetupPage.Chats,
-        ).any { walk.lights(it, since = previousWalk) }
+        val celebrated = walk.dayPages.any { walk.lights(it, since = previousWalk) }
         if (celebrated) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         if (notificationsLit) app.store.scope.launch {
             showFirstNotification(
@@ -195,10 +182,10 @@ fun SetupScreen(app: App) {
         previousWalk = walk
     }
 
-    // If the computer finally answered while on the finale, surface anything still open before ending.
-    LaunchedEffect(stage, walk.canEnd) {
-        if (stage == DayStage.Finale && walk.canEnd && !isFromDay) {
-            val next = walk.next(visited.lastOrNull(), setup.laterSetupPages)
+    // A late voice or pendant fact can make one more phone question available.
+    val next = walk.next(visited.lastOrNull(), setup.laterSetupPages)
+    LaunchedEffect(stage, next, isFromDay) {
+        if (stage == DayStage.Finale && !isFromDay) {
             if (next != null) {
                 flow.whenSettled {
                     moveTo(DayStage.Moment(next), direction = 1) {
@@ -344,47 +331,6 @@ fun SetupScreen(app: App) {
                                     val isLit = walk.standing(page) == SetupWalk.Standing.Lit
                                     val onLeave: (DayLeave) -> Unit = { leave(page, it) }
                                     when (page) {
-                                        SetupPage.Awake -> ComputerMomentPage(
-                                            app = app,
-                                            words = ComputerMomentWords(
-                                                title = "Keep your computer awake",
-                                                lead = "Choose when your computer stays awake so Life can work at night.",
-                                                doneTitle = "Sleep settings saved",
-                                                doneLead = "You can change this in Computer sleep.",
-                                            ),
-                                            stepId = "power",
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { NightPicture(isAwake = true) },
-                                        )
-                                        SetupPage.Backup -> BackupPage(app, isLit, onLeave)
-                                        SetupPage.Past -> PastPage(app, walk, isLit, onLeave)
-                                        SetupPage.Answers -> ComputerMomentPage(
-                                            app = app,
-                                            words = ComputerMomentWords(
-                                                title = "Let Life answer you",
-                                                lead = "Use the plan you already pay for.\nSign in right here.",
-                                                doneTitle = "Life can answer you",
-                                                doneLead = "Ask it anything, out loud or in writing.",
-                                            ),
-                                            stepId = "agents",
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { AnswerPicture(isAnswered = it) },
-                                        )
-                                        SetupPage.Google -> ComputerMomentPage(
-                                            app = app,
-                                            words = ComputerMomentWords(
-                                                title = "Mail that becomes a plan",
-                                                lead = "Life reads Gmail and your calendar.\nIt drafts, you send.",
-                                                doneTitle = "Mail and calendar are in",
-                                                doneLead = "Plans show up by themselves.",
-                                            ),
-                                            stepId = "google",
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { MailPicture() },
-                                        )
                                         SetupPage.Health -> PhoneStepInDay(
                                             app = app,
                                             step = HealthStep,
@@ -433,14 +379,14 @@ fun SetupScreen(app: App) {
                                         SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
                                         SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
                                         SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
-                                        SetupPage.Chats -> ChatsPage(app, walk, isLit, onLeave)
-                                        SetupPage.Plate -> Unit
+                                        else -> Unit
                                     }
                                 }
                                 DayStage.Finale -> DayFinale(
                                     api = app.store::api,
                                     walk = walk,
                                     hasPlayed = setup.hasPlayedDay,
+                                    onRetry = { scope.launch { reread() } },
                                     onPlayed = { setup.hasPlayedDay = true },
                                     onSetUp = { page ->
                                         flow.whenSettled {
@@ -453,10 +399,6 @@ fun SetupScreen(app: App) {
                                         setup.completeFlow()
                                         app.finishSetup()
                                     },
-                                    onFinishLater = {
-                                        setup.isPutOff = true
-                                    },
-                                    onReread = { reread() },
                                     pairedKind = app.store.pendant.kind,
                                 )
                             }

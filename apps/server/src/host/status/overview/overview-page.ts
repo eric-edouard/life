@@ -19,7 +19,6 @@ import claudeMark from "../../../../../../assets/marks/providers/claude.svg" wit
 import openaiMark from "../../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { clock, MIN, SECOND } from "../../../core/clock";
 import { OverviewAction } from "../../../wire/overview";
-import { isBackupKeyUnsaved } from "../../backups/backup";
 import {
   connectorOrigin,
   HEADERS,
@@ -32,6 +31,7 @@ import {
   detectFriendlyComputerName,
   encodeSatellitePairKey,
 } from "../../connector/satellite-pair-key";
+import { isBackupKeyUnsaved } from "../../platform/backup-target";
 import { hostPlatform } from "../../platform/host-platform";
 import type {
   HostPlatform,

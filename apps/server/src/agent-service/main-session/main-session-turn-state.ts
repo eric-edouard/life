@@ -33,6 +33,8 @@ export interface FollowUp {
   say: (l: MainSessionLine) => void;
   /** Settles on its answer: one of its own given before the turn ends, else at that end. */
   answered: PromiseWithResolvers<MainSessionAnswer>;
+  /** A press on a paused pendant (`TurnState.words`): with nothing said on it, its answer says so. */
+  isPendantPaused?: boolean;
   isSpoken: boolean;
   /** Its steer has not answered yet: whether the turn took these words is unknown, so the turn's end leaves its entry open. */
   isUndecided: boolean;
@@ -72,6 +74,8 @@ export interface TurnState {
     /** Words arrived via `ask_life` from a connected assistant (non-owner OAuth app). */
     isFromConnectedAssistant?: boolean;
     isLive?: boolean;
+    /** A press on a paused pendant: nothing to hear, so saying nothing is no failure. */
+    isPendantPaused?: boolean;
     isPress?: boolean;
     isSpoken: boolean;
     /** A tapped suggestion or a press instruction in place of speech carries no consent. */

@@ -119,8 +119,10 @@ class ChatNotificationTest {
     )
 
     @Test fun `section 2 formats text, media, voice, sticker, file, link, call, unavailable, reaction and translation`() {
-        assertEquals("WhatsApp", ChatNotificationCopy.subtitle(payload(unreadNewCount = 1)))
-        assertEquals("WhatsApp · 3 new messages", ChatNotificationCopy.subtitle(payload(unreadNewCount = 3)))
+        assertEquals("Nora on WhatsApp", ChatNotificationCopy.title(payload()))
+        assertEquals("Weekend on WhatsApp", ChatNotificationCopy.title(payload(isGroup = true, unreadNewCount = 3)))
+        assertEquals("WhatsApp", ChatNotificationCopy.title(payload().copy(name = " ")))
+        assertEquals("Nora", ChatNotificationCopy.title(payload().copy(networkLabel = "")))
 
         assertEquals("See you at 8", ChatNotificationCopy.summaryBody(payload(messages = listOf(msg(text = "See you at 8")))))
         assertEquals("Ben: See you at 8", ChatNotificationCopy.summaryBody(payload(isGroup = true, messages = listOf(msg(text = "See you at 8")))))
@@ -170,18 +172,12 @@ class ChatNotificationTest {
         )
     }
 
-    @Test fun `multiple messages summary shows last 3 with earlier 2 clipped at 40 chars`() {
-        val longA = "a".repeat(50)
-        val longB = "b".repeat(50)
-        val newest = "This is the newest message and stays full length even past forty characters"
-        val summary = ChatNotificationCopy.summaryBody(
-            payload(messages = listOf(msg(text = "ignored"), msg(text = longA), msg(text = longB), msg(text = newest))),
-        )
-        val lines = summary.split("\n")
-        assertEquals(3, lines.size)
-        assertTrue(lines[0].length <= 40 && lines[0].endsWith("…"))
-        assertTrue(lines[1].length <= 40 && lines[1].endsWith("…"))
-        assertEquals(newest, lines[2])
+    @Test fun `the message that just came is told alone, never the ones before it`() {
+        val earlier = listOf(msg(text = "Did anyone book the ferry?"), msg(text = "Yes, the 14:30 one"))
+        val told = payload(isGroup = true, messages = earlier + msg(text = "Can you call me?"))
+        assertEquals("Ben: Can you call me?", ChatNotificationCopy.summaryBody(told))
+        val call = msg(kind = "call", call = ChatNotificationCall(missed = false, video = false))
+        assertEquals("Ben: Can you call me?", ChatNotificationCopy.summaryBody(told.copy(messages = told.messages + call)))
     }
 
     @Test fun `reply action sends via typed-card path, appends on Sent, and posts chat-result on failure or MayHaveGone`() = runBlocking {

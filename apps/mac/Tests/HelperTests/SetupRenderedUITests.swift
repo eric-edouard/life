@@ -1145,17 +1145,17 @@ internal struct SetupRenderedUITests {
         #expect(setup.progressSteps.isEmpty)
         try await capture("mac-messaging-whatsapp.png")
 
-        // 3. Inline FarStep reached via deferred source flow (`sources -> messaging -> far`) with 3-step progress dots.
+        // 3. Inline FarStep reached via deferred source flow (`sources -> messaging -> far`) with grouped Apps + History dots.
         setup.jump(to: .sources)
-        #expect(setup.progressSteps == [.sources, .messaging, .far])
+        #expect(setup.progressSteps == [.sources, .far])
         setup.advance()
-        #expect(setup.step == .messaging && setup.canGoBack && setup.progressSteps == [.sources, .messaging, .far])
+        #expect(setup.step == .messaging && setup.canGoBack && setup.progressSteps == [.sources, .far])
         setup.advance()
         await RenderedSetupHarness.pump(hosting)
         let farText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(farText.contains("How far back should Life read?"))
         #expect(setup.canImportWhatsApp)
-        #expect(setup.canGoBack && setup.progressSteps == [.sources, .messaging, .far])
+        #expect(setup.canGoBack && setup.progressSteps == [.sources, .far])
         try await capture("mac-far-whatsapp.png")
 
         // 4. Deferred LangsStep.

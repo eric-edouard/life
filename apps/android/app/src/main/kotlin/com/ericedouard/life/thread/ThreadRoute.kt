@@ -72,8 +72,12 @@ data object PluginChatPage : Page {
         val network by app.store.network.network.collectAsStateWithLifecycle()
         PluginChatRoute(
             model = app.pluginChat,
+            dictationHost = app.dictationHost,
             isPaired = pairing.life != null,
             network = network,
+            onAttach = { _, uris, from, copied -> app.attachPluginChat(uris, from, copied) },
+            onToast = app.toasts::say,
+            onOpenFile = { app.pages.open(com.ericedouard.life.files.FilePage(it, isPluginChat = true)) },
             onGone = { if (app.pages.top.page == PluginChatPage) app.pages.back() },
             onLeave = app.pages::back,
         )
@@ -94,7 +98,7 @@ fun ThreadRoute(app: App) {
         }
         return
     }
-    val isInterviewing = app.setup.isInterviewing(app.thread)
+    val isInterviewing = app.showsFirstConversation()
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
     // The interview and the main thread share one field and dismiss it after a send.
     // While the paired computer is moving, replace AskField with a clear paused-move bar and direct scanner entry.
@@ -193,9 +197,13 @@ fun ThreadRoute(app: App) {
     }
 }
 
+private fun App.showsFirstConversation(): Boolean =
+    store.settingsModel.view?.setupStep("agents")?.state == com.ericedouard.life.settings.ListedSetupStep.State.Done &&
+        setup.isInterviewing(thread)
+
 @Composable
 internal fun SetupLineNotice(app: App) {
-    if (app.setup.isInterviewing(app.thread) && app.thread.timeline.lines.isEmpty()) return
+    if (app.showsFirstConversation() && app.thread.timeline.lines.isEmpty()) return
     val isOutOfReach = app.thread.outOfReachSince != null
     val threadPage = app.thread.page
     val pairingId = app.store.api()?.pairingId

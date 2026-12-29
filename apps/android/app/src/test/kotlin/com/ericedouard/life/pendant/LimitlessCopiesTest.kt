@@ -1,6 +1,7 @@
 package com.ericedouard.life.pendant
 
 import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.press.PressMode
 import com.ericedouard.life.settings.phone.PhoneSettings
 import java.io.IOException
 import kotlinx.coroutines.async
@@ -27,13 +28,14 @@ class LimitlessCopiesTest {
     private var settled = 0
     private val state get() = store.status.value.recording
     private val uploads = mutableListOf<Boolean>()
-    private val presses = mutableListOf<Pair<com.ericedouard.life.press.ButtonReport, Boolean>>()
+    private var onPress: () -> Unit = {}
+    private val presses = mutableListOf<Pair<com.ericedouard.life.press.ButtonReport, PressMode>>()
 
     /** One link, until `whileUp` is through; without it, until the link fails by itself. */
     private fun link(pendant: FakeLimitless, address: String = "A", whileUp: (suspend () -> Unit)?): Throwable = runBlocking {
         pendant.connect()
         val copies = LimitlessCopies(
-            address, store, outbox, alerts, stayAwake = {}, rest = {}, upload = { uploads += it }, pressed = { press, isPaused -> presses += press to isPaused }, phoneFree = { 8L shl 30 },
+            address, store, outbox, alerts, stayAwake = {}, rest = {}, upload = { uploads += it }, pressed = { press, mode -> presses += press to mode; onPress() }, phoneFree = { 8L shl 30 },
             watchedMillis = { 10_000 }, waits = LimitlessCopies.Waits(reply = 300, idle = 80, flush = 10, confirm = 20),
         )
         val serving = async { runCatching { copies.serve(pendant) { settled++ } }.exceptionOrNull()!! }
@@ -268,8 +270,65 @@ class LimitlessCopiesTest {
             until { presses.size == 3 }
         }
         assertEquals(at, presses.first().first.at)
-        assertEquals("only the held button pauses", listOf(false, true), presses.take(2).map { it.second })
+        assertEquals("only the held button pauses", listOf(PressMode.Recording, PressMode.Paused), presses.take(2).map { it.second })
         assertEquals("each its own", 3, presses.map { it.first.at }.toSet().size)
+    }
+
+    @Test fun aPressAsksItsStatusBeforeTheCopyItHurriesAndOnlyItsOwnAnswerCounts() {
+        val pendant = FakeLimitless().apply { seal(3); recording = 0 }
+        var at = System.currentTimeMillis()
+        suspend fun press(): LimitlessStatus? {
+            val before = presses.size
+            at += 1_000
+            pendant.pressShort(at)
+            until { presses.size == before + 1 }
+            return store.pressStatus!!.await()
+        }
+        // As the app does: the copy is asked for in the press itself.
+        onPress = { store.nextCopy.ask() }
+        link(pendant) {
+            suspend fun pressAndCopy() = settled.let { before -> press().also { until { settled == before + 1 }; delay(20) } }
+            until { settled == 1 && store.status.value.omi.storageFree != null }
+            delay(20)
+            val status = pressAndCopy()
+            assertEquals(RecordingReport.NotRecording, status?.recording)
+            assertEquals(4L, status?.storage?.newest)
+
+            pendant.statusReplyRequestOverride = 999L
+            assertEquals("another question's answer", null, pressAndCopy())
+
+            pendant.statusReplyRequestOverride = null
+            pendant.numberStatusReplies = false
+            assertEquals("an answer that doesn't say to what", null, pressAndCopy())
+
+            pendant.numberStatusReplies = true
+            onPress = {}
+            pendant.recording = 1
+            pendant.isDeaf = true
+            store.recordingAsked.send(false)
+            until { state is RecordingState.Asked }
+            assertEquals("never beside his own request", null, press())
+        }
+    }
+
+    @Test fun pageEndsWithStopSessionParsesStorageStatusField12() {
+        val withStop = LimitlessPage(
+            ProtoWriter().number(2, 1).number(3, 3).number(5, 10).message(6) {
+                number(1, RECORDED_AT)
+                message(3) { number(1, 0); message(2) { bytes(4, ByteArray(8) { 1 }) } }
+                message(3) { number(1, 20); message(12) { number(2, 1) } }
+            }.bytes,
+        )
+        assertTrue(withStop.endsWithStopSession)
+
+        val audioAfterStop = LimitlessPage(
+            ProtoWriter().number(2, 1).number(3, 3).number(5, 11).message(6) {
+                number(1, RECORDED_AT)
+                message(3) { number(1, 0); message(12) { number(2, 1) } }
+                message(3) { number(1, 20); message(2) { bytes(4, ByteArray(8) { 1 }) } }
+            }.bytes,
+        )
+        assertTrue(!audioAfterStop.endsWithStopSession)
     }
 
     /** It says "not recording" at every silence. */

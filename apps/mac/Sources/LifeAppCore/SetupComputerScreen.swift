@@ -169,6 +169,9 @@ extension Setup {
         // Screen Recording is on only once Life is opened again, which macOS offers: Life comes back to this use.
         keep(step)
         host.defaults.set(true, forKey: Self.returningFromSettings)
+        host.defaults.set(SetupStep.computerScreen.rawValue, forKey: Self.returningPage)
+        host.defaults.set(
+            (isScreenAlone ? PermissionReturnOrigin.explicit : .firstRun).rawValue, forKey: Self.returningOrigin)
         host.defaults.set(screenUse.rawValue, forKey: Self.keptScreenUse)
         let asked = await host.run(["computer-screen", "ask", part.rawValue])
         guard step == .computerScreen, screenAsked.contains(part) else { return }

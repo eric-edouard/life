@@ -45,8 +45,9 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/gradle/**', 'apps/android/**/*.gradle.kts', 'apps/android/gradle.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
+          # Main saves what it restored: starting from an older copy, each new key kept the last one's files too (1.2 GB grew to
+          # 2.7 by 29 Dec 2026) and pushed the Swift build cache out of GitHub's 10 GB. So main starts a new key from nothing.
+          restore-keys: ${{ github.ref != 'refs/heads/main' && format('gradle-{0}-', runner.os) || '' }}
       - name: Test and build
         working-directory: apps/android
         env:

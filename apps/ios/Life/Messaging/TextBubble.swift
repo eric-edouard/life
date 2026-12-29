@@ -23,6 +23,8 @@ struct TextBubble<Media: View>: View {
     internal var mentions: [RequestForOwner.Draft.Mention] = []
     /// Per-chat formatting capabilities (`ChatTakes.formatting`); nil renders plain text.
     internal var formatting: [String]?
+    /// The street addresses in `text` (`ChatMessage.addresses`): a tap asks for a maps app.
+    internal var addresses: [String] = []
     /// What it says in his language, on its own inset under the words.
     var translation: ChatTranslation?
     /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
@@ -74,7 +76,8 @@ struct TextBubble<Media: View>: View {
             linkColour: Palette.ai,
             ink: look.ink(tone),
             mentions: mentions,
-            mentionColour: look.mention(tone)
+            mentionColour: look.mention(tone),
+            addresses: addresses
         )
         .textSelection(.disabled)
     }

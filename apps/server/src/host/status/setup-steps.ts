@@ -69,8 +69,10 @@ export function googleStepOf(
 
 /** The memory's AI: reachable is not proof that it answers, and offline is no missing setup. Pure. */
 export function aiStepOf(
-  ai: Pick<Integration, "requirements" | "state" | "why"> | undefined
+  ai: Pick<Integration, "requirements" | "state" | "why"> | undefined,
+  isDeferred = false
 ): SetupStepFact {
+  if (isDeferred) return needed("Choose an AI account to start memory.");
   if (ai?.state === "working") {
     return done(false);
   }
@@ -303,7 +305,7 @@ const readFacts = async (
             ? done(true)
             : needed(),
     }),
-    ai: aiStepOf(integration("ai")),
+    ai: aiStepOf(integration("ai"), current.aiDeferred === true),
     power:
       host?.neverSleep === false
         ? { state: "skipped", undo: { key: "host.neverSleep", value: true } }

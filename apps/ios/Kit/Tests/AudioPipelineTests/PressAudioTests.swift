@@ -13,11 +13,14 @@ private func audioTail() -> PressAudio {
     return audio
 }
 
-private func page(_ audio: PressAudio, from: Int64, count: Int, index: UInt64? = nil, boot: UInt64 = 1) {
+private func page(
+    _ audio: PressAudio, from: Int64, count: Int, index: UInt64? = nil, boot: UInt64 = 1,
+    didStopSession: Bool = false
+) {
     audio.observe(
         packets: Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: count),
         deviceTimeMillis: button.millis + from, receivedAt: button.advanced(by: from + Int64(count * 20)).date,
-        pageIndex: index, boot: boot)
+        pageIndex: index, boot: boot, didStopSession: didStopSession)
 }
 
 @Test func pressAudioCutsAtThirtySecondsPreviousPressAndCrossingPacket() {
@@ -119,4 +122,55 @@ private func page(_ audio: PressAudio, from: Int64, count: Int, index: UInt64? =
     }
     #expect(wake.preRoll.count == 200)
     #expect(wake.preRoll.first?.startMs == button.millis - 4_000)
+}
+
+@Test(arguments: [Int64(1_000), Int64(10_000)])
+func pressAudioCutsAfterSilenceWithStopMarkerAndProof(silenceMs: Int64) async throws {
+    let audio = audioTail()
+    let audioStart = -(silenceMs + 2_000)
+    // Prior consecutive page proves silence before `audioStart` (no missing page in the 30 s window).
+    page(audio, from: -40_000, count: 50, index: 9)
+    page(audio, from: audioStart, count: 100, index: 10, didStopSession: true)
+    // Without proof, silence before press cannot cut.
+    #expect(audio.cut(at: button, previous: nil).isEmpty)
+    // With numbered NOT_RECORDING proof on the very next page, every word is kept.
+    let proof = PressAudio.SilenceProof(writingPage: 11)
+    #expect(audio.cut(at: button, previous: nil, silenceProof: proof).count == 100)
+    let clip = try #require(
+        await audio.clip(at: button, previous: nil, silenceProof: { proof }, held: { _ in false }))
+    #expect(clip.from == button.advanced(by: audioStart).date)
+    #expect(clip.to == button.advanced(by: -silenceMs).date)
+}
+
+@Test func pressAudioSilenceProofRejectsMissingStopMarkerWrongPageAndGuards() async throws {
+    // Missing didStopSession: rejected.
+    let noStop = audioTail()
+    page(noStop, from: -12_000, count: 100, index: 10, didStopSession: false)
+    #expect(noStop.cut(at: button, previous: nil, silenceProof: .init(writingPage: 11)).isEmpty)
+
+    // Higher writing page (restarted and sealed another page not yet received): rejected until that page arrives.
+    let sealedAnother = audioTail()
+    page(sealedAnother, from: -12_000, count: 100, index: 10, didStopSession: true)
+    #expect(sealedAnother.cut(at: button, previous: nil, silenceProof: .init(writingPage: 12)).isEmpty)
+
+    // When the late correction page (11) arrives with didStopSession, clip keeps all words.
+    async let lateClip = sealedAnother.clip(
+        at: button, previous: nil, silenceProof: { .init(writingPage: 12) }, held: { _ in false })
+    try await Task.sleep(for: .milliseconds(40))
+    page(sealedAnother, from: -2_000, count: 50, index: 11, didStopSession: true)
+    let kept = await lateClip
+    #expect(kept != nil)
+    #expect(kept?.to == button.advanced(by: -1_000).date)
+
+    // Dictation and quiet ranges still block even with valid silence proof.
+    let guarded = audioTail()
+    guarded.setQuietGuard(
+        .init(
+            isActiveDictation: { _ in false },
+            quietRanges: { _ in [button.advanced(by: -12_000)..<button.advanced(by: -9_000)] }))
+    page(guarded, from: -12_000, count: 100, index: 10, didStopSession: true)
+    #expect(guarded.cut(at: button, previous: nil, silenceProof: .init(writingPage: 11)).isEmpty)
+
+    guarded.setQuietGuard(.init(isActiveDictation: { _ in true }, quietRanges: { _ in [] }))
+    #expect(guarded.cut(at: button, previous: nil, silenceProof: .init(writingPage: 11)).isEmpty)
 }

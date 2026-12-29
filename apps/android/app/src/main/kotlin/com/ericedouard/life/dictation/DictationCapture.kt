@@ -61,7 +61,7 @@ class DictationCapture(
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
 
     @SuppressLint("MissingPermission")
-    suspend fun begin(target: String, onEnded: () -> Unit): DictationRun = openDictation {
+    suspend fun begin(target: String, onEnded: () -> Unit, keepRecovery: Boolean = true): DictationRun = openDictation {
         if (isPermissionRefused()) throw DictationStartException(DictationStartFailure.Refused)
 
         val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -73,14 +73,19 @@ class DictationCapture(
 
         val bufferSize = maxOf(minBuf * 2, READ_BYTES * 4)
         val record = openAudioRecord(bufferSize) ?: throw DictationStartException(DictationStartFailure.Busy)
-        val started: DictationRecoveryStore.Started
-        val fileOut: FileOutputStream
-        try {
-            started = recoveryStore.begin(target = target, createdAtMs = startedMs)
-            fileOut = FileOutputStream(started.pcmFile, true)
-        } catch (failure: Throwable) {
-            record.release()
-            throw failure
+        val started: DictationRecoveryStore.Started?
+        val fileOut: FileOutputStream?
+        if (keepRecovery) {
+            try {
+                started = recoveryStore.begin(target = target, createdAtMs = startedMs)
+                fileOut = FileOutputStream(started.pcmFile, true)
+            } catch (failure: Throwable) {
+                record.release()
+                throw failure
+            }
+        } else {
+            started = null
+            fileOut = null
         }
         val pcmBuffer = ByteArrayOutputStream()
         val latestRms = AtomicReference(0f)
@@ -100,13 +105,17 @@ class DictationCapture(
                     if (read > 0) {
                         latestRms.set(rmsOf(chunk, read))
                         synchronized(pcmBuffer) { pcmBuffer.write(chunk, 0, read) }
-                        recoveryStore.writePcm(started.recording.id) { fileOut.write(chunk, 0, read) }
+                        if (started != null && fileOut != null) {
+                            recoveryStore.writePcm(started.recording.id) { fileOut.write(chunk, 0, read) }
+                        }
                     } else if (read < 0) break
                 }
             } finally {
                 val endedByReader = running.getAndSet(false)
                 runCatching { awake?.release() }
-                recoveryStore.writePcm(started.recording.id) { fileOut.use { it.flush(); it.fd.sync() } }
+                if (started != null && fileOut != null) {
+                    recoveryStore.writePcm(started.recording.id) { fileOut.use { it.flush(); it.fd.sync() } }
+                }
                 if (endedByReader) onEnded()
             }
         }, "life-dictation-pcm")
@@ -138,10 +147,10 @@ class DictationCapture(
             isRecording = false
             running.set(false)
             runCatching { awake?.release() }
-            runCatching { fileOut.close() }
+            runCatching { fileOut?.close() }
             runCatching { record.release() }
             if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
-            if (started.pcmFile.length() == 0L) recoveryStore.delete(started.recording.id)
+            if (started != null && started.pcmFile.length() == 0L) recoveryStore.delete(started.recording.id)
             if (e is DictationStartException) throw e
             throw DictationStartException(DictationStartFailure.NotStarted)
         }
@@ -152,7 +161,7 @@ class DictationCapture(
                 val snapshot = synchronized(pcmBuffer) { pcmBuffer.toByteArray() }
                 snapshot.takeIf { it.isNotEmpty() }?.let { runCatching { MediaCodecOpusEncoder.encode(it) }.getOrNull() }
             },
-            recoveryId = started.recording.id,
+            recoveryId = started?.recording?.id,
             finish = {
                 withContext(Dispatchers.IO + NonCancellable) {
                     try {
@@ -161,7 +170,7 @@ class DictationCapture(
                         isRecording = false
                         runCatching { record.stop() }
                         runCatching { reader.join(1_500L) }
-                        if (reader.isAlive) recoveryStore.markIncomplete(started.recording.id)
+                        if (started != null && reader.isAlive) recoveryStore.markIncomplete(started.recording.id)
                         runCatching { record.release() }
                     } finally {
                         if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }

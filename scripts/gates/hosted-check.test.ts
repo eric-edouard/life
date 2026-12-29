@@ -326,7 +326,9 @@ describe("branch dispatch reporting", () => {
       "mac-packaged",
       "android-compile",
     ]);
-    expect(result.if).toContain("always()");
+    // Still after a failed or timed-out job, but a cancelled run must not queue: it blocks the run replacing it.
+    expect(result.if).toContain("!cancelled()");
+    expect(result.if).not.toContain("always()");
     expect(result.env.STATE).toContain(
       "(needs.static.result == 'failure' || needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure' || needs.android-compile.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
     );

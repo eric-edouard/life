@@ -160,10 +160,11 @@ describe("live_voice capability, settings and loader rules", () => {
       )
     ).toThrow(/no setting/);
 
-    // read_settings.plugins summary includes appearance and description.
+    // read_settings.plugins summary includes appearance, capabilities, and description.
     expect(listSettingsPlugins(pluginsDir)).toEqual([
       {
         appearance: { accent: ACCENT, symbol: "wave" },
+        capabilities: ["live_voice"],
         description: "Voice One voice.",
         id: "voice-one",
         isEnabled: true,
@@ -172,6 +173,7 @@ describe("live_voice capability, settings and loader rules", () => {
       },
       {
         appearance: { accent: ACCENT, symbol: "wave" },
+        capabilities: ["live_voice"],
         description: "Voice Two voice.",
         id: "voice-two",
         isEnabled: false,

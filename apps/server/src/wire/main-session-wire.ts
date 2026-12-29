@@ -665,13 +665,23 @@ export const PressTurns = z.array(
   })
 );
 
-const PendantPress = z.strictObject({
-  at: z.iso.datetime({ offset: true }),
-  id: z.string().min(1).max(120),
-  turns: PressTurns.max(128).refine(
-    (turns) => turns.map((t) => t.text).join(" ").length <= 8000
-  ),
-});
+const PendantPress = z
+  .strictObject({
+    at: z.iso.datetime({ offset: true }),
+    id: z.string().min(1).max(120),
+    /** The pendant was paused at the press: nothing was heard. Never sent when the phone doesn't know. */
+    isPaused: z.literal(true).optional(),
+    turns: PressTurns.max(128).refine(
+      (turns) => turns.map((t) => t.text).join(" ").length <= 8000
+    ),
+  })
+  .refine((p) => p.isPaused === undefined || p.turns.length === 0, {
+    message: "A press on a paused pendant heard nothing.",
+  });
+
+/** How a press on a paused pendant ends when his instruction needed sound: said, never a failure. */
+export const PENDANT_PAUSED =
+  "Your pendant is paused, so Life didn’t hear you.";
 
 export const ownerPressWordsOf = (turns: z.infer<typeof PressTurns>) =>
   turns
