@@ -373,7 +373,8 @@ export function preparePluginSettingChange(
   key: string,
   value: unknown,
   pluginsDir?: string,
-  dataRoot = defaultDataRoot()
+  dataRoot = defaultDataRoot(),
+  options?: { isFromConnectedAssistant?: boolean }
 ): PreparedPluginSettingChange {
   const parts = key.split(".");
   if (parts.length !== 3 || parts[0] !== "plugin") {
@@ -407,6 +408,11 @@ export function preparePluginSettingChange(
         `plugin "${pluginId}" is pending approval; approve it via the approval card on your phone or run \`bun life plugin enable ${pluginId} --yes\`.`
       );
     }
+    if (nextEnabled && options?.isFromConnectedAssistant === true) {
+      throw notDone(
+        `plugin "${pluginId}" can only be turned on in the Life app or on your computer's command line.`
+      );
+    }
     const wasEnabled = plugin.enabled;
     return {
       commit: async () => {
@@ -427,6 +433,31 @@ export function preparePluginSettingChange(
     }
     if (value !== null && typeof value !== "string") {
       throw notDone(`\`plugin.${pluginId}._chats\` expects a string.`);
+    }
+    if (options?.isFromConnectedAssistant === true) {
+      const before = readPluginAllowedChats(pluginId, dataRoot);
+      const after =
+        value === null
+          ? null
+          : (() => {
+              const items = [
+                ...new Set(
+                  value
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter((s) => s.length > 0)
+                ),
+              ];
+              return items.length > 0 ? items : null;
+            })();
+      if (
+        before !== null &&
+        (after === null || after.some((chat) => !before.includes(chat)))
+      ) {
+        throw notDone(
+          `allowed chats for plugin "${pluginId}" can only be widened in the Life app or on your computer's command line.`
+        );
+      }
     }
     const chatsLabel = `${pluginLabel}: Allowed chats`;
     return {
