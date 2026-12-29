@@ -3,22 +3,20 @@ package com.ericedouard.life.dictation
 import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Regression tests for Gaps 69, 70, 72, 73: Android dictation recovery parity with iPhone. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class DictationRecoveryParityTest {
 
     @Test fun chatDictationRecoversOnlyInItsOwnChatAfterRepairing() {
         val dir = createTempDirectory("dictation-repair-").toFile()
-        val dispatcher = UnconfinedTestDispatcher()
+        val dispatcher = Dispatchers.Unconfined
         val scope = CoroutineScope(dispatcher + SupervisorJob())
         try {
             val store = DictationRecoveryStore(dir)
@@ -70,7 +68,7 @@ class DictationRecoveryParityTest {
 
     @Test fun interruptedTapPreservesEarlierSavedClipAndDeletesLateAbortedStart() {
         val dir = createTempDirectory("dictation-abort-").toFile()
-        val scope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
         try {
             val store = DictationRecoveryStore(dir)
             val savedPcm = ByteArray(32_000) { 0x11 }
@@ -112,7 +110,7 @@ class DictationRecoveryParityTest {
 
     @Test fun sevenDayLimitHoldsInMemoryEvenAcrossRetries() {
         val dir = createTempDirectory("dictation-expiry-").toFile()
-        val scope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
         try {
             val store = DictationRecoveryStore(dir)
             val pcm = ByteArray(32_000) { 0x33 }
