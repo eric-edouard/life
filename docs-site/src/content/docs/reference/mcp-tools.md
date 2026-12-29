@@ -5,7 +5,7 @@ description: Life’s MCP tools and their read or write access. Generated from c
 
 An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change most settings, answer ordinary draft cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, approve unlocking, administrator commands, website sign-ins, plugins or plugin actions, turn a plugin on, widen a plugin's allowed chats, or confirm a memory deletion without your confirmation in the Life app. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
 
-Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).
+Life defines 69 built-in connector tools on `/mcp`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).
 
 ## Search and read
 
@@ -69,6 +69,7 @@ Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_system_resource_samples` | Read the last hour of CPU, memory, power and thermal samples on your computer. | Reads | Owner's assistant, Life apps |
 | `read_screen_words_today` | List the apps and window titles Life read on your screen today, without page text. | Reads | Owner's assistant, Life apps |
 | `read_settings` | Read settings and defaults. Setup steps are unavailable to agent pairings. | Reads | Owner's assistant, registered agent, Life apps |
+| `estimate_history` | Estimate how long reading older history from a date takes and what it costs. It starts nothing. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_design_catalog` | Read current display settings for thread text, spacing and message bubbles. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_model_spending` | Read your AI usage and spending for a month by day, provider and matter. | Reads | Owner's assistant, Life apps |
 | `read_connected_lives` | Read other people's Life instances connected to yours and their exchanges. | Reads | Owner's assistant, Life apps |
@@ -98,6 +99,7 @@ Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_hey_life_request_end` | Check where a live Hey Life spoken request ends while your phone listens. | Reads | Life phone app only |
 | `act_in_chat` | Unreact, unsend, mark read or send typing status in a chat from your app. | Writes | Life apps only |
 | `reconnect_messaging_network` | Reconnect a messaging network bridge from your phone or Mac app. | Writes | Life apps only |
+| `remove_messaging_network` | Remove a messaging network from Life. Messages Life already has stay. | Writes | Life apps only |
 | `mint_pairing_code` | Create a one-use code for connecting an assistant. A phone needs the QR code on the computer. | Writes | Life apps only |
 | `manage_connected_life` | Connect, pause, unlink or send exchanges with another person's Life. | Writes | Life apps only |
 | `sleep_host` | Put your computer to sleep immediately from your phone or Mac app. | Writes | Life apps only |
