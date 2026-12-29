@@ -47,7 +47,7 @@ Read receipts and typing indicators are off for each network until you turn them
 | Life's push relay and Apple, for Live Activities on iPhone | Your question, Life's current step, the first line of the answer or why it ended, times, the question's ID, whether Life waits for your Face ID, and agent task titles, steps and providers | Yes |
 | Cloudflare, Google and Quad9 name servers | A request for the phone relay's address, and your IP address, when your network's own name servers don't answer | No |
 
-**Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection** turns off the web address. Turning off Live Activities for Life in iPhone Settings stops them from appearing. Life may still send updates through the relay for a while.
+**Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection** turns off the web address. Turning off Live Activities for Life in iPhone Settings makes the app clear this phone's Live Activity tokens on your computer, and Life stops sending their text. If the phone is offline, this happens when it reconnects.
 
 ## From your phone
 

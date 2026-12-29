@@ -17,7 +17,7 @@ Settings are grouped into nine areas in the app. Most changes apply right away; 
 
 Open **Settings**, **Computer**, **Computer sleep** to choose when your computer may sleep:
 
-- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep, until it has power or more than 20%. A Mac can also sleep while it is too hot.
+- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep, until it has power or more than 20%. It can also sleep while it reports that it is too hot.
 - **When no agent works**: keeps the computer awake while an agent is running.
 - **System default**: follows your computer's normal sleep settings.
 
