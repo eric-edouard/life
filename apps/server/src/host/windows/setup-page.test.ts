@@ -4134,6 +4134,8 @@ test.skipIf(!browser)(
     const webGate = Promise.withResolvers<void>();
     try {
       page.setDefaultTimeout(4000);
+      // Without this, `before` can be read while the step still rises in.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.route("**/app", (route) =>
         route.fulfill({ json: { phonePaired: true, started: true } })
       );
