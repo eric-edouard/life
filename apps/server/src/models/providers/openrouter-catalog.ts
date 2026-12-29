@@ -544,6 +544,13 @@ export async function readOpenRouterRoute(
       ?.hosts ?? [];
   return {
     hosts,
+    // A parallel lookup can outlive this snapshot or the owner's consent.
+    isCurrent: () =>
+      clock().getTime() < until &&
+      catalog === cachedOpenRouterCatalog() &&
+      (fallback ||
+        retention === "nothing" ||
+        settings().openrouter?.mayKeepCopy?.includes(model) === true),
     provider: providerOfHosts(hosts, fallback || retention === "nothing"),
     until,
   };

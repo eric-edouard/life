@@ -9,6 +9,7 @@ import { insideDataTagOf } from "../../../core/data-tag";
 import { rowsOf } from "../../../core/jsonl";
 import { OWNER_DATA_DIR } from "../../../core/paths";
 import { readSettings, SETTINGS, writeSettings } from "../../../core/settings";
+import { recordModelAttempt } from "../../../models/ai-privacy";
 import { OwnerChange } from "../../../records/owner-change";
 import {
   RESOURCE,
@@ -195,6 +196,33 @@ test("My conversations is refused with why while this computer can't tell his vo
   }
 });
 
+const privacyOf = (text: string) =>
+  z
+    .object({ aiOverview: z.object({ privacy: z.unknown().optional() }) })
+    .parse(JSON.parse(text)).aiOverview.privacy;
+
+test("only paired owner apps see direct model attempts on whole and section reads", async () => {
+  recordModelAttempt("openrouter", true, "attempted");
+  const mac = await token({ agent: undefined, macApp: true, client_id: "mac" });
+  const generic = await token({ agent: undefined });
+  for (const args of [{}, { section: "ai" }]) {
+    const read = async (bearer: string) =>
+      privacyOf((await call(bearer, "read_settings", args)).text);
+    for (const app of [await his(), mac]) {
+      const privacy = await read(app);
+      expect(privacy).toMatchObject({ coverage: "partial", strictZdr: false });
+      expect(
+        z.object({ events: z.array(z.unknown()) }).parse(privacy).events[0]
+      ).toMatchObject({
+        recipient: "openrouter",
+        categories: ["text", "image"],
+        outcome: "attempted",
+      });
+    }
+    expect(await read(generic)).toBeUndefined();
+  }
+});
+
 test("settings-reads-budget: read_settings stays under the reads server's 30 KB budget by omitting info unless key is given, while connector keeps info and profile", async () => {
   const connectorRead = JSON.parse(
     (await call(await his(), "read_settings", {})).text
@@ -238,6 +266,8 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
   expect(wholeText.length).toBeLessThanOrEqual(30_000);
   const whole = JSON.parse(wholeText);
   expect(whole.cut).toBeUndefined();
+  expect(privacyOf(wholeText)).toBeUndefined();
+  expect(privacyOf(await callReads({ section: "ai" }))).toBeUndefined();
   expect(whole.profile).toBeUndefined();
   expect(wholeText).not.toContain("setupSteps");
   expect(

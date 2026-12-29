@@ -7146,7 +7146,7 @@
   },
   "apps/server/src/models/providers/api-routes.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 5
     },
     "typescript/strict-boolean-expressions": {
       "count": 4
