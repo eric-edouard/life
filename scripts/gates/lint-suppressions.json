@@ -4344,12 +4344,12 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 19
+      "count": 18
     }
   },
   "apps/server/src/memory/appointments/build-appointments.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 8
     }
   },
   "apps/server/src/memory/appointments/calendar-events.test.ts": {
