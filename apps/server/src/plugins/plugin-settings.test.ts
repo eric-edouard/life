@@ -7,11 +7,11 @@ import type { PluginSettingField } from "./contract";
 import { PluginManifest, PluginSettingFieldSchema } from "./contract";
 import {
   listPluginSettingRows,
+  listSettingsPlugins,
   pluginSettingsPath,
   preparePluginSettingChange,
   readPluginAllowedChats,
   readPluginSettings,
-  readPluginSummaries,
   writePluginSetting,
 } from "./plugin-settings";
 import { setPluginEnabled, setPluginPendingApproval } from "./plugin-state";
@@ -432,14 +432,22 @@ describe("plugin-settings read/write/reset & row projection", () => {
     });
     expect(readPluginAllowedChats("bare", dataRoot)).toBeNull();
 
-    // Enabling a normal disabled plugin requires confirmation and succeeds when committed.
+    // Enabling a normal disabled plugin requires confirmation and succeeds when confirmed.
+    expect(() =>
+      preparePluginSettingChange(
+        "plugin.bare._enabled",
+        true,
+        pluginsDir,
+        dataRoot
+      )
+    ).toThrow(/needs your confirmation/);
     const enableChange = preparePluginSettingChange(
       "plugin.bare._enabled",
       true,
       pluginsDir,
-      dataRoot
+      dataRoot,
+      { confirmed: true }
     );
-    expect(enableChange.requiresConfirm).toBe(true);
     expect(await enableChange.commit()).toEqual({
       after: true,
       before: false,
@@ -495,80 +503,67 @@ describe("plugin-settings read/write/reset & row projection", () => {
     ).toThrow(/expects a string/);
   });
 
-  test("readPluginSummaries reports needs_approval, invalid, pending_approval, disabled, enabled, and chat-only running accurately", async () => {
+  test("listSettingsPlugins reports needsApproval, path-free errors, facts, and omits empty optional arrays", async () => {
     const pluginsDir = makeTempDir();
     const secretsDir = makeTempDir();
 
-    // 1. Folder dropped directly without approval -> needs_approval, not enabled, not running.
+    // 1. Folder dropped directly without approval -> needsApproval: true, isEnabled: false.
     const droppedDir = join(pluginsDir, "dropped-one");
     mkdirSync(droppedDir, { recursive: true });
     writeFileSync(
       join(droppedDir, "plugin.json"),
       JSON.stringify({
-        capabilities: ["tools"],
+        capabilities: ["tools", "actions"],
         command: ["bun", "index.mjs"],
         id: "dropped-one",
         name: "Dropped One",
-        permissions: { memoryRead: ["day"], secrets: ["API_KEY"] },
-      })
-    );
-
-    // 2. Chat-only plugin, enabled -> running: true, hasCommand: false, chatHost set.
-    const chatDir = join(pluginsDir, "side-chat");
-    mkdirSync(chatDir, { recursive: true });
-    writeFileSync(
-      join(chatDir, "plugin.json"),
-      JSON.stringify({
-        capabilities: ["chat"],
-        chat: {
-          model: "demo-1",
-          secret: "CHAT_KEY",
-          url: "https://chat.example.com/v1/chat/completions",
+        permissions: {
+          memoryRead: ["day"],
+          network: ["api.github.com", "generativelanguage.googleapis.com"],
+          secrets: ["API_KEY"],
         },
-        id: "side-chat",
-        name: "Side Chat",
-        permissions: { secrets: ["CHAT_KEY"] },
       })
     );
-    await setPluginEnabled("side-chat", true, pluginsDir);
 
-    // 3. Invalid manifest folder -> invalid, enabled: false, running: false.
+    // 2. Invalid manifest folder -> path-free error, isEnabled: false.
     const brokenDir = join(pluginsDir, "broken-one");
     mkdirSync(brokenDir, { recursive: true });
     writeFileSync(join(brokenDir, "plugin.json"), "{bad-json");
 
-    const summaries = readPluginSummaries([], pluginsDir, secretsDir);
+    // 3. Missing plugin.json -> path-free error without leaking local directory path.
+    const missingDir = join(pluginsDir, "missing-manifest");
+    mkdirSync(missingDir, { recursive: true });
+
+    const summaries = listSettingsPlugins(pluginsDir, secretsDir);
     const byId = new Map(summaries.map((s) => [s.id, s]));
 
-    expect(byId.get("dropped-one")).toMatchObject({
-      capabilities: ["tools"],
-      enabled: false,
-      hasCommand: true,
+    expect(byId.get("dropped-one")).toEqual({
+      capabilities: ["tools", "actions"],
+      id: "dropped-one",
+      isEnabled: false,
+      isPendingApproval: false,
+      missingSecrets: ["API_KEY"],
       name: "Dropped One",
-      permissions: {
-        dataDir: false,
-        memoryRead: ["day"],
-        network: [],
-        secrets: [{ isSet: false, name: "API_KEY" }],
-      },
-      running: false,
-      state: "needs_approval",
+      needsApproval: true,
+      reads: ["day"],
+      talksTo: ["api.github.com", "Google"],
     });
 
-    expect(byId.get("side-chat")).toMatchObject({
-      capabilities: ["chat"],
-      chatHost: "chat.example.com",
-      enabled: true,
-      hasCommand: false,
-      running: true,
-      state: "enabled",
+    expect(byId.get("broken-one")).toEqual({
+      error: "Its plugin.json file isn’t valid JSON.",
+      id: "broken-one",
+      isEnabled: false,
+      isPendingApproval: false,
+      name: "broken-one",
     });
 
-    expect(byId.get("broken-one")).toMatchObject({
-      enabled: false,
-      running: false,
-      state: "invalid",
+    expect(byId.get("missing-manifest")).toEqual({
+      error: "Its plugin.json file is missing.",
+      id: "missing-manifest",
+      isEnabled: false,
+      isPendingApproval: false,
+      name: "missing-manifest",
     });
-    expect(byId.get("broken-one")?.error).toBeString();
+    expect(byId.get("missing-manifest")?.error).not.toContain(pluginsDir);
   });
 });

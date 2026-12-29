@@ -26,13 +26,14 @@ describe("readAssistantPowers", () => {
     );
     expect(classifiedExternal).toHaveLength(external.length);
 
-    // Every ownerAppOnly tool is excluded from assistant powers and covered in OWNER_APP_ONLY_LIMITS.
     for (const tool of ownerOnly) {
       expect(classifiedExternal).not.toContain(tool.name);
       expect(tool.name in OWNER_APP_ONLY_LIMITS).toBe(true);
     }
+    expect(new Set(powers.ownerAppOnlyTools)).toEqual(
+      new Set(ownerOnly.map((t) => t.name))
+    );
 
-    // No stale keys in either map.
     for (const key of Object.keys(EXTERNAL_TOOL_GROUPS)) {
       expect(external.some((t) => t.name === key)).toBe(true);
     }
@@ -40,11 +41,10 @@ describe("readAssistantPowers", () => {
       expect(ownerOnly.some((t) => t.name === key)).toBe(true);
     }
 
-    // Without plugins, only the 3 built-in groups appear.
     expect(powers.groups.map((g) => g.id)).toEqual(["read", "update", "act"]);
-    expect(powers.cannotDo.some((line) => line.includes("plugins on"))).toBe(
-      true
-    );
+    expect(powers.onlyYou).toContain("Delete memories");
+    expect(powers.onlyYou).toContain("turn plugins on");
+    expect(powers.onlyYou).toContain("approve plugins");
   });
 
   test("throws when a new unclassified connector tool is added", () => {
@@ -75,49 +75,17 @@ describe("readAssistantPowers", () => {
     ).toThrow(/Unclassified ownerAppOnly connector tool/);
   });
 
-  test("adds the plugins group when enabled plugins expose tools or actions", () => {
+  test("adds the plugins group with display names when enabled plugins expose tools or actions", () => {
     const powers = readAssistantPowers({
       pluginActions: [{ name: "github_open_pr", pluginId: "github" }],
-      pluginTools: [{ name: "linear_list_issues", pluginId: "linear" }],
+      pluginNames: { github: "GitHub", weather: "Weather" },
+      pluginTools: [{ name: "weather_forecast", pluginId: "weather" }],
     });
 
     const pluginGroup = powers.groups.find((g) => g.id === "plugins");
     expect(pluginGroup).toBeDefined();
-    expect(pluginGroup?.tools).toEqual([
-      "linear_list_issues",
-      "github_open_pr",
-    ]);
-    expect(pluginGroup?.items[0]).toContain("github, linear");
-  });
-
-  test("reflects post-Builder-5 deletion and plugin-approval limits when enabled", () => {
-    const live = readAssistantPowers({
-      ownerAppOnlyDeletionsAndPlugins: false,
-      pluginActions: [],
-      pluginTools: [],
-    });
-    const postB5 = readAssistantPowers({
-      ownerAppOnlyDeletionsAndPlugins: true,
-      pluginActions: [],
-      pluginTools: [],
-    });
-
-    expect(
-      live.groups
-        .find((g) => g.id === "update")
-        ?.items.some((i) => i.includes("Preview and confirm memory deletions"))
-    ).toBe(true);
-    expect(
-      postB5.groups
-        .find((g) => g.id === "update")
-        ?.items.some((i) =>
-          i.includes("confirming a deletion requires your tap")
-        )
-    ).toBe(true);
-    expect(
-      postB5.cannotDo.some((i) =>
-        i.includes("confirm memory deletions, or approve plugins")
-      )
-    ).toBe(true);
+    expect(pluginGroup?.title).toBe("Use your plugins");
+    expect(pluginGroup?.detail).toBe("GitHub and Weather.");
+    expect(pluginGroup?.tools).toEqual(["weather_forecast", "github_open_pr"]);
   });
 });

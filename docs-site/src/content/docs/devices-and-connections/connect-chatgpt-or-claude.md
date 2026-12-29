@@ -2,6 +2,7 @@
 title: Connect ChatGPT or Claude
 description: Connect ChatGPT, Claude or another compatible assistant to Life and revoke access.
 code:
+  - apps/server/src/host/connector/assistant-powers.ts
   - apps/server/src/host/connector/oauth.ts
   - apps/server/src/host/connector/oauth-store.ts
   - apps/server/src/host/http/auth.ts
@@ -17,7 +18,7 @@ You can connect ChatGPT, Claude, Claude Code or another compatible assistant to 
 1. Turn on **Away from home** (**Remote access** on Android) in **Settings**, **Computer**, **Connection and setup**, **Connection** so your computer has a web address.
 2. On your phone or Mac app, open **Settings**, **Security**, **Connected apps** and tap **Connect an app** to get your address and a 6-character code.
 3. In ChatGPT, Claude or your assistant, add a connector with your Life address.
-4. Enter the 6-character code on the sign-in page and approve.
+4. Review what the assistant can do and what stays in the Life app on the sign-in page (derived from Life's connector tools and enabled plugins), enter the 6-character code, and approve.
 
 Each code works once for 5 minutes. Too many wrong tries cancel it; tap to get a fresh code.
 

@@ -503,3 +503,26 @@ test("Side chat needs a declared key and an exclusive approved installation", as
     installPluginFromDir(source, { dir, enabled: false }).installId
   ).not.toBe(old.installId);
 });
+
+test("setPluginEnabled refuses symlinked plugin folders and never stamps an installId", async () => {
+  const root = makeTempDir();
+  const pluginsDir = join(root, "plugins");
+  const outside = join(root, "outside");
+  mkdirSync(pluginsDir, { recursive: true });
+  mkdirSync(outside, { recursive: true });
+  writeFileSync(
+    join(outside, "plugin.json"),
+    JSON.stringify({
+      command: ["bun", "index.mjs"],
+      id: "sym-plug",
+      name: "Symlink Plugin",
+    })
+  );
+  symlinkSync(outside, join(pluginsDir, "sym-plug"));
+
+  expect(listInstalledPlugins(pluginsDir)[0]?.enabled).toBe(false);
+  await expect(setPluginEnabled("sym-plug", true, pluginsDir)).rejects.toThrow(
+    /symlinked plugin folder/
+  );
+  expect(readPluginState(pluginsDir).installs?.["sym-plug"]).toBeUndefined();
+});

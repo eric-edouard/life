@@ -73,13 +73,13 @@ public struct ConnectAppStage: Hashable, Sendable {
         switch state {
         case .noAddress:
             "Apps like Claude and ChatGPT can use your memory. First Life needs a web address, so they can find it."
-        case .start: "Apps like Claude and ChatGPT can then read your memory."
+        case .start: "Apps like Claude and ChatGPT can then read your memory, change things and act for you."
         case .code: "Add Life as a connector with this address. Then type the code."
         // Never that nothing was connected: another device's code may have been used meanwhile.
         case .ranOut: "Codes work for 5 minutes."
         case .replaced: "Only the newest one works."
         case .wrongTries: "This code no longer works. Get a new one."
-        case .connected: "It can read your memory. Revoke it here at any time."
+        case .connected: "It can read your memory, change things and act for you. Revoke it here at any time."
         }
     }
 

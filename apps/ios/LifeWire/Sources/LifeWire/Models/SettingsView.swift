@@ -599,19 +599,34 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let name: String
         public let description: String?
         public let appearance: IntegrationAppearance?
+        public let capabilities: [String]?
+        public let error: String?
         public let isEnabled: Bool
         public let isPendingApproval: Bool
+        public let missingSecrets: [String]?
+        public let needsApproval: Bool?
+        public let reads: [String]?
+        public let talksTo: [String]?
 
         public init(
             id: String, name: String, description: String? = nil, appearance: IntegrationAppearance? = nil,
-            isEnabled: Bool, isPendingApproval: Bool = false
+            capabilities: [String]? = nil, error: String? = nil,
+            isEnabled: Bool, isPendingApproval: Bool = false,
+            missingSecrets: [String]? = nil, needsApproval: Bool? = nil,
+            reads: [String]? = nil, talksTo: [String]? = nil
         ) {
             self.id = id
             self.name = name
             self.description = description
             self.appearance = appearance
+            self.capabilities = capabilities
+            self.error = error
             self.isEnabled = isEnabled
             self.isPendingApproval = isPendingApproval
+            self.missingSecrets = missingSecrets
+            self.needsApproval = needsApproval
+            self.reads = reads
+            self.talksTo = talksTo
         }
     }
 

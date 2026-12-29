@@ -2,6 +2,7 @@ import {
   registeredPluginActions,
   registeredPluginTools,
 } from "../../plugins/loader";
+import { listInstalledPlugins } from "../../plugins/plugin-state";
 import { CONNECTOR_TOOLS } from "../http/mcp";
 import type { ConnectorTool } from "../http/mcp-tool";
 
@@ -10,13 +11,14 @@ export type AssistantPowerGroupId = "read" | "update" | "act" | "plugins";
 export interface AssistantPowerGroup {
   id: AssistantPowerGroupId;
   title: string;
-  items: readonly string[];
+  detail: string;
   tools: readonly string[];
 }
 
 export interface AssistantPowers {
   groups: readonly AssistantPowerGroup[];
-  cannotDo: readonly string[];
+  onlyYou: string;
+  ownerAppOnlyTools: readonly string[];
 }
 
 /**
@@ -27,7 +29,7 @@ export interface AssistantPowers {
 export const EXTERNAL_TOOL_GROUPS: Readonly<
   Record<string, Exclude<AssistantPowerGroupId, "plugins">>
 > = {
-  // Read your memory and messages
+  // Read your memory
   adapt_message_to_chat_language: "read",
   fetch: "read",
   read_action_log: "read",
@@ -70,7 +72,7 @@ export const EXTERNAL_TOOL_GROUPS: Readonly<
   search_chat_messages: "read",
   search_phone: "read",
 
-  // Update your memory, to-dos, calendar, and settings
+  // Change things
   apply_owner_instruction: "update",
   change_design: "update",
   change_directory_entry: "update",
@@ -84,7 +86,7 @@ export const EXTERNAL_TOOL_GROUPS: Readonly<
   revoke_paired_app: "update",
   save_owner_words_to_memory: "update",
 
-  // Talk to Life, run agents, and act on cards
+  // Act for you
   answer_request_for_owner: "act",
   ask_life: "act",
   ask_owner_to_unlock_host: "act",
@@ -116,8 +118,13 @@ export interface ReadAssistantPowersOptions {
   pluginTools?: readonly { name: string; pluginId: string }[];
   /** Override live plugin actions (for tests). */
   pluginActions?: readonly { name: string; pluginId: string }[];
-  /** True once deletions and plugin approvals require a tap in the owner's Life app (Builder 5 / gap 4). */
-  ownerAppOnlyDeletionsAndPlugins?: boolean;
+  /** Override plugin id -> display name lookup (for tests). */
+  pluginNames?: Readonly<Record<string, string>>;
+}
+
+function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 }
 
 /**
@@ -130,15 +137,13 @@ export function readAssistantPowers(
   const tools = options.tools ?? CONNECTOR_TOOLS;
   const pluginTools = options.pluginTools ?? registeredPluginTools();
   const pluginActions = options.pluginActions ?? registeredPluginActions();
-  const ownerOnlyDeletionsAndPlugins =
-    options.ownerAppOnlyDeletionsAndPlugins === true;
 
   const grouped: Record<Exclude<AssistantPowerGroupId, "plugins">, string[]> = {
     read: [],
     update: [],
     act: [],
   };
-  const seenOwnerOnly: string[] = [];
+  const ownerAppOnlyTools: string[] = [];
 
   for (const t of tools) {
     if (!t.surfaces.includes("connector")) continue;
@@ -148,7 +153,7 @@ export function readAssistantPowers(
           `Unclassified ownerAppOnly connector tool "${t.name}" in OWNER_APP_ONLY_LIMITS`
         );
       }
-      seenOwnerOnly.push(t.name);
+      ownerAppOnlyTools.push(t.name);
       continue;
     }
     const group = EXTERNAL_TOOL_GROUPS[t.name];
@@ -163,53 +168,44 @@ export function readAssistantPowers(
   const groups: AssistantPowerGroup[] = [
     {
       id: "read",
-      title: "Read your memory and messages",
-      items: [
-        "Search and open your chats, emails, recorded conversations, Apple Notes, screen words, payments, places visited, files, and Life's pages on people, organizations, projects, areas, and days.",
-        "Read your open to-dos, calendar appointments Life added, running matters, pending approval cards, Life thread, active agents, instructions, settings, connected Lives, and live activity feed.",
-      ],
+      title: "Read your memory",
+      detail: "Chats, mail, recordings, notes, people, places and payments.",
       tools: grouped.read,
     },
     {
       id: "update",
-      title: "Update your memory, to-dos, calendar, and settings",
-      items: [
-        "Save notes you ask it to remember, correct facts, speaker names, or conversation titles, and update your directory (people, organizations, projects, areas, goals).",
-        "Add, edit, or complete to-do items, and remove or restore calendar appointments Life added.",
-        "Change Life settings (except turning plugins on, which requires your tap in the Life app), instructions, local chat marks, and thread appearance; open Mac setup steps; revoke paired apps.",
-        ownerOnlyDeletionsAndPlugins
-          ? "Preview memory deletions (confirming a deletion requires your tap in the Life app)."
-          : "Preview and confirm memory deletions.",
-      ],
+      title: "Change things",
+      detail: "Facts, to-dos, calendar events Life added, and settings.",
       tools: grouped.update,
     },
     {
       id: "act",
-      title: "Talk to Life, run agents, and act on cards",
-      items: [
-        "Send messages to Ask Life and start, stop, or manage your registered agents.",
-        "Send approval cards to your phone or Mac, and request Face ID / Touch ID or a computer unlock.",
-        ownerOnlyDeletionsAndPlugins
-          ? "Answer pending cards in your name, including sending an approved message draft or closing a matter (except plugin approvals and plugin actions)."
-          : "Answer pending cards in your name, including sending an approved message draft or closing a matter.",
-      ],
+      title: "Act for you",
+      detail:
+        "Run your agents and answer Life’s cards. Answering a card can send its message.",
       tools: grouped.act,
     },
   ];
 
-  const pluginNames = [
+  const pluginIds = [
     ...new Set([
       ...pluginTools.map((t) => t.pluginId),
       ...pluginActions.map((a) => a.pluginId),
     ]),
   ].sort();
-  if (pluginNames.length > 0) {
+  if (pluginIds.length > 0) {
+    const installedNames =
+      options.pluginNames ??
+      Object.fromEntries(
+        listInstalledPlugins()
+          .filter((p) => p.id !== undefined)
+          .map((p) => [p.id as string, p.name ?? (p.id as string)])
+      );
+    const displayNames = pluginIds.map((id) => installedNames[id] ?? id);
     groups.push({
       id: "plugins",
-      title: "Use your enabled plugins",
-      items: [
-        `Run read-only tools and propose card-gated actions from enabled plugins (${pluginNames.join(", ")}).`,
-      ],
+      title: "Use your plugins",
+      detail: `${joinNames(displayNames)}.`,
       tools: [
         ...pluginTools.map((t) => t.name),
         ...pluginActions.map((a) => a.name),
@@ -217,17 +213,11 @@ export function readAssistantPowers(
     });
   }
 
-  const cannotDo: string[] = [
-    ...(seenOwnerOnly.length > 0
-      ? [
-          "Act directly in your chats, reconnect messaging networks, mint pairing codes, manage connected Lives, sleep your computer, or change AI accounts.",
-        ]
-      : []),
-    "Control your computer screen, run admin commands, or unlock your computer without your approval on your phone or Mac.",
-    ownerOnlyDeletionsAndPlugins
-      ? "Turn plugins on, confirm memory deletions, or approve plugins and plugin actions without your tap in the Life app."
-      : "Turn plugins on without your tap in the Life app.",
-  ];
+  // Reflects live code enforcement: #6442 / #6464 (deletions & plugin approvals),
+  // #6469 / Gap 64 (turning plugins on & widening allowed chats), Mac-link-only boundaries,
+  // and the 8 `ownerAppOnly` connector tools.
+  const onlyYou =
+    "Delete memories, turn plugins on, approve plugins, widen plugin chats, control your screen, or unlock your computer.";
 
-  return { groups, cannotDo };
+  return { groups, onlyYou, ownerAppOnlyTools };
 }

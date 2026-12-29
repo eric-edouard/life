@@ -129,6 +129,28 @@ struct SecurityPage: View {
             mark: .apps, id: AID.settingsSection("privacy.connectedApps"),
             zooming: { door.openSettings(.privacy(.connectedApps), zoom: .from($0)) }
         )
+        let plugins = view.plugins
+        let pendingCount = plugins.filter { $0.needsApproval == true || $0.isPendingApproval }.count
+        let brokenCount = plugins.filter { $0.error != nil }.count
+        let pluginsDetail: String =
+            if plugins.isEmpty {
+                "None"
+            } else if pendingCount > 0 {
+                pendingCount == 1 ? "1 needs review" : "\(pendingCount) need review"
+            } else if brokenCount > 0 {
+                brokenCount == 1 ? "1 can’t run" : "\(brokenCount) can’t run"
+            } else {
+                let onCount = plugins.filter(\.isEnabled).count
+                onCount == 0
+                    ? "\(plugins.count) off"
+                    : "\(onCount) of \(plugins.count) on"
+            }
+        SettingsRowButton(
+            title: "Plugins",
+            detail: pluginsDetail,
+            mark: .sparkle, id: AID.settingsSection("plugins"),
+            zooming: { door.openSettings(.plugins, zoom: .from($0)) }
+        )
         ChangedByYouRow(area: .security)
     }
 }

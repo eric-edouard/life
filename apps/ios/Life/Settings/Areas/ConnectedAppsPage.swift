@@ -74,7 +74,7 @@ struct ConnectedAppSheet: View {
                     ? "No longer connected."
                     : pairings.contains(where: \.isPhone)
                         ? "Can use everything in Life."
-                        : "Can read your memory. What it reads also goes to the company that runs it."
+                        : "Can read your memory, change things and act for you. What it reads also goes to the company that runs it."
             )
             .font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(pairings) { app in

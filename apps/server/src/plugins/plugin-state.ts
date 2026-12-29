@@ -187,10 +187,15 @@ export function setPluginEnabled(
       throw new Error("plugin changed during approval");
     if (
       (enabled || requestingApproval) &&
-      state.installs?.[key] === undefined &&
-      existsSync(join(dir, key))
+      state.installs?.[key] === undefined
     ) {
-      state.installs = { ...state.installs, [key]: randomUUID() };
+      const targetStat = lstatSync(join(dir, key), { throwIfNoEntry: false });
+      if (targetStat?.isSymbolicLink()) {
+        throw new Error("symlinked plugin folder is not allowed");
+      }
+      if (targetStat?.isDirectory() === true) {
+        state.installs = { ...state.installs, [key]: randomUUID() };
+      }
     }
     if (enabled || requestingApproval) checkExclusiveSlots(dir, key);
     changeEnabled(state, key, enabled);

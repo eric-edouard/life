@@ -346,8 +346,14 @@ internal object OpenRouterRetentionSerializer : KSerializer<OpenRouterRetention>
     val name: String,
     val description: String? = null,
     val appearance: IntegrationAppearance? = null,
+    val capabilities: List<String>? = null,
+    val error: String? = null,
     val isEnabled: Boolean = false,
     val isPendingApproval: Boolean = false,
+    val missingSecrets: List<String>? = null,
+    val needsApproval: Boolean? = null,
+    val reads: List<String>? = null,
+    val talksTo: List<String>? = null,
 )
 
 /** A sign-in, key or permission only his computer takes. */

@@ -68,8 +68,11 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
     expect(droppedRow?.value).toBe(false);
     expect(droppedRow?.rules).toEqual(["typed", "confirm"]);
     expect(
-      beforeApproval.plugins?.find((p) => p.id === TEST_PLUGIN_ID)?.state
-    ).toBe("needs_approval");
+      beforeApproval.plugins?.find((p) => p.id === TEST_PLUGIN_ID)
+    ).toMatchObject({
+      isEnabled: false,
+      needsApproval: true,
+    });
 
     // Unconfirmed typed (e.g. external assistant) cannot turn a plugin on, even with acceptsRetention.
     await expect(
@@ -115,15 +118,16 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
       isEnabled: true,
       isPendingApproval: false,
       name: "Wire Test",
+      reads: ["messages"],
     });
     const enabledRow = bySection.settings.find(
       (s) => s.key === `plugin.${TEST_PLUGIN_ID}._enabled`
     );
     expect(enabledRow?.control).toEqual({ kind: "switch" });
     expect(enabledRow?.value).toBe(true);
-    expect(bySection.plugins?.find((p) => p.id === TEST_PLUGIN_ID)?.state).toBe(
-      "enabled"
-    );
+    expect(
+      bySection.plugins?.find((p) => p.id === TEST_PLUGIN_ID)?.isEnabled
+    ).toBe(true);
     const chatsRow = bySection.settings.find(
       (s) => s.key === `plugin.${TEST_PLUGIN_ID}._chats`
     );

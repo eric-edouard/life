@@ -88,47 +88,149 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 
-/** Lists installed plugins from `read_settings.plugins`, each with its symbol, accent, and status. */
+/** Lists installed plugins from `read_settings.plugins`, with inline switches, Review pills, and Can’t run state (Screen 6). */
 @Composable
 internal fun PluginsAreaRows(
-    plugins: List<SettingsPlugin>,
+    view: SettingsView,
+    model: SettingsModel,
     onOpenPlugin: (String) -> Unit,
 ) {
+    val plugins = view.plugins
     if (plugins.isEmpty()) {
-        Said("No plugins installed.", isLarge = true)
+        Said("No plugins yet. Ask one of your agents to make one, or put one in Life’s plugins folder.", isLarge = true)
         return
     }
     val isDark = isSystemInDarkTheme()
     val brand = Brand.current
-    for (plugin in plugins) {
+    val needsReview = plugins.filter { it.needsApproval == true && it.error == null }
+    val approved = plugins.filter { it.needsApproval != true && it.error == null }
+    val broken = plugins.filter { it.error != null }
+
+    for (plugin in needsReview) {
         val accent = plugin.appearance?.accent?.resolveArgb(isDark)?.let(::Color) ?: brand.ai
         val iconRes = pluginSymbolDrawable(plugin.appearance?.symbol) ?: R.drawable.ic_sparkle
-        val detail = when {
-            plugin.isPendingApproval -> "Pending approval"
-            plugin.isEnabled -> "On"
-            else -> "Off"
-        }
         PlainRow(
             title = plugin.name,
-            detail = detail,
+            detail = "New, turned off",
             modifier = Modifier.clickable(role = Role.Button) { onOpenPlugin(plugin.id) },
-            leading = {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(iconRes),
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            },
+            leading = { PluginIconTile(accent = accent, iconRes = iconRes, isOn = false) },
+            trailing = { Pill("Review", primary = true) { onOpenPlugin(plugin.id) } },
         )
+    }
+
+    for (plugin in approved) {
+        val accent = plugin.appearance?.accent?.resolveArgb(isDark)?.let(::Color) ?: brand.ai
+        val iconRes = pluginSymbolDrawable(plugin.appearance?.symbol) ?: R.drawable.ic_sparkle
+        if (plugin.isPendingApproval) {
+            PlainRow(
+                title = plugin.name,
+                detail = "Waiting for approval",
+                modifier = Modifier.clickable(role = Role.Button) { onOpenPlugin(plugin.id) },
+                leading = { PluginIconTile(accent = accent, iconRes = iconRes, isOn = false) },
+            )
+        } else {
+            val enabledSetting = view.pluginSettings(plugin.id).firstOrNull { it.key == "plugin.${plugin.id}._enabled" }
+            val isOn = enabledSetting?.let(model::shown)?.isOn ?: plugin.isEnabled
+            val detail = if (isOn) plugin.description?.takeIf { it.isNotBlank() } ?: "On" else "Off"
+            PlainRow(
+                title = plugin.name,
+                detail = detail,
+                modifier = Modifier.clickable(role = Role.Button) { onOpenPlugin(plugin.id) },
+                leading = { PluginIconTile(accent = accent, iconRes = iconRes, isOn = isOn) },
+                trailing = {
+                    if (enabledSetting != null) {
+                        Switch(
+                            checked = isOn,
+                            onCheckedChange = { next -> model.change(enabledSetting, JsonPrimitive(next), isConfirmed = next) },
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = accent,
+                                checkedThumbColor = Color.White,
+                            ),
+                        )
+                    }
+                },
+            )
+            enabledSetting?.let { setting ->
+                model.refusal(setting.key)?.let { Said(it, isProblem = true) }
+            }
+        }
+    }
+
+    for (plugin in broken) {
+        val iconRes = pluginSymbolDrawable(plugin.appearance?.symbol) ?: R.drawable.ic_sparkle
+        PlainRow(
+            title = plugin.name,
+            detail = "Can’t run",
+            isProblem = true,
+            modifier = Modifier.clickable(role = Role.Button) { onOpenPlugin(plugin.id) },
+            leading = { PluginIconTile(accent = brand.flag, iconRes = iconRes, isOn = false) },
+        )
+    }
+}
+
+@Composable
+private fun PluginIconTile(accent: Color, iconRes: Int, isOn: Boolean) {
+    val tint = if (isOn) accent else Brand.current.muted
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(tint.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+private fun formatMemoryScopes(scopes: List<String>): String {
+    val named = scopes.map { scope ->
+        when (scope) {
+            "chat" -> "chats"
+            "day" -> "your days"
+            "matters" -> "matters"
+            "messages" -> "messages"
+            "observations" -> "facts"
+            "people" -> "people"
+            "places" -> "places"
+            else -> scope
+        }
+    }
+    val joined = when (named.size) {
+        0 -> ""
+        1 -> named[0]
+        else -> "${named.dropLast(1).joinToString(", ")} and ${named.last()}"
+    }
+    return joined.replaceFirstChar { it.uppercase() }
+}
+
+@Composable
+private fun PluginFactsBlock(plugin: SettingsPlugin) {
+    val brand = Brand.current
+    val facts = buildList {
+        plugin.reads?.takeIf { it.isNotEmpty() }?.let { add(Triple("Reads", formatMemoryScopes(it), false)) }
+        plugin.talksTo?.takeIf { it.isNotEmpty() }?.let { add(Triple("Talks to", it.joinToString(", "), false)) }
+        if (plugin.capabilities?.contains("actions") == true) {
+            add(Triple("Asks you before", "Running any action", false))
+        }
+        plugin.missingSecrets?.takeIf { it.isNotEmpty() }?.let { add(Triple("Still needs", it.joinToString(", "), true)) }
+    }
+    if (facts.isEmpty()) return
+    Column(Modifier.inset.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((label, value, isFlagged) in facts) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                BasicText(label, style = small(brand.muted))
+                BasicText(
+                    value,
+                    style = small(if (isFlagged) brand.flag else brand.ink).copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            }
+        }
     }
 }
 
@@ -165,6 +267,7 @@ internal fun PluginDetailRows(
     api: () -> LifeAPI?,
     onOpenVoicePicker: (settingKey: String) -> Unit,
     onOpenSetting: (Setting) -> Unit,
+    onClose: () -> Unit = {},
 ) {
     val plugin = view.plugin(pluginId)
     if (plugin == null) {
@@ -173,7 +276,9 @@ internal fun PluginDetailRows(
     }
     val brand = Brand.current
     val isDark = isSystemInDarkTheme()
-    val accent = plugin.appearance?.accent?.resolveArgb(isDark)?.let(::Color) ?: brand.ai
+    val isBroken = plugin.error != null
+    val needsReview = plugin.needsApproval == true && !isBroken
+    val accent = if (isBroken) brand.flag else plugin.appearance?.accent?.resolveArgb(isDark)?.let(::Color) ?: brand.ai
     val iconRes = pluginSymbolDrawable(plugin.appearance?.symbol) ?: R.drawable.ic_sparkle
     val allRows = view.pluginSettings(pluginId)
     val enabledKey = "plugin.$pluginId._enabled"
@@ -181,7 +286,7 @@ internal fun PluginDetailRows(
     val fieldRows = allRows.filter { it.key != enabledKey }
     val hasVoiceField = fieldRows.any { it.control.kind == SettingControl.Kind.Voice }
     val shownEnabled = enabledSetting?.let(model::shown)?.isOn ?: plugin.isEnabled
-    val isWaveHero = plugin.appearance?.symbol?.trim() in setOf("wave", "waveform") || hasVoiceField
+    val isWaveHero = !isBroken && (plugin.appearance?.symbol?.trim() in setOf("wave", "waveform") || hasVoiceField)
 
     var loadedVoices by remember(view.readFrom, pluginId) {
         mutableStateOf(PluginVoiceCache.get(view.readFrom, pluginId))
@@ -202,17 +307,37 @@ internal fun PluginDetailRows(
         isPlayingSample = false,
     )
 
-    BasicText(
-        plugin.name,
-        Modifier.inset.padding(top = 8.dp, bottom = 4.dp).semantics { heading() },
-        style = title(brand.ink),
-    )
+    if (isBroken) {
+        Said(plugin.error ?: "This plugin can’t run.", isLarge = true)
+        Pill("Close", primary = false, Modifier.inset.padding(top = 12.dp), onClick = onClose)
+        return
+    }
+
     plugin.description?.takeIf { it.isNotBlank() }?.let { desc ->
         Said(desc)
     }
 
+    if (needsReview) {
+        PluginFactsBlock(plugin)
+        enabledSetting?.let { setting ->
+            model.refusal(setting.key)?.let { Said(it, isProblem = true) }
+            Row(
+                Modifier.inset.padding(top = 12.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Pill("Not now", primary = false, Modifier.weight(1f), onClick = onClose)
+                Pill("Turn on", primary = true, Modifier.weight(1f)) {
+                    model.change(setting, JsonPrimitive(true), isConfirmed = true)
+                }
+            }
+        }
+        return
+    }
+
     if (plugin.isPendingApproval) {
-        Said("Pending approval. Approve this plugin on your computer to turn it on.", isProblem = true)
+        Said("Waiting for approval. Approve this plugin on your phone before turning it on.", isProblem = true)
+        PluginFactsBlock(plugin)
+        return
     }
 
     val canToggle = enabledSetting != null && !plugin.isPendingApproval
@@ -222,12 +347,13 @@ internal fun PluginDetailRows(
         isEnabled = canToggle,
         accent = accent,
         onToggle = { next ->
-            if (enabledSetting != null) model.change(enabledSetting, JsonPrimitive(next))
+            if (enabledSetting != null) model.change(enabledSetting, JsonPrimitive(next), isConfirmed = next)
         },
     )
     enabledSetting?.let { setting ->
         model.refusal(setting.key)?.let { Said(it, isProblem = true) }
     }
+    PluginFactsBlock(plugin)
 
     for (setting in fieldRows) {
         val shown = model.shown(setting)

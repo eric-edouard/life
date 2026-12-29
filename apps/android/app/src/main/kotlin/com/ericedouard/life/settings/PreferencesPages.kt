@@ -259,6 +259,21 @@ internal fun SecurityArea(app: App) {
         SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
         SettingsRow(app, SettingsPath.Vault, "Saved logins", savedLoginsDetail)
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))
+        val plugins = view.plugins
+        val pendingPlugins = plugins.count { it.needsApproval == true || it.isPendingApproval }
+        val brokenPlugins = plugins.count { it.error != null }
+        val pluginsDetail = when {
+            plugins.isEmpty() -> "None"
+            pendingPlugins == 1 -> "1 needs review"
+            pendingPlugins > 1 -> "$pendingPlugins need review"
+            brokenPlugins == 1 -> "1 can’t run"
+            brokenPlugins > 1 -> "$brokenPlugins can’t run"
+            else -> {
+                val onCount = plugins.count { it.isEnabled }
+                if (onCount == 0) "${plugins.size} off" else "$onCount of ${plugins.size} on"
+            }
+        }
+        SettingsRow(app, SettingsPath.Plugins, "Plugins", pluginsDetail)
         val changed = SettingsMap.changed(SettingsArea.Security, view, place).size
         SettingsRow(
             app,

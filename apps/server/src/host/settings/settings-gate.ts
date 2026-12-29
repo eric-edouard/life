@@ -730,17 +730,9 @@ async function changePartsOf(
       change.value,
       undefined,
       undefined,
-      { isFromConnectedAssistant }
+      { confirmed: Boolean(confirmed), isFromConnectedAssistant }
     ),
   }));
-  const needsPluginConfirm = preparedPluginChanges.find(
-    (entry) => entry.prepared.requiresConfirm === true
-  );
-  if (needsPluginConfirm && !confirmed) {
-    throw new Error(
-      `Not done: \`${needsPluginConfirm.change.key}\` needs your confirmation in Settings or --yes before turning a plugin on.`
-    );
-  }
   const applyPluginChanges = async (): Promise<ChangedSetting[]> => {
     const results: ChangedSetting[] = [];
     for (const { change, prepared } of preparedPluginChanges) {

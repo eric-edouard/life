@@ -205,15 +205,21 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     }
     is SettingsPath.Preference -> PreferenceDetailContent(app, path.key)
     is SettingsPath.LearnedSkill -> LearnedSkillContent(app, path.id)
-    SettingsPath.Plugins -> SettingsFrame(app, "Plugins") { view ->
+    SettingsPath.Plugins -> SettingsFrame(app, "Plugins", "Extra things Life can do", SettingsAsk.of(SettingsArea.Security)) { view ->
         PluginsAreaRows(
-            plugins = view.plugins,
+            view = view,
+            model = app.store.settingsModel,
             onOpenPlugin = { id -> app.openSettings(SettingsOpening(listOf(SettingsPath.Plugin(id)))) },
         )
     }
     is SettingsPath.Plugin -> {
         val plugin = app.store.settingsModel.view?.plugin(path.id)
-        SettingsFrame(app, plugin?.name ?: "Plugin") { view ->
+        val title = when {
+            plugin?.error != null -> "${plugin.name} can’t run"
+            plugin?.needsApproval == true -> "Turn on ${plugin.name}?"
+            else -> plugin?.name ?: "Plugin"
+        }
+        SettingsFrame(app, title) { view ->
             PluginDetailRows(
                 view = view,
                 pluginId = path.id,
@@ -223,6 +229,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                     app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(path.id, settingKey))))
                 },
                 onOpenSetting = { setting -> app.openSettings(SettingsMap.openingOf(setting)) },
+                onClose = { app.pages.back() },
             )
         }
     }

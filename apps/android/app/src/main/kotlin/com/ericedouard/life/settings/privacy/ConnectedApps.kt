@@ -114,7 +114,7 @@ data class ConnectedAppPage(val name: String) : SettingsPlace {
         Said(
             if (pairings.isEmpty()) "No longer connected."
             else if (pairings.any { it.isPhone }) "Can use everything in Life."
-            else "Can read your memory. What it reads also goes to the company that runs it.",
+            else "Can read your memory, change things and act for you. What it reads also goes to the company that runs it.",
             isLarge = true,
         )
         val others = pairings.filterNot(paired::isThisPhone)

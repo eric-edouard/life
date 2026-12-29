@@ -1680,3 +1680,27 @@ test("assistant pairing page loads fonts from Life itself, never Google Fonts, w
   expect(fontRes.headers.get("content-type")).toBe("font/ttf");
   expect((await fontRes.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
 });
+
+test("assistant pairing page lists derived powers and owner-only limits", async () => {
+  const client = await registered("Claude");
+  const query = new URLSearchParams({
+    client_id: client,
+    code_challenge: "v".repeat(43),
+    code_challenge_method: "S256",
+    redirect_uri: CALLBACK,
+    resource: RESOURCE,
+    response_type: "code",
+  });
+  const res = await call(`/auth/oauth2/authorize?${query}`);
+  expect(res.status).toBe(200);
+  const html = await res.text();
+  expect(html).toContain("Connect Claude to Life?");
+  expect(html).toContain("Claude can");
+  expect(html).toContain("Read your memory");
+  expect(html).toContain("Change things");
+  expect(html).toContain("Act for you");
+  expect(html).toContain("Only you can, in the Life app");
+  expect(html).toContain("Delete memories, turn plugins on");
+  expect(html).toContain("Code from Life, in Connected apps");
+  expect(html).toContain("You go back to");
+});

@@ -4,11 +4,12 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// ONE generic plugin page built on `PicturePage`: symbol & accent hero, name, description,
-/// enable switch (or pending approval notice), and every `plugin.<id>.*` setting by control kind.
+/// One plugin's page built on `PicturePage`: handles Review (`Turn on <name>?`), Can't run (`<name> can’t run`),
+/// Pending approval, and Details (`On` switch, declared facts, and `plugin.<id>.*` settings).
 struct PluginPage: View {
     let pluginID: String
 
+    @Environment(\.dismiss) private var dismiss
     @Environment(LifeSettingsActions.self) private var actions
     @Environment(LifeReachability.self) private var reachability
     @Environment(LiveVoiceVoices.self) private var voices
@@ -42,14 +43,26 @@ struct PluginPage: View {
         ProductTile.accentColor(plugin?.appearance?.accent) ?? Palette.ai
     }
 
+    private var isBroken: Bool { plugin?.error != nil }
+    private var needsReview: Bool { plugin?.needsApproval == true && !isBroken }
+
     var body: some View {
         let name = plugin?.name ?? pluginID
-        let isOn = plugin?.isEnabled == true && plugin?.isPendingApproval != true
-        PicturePage(title: name, subtitle: plugin?.description) {
+        let isOn = plugin?.isEnabled == true && plugin?.isPendingApproval != true && !isBroken
+        let title =
+            if isBroken {
+                "\(name) can’t run"
+            } else if needsReview {
+                "Turn on \(name)?"
+            } else {
+                name
+            }
+        let subtitle = isBroken ? plugin?.error : plugin?.description
+        PicturePage(title: title, subtitle: subtitle) {
             ZStack {
                 RoundedRectangle(cornerRadius: Metrics.Settings.tileRadius)
-                    .fill(accent.opacity(Metrics.Opacity.well))
-                if hasVoiceField {
+                    .fill((isBroken ? Palette.flag : accent).opacity(Metrics.Opacity.well))
+                if hasVoiceField && !isBroken {
                     PluginHeroWave(accent: accent, isAnimating: false)
                 } else {
                     ProductMark(
@@ -68,9 +81,24 @@ struct PluginPage: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                if plugin?.isPendingApproval == true {
+                if isBroken {
+                    Button("Close") { dismiss() }
+                        .buttonStyle(.pill(.quiet))
+                } else if needsReview {
+                    pluginFacts(plugin)
+                    if let enabledSetting {
+                        HStack(spacing: Metrics.Spacing.s) {
+                            Button("Not now") { dismiss() }
+                                .buttonStyle(.pill(.quiet))
+                            Button("Turn on") {
+                                save(enabledSetting, to: .bool(true), confirmed: true)
+                            }
+                            .buttonStyle(.pill(.primary))
+                        }
+                    }
+                } else if plugin?.isPendingApproval == true {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                        Text("Pending approval")
+                        Text("Waiting for approval")
                             .font(.rowTitle)
                             .foregroundStyle(Palette.fg)
                         Text("Approve this plugin on your phone before turning it on.")
@@ -81,24 +109,27 @@ struct PluginPage: View {
                     .padding(Metrics.Spacing.m)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
-                } else if let enabledSetting {
-                    HStack(spacing: Metrics.Spacing.m) {
-                        Text("On")
-                            .font(.rowTitle)
-                            .foregroundStyle(Palette.fg)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        RowSwitch(title: "On", isOn: enabledSetting.value.isOn) { next in
-                            save(enabledSetting, to: .bool(next))
+                    pluginFacts(plugin)
+                } else {
+                    if let enabledSetting {
+                        HStack(spacing: Metrics.Spacing.m) {
+                            Text("On")
+                                .font(.rowTitle)
+                                .foregroundStyle(Palette.fg)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            RowSwitch(title: "On", isOn: enabledSetting.value.isOn) { next in
+                                save(enabledSetting, to: .bool(next), confirmed: next)
+                            }
                         }
+                        .frame(minHeight: Metrics.Settings.row)
                     }
-                    .frame(minHeight: Metrics.Settings.row)
-                }
-
-                ForEach(fieldSettings) { setting in
-                    pluginFieldRow(setting, pluginName: name)
+                    pluginFacts(plugin)
+                    ForEach(fieldSettings) { setting in
+                        pluginFieldRow(setting, pluginName: name)
+                    }
                 }
             }
-            .disabled(reachability.isOutOfReach)
+            .disabled(reachability.isOutOfReach && !isBroken)
         }
         .task(id: "\(pluginID):\(isOn):\(hasVoiceField)") {
             guard hasVoiceField, isOn else { return }
@@ -108,6 +139,75 @@ struct PluginPage: View {
                 // Quietly keep the row without a value until voices load.
             }
         }
+    }
+
+    @ViewBuilder
+    private func pluginFacts(_ plugin: SettingsView.PluginSummary?) -> some View {
+        let facts = Self.factRows(for: plugin)
+        if !facts.isEmpty {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                ForEach(facts, id: \.label) { fact in
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
+                        Text(fact.label)
+                            .font(.line)
+                            .foregroundStyle(Palette.muted)
+                        Spacer(minLength: Metrics.Spacing.s)
+                        Text(fact.value)
+                            .font(.lineStrong)
+                            .foregroundStyle(fact.isFlagged ? Palette.flag : Palette.fg)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .padding(.vertical, Metrics.Spacing.xxs)
+                }
+            }
+        }
+    }
+
+    private struct FactRow {
+        let label: String
+        let value: String
+        let isFlagged: Bool
+    }
+
+    private static func factRows(for plugin: SettingsView.PluginSummary?) -> [FactRow] {
+        guard let plugin else { return [] }
+        var rows: [FactRow] = []
+        if let reads = plugin.reads, !reads.isEmpty {
+            rows.append(FactRow(label: "Reads", value: Self.joinScopes(reads), isFlagged: false))
+        }
+        if let talksTo = plugin.talksTo, !talksTo.isEmpty {
+            rows.append(FactRow(label: "Talks to", value: talksTo.joined(separator: ", "), isFlagged: false))
+        }
+        if plugin.capabilities?.contains("actions") == true {
+            rows.append(FactRow(label: "Asks you before", value: "Running any action", isFlagged: false))
+        }
+        if let missing = plugin.missingSecrets, !missing.isEmpty {
+            rows.append(FactRow(label: "Still needs", value: missing.joined(separator: ", "), isFlagged: true))
+        }
+        return rows
+    }
+
+    private static func joinScopes(_ scopes: [String]) -> String {
+        let named = scopes.map { scope in
+            switch scope {
+            case "chat": "chats"
+            case "day": "your days"
+            case "matters": "matters"
+            case "messages": "messages"
+            case "observations": "facts"
+            case "people": "people"
+            case "places": "places"
+            default: scope
+            }
+        }
+        let joined =
+            switch named.count {
+            case 0: ""
+            case 1: named[0]
+            default: "\(named.dropLast().joined(separator: ", ")) and \(named.last ?? "")"
+            }
+        guard let first = joined.first else { return "" }
+        return first.uppercased() + joined.dropFirst()
     }
 
     @ViewBuilder
@@ -191,6 +291,9 @@ struct PluginPage: View {
     }
 
     private func shortLabel(for setting: Setting, pluginName: String) -> String {
+        if setting.key.hasSuffix("._chats") {
+            return "Chats it sees"
+        }
         let prefix = "\(pluginName): "
         if setting.label.hasPrefix(prefix) {
             return String(setting.label.dropFirst(prefix.count))
@@ -198,10 +301,10 @@ struct PluginPage: View {
         return setting.label
     }
 
-    private func save(_ setting: Setting, to value: SettingValue) {
+    private func save(_ setting: Setting, to value: SettingValue, confirmed: Bool = false) {
         failure = nil
         Task {
-            let result = await actions.changeSetting(setting, to: value, confirmed: false)
+            let result = await actions.changeSetting(setting, to: value, confirmed: confirmed)
             if let refusal = result.refusal {
                 failure = refusal
             }
