@@ -444,8 +444,9 @@ private struct PagePaneScroll: View {
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, isSplit ? Metrics.Spacing.s : Metrics.Spacing.zero)
             .padding(.top, isSplit ? splitTopPadding : Metrics.Spacing.zero)
-            .padding(.bottom, isSplit ? Metrics.Spacing.s : Metrics.Spacing.zero)
+            .padding(.bottom, isSplit ? Metrics.Spacing.l : Metrics.Spacing.zero)
             .optionalEditedDraftFoot(editedFoot)
             .optionalWaitingDraftFrame(waitingDraftFrame)
             .onGeometryChange(for: CGFloat.self) {
@@ -456,6 +457,10 @@ private struct PagePaneScroll: View {
         }
         // In single-column mode the inner scroll is disabled and sized to its content's natural height so the outer
         // ScrollView drives one unified vertical scroll without changing SwiftUI view identity on rotation.
+        // Disable clipping when non-scrolling (and widen split scroll bounds symmetrically) so Liquid Glass shadows
+        // and negative-margin pill rows never clip along the bottom or trailing edges.
+        .padding(.horizontal, isSplit ? -Metrics.Spacing.s : Metrics.Spacing.zero)
+        .scrollClipDisabled(!isSplit)
         .frame(height: isSplit ? nil : (measuredHeight > 0 ? measuredHeight : nil))
         .scrollDisabled(!isSplit)
         .scrollBounceBehavior(isSplit ? .always : .basedOnSize, axes: .vertical)

@@ -189,11 +189,13 @@ import XCTest
             Thread.sleep(forTimeInterval: 0.3)
             try saveShot("\(prefix)-plain-failed", into: outDir)
 
-            // 4 messages with exactly 2 confirmed
+            // 4 messages: at rest, then with exactly 2 confirmed
             launch("AT1FourMessages", extraArguments: extra)
             waitForThreadAndOpen(Self.draftRef, label: "\(prefix) 4msg")
             let send2 = element(AID.askAnswer(Self.draftRef, "send"))
             appears(send2, "Send (\(prefix))")
+            Thread.sleep(forTimeInterval: 0.3)
+            try saveShot("\(prefix)-draft-rest", into: outDir)
             send2.tap()
             appears(sentBubble(1), "2 of 4 confirmed (\(prefix))", within: 15)
             XCTAssertFalse(sentBubble(2).exists, "bubble 3 still dashed for 2-confirmed still")
