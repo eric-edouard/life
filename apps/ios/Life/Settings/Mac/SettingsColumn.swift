@@ -26,11 +26,14 @@ struct SettingsColumn: View {
 
     @AppStorage(DeveloperPage.shownKey) private var showsDeveloper = false
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
+    @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selectionSpace
 
     private var sections: [[SettingsColumnRow]] {
-        SettingsColumnRow.macSections(showsDeveloper: showsDeveloper)
+        SettingsColumnRow.macSections(
+            showsDeveloper: showsDeveloper,
+            showsPlugins: !(settingsRead.value?.plugins.isEmpty ?? true))
     }
 
     private var matchIDs: [SettingsFind.Target] {

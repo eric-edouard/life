@@ -205,12 +205,6 @@
       "issue": 1411
     },
     {
-      "kind": "main-session act: liveVoice",
-      "lacks": ["decode", "view"],
-      "reason": "the server half lands first; the phones start a conversation on the entry's `startsLiveVoice`, never on the act itself (plan/2026-12-29-live-voice.md)",
-      "issue": 6430
-    },
-    {
       "kind": "main-session act: agent",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",

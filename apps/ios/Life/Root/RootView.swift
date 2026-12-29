@@ -375,6 +375,12 @@ struct RootView: View {
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
+            thread.onLiveVoiceAct = { [life, library, sync] in
+                guard UIApplication.shared.applicationState == .active else { return }
+                life.startLiveVoice(greets: true, library: library) { from, to in
+                    await sync.perform(.playbackQuiet(from: from, to: to))
+                }
+            }
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
                 if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
@@ -439,6 +445,10 @@ struct RootView: View {
             thread.isOnMainThread = onThread
         }
         // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
+        .task(id: visibility.isOnScreen && life.isPaired) {
+            guard visibility.isOnScreen, life.isPaired else { return }
+            await life.refreshLiveVoice()
+        }
         .task(id: visibility.isOnScreen && life.isPaired) {
             guard visibility.isOnScreen, life.isPaired else { return }
             await life.followThread()
@@ -885,6 +895,8 @@ struct RootView: View {
                     cancelMessageTarget: {
                         Motion.animate { thread.replyTarget = nil }
                     },
+                    liveVoice: threadLiveVoice(isNaming: isNaming, isEditingDraft: isEditingDraft),
+                    liveVoiceSession: fieldOwner == .thread ? life.liveVoiceSession : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
                         send(label)
@@ -1476,8 +1488,28 @@ struct RootView: View {
         }
     }
 
+    private func threadLiveVoice(isNaming: Bool, isEditingDraft: Bool) -> ComposerLiveVoice? {
+        guard fieldOwner == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else { return nil }
+        return ComposerLiveVoice(
+            isAvailable: true,
+            isActive: life.liveVoiceSession.isOpen,
+            start: { startLiveVoice(greets: false) }
+        )
+    }
+
+    private func startLiveVoice(greets: Bool) {
+        life.startLiveVoice(greets: greets, library: library) { from, to in
+            await sync.perform(.playbackQuiet(from: from, to: to))
+        }
+    }
+
     private func readForTap(pushId: String? = nil, entryId: Int? = nil) {
-        Task { await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current) }
+        Task {
+            let startsLiveVoice = await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current)
+            if startsLiveVoice, UIApplication.shared.applicationState == .active {
+                startLiveVoice(greets: true)
+            }
+        }
     }
 
     private func cardPushed() {

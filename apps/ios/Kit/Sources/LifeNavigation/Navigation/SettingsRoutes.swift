@@ -102,6 +102,12 @@ public enum SettingsPath: Hashable, Sendable {
     case goalEdit(Int?)
     /// Pick a language by name to add to his profile.
     case addLanguage
+    /// Installed plugins list.
+    case plugins
+    /// One generic plugin page by plugin id.
+    case plugin(String)
+    /// Voice picker for a live voice plugin's `voice` setting.
+    case pluginVoice(pluginID: String, settingKey: String)
     #if DEBUG
         /// The capture dump, from Diagnostics.
         case captureDump

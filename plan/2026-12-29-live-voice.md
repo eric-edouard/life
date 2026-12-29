@@ -166,8 +166,8 @@ Round 2 (3c6cda9534): passes. Two notes taken by the server build: typed words t
 - [x] Plan and design reviewed · D01
 - [x] Server: capability, conversation, routes, live asks, `start_live_voice`, docs · D02
 - [x] Gemini plugin, measured against Google · D03
-- [ ] iPhone and Mac: key, bar, sound · D04
-- [ ] Android: key, bar, sound · D05
-- [ ] Plugins in Settings, on both phones · D06
+- [x] iPhone and Mac: key, bar, sound · D04
+- [x] Android: key, bar, sound · D05
+- [x] Plugins in Settings, on both phones · D06
 - [ ] Reviewed, landed, #6375 closed · D07
 - [ ] Installed and used by the owner · D08
