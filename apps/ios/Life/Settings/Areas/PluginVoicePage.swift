@@ -16,6 +16,7 @@ struct PluginVoicePage: View {
     #if DEBUG
         var demoInitialFilter: LiveVoiceFilter? = nil
         var demoOpenLanguages = false
+        @State private var hasOpenedDemoLanguages = false
     #endif
 
     @Environment(LifeSettingsActions.self) private var actions
@@ -253,9 +254,6 @@ struct PluginVoicePage: View {
                         locale: locale
                     )
                 }
-                if demoOpenLanguages {
-                    openLanguages()
-                }
             #else
                 filter.language = LiveVoiceCatalog.initialLanguage(
                     in: voices.all,
@@ -271,6 +269,12 @@ struct PluginVoicePage: View {
             locale: locale
         )
         recomputeFiltered()
+        #if DEBUG
+            if demoOpenLanguages, !hasOpenedDemoLanguages {
+                hasOpenedDemoLanguages = true
+                openLanguages()
+            }
+        #endif
     }
 
     private func recomputeFiltered() {
