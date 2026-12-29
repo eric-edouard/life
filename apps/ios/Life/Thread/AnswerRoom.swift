@@ -3,20 +3,20 @@ import SwiftUI
 
 /// Explicit vertical alignment guide marking the bottom edge of the owner's last bubble in a thread.
 private enum SentBubbleEndAlignment: AlignmentID {
-    static func defaultValue(in context: ViewDimensions) -> CGFloat {
+    nonisolated static func defaultValue(in context: ViewDimensions) -> CGFloat {
         context[.bottom]
     }
 }
 
 extension VerticalAlignment {
-    static let sentBubbleEnd = VerticalAlignment(SentBubbleEndAlignment.self)
+    nonisolated static let sentBubbleEnd = VerticalAlignment(SentBubbleEndAlignment.self)
 }
 
 /// Zero-height marker placed at the bottom of the last owner bubble so `.sentBubbleEnd` propagates
 /// without changing the bubble's structural identity.
 struct SentBubbleEndAnchor: View {
     var body: some View {
-        ZeroHeight().alignmentGuide(.sentBubbleEnd) { $0[.bottom] }
+        ZeroHeight { EmptyView() }.alignmentGuide(.sentBubbleEnd) { $0[.bottom] }
     }
 }
 
@@ -25,12 +25,18 @@ private struct ZeroHeight: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
 }
 
+/// Non-observed flag written synchronously during SwiftUI layout on the main thread.
+final class AnswerRoomFlag: @unchecked Sendable {
+    var hasRoom = false
+}
+
 /// Holds the live visible viewport height for `AnswerRoomLayout` without invalidating the enclosing view's `body`.
 @Observable final class AnswerRoomViewport {
     var height: CGFloat = 0
     /// Updated during layout so scroll geometry knows whether the last answer still fits inside the room,
     /// without observing it in `ThreadView.body`.
-    @ObservationIgnored var hasRoom = false
+    @ObservationIgnored let flag = AnswerRoomFlag()
+    var hasRoom: Bool { flag.hasRoom }
 }
 
 /// Wraps a thread's content stack so `AnswerRoomViewport.height` is observed only here, never in `ThreadView.body`.
@@ -43,7 +49,7 @@ struct AnswerRoomContainer<Content: View>: View {
         AnswerRoomLayout(
             viewportHeight: viewport.height,
             sentEndInset: sentEndInset,
-            onRoom: { viewport.hasRoom = $0 }
+            flag: viewport.flag
         ) {
             content()
         }
@@ -55,7 +61,7 @@ struct AnswerRoomContainer<Content: View>: View {
 struct AnswerRoomLayout: Layout {
     let viewportHeight: CGFloat
     let sentEndInset: CGFloat
-    let onRoom: (Bool) -> Void
+    let flag: AnswerRoomFlag
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let child = subviews.first else { return .zero }
@@ -70,7 +76,7 @@ struct AnswerRoomLayout: Layout {
                 sentEndInset: Double(sentEndInset)
             )
         )
-        onRoom(height > natural.height + 0.5)
+        flag.hasRoom = height > natural.height + 0.5
         return CGSize(width: natural.width, height: height)
     }
 
