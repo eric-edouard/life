@@ -74,7 +74,7 @@ data class ThreadScrollState(
     fun seen(isAtBottom: Boolean, holdsAnswerRoom: Boolean = false) =
         copy(
             isAtBottom = isAtBottom,
-            mode = if (isAtBottom && mode == Mode.Reading && !holdsAnswerRoom) Mode.Bottom else mode,
+            mode = if (isAtBottom && mode == Mode.Reading && hasScrolled && !holdsAnswerRoom) Mode.Bottom else mode,
         )
 
     fun dragged() = copy(hasScrolled = true, mode = if (mode == Mode.Bottom && !isAtBottom) Mode.Reading else mode)

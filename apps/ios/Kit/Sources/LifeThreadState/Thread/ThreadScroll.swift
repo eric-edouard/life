@@ -104,7 +104,7 @@ public struct ThreadScrollState: Equatable, Sendable {
         isAtBottom: Bool, isHisScroll: Bool = false, holdsAnswerRoom: Bool = false
     ) {
         self.isAtBottom = isAtBottom
-        if isAtBottom, mode == .reading, !holdsAnswerRoom {
+        if isAtBottom, mode == .reading, hasUserScrolled, !holdsAnswerRoom {
             mode = .bottom
         } else if !isAtBottom, isHisScroll, mode == .bottom {
             mode = .reading
