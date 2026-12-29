@@ -175,21 +175,22 @@ class ThreadRulesTest {
     }
 
     @Test fun answerRoomTrackerTimingAndStabilityAcrossStreamingAndKeyboard() {
-        val tracker = AnswerRoomTracker().apply { ownerBubbleHeightPx = 50 }
+        val tracker = AnswerRoomTracker().apply { recordOwnerBubbleHeight("r56", 50) }
         // Simulate 50 streamed chunks + 30 keyboard frames with 3 trailing rows: O(1) arithmetic, zero allocations/scroll reads.
-        tracker.recordRowHeight(56, 130)
-        tracker.recordRowHeight(57, 90)
-        tracker.recordRowHeight(58, 110)
+        tracker.recordRowHeight("r56", 130)
+        tracker.recordRowHeight("r57", 90)
+        tracker.recordRowHeight("r58", 110)
+        val tracked = listOf("r56", "r57", "r58")
         val t0 = System.nanoTime()
         var lastH = 0
         for (chunk in 1..50) {
             val natural = 40 + chunk * 12
-            lastH = ThreadAnswerRoom.itemHeight(natural, natural, tracker.belowBubbleBeforeLast(56, 59), 600, 68, 12)
+            lastH = ThreadAnswerRoom.itemHeight(natural, natural, tracker.belowBubbleBeforeLast("r56", tracked)!!, 600, 68, 12)
         }
         assertEquals(640, lastH) // 40 + 600 = 640 exceeds remaining room
         for (step in 1..30) {
             val v = 700 - step * 10
-            ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast(56, 59), v, 68, 12)
+            ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast("r56", tracked)!!, v, 68, 12)
         }
         val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
         assertTrue("80 answer-room calculations took ${elapsedMs}ms (expected < 50ms)", elapsedMs < 50.0)
