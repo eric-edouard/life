@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
+import { entriesHeldByMainTurn } from "../../agent-service-reads/main-turn-hold";
 import { threadEntryOf } from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
 import { LOG_DIR, logFileOf } from "../../core/log";
@@ -51,7 +52,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { insertThreadEntryWithFiles } from "../store/thread-writes";
-import { setup } from "../test-support/test-agent-service";
+import { setup, startMainTurn } from "../test-support/test-agent-service";
 import { changeReminder } from "./change-reminder";
 import { speakFirstOnOpen } from "./first-message-on-open";
 import { ringDueReminders } from "./reminders";
@@ -346,6 +347,26 @@ test.each(["quiet", "sensitive"] as const)(
     expect(push).not.toHaveBeenCalled();
   }
 );
+
+test("tell-now-main-turn: it waits for the main session's turn to end, then is told once", async () => {
+  const turn = startMainTurn(service);
+  await run("09:01");
+  await tick();
+  expect(told()).toEqual([]);
+  turn.end();
+  await tick();
+  expect(told()).toHaveLength(1);
+  expect(push).toHaveBeenCalledTimes(1);
+});
+
+test("tell-now-main-turn-closing: a chance that closes within 10 minutes is told, rung and in his thread during the turn", async () => {
+  reply(null, TOLD, "09:09");
+  startMainTurn(service);
+  await run("09:01");
+  expect(told()).toHaveLength(1);
+  expect(push).toHaveBeenCalledTimes(1);
+  expect(entriesHeldByMainTurn(service.db).size).toBe(0);
+});
 
 test("tell-now-busy: a bad moment holds it until it ends", async () => {
   badUntil = dayStart("2026-12-16", undefined, "10:00").getTime();
