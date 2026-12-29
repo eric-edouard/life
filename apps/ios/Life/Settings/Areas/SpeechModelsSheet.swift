@@ -136,8 +136,12 @@ struct SpeechModelsSheet: View {
                 .font(.settingsFigure).foregroundStyle(Palette.fg).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
             VStack(spacing: Metrics.Spacing.s) {
-                ProgressView(value: Double(pct), total: 100)
-                    .tint(Palette.fg)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.tint)
+                    Capsule().fill(Palette.fg)
+                        .scaleEffect(x: max(0.04, CGFloat(pct) / 100), y: 1, anchor: .leading)
+                }
+                .aspectRatio(36, contentMode: .fit)
                 HStack {
                     Text(sizeText).font(.line).foregroundStyle(Palette.muted)
                     Spacer()
