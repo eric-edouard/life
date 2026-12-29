@@ -376,8 +376,8 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     #expect(!ReportedPendant.isEffectiveNoPendant(hasNoPendant: false, place: .none))
 }
 
-@Test func elsewhereMemorySuppressesBackgroundFalseAlertWithoutSilencingHolder() {
-    let suite = "ElsewhereMemoryTests.\(UUID().uuidString)"
+@Test @MainActor func storeConnectDisconnectInFlightAndBackgroundRelaunch() async {
+    let suite = "ReportedPendantTrackerTests.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
 
@@ -387,31 +387,87 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
         isAskingPhone: false, knownAt: now, linkedPlatform: .ios,
         recording: "recording", recordingKnownAt: now)
 
-    // Phone B hears pendant is held elsewhere -> persisted for pairing A.
-    #expect(
-        ElsewhereMemory.isElsewhere(
-            pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true,
-            viewer: .iphone, reported: fromPhoneA, defaults: defaults))
-    // Background relaunch on Phone B before any live read: still knows it is elsewhere.
-    #expect(
-        ElsewhereMemory.isElsewhere(
-            pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true,
-            viewer: .iphone, reported: nil, defaults: defaults))
-    // Pairing changed to mac-b: stale flag does NOT apply.
-    #expect(
-        !ElsewhereMemory.isElsewhere(
-            pairingKey: "mac-b", isConnectedHere: false, hasKnownPendant: true,
-            viewer: .iphone, reported: nil, defaults: defaults))
-    // Connecting the pendant here clears the persisted flag and NEVER silences the holding phone.
-    #expect(
-        !ElsewhereMemory.isElsewhere(
-            pairingKey: "mac-a", isConnectedHere: true, hasKnownPendant: true,
-            viewer: .iphone, reported: nil, defaults: defaults))
-    // After clearing on local connect, even if disconnected later, no stale elsewhere memory remains.
-    #expect(
-        !ElsewhereMemory.isElsewhere(
-            pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true,
-            viewer: .iphone, reported: nil, defaults: defaults))
+    // 1. Report says elsewhere -> connects here -> disconnects: isHeldElsewhere is false and place is .here (alert goes out).
+    let tracker = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    let applied = await tracker.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+        PendantReports(report: fromPhoneA)
+    }
+    #expect(applied)
+    #expect(tracker.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
+    #expect(tracker.place(isConnectedHere: false, hasKnownPendant: true) == .elsewhere(fromPhoneA))
+
+    // Pendant connects here -> forgets both in-memory report and disk note.
+    tracker.noteConnectedHere()
+    #expect(tracker.reported == nil)
+    #expect(!ElsewhereMemory.isPersistedElsewhere(for: "mac-a", defaults: defaults))
+    // Drops out of range immediately after: must NOT answer elsewhere; holder alerts go out.
+    #expect(!tracker.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
+    #expect(tracker.place(isConnectedHere: false, hasKnownPendant: true) == .here)
+
+    // 2. Holder relaunched in background and out of reach -> new tracker instance still alerts (isHeldElsewhere == false).
+    let holderRelaunched = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    #expect(!holderRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
+
+    // 3. In-flight read when pendant connects here: late "elsewhere" answer must NOT restore elsewhere.
+    let gate = AsyncGate()
+    let inFlightTracker = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    let readTask = Task { @MainActor in
+        await inFlightTracker.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+            await gate.wait()
+            return PendantReports(report: fromPhoneA)
+        }
+    }
+    await gate.waitUntilWaiting()
+    inFlightTracker.noteConnectedHere()
+    await gate.release()
+    let lateApplied = await readTask.value
+    #expect(!lateApplied)
+    #expect(inFlightTracker.reported == nil)
+    #expect(!inFlightTracker.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
+    #expect(!ElsewhereMemory.isPersistedElsewhere(for: "mac-a", defaults: defaults))
+
+    // 4. Background relaunch on phone B (without the pendant): stays quiet before any live read.
+    let phoneB = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    _ = await phoneB.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+        PendantReports(report: fromPhoneA)
+    }
+    let phoneBRelaunched = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    #expect(phoneBRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
+    // Pure read check: asking with isConnectedHere: true does NOT clear disk behind the scenes.
+    #expect(!phoneBRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: true, hasKnownPendant: true))
+    #expect(ElsewhereMemory.isPersistedElsewhere(for: "mac-a", defaults: defaults))
+    // Pairing change does not leak across computers.
+    #expect(!phoneBRelaunched.isHeldElsewhere(pairingKey: "mac-b", isConnectedHere: false, hasKnownPendant: true))
+}
+
+private actor AsyncGate {
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var arrived: CheckedContinuation<Void, Never>?
+    private var isWaiting = false
+    private var released = false
+
+    func wait() async {
+        if released { return }
+        await withCheckedContinuation { cont in
+            waiting = cont
+            isWaiting = true
+            arrived?.resume()
+            arrived = nil
+        }
+    }
+
+    func waitUntilWaiting() async {
+        if isWaiting { return }
+        await withCheckedContinuation { cont in
+            arrived = cont
+        }
+    }
+
+    func release() {
+        released = true
+        waiting?.resume()
+        waiting = nil
+    }
 }
 
 private final class LockedInt: @unchecked Sendable {

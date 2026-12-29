@@ -449,6 +449,12 @@ class Store(private val context: Context) {
     init {
         // An alert whose level he turned off goes at once, not at the next copy.
         scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
+        // Forget stale "held elsewhere" state once whenever the pendant connects to this phone.
+        scope.launch(Dispatchers.Default) {
+            pendant.status.map { it.link.isConnectedHere }.distinctUntilChanged().collect { connected ->
+                if (connected) reportedPendant.noteConnectedHere()
+            }
+        }
         scope.launch(Dispatchers.Default) { PendantWidget.follow(context, this@Store) }
         scope.launch(Dispatchers.Default) {
             combine(pendant.status, pendant.chosen, pendant.syncOn) { status, chosen, isSyncOn ->

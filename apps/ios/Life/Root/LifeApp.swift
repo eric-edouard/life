@@ -262,6 +262,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return false }
             return !PairingStamp(life: origin, client: client).isMismatched(self.life.pairedLife)
         }
+        capture.onConnectedHere = { [weak self] in
+            self?.reportedPendant.noteConnectedHere()
+        }
         capture.notifier.isPendantElsewhere = { [weak self] in
             guard let self else { return false }
             return self.reportedPendant.isHeldElsewhere(

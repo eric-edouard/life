@@ -239,14 +239,18 @@ data class ReportedPendant(
     }
 }
 
+interface ReportedPendantReader {
+    suspend fun read(): ReportedPendant?
+}
+
 /** Reads `GET /status/live` from the paired computer's voice server. */
-class ReportedPendantAPI(private val pairing: Pairing, http: OkHttpClient) {
+class ReportedPendantAPI(private val pairing: Pairing, http: OkHttpClient) : ReportedPendantReader {
     private val client = http.newBuilder()
         .callTimeout(8, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .build()
 
-    suspend fun read(): ReportedPendant? = withContext(Dispatchers.IO) {
+    override suspend fun read(): ReportedPendant? = withContext(Dispatchers.IO) {
         val url = pairing.server.toHttpUrl().newBuilder()
             .addPathSegment("status")
             .addPathSegment("live")
@@ -297,12 +301,13 @@ data class ReportedPendantState(
  * never silencing the phone that actually holds the pendant.
  */
 class ReportedPendantStore(
-    private val api: () -> ReportedPendantAPI?,
+    private val api: () -> ReportedPendantReader?,
     private val pairingId: () -> String?,
     private val prefs: SharedPreferences? = null,
 ) {
     private val _state = MutableStateFlow(ReportedPendantState())
     val state: StateFlow<ReportedPendantState> = _state.asStateFlow()
+    private val localConnectEpoch = java.util.concurrent.atomic.AtomicLong(0L)
 
     private fun readPersistedPairing(): String? = prefs?.getString(KEY_ELSEWHERE_PAIRING, null)
 
@@ -310,6 +315,16 @@ class ReportedPendantStore(
         val editor = prefs?.edit() ?: return
         if (id != null) editor.putString(KEY_ELSEWHERE_PAIRING, id) else editor.remove(KEY_ELSEWHERE_PAIRING)
         editor.apply()
+    }
+
+    /**
+     * Called once when the pendant transitions to connected here: forgets any in-memory report,
+     * invalidates any in-flight read, and clears the persisted disk note.
+     */
+    fun noteConnectedHere() {
+        localConnectEpoch.incrementAndGet()
+        writePersistedPairing(null)
+        _state.value = ReportedPendantState(pairingId = _state.value.pairingId)
     }
 
     fun syncPairing(nextId: String?) {
@@ -321,20 +336,16 @@ class ReportedPendantStore(
     }
 
     /**
+     * Pure read — never writes to disk.
      * True when the pendant is held by another phone, including after a background relaunch before
-     * the first live read (persisted per pairing). Always false (and clears disk) when connected here.
+     * the first live read (persisted per pairing). Always false when connected here.
      */
     fun isHeldElsewhere(isConnectedHere: Boolean, hasKnownPendant: Boolean): Boolean {
-        if (isConnectedHere) {
-            writePersistedPairing(null)
-            return false
-        }
+        if (isConnectedHere) return false
         val currentId = pairingId() ?: return false
         val current = _state.value
         if (current.pairingId == currentId && current.report != null) {
-            val elsewhere = current.place(isConnectedHere = false, hasKnownPendant = hasKnownPendant) is ReportedPendant.Place.Elsewhere
-            writePersistedPairing(if (elsewhere) currentId else null)
-            return elsewhere
+            return current.place(isConnectedHere = false, hasKnownPendant = hasKnownPendant) is ReportedPendant.Place.Elsewhere
         }
         return readPersistedPairing() == currentId
     }
@@ -342,15 +353,12 @@ class ReportedPendantStore(
     suspend fun refreshOnce(isConnectedHere: Boolean) {
         val currentId = pairingId()
         syncPairing(currentId)
-        if (isConnectedHere) {
-            writePersistedPairing(null)
-            return
-        }
-        if (currentId == null) return
+        if (isConnectedHere || currentId == null) return
         val client = api() ?: return
+        val startEpoch = localConnectEpoch.get()
         try {
             val next = client.read()
-            if (pairingId() != currentId) return
+            if (pairingId() != currentId || localConnectEpoch.get() != startEpoch) return
             val nextState = ReportedPendantState(
                 report = next,
                 failureCount = 0,
@@ -362,7 +370,7 @@ class ReportedPendantStore(
             writePersistedPairing(if (elsewhere) currentId else null)
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            if (pairingId() != currentId) return
+            if (pairingId() != currentId || localConnectEpoch.get() != startEpoch) return
             val prev = _state.value
             val reason = when (e) {
                 is LifeError.UnknownPhone -> OutOfReachReason.UnknownPhone

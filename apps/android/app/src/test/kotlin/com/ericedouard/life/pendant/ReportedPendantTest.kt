@@ -308,4 +308,114 @@ class ReportedPendantTest {
         assertEquals(1, calls)
         assertEquals("pairing-new", store.state.value.pairingId)
     }
+
+    @Test fun storeConnectDisconnectInFlightAndBackgroundRelaunch() = kotlinx.coroutines.test.runTest {
+        val prefs = InMemoryPrefs()
+        val now = 1_800_000_000_000L
+        val fromPhoneA = ReportedPendant(
+            batteryPercent = 80, charging = "unverified", connection = "ready",
+            isAskingPhone = false, knownAtMillis = now, linkedPlatform = ReportedPendant.Platform.Ios,
+            recording = "recording", recordingKnownAtMillis = now,
+        )
+
+        // 1. Report says elsewhere -> connects here -> disconnects: isHeldElsewhere is false and alert goes out.
+        val store = ReportedPendantStore(
+            api = { object : ReportedPendantReader { override suspend fun read() = fromPhoneA } },
+            pairingId = { "pairing-a" },
+            prefs = prefs,
+        )
+        store.refreshOnce(isConnectedHere = false)
+        assertTrue(store.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+        assertTrue(store.state.value.place(isConnectedHere = false, hasKnownPendant = true) is ReportedPendant.Place.Elsewhere)
+
+        store.noteConnectedHere()
+        assertNull(store.state.value.report)
+        assertNull(prefs.getString(ReportedPendantStore.KEY_ELSEWHERE_PAIRING, null))
+        assertFalse(store.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+        assertEquals(ReportedPendant.Place.Here, store.state.value.place(isConnectedHere = false, hasKnownPendant = true))
+
+        // 2. Holder relaunched in background and out of reach -> still alerts (isHeldElsewhere == false).
+        val holderRelaunched = ReportedPendantStore(
+            api = { null },
+            pairingId = { "pairing-a" },
+            prefs = prefs,
+        )
+        assertFalse(holderRelaunched.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+
+        // 3. In-flight read when pendant connects here: late "elsewhere" answer must NOT restore elsewhere.
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<ReportedPendant?>()
+        val inFlightStore = ReportedPendantStore(
+            api = {
+                object : ReportedPendantReader {
+                    override suspend fun read(): ReportedPendant? {
+                        started.complete(Unit)
+                        return release.await()
+                    }
+                }
+            },
+            pairingId = { "pairing-a" },
+            prefs = prefs,
+        )
+        val job = kotlinx.coroutines.launch { inFlightStore.refreshOnce(isConnectedHere = false) }
+        started.await()
+        inFlightStore.noteConnectedHere()
+        release.complete(fromPhoneA)
+        job.join()
+        assertNull(inFlightStore.state.value.report)
+        assertFalse(inFlightStore.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+        assertNull(prefs.getString(ReportedPendantStore.KEY_ELSEWHERE_PAIRING, null))
+
+        // 4. Background relaunch on phone B (without pendant): stays quiet before any live read.
+        val phoneB = ReportedPendantStore(
+            api = { object : ReportedPendantReader { override suspend fun read() = fromPhoneA } },
+            pairingId = { "pairing-a" },
+            prefs = prefs,
+        )
+        phoneB.refreshOnce(isConnectedHere = false)
+        val phoneBRelaunched = ReportedPendantStore(
+            api = { null },
+            pairingId = { "pairing-a" },
+            prefs = prefs,
+        )
+        assertTrue(phoneBRelaunched.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+        // Pure read: asking with isConnectedHere = true does NOT mutate prefs.
+        val writesBefore = prefs.writes
+        assertFalse(phoneBRelaunched.isHeldElsewhere(isConnectedHere = true, hasKnownPendant = true))
+        assertEquals(writesBefore, prefs.writes)
+        assertEquals("pairing-a", prefs.getString(ReportedPendantStore.KEY_ELSEWHERE_PAIRING, null))
+    }
+
+    private class InMemoryPrefs : android.content.SharedPreferences {
+        private val map = mutableMapOf<String, Any?>()
+        var writes = 0
+        override fun getAll(): MutableMap<String, *> = map.toMutableMap()
+        override fun getString(key: String?, defValue: String?): String? = map[key] as? String ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+        override fun getInt(key: String?, defValue: Int): Int = map[key] as? Int ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = map[key] as? Long ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = map[key] as? Float ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = map[key] as? Boolean ?: defValue
+        override fun contains(key: String?): Boolean = map.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {}
+        override fun unregisterOnSharedPreferenceChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) {}
+        override fun edit(): android.content.SharedPreferences.Editor = object : android.content.SharedPreferences.Editor {
+            private val pending = mutableMapOf<String, Any?>()
+            private val removals = mutableSetOf<String>()
+            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
+            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
+            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
+            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
+            override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
+            override fun clear() = apply { map.clear() }
+            override fun commit(): Boolean { apply(); return true }
+            override fun apply() {
+                writes += 1
+                removals.forEach { map.remove(it) }
+                map.putAll(pending)
+            }
+        }
+    }
 }

@@ -12,42 +12,46 @@ import SwiftUI
 @Observable @MainActor final class ReportedPendantStore {
     let viewer: ReportedPendant.Viewer
     private(set) var client: ServerClient?
-    private var reports: PendantReports
+    private let tracker: ReportedPendantTracker
     private(set) var facts: ReportedPendant.Facts?
     private(set) var refreshTick = 0
     private(set) var pairing: PairedLife?
 
-    var isHostAway: Bool { reports.isHostAway }
-    var outOfReachReason: String? { reports.outOfReachReason }
-    var reported: ReportedPendant? { reports.report }
+    var isHostAway: Bool { tracker.isHostAway }
+    var outOfReachReason: String? { tracker.outOfReachReason }
+    var reported: ReportedPendant? { tracker.reported }
     var status: PendantButtonStatus { .init(isRecording: facts?.isRecording, isListening: false) }
 
     init(
         viewer: ReportedPendant.Viewer = PhoneServices.pendantViewer,
         reports: PendantReports = PendantReports(),
-        now: Date = .now
+        now: Date = .now,
+        defaults: UserDefaults = .standard
     ) {
         self.viewer = viewer
-        self.reports = reports
-        self.facts = reports.facts(at: now)
+        self.tracker = ReportedPendantTracker(viewer: viewer, reports: reports, defaults: defaults)
+        self.facts = tracker.facts(at: now)
     }
 
+    /// Pure read — never writes to disk.
     func place(isConnectedHere: Bool, hasKnownPendant: Bool) -> ReportedPendant.Place {
-        if isConnectedHere { ElsewhereMemory.clear() }
-        return ReportedPendant.place(
-            viewer: viewer, isConnectedHere: isConnectedHere,
-            hasKnownPendant: hasKnownPendant, reported: reported)
+        tracker.place(isConnectedHere: isConnectedHere, hasKnownPendant: hasKnownPendant)
     }
 
-    /// True when the pendant is held by another phone, including after a background relaunch before the first
-    /// live read (persisted per pairing). Always false (and clears disk) when connected here.
+    /// Pure read — never writes to disk.
     func isHeldElsewhere(pairing active: PairedLife?, isConnectedHere: Bool, hasKnownPendant: Bool) -> Bool {
-        ElsewhereMemory.isElsewhere(
+        tracker.isHeldElsewhere(
             pairingKey: Self.pairingKey(active),
             isConnectedHere: isConnectedHere,
-            hasKnownPendant: hasKnownPendant,
-            viewer: viewer,
-            reported: reported)
+            hasKnownPendant: hasKnownPendant)
+    }
+
+    /// Called once when the pendant transitions to connected here: forgets the in-memory report,
+    /// invalidates any in-flight read, and clears the disk note.
+    func noteConnectedHere() {
+        tracker.noteConnectedHere()
+        facts = nil
+        refreshTick += 1
     }
 
     private static func pairingKey(_ pairing: PairedLife?) -> String? {
@@ -55,16 +59,12 @@ import SwiftUI
     }
 
     func facts(at now: Date, isHostAway extraAway: Bool = false) -> ReportedPendant.Facts? {
-        reports.facts(at: now, isHostAway: extraAway)
+        tracker.facts(at: now, isHostAway: extraAway)
     }
 
     /// One read when the app comes forward or pairs. Skipped when the pendant is connected here.
     func refreshOnce(pairing next: PairedLife?, isConnectedHere: Bool) async {
         syncPairing(next)
-        if isConnectedHere {
-            ElsewhereMemory.clear()
-            return
-        }
         guard ReportedPendant.shouldRead(isConnectedHere: isConnectedHere), let next else { return }
         if client == nil, let endpoint = try? await LifeStore.sharedSession.pairing(for: next.target) {
             guard !Task.isCancelled, pairing == next else { return }
@@ -72,19 +72,18 @@ import SwiftUI
                 .init(server: endpoint.origin.appending(path: "voice"), macLink: endpoint.macLink),
                 life: LifeStore.sharedSession)
         }
-        facts = reports.facts(at: .now)
+        facts = tracker.facts(at: .now)
         if let client {
-            let nextReports = await reports.refreshed(from: client, isConnectedHere: isConnectedHere)
-            guard !Task.isCancelled, pairing == next else { return }
-            reports = nextReports
-            facts = reports.facts(at: .now)
-            if !reports.isHostAway {
-                let elsewhere = ReportedPendant.place(
-                    viewer: viewer, isConnectedHere: false, hasKnownPendant: false, reported: reports.report
-                ).isElsewhere
-                ElsewhereMemory.record(elsewhere, for: Self.pairingKey(next))
+            let snapshot = tracker.reports
+            let applied = await tracker.refreshOnce(
+                pairingKey: Self.pairingKey(next), isConnectedHere: isConnectedHere
+            ) {
+                await snapshot.refreshed(from: client, isConnectedHere: isConnectedHere)
             }
-            refreshTick += 1
+            if applied {
+                facts = tracker.facts(at: .now)
+                refreshTick += 1
+            }
         }
     }
 
@@ -103,9 +102,8 @@ import SwiftUI
 
     private func syncPairing(_ next: PairedLife?) {
         guard next != pairing else { return }
-        if pairing != nil { ElsewhereMemory.clear() }
         client = nil
-        reports = PendantReports()
+        tracker.syncPairing(Self.pairingKey(next))
         facts = nil
         pairing = next
     }
