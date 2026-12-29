@@ -62,6 +62,8 @@ test("an export holds everything with its checksum and counts, and never a secre
   );
   writeSecret("oauth", "{}");
   writeSecret("localKey", "k");
+  const leftover = `${SECRETS.localKey}.123.abcdef12.tmp`;
+  writeFileSync(leftover, "interrupted");
   const created = [AGENT_SERVICE_STORE, storeFiles().file].filter(
     (path) => !existsSync(path)
   );
@@ -201,6 +203,7 @@ test("an export holds everything with its checksum and counts, and never a secre
     // A folder with something in it is never written into.
     await expect(stage(dir, archive)).rejects.toThrow("not empty");
   } finally {
+    rmSync(leftover, { force: true });
     live?.close();
     for (const path of created) {
       rmSync(path, { force: true });
