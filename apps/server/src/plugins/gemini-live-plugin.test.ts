@@ -464,6 +464,17 @@ describe("gemini-live plugin", () => {
     await says(said("Okay."), done);
     expect(exchanges.splice(0)).toEqual([exchange("Stop.", "Okay.")]);
 
+    // An answer that arrives while it speaks is told after a cut, which completes late: still Life's words, not its own.
+    await calls("ask_life");
+    await says(done);
+    await says(heard("Nice."), sound, said("It is, "));
+    answer?.({ text: "Tom is in." });
+    await Bun.sleep(20);
+    await says(heard("Wait."), { interrupted: true }, done);
+    expect(exchanges.splice(0)).toEqual([exchange("Nice.", "It is,")]);
+    await says(said("Tom is in."), done);
+    expect(exchanges).toEqual([]);
+
     // News while it speaks wait for the end of its turn, and never ask for an answer.
     sent.length = 0;
     await says(heard("Hm."), sound);

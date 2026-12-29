@@ -575,6 +575,7 @@ export class GeminiLiveSession {
   private endTurn(): void {
     const heard = this.turnHeard ?? "";
     const said = this.currentSaid.trim();
+    const spoke = this.isModelSpeaking || said.length > 0;
     if (
       heard.length > 0 &&
       said.length > 0 &&
@@ -592,8 +593,11 @@ export class GeminiLiveSession {
     this.currentSaid = "";
     this.turnHeard = undefined;
     this.turnAsked = false;
-    this.turnTellsAnswer = this.nextTurnTellsAnswer;
-    this.nextTurnTellsAnswer = false;
+    // A cut turn completes a second time, with nothing spoken: the answer is still to be told.
+    if (spoke) {
+      this.turnTellsAnswer = this.nextTurnTellsAnswer;
+      this.nextTurnTellsAnswer = false;
+    }
     for (const text of this.waitingNews.splice(0)) this.context(text);
   }
 
