@@ -313,7 +313,10 @@ extension ServerClient {
     }
 
     private func save(_ state: Persisted?) {
-        guard let state else { return defaults.removeObject(forKey: Self.storageKey) }
+        guard let state else {
+            defaults.removeObject(forKey: Self.storageKey)
+            return
+        }
         var saved: [String: Any] = ["pairingKey": state.pairingKey]
         saved["lastConnectedHereAt"] = state.lastConnectedHereAt
         saved["elsewhereSightingAt"] = state.elsewhereSightingAt
