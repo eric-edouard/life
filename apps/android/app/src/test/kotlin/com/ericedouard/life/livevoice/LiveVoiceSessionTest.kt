@@ -4,6 +4,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.SettingControl
 import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.voiceDisplayName
 import com.ericedouard.life.thread.AskResult
 import com.ericedouard.life.thread.MainSessionAct
 import com.ericedouard.life.thread.WireEntry
@@ -631,5 +632,95 @@ class LiveVoiceSessionTest {
             ),
             view.pluginSettings("gemini-live").map { it.key },
         )
+    }
+
+    @Test fun endOrUnpairWhileMicIsStillOpeningClosesMicImmediately() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val micOpenLatch = java.util.concurrent.CountDownLatch(1)
+            val micStarted = java.util.concurrent.CountDownLatch(1)
+            var stopped = 0
+            val blockingAudio = object : LiveVoiceAudio {
+                override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
+                    micStarted.countDown()
+                    micOpenLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    return AudioStartResult.Started
+                }
+                override fun setSpeed(speed: Double) = Unit
+                override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) = Unit
+                override fun flushPlayback() = Unit
+                override fun stopMicrophone() = Unit
+                override suspend fun awaitPlaybackDrain(maxWaitMs: Long) = Unit
+                override fun stop() { stopped++ }
+            }
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = ScriptedTransport(),
+                audio = blockingAudio,
+                ioDispatcher = Dispatchers.IO,
+            )
+            session.start()
+            assertTrue(micStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            // End arrives while `audio.start()` is still blocked opening the mic.
+            session.end(sendEnd = false)
+            micOpenLatch.countDown()
+            kotlinx.coroutines.delay(150)
+            assertFalse(session.state.value.isLive)
+            assertTrue("Late-opened mic must be closed immediately", stopped >= 2)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun bluetoothRouteFollowsHeadsetAndEndsOnlyOnDisconnect() {
+        assertEquals(LiveVoiceAudioEngine.RouteAction.FollowHeadset, LiveVoiceAudioEngine.routeChangeAction(wasHeadset = false, isNowHeadset = true))
+        assertEquals(LiveVoiceAudioEngine.RouteAction.FollowHeadset, LiveVoiceAudioEngine.routeChangeAction(wasHeadset = true, isNowHeadset = true))
+        assertEquals(LiveVoiceAudioEngine.RouteAction.End, LiveVoiceAudioEngine.routeChangeAction(wasHeadset = true, isNowHeadset = false))
+        assertEquals(LiveVoiceAudioEngine.RouteAction.Keep, LiveVoiceAudioEngine.routeChangeAction(wasHeadset = false, isNowHeadset = false))
+    }
+
+    @Test fun typedWordsDuringGoodbyeAndUnsentOnEndAreNeverLostOrDuplicated() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val gate = CompletableDeferred<Unit>()
+            val audio = FakeAudio().apply { drainGate = gate }
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+            )
+            session.start()
+            transport.awaitOpen()
+            // Queue text before `ready` so it has not been sent yet when goodbye arrives.
+            assertTrue(session.sendText("unsent draft"))
+            transport.emit(LiveVoiceEvent.Ended("goodbye", null))
+            yield()
+            assertTrue(session.state.value.isDrainingGoodbye)
+            assertEquals("unsent draft", session.state.value.returnedDraft)
+            session.consumeReturnedDraft()
+            assertNull(session.state.value.returnedDraft)
+            // Typing during goodbye returns false so composer sends it the ordinary way.
+            assertFalse(session.sendText("ordinary message"))
+            gate.complete(Unit)
+            yield()
+            assertEquals(0, transport.posted.size)
+            transport.closeStream()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun mutedBarSaysMutedAndVoiceRowShowsNameNeverRawId() {
+        assertEquals("Listening", liveVoiceDisplayWords("", isMuted = false))
+        assertEquals("Muted", liveVoiceDisplayWords("", isMuted = true))
+        assertEquals("Hello", liveVoiceDisplayWords("Hello", isMuted = true))
+
+        val voices = listOf(LiveVoiceVoice("aoede", "Aoede", "Light and relaxed"))
+        assertNull(voiceDisplayName(null, "aoede"))
+        assertNull(voiceDisplayName(voices, "fr-fr-voice-3"))
+        assertEquals("Aoede", voiceDisplayName(voices, "aoede"))
     }
 }

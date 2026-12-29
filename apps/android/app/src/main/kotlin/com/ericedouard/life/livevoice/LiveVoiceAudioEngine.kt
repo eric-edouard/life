@@ -152,21 +152,25 @@ class LiveVoiceAudioEngine(
 
         previousAudioMode = audioManager.mode
         runCatching { audioManager.mode = AudioManager.MODE_IN_COMMUNICATION }
-        val bluetoothHeadset = audioManager.availableCommunicationDevices.firstOrNull {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-        }
-        val wiredHeadset = audioManager.availableCommunicationDevices.firstOrNull {
-            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-        }
-        val preferredDevice = bluetoothHeadset ?: wiredHeadset
+        val preferredDevice = audioManager.availableCommunicationDevices.firstOrNull(::isHeadsetDevice)
+        var onHeadset = preferredDevice != null
         if (preferredDevice != null) {
             runCatching { audioManager.setCommunicationDevice(preferredDevice) }
         }
 
         val deviceChanged = AudioManager.OnCommunicationDeviceChangedListener { device ->
-            // If we were routed to a headset and it disconnected, end the conversation.
-            if (preferredDevice != null && device?.id != preferredDevice.id && running.get()) {
-                onSystemEnd()
+            if (!running.get()) return@OnCommunicationDeviceChangedListener
+            val isNowHeadset = device != null && isHeadsetDevice(device)
+            when (routeChangeAction(wasHeadset = onHeadset, isNowHeadset = isNowHeadset)) {
+                RouteAction.FollowHeadset -> {
+                    onHeadset = true
+                    if (device != null) runCatching { audioManager.setCommunicationDevice(device) }
+                }
+                RouteAction.End -> {
+                    onHeadset = false
+                    onSystemEnd()
+                }
+                RouteAction.Keep -> Unit
             }
         }
         runCatching { audioManager.addOnCommunicationDeviceChangedListener(context.mainExecutor, deviceChanged) }
@@ -481,6 +485,22 @@ class LiveVoiceAudioEngine(
         /** 40 ms of 16 kHz mono Int16 PCM = 1,280 bytes. */
         private const val READ_BYTES = 1_280
         private const val MAX_SESSION_MS = 60L * 60_000L
+
+        internal enum class RouteAction { Keep, FollowHeadset, End }
+
+        /** Putting on Bluetooth/wired headphones or switching headset profiles follows the new device; disconnecting a headset ends. */
+        internal fun routeChangeAction(wasHeadset: Boolean, isNowHeadset: Boolean): RouteAction = when {
+            isNowHeadset -> RouteAction.FollowHeadset
+            wasHeadset -> RouteAction.End
+            else -> RouteAction.Keep
+        }
+
+        private fun isHeadsetDevice(device: AudioDeviceInfo): Boolean = device.type in setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+        )
 
         /** True once AudioTrack's `playbackHeadPosition` (unsigned 32-bit frame count) has played all frames written since the last flush. */
         internal fun isPlaybackHeadDrained(headFrames: Long, writtenFrames: Long): Boolean =

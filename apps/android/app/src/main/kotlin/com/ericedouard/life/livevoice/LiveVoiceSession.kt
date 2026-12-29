@@ -76,9 +76,12 @@ data class LiveVoiceState(
     val speaking: Speaker = Speaker.None,
     val words: String = "",
     val isMuted: Boolean = false,
+    val isDrainingGoodbye: Boolean = false,
     val level: Float = 0f,
     val notice: String? = null,
     val isPermissionRefused: Boolean = false,
+    /** Typed words queued while live that were never sent before the conversation ended, restored to the field once. */
+    val returnedDraft: String? = null,
 ) {
     enum class Phase { Idle, Connecting, Active }
     enum class Speaker { None, Owner, Life }
@@ -123,6 +126,7 @@ class LiveVoiceSession(
     private var streamJob: Job? = null
     private var senderJob: Job? = null
     private var drainJob: Job? = null
+    private var startJob: Job? = null
 
     /** Checks `GET /live-voice` alongside thread refreshes; errors change nothing. */
     suspend fun refreshAvailability() {
@@ -157,64 +161,86 @@ class LiveVoiceSession(
                 speaking = LiveVoiceState.Speaker.None,
                 words = "",
                 isMuted = false,
+                isDrainingGoodbye = false,
                 level = 0f,
                 notice = null,
                 isPermissionRefused = false,
             )
         }
-        val audioResult = audio.start(
-            onPcm = { chunk, rms -> onMicChunk(gen, chunk, rms) },
-            onSystemEnd = { end(sendEnd = true) },
-        )
-        when (audioResult) {
-            AudioStartResult.PermissionRefused -> {
-                synchronized(lock) { generation++ }
-                _state.update {
-                    it.copy(
-                        phase = LiveVoiceState.Phase.Idle,
-                        notice = PERMISSION_NOTICE,
-                        isPermissionRefused = true,
-                    )
-                }
-                return
+        startJob = scope.launch {
+            val audioResult = withContext(ioDispatcher) {
+                audio.start(
+                    onPcm = { chunk, rms -> onMicChunk(gen, chunk, rms) },
+                    onSystemEnd = { end(sendEnd = true) },
+                )
             }
-            AudioStartResult.Failed -> {
-                synchronized(lock) { generation++ }
-                _state.update {
-                    it.copy(
-                        phase = LiveVoiceState.Phase.Idle,
-                        notice = MIC_BUSY_NOTICE,
-                        isPermissionRefused = false,
-                    )
+            // If `end()` or `onPairingChanged()` ran while the microphone was still opening, close it at once.
+            val stillCurrent = synchronized(lock) { generation == gen }
+            if (!stillCurrent) {
+                if (audioResult == AudioStartResult.Started) {
+                    withContext(ioDispatcher + NonCancellable) { audio.stop() }
                 }
-                return
+                return@launch
             }
-            AudioStartResult.Started -> Unit
-        }
-        onActiveChanged(true)
-        streamJob = scope.launch {
-            try {
-                withContext(ioDispatcher) {
-                    transport.openConversation(greets) { event -> handleEvent(gen, event) }
+            when (audioResult) {
+                AudioStartResult.PermissionRefused -> {
+                    synchronized(lock) { if (generation == gen) generation++ }
+                    _state.update {
+                        it.copy(
+                            phase = LiveVoiceState.Phase.Idle,
+                            notice = PERMISSION_NOTICE,
+                            isPermissionRefused = true,
+                        )
+                    }
+                    return@launch
                 }
-                // Stream closed cleanly without an explicit ended event (unless goodbye drain owns closing).
-                val draining = synchronized(lock) { generation == gen && isDrainingGoodbye }
-                if (!draining) finish(gen, notice = CONNECTION_LOST_NOTICE, notifyServer = false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                val isSignOut = e is LifeError.NotPaired || e is LifeError.UnknownPhone
-                finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
+                AudioStartResult.Failed -> {
+                    synchronized(lock) { if (generation == gen) generation++ }
+                    _state.update {
+                        it.copy(
+                            phase = LiveVoiceState.Phase.Idle,
+                            notice = MIC_BUSY_NOTICE,
+                            isPermissionRefused = false,
+                        )
+                    }
+                    return@launch
+                }
+                AudioStartResult.Started -> Unit
+            }
+            onActiveChanged(true)
+            streamJob = scope.launch {
+                try {
+                    withContext(ioDispatcher) {
+                        transport.openConversation(greets) { event -> handleEvent(gen, event) }
+                    }
+                    // Stream closed cleanly without an explicit ended event (unless goodbye drain owns closing).
+                    val draining = synchronized(lock) { generation == gen && isDrainingGoodbye }
+                    if (!draining) finish(gen, notice = CONNECTION_LOST_NOTICE, notifyServer = false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    val isSignOut = e is LifeError.NotPaired || e is LifeError.UnknownPhone
+                    finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
+                }
             }
         }
     }
 
-    /** Queues typed words to go into the open conversation via `POST /live-voice/input` as `text`. */
+    /** Queues typed words to go into the open conversation via `POST /live-voice/input` as `text`.
+     * Returns false while idle or draining a goodbye so typed words go the ordinary way instead. */
     fun sendText(raw: String): Boolean {
         val text = raw.trim()
         if (text.isEmpty() || !_state.value.isLive) return false
-        synchronized(lock) { pendingTexts.addLast(text) }
+        synchronized(lock) {
+            if (isDrainingGoodbye) return false
+            pendingTexts.addLast(text)
+        }
         return true
+    }
+
+    /** Clears `returnedDraft` once the composer has restored the unsent text into the field. */
+    fun consumeReturnedDraft() {
+        _state.update { it.copy(returnedDraft = null) }
     }
 
     /** Toggles microphone mute. When muted, mic audio is dropped and empty heartbeats keep the conversation alive. */
@@ -349,10 +375,12 @@ class LiveVoiceSession(
     private fun beginGoodbyeDrain(gen: Long, notice: String?) {
         val sJob: Job?
         val pJob: Job?
+        val unsent: List<String>
         synchronized(lock) {
             if (generation != gen || isDrainingGoodbye) return
             isDrainingGoodbye = true
             pendingPcm.reset()
+            unsent = pendingTexts.toList()
             pendingTexts.clear()
             sJob = streamJob
             streamJob = null
@@ -362,8 +390,14 @@ class LiveVoiceSession(
         audio.stopMicrophone()
         pJob?.cancel()
         sJob?.cancel()
+        val returned = unsent.joinToString("\n").takeIf { it.isNotEmpty() }
         _state.update { st ->
-            if (st.speaking == LiveVoiceState.Speaker.Owner) st.copy(speaking = LiveVoiceState.Speaker.None, level = 0f) else st
+            st.copy(
+                isDrainingGoodbye = true,
+                speaking = if (st.speaking == LiveVoiceState.Speaker.Owner) LiveVoiceState.Speaker.None else st.speaking,
+                level = if (st.speaking == LiveVoiceState.Speaker.Owner) 0f else st.level,
+                returnedDraft = returned ?: st.returnedDraft,
+            )
         }
         drainJob = scope.launch {
             withContext(ioDispatcher) { audio.awaitPlaybackDrain(GOODBYE_DRAIN_MAX_MS) }
@@ -421,6 +455,8 @@ class LiveVoiceSession(
                 }
                 lastSentAtMs = nowMs()
                 if (!accepted) {
+                    // 409 means the server ended before taking this text; return it so it is never lost.
+                    if (text != null) synchronized(lock) { pendingTexts.addFirst(text) }
                     finish(gen, notice = null, notifyServer = false)
                     return false
                 }
@@ -441,9 +477,11 @@ class LiveVoiceSession(
 
     private fun finish(gen: Long, notice: String?, notifyServer: Boolean) {
         val activeConversation: String?
+        val stJob: Job?
         val sJob: Job?
         val pJob: Job?
         val dJob: Job?
+        val unsent: List<String>
         synchronized(lock) {
             if (generation != gen) return
             generation++
@@ -451,7 +489,10 @@ class LiveVoiceSession(
             activeConversation = conversationId
             conversationId = null
             pendingPcm.reset()
+            unsent = pendingTexts.toList()
             pendingTexts.clear()
+            stJob = startJob
+            startJob = null
             sJob = streamJob
             streamJob = null
             pJob = senderJob
@@ -464,7 +505,9 @@ class LiveVoiceSession(
         dJob?.cancel()
         pJob?.cancel()
         sJob?.cancel()
+        stJob?.cancel()
         onActiveChanged(false)
+        val returned = unsent.joinToString("\n").takeIf { it.isNotEmpty() }
         _state.update {
             it.copy(
                 phase = LiveVoiceState.Phase.Idle,
@@ -472,9 +515,11 @@ class LiveVoiceSession(
                 speaking = LiveVoiceState.Speaker.None,
                 words = "",
                 isMuted = false,
+                isDrainingGoodbye = false,
                 level = 0f,
                 notice = notice?.takeIf { msg -> msg.isNotBlank() },
                 isPermissionRefused = false,
+                returnedDraft = returned ?: it.returnedDraft,
             )
         }
         if (notifyServer && activeConversation != null) {

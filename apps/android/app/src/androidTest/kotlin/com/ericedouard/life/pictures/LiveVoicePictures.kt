@@ -323,17 +323,18 @@ class LiveVoicePictures : Pictures() {
                 "section": "plugins",
                 "control": {"kind": "pills"},
                 "choices": [
-                  {"label": "Slower", "value": "slower"},
-                  {"label": "Normal", "value": "normal"},
-                  {"label": "Faster", "value": "faster"}
+                  {"label": "Slower", "value": "Slower"},
+                  {"label": "Normal", "value": "Normal"},
+                  {"label": "Faster", "value": "Faster"},
+                  {"label": "Fastest", "value": "Fastest"}
                 ],
-                "value": "normal",
-                "default": "normal",
+                "value": "Normal",
+                "default": "Normal",
                 "isChanged": false
               },
               {
-                "key": "plugin.gemini-live.ticks",
-                "label": "Soft ticks while Life works",
+                "key": "plugin.gemini-live.softTicks",
+                "label": "Soft ticks",
                 "section": "plugins",
                 "control": {"kind": "switch"},
                 "value": true,

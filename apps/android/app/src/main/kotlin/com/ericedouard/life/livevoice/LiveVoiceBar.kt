@@ -72,14 +72,14 @@ fun LiveVoiceBar(
     modifier: Modifier = Modifier,
 ) {
     val reduced = isReducedMotion
-    val enter = if (reduced) fadeIn(Motion.standardSpec()) else expandVertically(Motion.riseSpec()) + fadeIn(Motion.standardSpec())
-    val exit = if (reduced) fadeOut(Motion.standardSpec()) else shrinkVertically(Motion.riseSpec()) + fadeOut(Motion.standardSpec())
+    val enter = if (reduced) fadeIn(Motion.standardSpec()) else expandVertically(Motion.riseSpec(), expandFrom = Alignment.Bottom, clip = true) + fadeIn(Motion.standardSpec())
+    val exit = if (reduced) fadeOut(Motion.standardSpec()) else shrinkVertically(Motion.riseSpec(), shrinkTowards = Alignment.Bottom, clip = true) + fadeOut(Motion.standardSpec())
 
     AnimatedVisibility(visible = state.isLive, enter = enter, exit = exit, modifier = modifier) {
         val brand = Brand.current
         val haptics = LocalHapticFeedback.current
         val scroll = rememberScrollState()
-        val displayWords = state.words.ifEmpty { "Listening" }
+        val displayWords = liveVoiceDisplayWords(state.words, state.isMuted)
         val wordsColor = when {
             state.words.isEmpty() -> brand.muted
             state.speaker == LiveVoiceState.Speaker.Life -> brand.ai
@@ -257,3 +257,7 @@ fun LiveVoiceStatusBar(
 }
 
 private const val BAR_COUNT = 24
+
+/** Words shown in the live voice bar: spoken words, or "Muted" when muted with no words, else "Listening". */
+internal fun liveVoiceDisplayWords(words: String, isMuted: Boolean): String =
+    words.ifEmpty { if (isMuted) "Muted" else "Listening" }

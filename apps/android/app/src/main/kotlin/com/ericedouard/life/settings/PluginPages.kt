@@ -119,12 +119,26 @@ internal fun PluginsAreaRows(
     }
 }
 
+/** In-memory cache of loaded voices per `(pairingId, pluginId)` so the Voice row shows the name and the voice picker opens immediately. */
+internal object PluginVoiceCache {
+    private val cache = mutableMapOf<Pair<String, String>, List<LiveVoiceVoice>>()
+    fun get(pairingId: String, pluginId: String): List<LiveVoiceVoice>? = synchronized(cache) { cache[pairingId to pluginId] }
+    fun put(pairingId: String, pluginId: String, voices: List<LiveVoiceVoice>) = synchronized(cache) { cache[pairingId to pluginId] = voices }
+}
+
+/** Resolves a stored voice id to its display name; returns null until the voice list is known (never shows the raw id). */
+internal fun voiceDisplayName(voices: List<LiveVoiceVoice>?, storedId: String?): String? {
+    val id = storedId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return voices?.firstOrNull { it.id == id }?.name
+}
+
 /** One generic page for any installed plugin: hero banner, name, description, switch, and `plugin.<id>.*` rows. */
 @Composable
 internal fun PluginDetailRows(
     view: SettingsView,
     pluginId: String,
     model: SettingsModel,
+    api: () -> LifeAPI?,
     onOpenVoicePicker: (settingKey: String) -> Unit,
     onOpenSetting: (Setting) -> Unit,
 ) {
@@ -141,8 +155,21 @@ internal fun PluginDetailRows(
     val enabledKey = "plugin.$pluginId._enabled"
     val enabledSetting = allRows.firstOrNull { it.key == enabledKey }
     val fieldRows = allRows.filter { it.key != enabledKey }
-    val isWaveHero = plugin.appearance?.symbol?.trim() in setOf("wave", "waveform") ||
-        fieldRows.any { it.control.kind == SettingControl.Kind.Voice }
+    val hasVoiceField = fieldRows.any { it.control.kind == SettingControl.Kind.Voice }
+    val shownEnabled = enabledSetting?.let(model::shown)?.isOn ?: plugin.isEnabled
+    val isWaveHero = plugin.appearance?.symbol?.trim() in setOf("wave", "waveform") || hasVoiceField
+
+    var loadedVoices by remember(view.readFrom, pluginId) {
+        mutableStateOf(PluginVoiceCache.get(view.readFrom, pluginId))
+    }
+    LaunchedEffect(view.readFrom, pluginId, hasVoiceField, shownEnabled) {
+        if (!hasVoiceField || !shownEnabled) return@LaunchedEffect
+        val current = api() ?: return@LaunchedEffect
+        runCatching { withContext(Dispatchers.IO) { current.readLiveVoiceVoices() } }.getOrNull()?.let { list ->
+            PluginVoiceCache.put(view.readFrom, pluginId, list)
+            loadedVoices = list
+        }
+    }
 
     PluginHeroCard(
         accent = accent,
@@ -164,7 +191,6 @@ internal fun PluginDetailRows(
         Said("Pending approval. Approve this plugin on your computer to turn it on.", isProblem = true)
     }
 
-    val shownEnabled = enabledSetting?.let(model::shown)?.isOn ?: plugin.isEnabled
     val canToggle = enabledSetting != null && !plugin.isPendingApproval
     PluginAccentSwitchRow(
         title = "On",
@@ -209,8 +235,8 @@ internal fun PluginDetailRows(
                 }
             }
             SettingControl.Kind.Voice -> {
-                val voiceLabel = setting.now(shown)?.replaceFirstChar(Char::uppercase)
-                SettingsRow(setting.label, voiceLabel) { onOpenVoicePicker(setting.key) }
+                val voiceName = voiceDisplayName(loadedVoices, shown?.text)
+                SettingsRow(setting.label, voiceName) { onOpenVoicePicker(setting.key) }
             }
             else -> {
                 SettingsRow(setting.label, setting.now(shown)) { onOpenSetting(setting) }
@@ -239,7 +265,9 @@ internal fun PluginVoicePickerRows(
     val setting = view.setting(settingKey)
     val selectedId = setting?.let(model::shown)?.text
 
-    var voices by remember(pluginId) { mutableStateOf<List<LiveVoiceVoice>?>(null) }
+    var voices by remember(view.readFrom, pluginId) {
+        mutableStateOf(PluginVoiceCache.get(view.readFrom, pluginId))
+    }
     var loadError by remember(pluginId) { mutableStateOf<String?>(null) }
     var playingId by remember { mutableStateOf<String?>(null) }
     var loadingSampleId by remember { mutableStateOf<String?>(null) }
@@ -264,17 +292,19 @@ internal fun PluginVoicePickerRows(
         onDispose { stopSample() }
     }
 
-    LaunchedEffect(pluginId) {
+    LaunchedEffect(view.readFrom, pluginId) {
         val current = api()
         if (current == null) {
-            loadError = "Not paired with Life."
+            if (voices == null) loadError = "Not paired with Life."
             return@LaunchedEffect
         }
         loadError = null
         try {
-            voices = withContext(Dispatchers.IO) { current.readLiveVoiceVoices() }
+            val fresh = withContext(Dispatchers.IO) { current.readLiveVoiceVoices() }
+            PluginVoiceCache.put(view.readFrom, pluginId, fresh)
+            voices = fresh
         } catch (e: LifeError) {
-            loadError = e.reason
+            if (voices == null) loadError = e.reason
         }
     }
 
@@ -348,11 +378,9 @@ internal fun PluginVoicePickerRows(
                                     activePlayer = player
                                     loadingSampleId = null
                                     playingId = voice.id
-                                } catch (e: LifeError) {
-                                    stopSample()
-                                    playError = e.reason
                                 } catch (_: Throwable) {
                                     stopSample()
+                                    playError = "Could not play this voice."
                                 }
                             }
                         },

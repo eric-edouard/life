@@ -122,7 +122,7 @@ private fun Control(app: App, setting: Setting, shown: JsonElement, onPick: ((Js
             SettingControl.Kind.Voice -> {
                 val pluginId = setting.key.removePrefix("plugin.").substringBefore('.').takeIf { setting.key.startsWith("plugin.") && it.isNotEmpty() }
                 if (pluginId != null) {
-                    SettingsRow(setting.label, setting.now(shown)?.replaceFirstChar(Char::uppercase)) {
+                    SettingsRow(setting.label, null) {
                         app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(pluginId, setting.key))))
                     }
                 } else {

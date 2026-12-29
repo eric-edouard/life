@@ -212,6 +212,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                 view = view,
                 pluginId = path.id,
                 model = app.store.settingsModel,
+                api = app.store::api,
                 onOpenVoicePicker = { settingKey ->
                     app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(path.id, settingKey))))
                 },

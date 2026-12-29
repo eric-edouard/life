@@ -121,13 +121,28 @@ fun AskField(
         else -> prompt
     }
     val shownPrompt = if (onOverrideSend == null && isLargeText && answering == null && !isLiveVoice) "Ask Life…" else effectivePrompt
+    LaunchedEffect(liveVoiceState.returnedDraft) {
+        val returned = liveVoiceState.returnedDraft ?: return@LaunchedEffect
+        if (supportsLiveVoice) {
+            if (draft.text.isEmpty()) {
+                draft.setTextAndPlaceCursorAtEnd(returned)
+            } else {
+                draft.setTextAndPlaceCursorAtEnd("${draft.text}\n$returned")
+            }
+            liveVoice.consumeReturnedDraft()
+        }
+    }
+    var awaitingMicPermission by remember { mutableStateOf(false) }
     val askLiveVoiceMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        if (!awaitingMicPermission) return@rememberLauncherForActivityResult
+        awaitingMicPermission = false
         liveVoice.start(greets = false)
     }
     fun startLiveVoice() {
         val granted = app.store.hasLiveVoiceAudioOverride ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
+            awaitingMicPermission = true
             askLiveVoiceMicPermission.launch(Manifest.permission.RECORD_AUDIO)
         } else {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -162,7 +177,7 @@ fun AskField(
             return
         }
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        if (isLiveVoice && attached.isEmpty()) {
+        if (isLiveVoice && !liveVoiceState.isDrainingGoodbye && attached.isEmpty()) {
             if (liveVoice.sendText(draft.text.toString())) {
                 app.sent(draft)
                 sent()
