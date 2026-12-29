@@ -62,7 +62,7 @@ Models return JSON that zod validates; every quote is checked against its source
   cut), no other read of the meeting holds, and it reads exactly as Life would write it at the reading's own time
   (`readDeletedEvents`; his decision of 24 Dec 2026): edited, moved, confirmed or unsure, it stays.
 - His reminders are Life's own (23 Dec 2026): set, changed, stopped and answered by the main session on his words (`change_reminder`),
-  answered by his tap in either owner app (Undo on phone only), rung by code (`agent-service.md`); one for an event or a good moment once a read-only turn judged it (a timed one may be skipped by one, on proof it is done) (`settle_reminder`, no other act). An item goes to Apple Reminders or Google Tasks
+  answered by his tap in either owner app (Undo included), rung by code (`agent-service.md`); one for an event or a good moment once a read-only turn judged it (a timed one may be skipped by one, on proof it is done) (`settle_reminder`, no other act). An item goes to Apple Reminders or Google Tasks
   only when he names that app or says "my list".
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
   alone (`answer_request_for_owner`, his token only: `addEventByHisWord`, `host/owner-requests/owner-request-event-calendar.ts`), never retried, marked
@@ -260,7 +260,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   what he said from that wake to that send then open no entry, and what he said after it is asked on its own; with `press`, his phone only, a pendant press's id, time and turns under its key `press:<id>`, beside `screen` alone); with `opened` alone, his phone only, his app opened on the thread (a cold launch or back from the background, his field and thread at rest: `LifeThread.opened`): writes at most one entry in his day (`ownerDayAt`: from his first opening or ask after a rest, not midnight),
   Life's first message (`speakFirstOnOpen`), prepared by a call with no tools (`prepareFirstMessage`), its records re-read
   first and refused when closed, deleted or changed since; no turn, no push, no act; with `reminder` alone, either owner app for Done,
-  Later and Stop, only his phone for Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
+  Later, Stop and Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
   answered with the reminder as it now stands; with `due` (a ring his phone sounded itself) it is first rung here if it
   was not; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
 - `change_directory_entry`; `delete_from_memory` (his own phone or Mac app, or the main session or a worker through the agent tool server on his words: preview, then the write on its digest; a connected assistant may preview, while its confirm submits a plain confirmation card answered only in his own phone or Mac app; an instruction by its `ins_…`; a saved line on his phone's token only). Plugin install/enable approvals and plugin action cards are answered only in his own phone or Mac app (`isOwnersApp`), never by a connected assistant or agent.

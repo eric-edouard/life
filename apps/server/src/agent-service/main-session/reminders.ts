@@ -545,7 +545,7 @@ const answerRing = (db: Database, tap: ReminderAnswer): string | undefined => {
 };
 
 /**
- * His tap on a reminder, from his phone alone: why it was refused, or nothing once it stands. Safe to repeat: the
+ * His tap on a reminder, from an owner app: why it was refused, or nothing once it stands. Safe to repeat: the
  * same answer to the same ring changes nothing the second time (a Later naming another moment moves it), and one to a ring since replaced by the next time's is over.
  */
 export const answerReminder = (

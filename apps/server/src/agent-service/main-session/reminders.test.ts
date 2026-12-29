@@ -10,6 +10,8 @@ import {
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import {
   openRemindersOf,
   reminderById,
@@ -39,7 +41,11 @@ import {
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import * as zones from "../../memory/time/zone-store";
 import * as push from "../../phone-push/voice-server-push";
-import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import {
+  revokedConnector,
+  rpc,
+  token,
+} from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import phoneAsks from "../../test-data/phone-reminder-asks.json";
 import { MainSessionAsk, ReminderAnswer } from "../../wire/main-session-wire";
@@ -1973,7 +1979,7 @@ test("a daily reminder starting tomorrow isn't set to repeat from today when the
   });
 });
 
-test("Mac reminder taps through MCP persist Done, Later and Stop, never Undo or a phone due time", async () => {
+test("Mac reminder taps through MCP persist Done, Later and Stop, each with its Undo, never a phone due time", async () => {
   const { agentService } = setup();
   const { db } = agentService;
   const before = readSettings();
@@ -1984,6 +1990,12 @@ test("Mac reminder taps through MCP persist Done, Later and Stop, never Undo or 
   at("2026-11-19T08:00:00Z");
   ringDueReminders(agentService);
   const mac = await token({ agent: undefined, macApp: true });
+  // A connected assistant, one of his agents, and a Mac app he revoked.
+  const refused = [
+    { bearer: await token({ agent: undefined }) },
+    { bearer: await token() },
+    { app: revokedConnector, bearer: mac },
+  ];
   // Replace only the hop to the local port. Run its admission, wire parser and SQLite transaction.
   const relay = spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(
@@ -1992,35 +2004,73 @@ test("Mac reminder taps through MCP persist Done, Later and Stop, never Undo or 
       { preconnect: fetch.preconnect }
     )
   );
+  const Reply = z.object({
+    done: z.boolean(),
+    reminder: z.object({
+      answeredAt: z.string().optional(),
+      revision: z.number(),
+      undo: z.boolean().optional(),
+    }),
+  });
+  const replyOf = ({ json }: { json: unknown }) => {
+    const { result } = z
+      .object({
+        result: z.object({
+          content: z.tuple([z.object({ text: z.string() })]),
+          isError: z.boolean(),
+        }),
+      })
+      .parse(json);
+    expect(result.isError).toBe(false);
+    return Reply.parse(JSON.parse(result.content[0].text));
+  };
+  const stateOf = (id: string) => {
+    const row = reminderById(db, id);
+    return [row?.state, row?.answered, row?.again_at, row?.due_at, row?.ring];
+  };
   try {
     setSettings({ agentService: {} });
-    const tap = async (id: string, answer: string, extra: object = {}) =>
-      (
-        await rpc(mac, "tools/call", {
-          name: "ask_life",
-          arguments: {
-            reminder: { id, answer, ring: 1, revision: 1, ...extra },
-          },
-        })
-      ).json as unknown;
+    const call = async (
+      reminder: object,
+      bearer = mac,
+      app?: typeof revokedConnector
+    ) =>
+      await rpc(
+        bearer,
+        "tools/call",
+        { name: "ask_life", arguments: { reminder } },
+        {},
+        app
+      );
     for (const { id, answer } of taps) {
-      const result = await tap(id, answer);
-      expect(result).toMatchObject({ result: { isError: false } });
-      const row = reminderById(db, id);
-      expect(row).toMatchObject(
+      const asRung = stateOf(id);
+      const tap = { answer, id, revision: 1, ring: 1 };
+      const { answeredAt, revision, undo } = replyOf(await call(tap)).reminder;
+      expect(undo).toBe(true);
+      expect(stateOf(id)).not.toEqual(asRung);
+      expect(reminderById(db, id)).toMatchObject(
         answer === "later"
           ? { answered: "later", again_at: "2026-11-19T09:00:00.000Z" }
           : answer === "done"
             ? { answered: "done" }
             : { state: "stopped" }
       );
-      expect(await tap(id, "undo")).toMatchObject({
-        result: { isError: true },
-      });
+      const takeBack = { answer: "undo", answeredAt, id, revision, ring: 1 };
+      const row = reminderById(db, id);
+      for (const { app, bearer } of refused) {
+        const response = await call(takeBack, bearer, app);
+        expect(JSON.stringify(response.json) ?? "").not.toContain(
+          '"done":true'
+        );
+        expect(reminderById(db, id)).toEqual(row);
+      }
+      expect(replyOf(await call(takeBack)).done).toBe(true);
+      expect(stateOf(id)).toEqual(asRung);
       expect(
-        await tap(id, "done", { due: clock().toISOString() })
+        (await call({ ...tap, answer: "done", due: clock().toISOString() }))
+          .json
       ).toMatchObject({ result: { isError: true } });
-      expect(reminderById(db, id)).toEqual(row);
+      expect(stateOf(id)).toEqual(asRung);
     }
     for (const args of [
       { opened: true },
@@ -2035,7 +2085,8 @@ test("Mac reminder taps through MCP persist Done, Later and Stop, never Undo or 
       });
       expect(response.json).toMatchObject({ result: { isError: true } });
     }
-    expect(relay).toHaveBeenCalledTimes(3);
+    // Three answers and their three Undos: nothing refused went through.
+    expect(relay).toHaveBeenCalledTimes(6);
   } finally {
     relay.mockRestore();
     writeSettings(SETTINGS, before);

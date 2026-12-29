@@ -24,16 +24,23 @@ const jwk: JWK = {
   kid: "k1",
 };
 const jwks = createLocalJWKSet({ keys: [jwk] });
-export const verify = ownerTokens({
-  // Its tokens are signed here for made-up apps: every one is paired.
-  isPaired: () => true,
-  issuer: ISSUER,
-  jwks,
-  now: () => NOW.getTime(),
-  ownerSub: OWNER,
-  resource: RESOURCE,
-});
+const tokensOf = (isPaired: () => boolean) =>
+  ownerTokens({
+    isPaired,
+    issuer: ISSUER,
+    jwks,
+    now: () => NOW.getTime(),
+    ownerSub: OWNER,
+    resource: RESOURCE,
+  });
+// Its tokens are signed here for made-up apps: every one is paired.
+export const verify = tokensOf(() => true);
 export const mcpConnector = admittedPort(createMcp(ISSUER), verify);
+/** The connector as an app he revoked meets it. */
+export const revokedConnector = admittedPort(
+  createMcp(ISSUER),
+  tokensOf(() => false)
+);
 
 export const SECONDS = Math.floor(NOW.getTime() / 1000);
 
