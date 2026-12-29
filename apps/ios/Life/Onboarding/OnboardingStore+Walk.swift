@@ -17,15 +17,21 @@ extension OnboardingStore {
             reportedPendant?.place(
                 isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
             ).isElsewhere == true
+        let defaultPrivacy = RecordingPrivacy(myConversations: false, keepsAudio: true)
+        let hasCustomRecordingPrivacy =
+            life.settings.value?.recordingPrivacy.map { $0 != defaultPrivacy } ?? false
         return SetupWalk(
             list: list, integrations: life.integrations.value?.all, phone: phone,
             hasPendantHere: capture.hasKnownPendant, hasPendantElsewhere: hasPendantElsewhere,
-            hasNoPendant: record.hasNoPendant)
+            hasNoPendant: record.hasNoPendant,
+            myConversationsNeeds: life.settings.value?.myConversationsNeeds,
+            hasCustomRecordingPrivacy: hasCustomRecordingPrivacy,
+            hasAnsweredRecordingPrivacy: record.hasAnsweredRecordingPrivacy == true)
     }
 
-    /// The computer's list, its apps and iPhone's own answers are in: the walk can tell what is left.
+    /// This phone's own permission reads are in: the phone-only walk can be placed without waiting for the host.
     var canPlaceWalk: Bool {
-        life.settings.value != nil && life.integrations.value != nil && permissions.hasRead && permissions.hasReadHealth
+        permissions.hasRead && permissions.hasReadHealth
     }
 
     /// iPhone never asked its own question on `page`: there must be another way on.

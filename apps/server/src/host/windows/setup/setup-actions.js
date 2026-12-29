@@ -19,6 +19,8 @@ import {
 import {
   aiCardStatusOf,
   createClaudeLines,
+  isBackupSet,
+  isKeyUnread,
   runFlowSteps,
 } from "./setup-steps.js";
 
@@ -97,6 +99,7 @@ import {
  *   draw: () => void,
  *   finish: () => void,
  *   go: (by: number) => void,
+ *   saveCursor?: (step: string) => Promise<boolean>,
  *   isFinished: (app: unknown) => boolean,
  *   json: (text: string) => unknown,
  *   leaveKey: () => void,
@@ -155,6 +158,7 @@ export function createSetupActions(rawCtx) {
     readAgents,
     readApp,
     readState,
+    saveCursor = () => Promise.resolve(false),
   } = ctx;
 
   function leaveAddress() {
@@ -168,6 +172,7 @@ export function createSetupActions(rawCtx) {
   let backupWait = new AbortController();
   let isReadingFolders = false;
   let foldersReadAt = 0;
+  let backupDirection = 1;
 
   const { answerAddress, enterAddress, readWebStatus, typeWebName, webTap } =
     createAddressActions({
@@ -357,7 +362,9 @@ export function createSetupActions(rawCtx) {
 
   /** Where a cloud copy could go (`backup folders`). He picks one: none is picked for him.
    * @param {boolean} [isQuiet] looked for again by itself: the page keeps what it says until a folder shows. */
-  async function readFolders(isQuiet = false) {
+  async function readFolders(isQuiet = false, direction = backupDirection) {
+    backupDirection = direction;
+    if (isBackupSet(S) || S.app?.backupKeyUnsaved === true) return;
     if (isQuiet && pageNow() - foldersReadAt < FOLDERS_AGAIN_MS) {
       return;
     }
@@ -379,13 +386,29 @@ export function createSetupActions(rawCtx) {
     if (out.code === 0) {
       const parsed = json(out.out);
       S.folders = isFolderList(parsed) ? parsed : [];
-      S.backupWhy = "";
+      S.backupWhy = isFolderList(parsed)
+        ? ""
+        : "Life couldn’t check your cloud folders. Try again.";
     } else {
       S.folders = [];
       S.backupWhy =
         "Life couldn’t check your cloud folders. Check drive access and try again.";
     }
     S.folder = S.folders.find((f) => f.path === S.folder?.path) ?? null;
+    if (
+      stepNow() === "backup" &&
+      S.explicitStep === "" &&
+      S.recoveringKey !== true &&
+      S.backupWhy === "" &&
+      S.folders.length === 0 &&
+      !isBackupSet(S) &&
+      !isKeyUnread(S) &&
+      (S.backupKey ?? "") === ""
+    ) {
+      // Preserve Back even on the first folder check after a restart.
+      go(backupDirection);
+      return;
+    }
     draw();
   }
 
@@ -440,6 +463,7 @@ export function createSetupActions(rawCtx) {
       return;
     }
     S.saveWhy = "";
+    S.sawPendingKey = false;
     if (S.app !== null) {
       S.app.backupKeyUnsaved = false;
     }
@@ -469,6 +493,8 @@ export function createSetupActions(rawCtx) {
     if (made.code === 0) {
       S.saveWhy = "";
       S.backupKey = made.out.trim();
+      // Recheck authoritative pending status after start so a missed transition cannot clear the key early.
+      await readApp();
     } else {
       S.saveWhy = limit.aborted
         ? "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
@@ -539,6 +565,12 @@ export function createSetupActions(rawCtx) {
     let args = readArgs();
     if (args === null) {
       return "Life couldn’t read your setup choices. Choose a provider again.";
+    }
+    if (args[0] === "init") {
+      // Only a sign-in still in progress should resume at AI. Both success and Later advance to Apps.
+      if (!(await saveCursor(defer ? "sources" : "ai"))) {
+        return "Life couldn’t save your place. Check that you can save files and try again.";
+      }
     }
     let begun = await command(args);
     if (begun.code !== 0 && args[0] === "init") {

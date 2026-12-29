@@ -405,9 +405,15 @@ public struct MCPClient: Sendable {
         return try await post("backup/start", ["folder": folder], as: Started.self).key
     }
 
-    func saidBackupKeyKept() async throws {
+    func saidBackupKeyKept(keyId: String) async throws {
+        guard BackupKeys.isValidID(keyId) else {
+            throw MCPError.failed("Backup key confirmation failed. Confirm the key on your computer.")
+        }
         struct Kept: Decodable { let isKeyUnsaved: Bool }
-        _ = try await post("backup/key-saved", [:], as: Kept.self)
+        let kept = try await post("backup/key-saved", ["keyId": keyId], as: Kept.self)
+        if kept.isKeyUnsaved {
+            throw MCPError.failed("Your computer still needs you to confirm the backup key.")
+        }
     }
 
     /// The computer's sign-ins finished on this phone (`computer-sign-in-routes.ts`): his phone's app only.

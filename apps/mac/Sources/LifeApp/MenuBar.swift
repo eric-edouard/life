@@ -379,7 +379,7 @@ struct MenuBar: View {
                 .menuRow()
             }
             setupButton("AI accounts…", step: .agents)
-            setupButton("Set up Life…", step: Setup.startPage(supervisor.info))
+            setupButton("Set up Life…", step: nil)
             if supervisor.info?.started == true {
                 Button("Add a computer…") {
                     OverviewWindow.show(supervisor: supervisor, openPanel: "satellite")

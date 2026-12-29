@@ -34,21 +34,25 @@ struct BackupStep: View {
         }
     }
 
-    /// Opened again once a backup is set: there is nothing to choose, and a second key would open nothing.
+    /// Opened again once a backup is set: distinguishes verified backup from configured-but-unverified backup.
     private func kept(in repository: String) -> some View {
         SetupPage(setup: setup, answer: "Continue", act: { setup.advance() }) {
-            Part(at: 0) { Question("Life already keeps a copy") }
-            Part(at: 1) { Lead("Every night, encrypted, so your memory stays safe if this Mac is lost.") }
+            Part(at: 0) { Question(setup.hasBackup ? "Backup is set up and verified" : "Backup is configured") }
+            Part(at: 1) {
+                Lead(
+                    "Encrypted backups run automatically while this Mac is awake, so your memory stays safe if this Mac is lost."
+                )
+            }
             if !setup.hasBackup {
                 Part(at: 2) {
-                    Text("Life can’t open it right now. Check that \(repository) is still there.")
+                    Text("Life can’t verify \(repository) right now. Check that the folder is available.")
                         .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                 }
             }
         }
     }
 
-    /// Where the copy goes: the cloud folders this Mac already has, and what macOS may ask on the first night.
+    /// Where the copy goes: the cloud folders this Mac already has, and what macOS may ask on the first backup.
     private var choice: some View {
         SetupPage(
             setup: setup,
@@ -57,7 +61,11 @@ struct BackupStep: View {
             act: { Task { await setup.startBackup() } }
         ) {
             Part(at: 0) { Question("Where should Life keep a copy?") }
-            Part(at: 1) { Lead("Every night, encrypted, so your memory stays safe if this Mac is lost.") }
+            Part(at: 1) {
+                Lead(
+                    "Encrypted backups run automatically while this Mac is awake. Normal sleep stays on; adjust it later under Keep Mac awake."
+                )
+            }
             if setup.folders.isEmpty {
                 Part(at: 2) {
                     Tile {
@@ -117,7 +125,11 @@ struct BackupStep: View {
                         }
                     }
                 }
-                Part(at: 5) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
+                Part(at: 5) {
+                    PrivacyLine(
+                        "Only a locked copy goes there. Its key stays with you. You can also skip this now and set up backup from Life on your phone after pairing."
+                    )
+                }
             }
             if let why = setup.backupWhy {
                 Part(at: 6) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
@@ -153,7 +165,11 @@ struct BackupStep: View {
     private func saved(_ key: String) -> some View {
         SetupPage(setup: setup, answer: "I saved it", act: { Task { await setup.savedKey() } }) {
             Part(at: 0) { Question("Keep this key somewhere safe") }
-            Part(at: 1) { Lead("It opens your backup if this Mac is lost. Life shows it until you say you saved it.") }
+            Part(at: 1) {
+                Lead(
+                    "Save this key outside this Mac and outside \(setup.provider), such as in a password manager or on paper. Life shows it until you confirm."
+                )
+            }
             Part(at: 2) { KeyBlock(key: key) }
             Part(at: 3) {
                 HStack {
