@@ -62,6 +62,7 @@ const CORE_USED_BY_VOICE = [
   "hash",
   "helper-environment",
   "life-processes",
+  "local-http",
   "local-speech-languages",
   "log-line",
   "model-selection",
