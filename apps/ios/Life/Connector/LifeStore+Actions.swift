@@ -212,10 +212,13 @@ extension LifeStore {
     #if DEBUG
         nonisolated private static let e2eOwnerCheckConsumed = OSAllocatedUnfairLock(initialState: false)
         nonisolated private static func consumeE2EOwnerCheckFailure() -> String? {
+            let args = CommandLine.arguments
             guard E2E.isOn,
-                let reason = UserDefaults.standard.string(forKey: "e2eOwnerCheckFailOnce"),
-                !reason.isEmpty
+                let idx = args.firstIndex(of: "-e2eOwnerCheckFailOnce"),
+                args.index(after: idx) < args.endIndex
             else { return nil }
+            let reason = args[args.index(after: idx)]
+            guard !reason.isEmpty else { return nil }
             let shouldFail = e2eOwnerCheckConsumed.withLock { consumed in
                 if consumed { return false }
                 consumed = true
