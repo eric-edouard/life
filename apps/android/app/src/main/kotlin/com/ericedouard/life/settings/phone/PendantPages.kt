@@ -194,7 +194,8 @@ internal fun PendantMoreRows(app: App, view: SettingsView) {
             null -> "Can’t check your voice right now"
         },
     )
-    val alerts = view.listed.filter { it.key in SettingsMap.pendantAlerts }
+    val visible = view.listed(place)
+    val alerts = visible.filter { it.key in SettingsMap.pendantAlerts }
     if (alerts.isNotEmpty()) {
         SettingsRow("Pendant alerts", lineOf(alerts.associateWith(app.store.settingsModel::shown))) {
             app.pages.open(SettingDetailPage("Pendant alerts", alerts.map { it.key }))
@@ -265,17 +266,18 @@ enum class SpeechPlace {
 @Composable
 internal fun SpeechToTextRows(app: App, view: SettingsView) {
     val state = pendantState(app)
+    val visible = view.listed(pendantPlace(app))
     val isPaired = state == PendantState.Paired
-    view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechChoice(app, view, it) }
+    view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechChoice(app, view, it) }
     SettingsMap.speechToText
         .filter { isPaired || it != "voice.heyLifeTranscriber" }
         .mapNotNull(view::setting)
-        .filter { it in view.listed }
+        .filter { it in visible }
         .forEach { SettingLine(app, view, it) }
-    view.setting(SettingsMap.CUSTOM_WORDS)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+    view.setting(SettingsMap.CUSTOM_WORDS)?.takeIf { it in visible }?.let { SettingLine(app, view, it) }
     if (isPaired) {
         WhileInFront { app.voice.readStatus() }
-        val speakers = view.listed.filter { it.key in SettingsMap.speakerNames }
+        val speakers = visible.filter { it.key in SettingsMap.speakerNames }
         if (speakers.isNotEmpty()) {
             SettingsRow("Speaker names", lineOf(speakers.associateWith(app.store.settingsModel::shown))) {
                 app.pages.open(SettingDetailPage("Speaker names", speakers.map { it.key }))
@@ -497,10 +499,11 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
             app.pages.open(RecordVoicePage(VoiceSampleMode.WakeSeed, activeVoicePairingId))
         }
     }
+    val visible = view.listed(pendantPlace(app))
     if (isPaired) {
-        view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+        view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in visible }?.let { SettingLine(app, view, it) }
     }
-    view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
+    view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }
 }
 
 /** Each clip to hear, then say whether it is him. What plays (or waits to start) ends with the page, a new tap, or an answer. */

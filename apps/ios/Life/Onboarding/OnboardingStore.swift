@@ -42,7 +42,9 @@ final class OnboardingStore {
             if self.record.hasNoPendant { self.setNoPendant(false) } else { self.syncPendantState() }
         }
         capture.onPendantForgotten = { [weak self] in
-            self?.syncPendantState()
+            guard let self else { return }
+            self.reportedPendant?.forgetLocalConnection(pairing: self.life.pairedLife)
+            self.syncPendantState()
         }
     }
 

@@ -35,7 +35,9 @@ import SwiftUI
 
     /// Pure read — never writes to disk.
     func place(isConnectedHere: Bool, hasKnownPendant: Bool) -> ReportedPendant.Place {
-        tracker.place(isConnectedHere: isConnectedHere, hasKnownPendant: hasKnownPendant)
+        tracker.place(
+            pairingKey: Self.pairingKey(pairing),
+            isConnectedHere: isConnectedHere, hasKnownPendant: hasKnownPendant)
     }
 
     /// Pure read — never writes to disk.
@@ -46,11 +48,15 @@ import SwiftUI
             hasKnownPendant: hasKnownPendant)
     }
 
-    /// Called once when the pendant transitions to connected here: forgets the in-memory report,
-    /// invalidates any in-flight read, and clears the disk note.
-    func noteConnectedHere() {
-        tracker.noteConnectedHere()
-        facts = nil
+    /// Records the latest moment the pendant was connected here (connect, disconnect, or launch if connected).
+    func noteLocalConnection(pairing active: PairedLife?, at now: Date = .now) {
+        tracker.noteLocalConnection(for: Self.pairingKey(active), at: now)
+        refreshTick += 1
+    }
+
+    /// Clears the local connection timestamp when the owner forgets the pendant on this phone.
+    func forgetLocalConnection(pairing active: PairedLife?) {
+        tracker.forgetLocalConnection(for: Self.pairingKey(active))
         refreshTick += 1
     }
 
@@ -65,7 +71,7 @@ import SwiftUI
     /// One read when the app comes forward or pairs. Skipped when the pendant is connected here.
     func refreshOnce(pairing next: PairedLife?, isConnectedHere: Bool) async {
         syncPairing(next)
-        guard ReportedPendant.shouldRead(isConnectedHere: isConnectedHere), let next else { return }
+        guard !isConnectedHere, let next else { return }
         if client == nil, let endpoint = try? await LifeStore.sharedSession.pairing(for: next.target) {
             guard !Task.isCancelled, pairing == next else { return }
             client = .pinned(

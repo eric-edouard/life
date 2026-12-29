@@ -376,68 +376,80 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     #expect(!ReportedPendant.isEffectiveNoPendant(hasNoPendant: false, place: .none))
 }
 
-@Test @MainActor func storeConnectDisconnectInFlightAndBackgroundRelaunch() async {
+@Test @MainActor func storeSightingTimestampComparisonCoversEveryRaceAndRelaunch() async {
     let suite = "ReportedPendantTrackerTests.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
 
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let t1 = Date(timeIntervalSince1970: 1_800_000_000)  // Phone A's sighting
+    let t2 = t1.addingTimeInterval(60)  // Phone B connects locally
+    let t3 = t1.addingTimeInterval(120)  // Phone B disconnects (out of reach)
+    let t4 = t1.addingTimeInterval(300)  // Pendant later moved back to Phone A
+
     let fromPhoneA = ReportedPendant(
         batteryPercent: 80, charging: "unverified", connection: "ready",
-        isAskingPhone: false, knownAt: now, linkedPlatform: .ios,
-        recording: "recording", recordingKnownAt: now)
+        isAskingPhone: false, knownAt: t1, linkedPlatform: .ios,
+        recording: "recording", recordingKnownAt: t1)
+    let backOnPhoneA = ReportedPendant(
+        batteryPercent: 75, charging: "unverified", connection: "ready",
+        isAskingPhone: false, knownAt: t4, linkedPlatform: .ios,
+        recording: "recording", recordingKnownAt: t4)
 
-    // 1. Report says elsewhere -> connects here -> disconnects: isHeldElsewhere is false and place is .here (alert goes out).
-    let tracker = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
-    let applied = await tracker.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+    // 1. Sequence (a): Phone B connects (t2), disconnects (t3) before computer hears B's sighting;
+    //    B opens app and a NEW read still returns Phone A's older sighting (t1 < t3).
+    //    Must NOT silence B, both in foreground and after background relaunch.
+    let phoneB = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    phoneB.noteLocalConnection(for: "mac-a", at: t2)
+    phoneB.noteLocalConnection(for: "mac-a", at: t3)
+    _ = await phoneB.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
         PendantReports(report: fromPhoneA)
     }
-    #expect(applied)
-    #expect(tracker.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
-    #expect(tracker.place(isConnectedHere: false, hasKnownPendant: true) == .elsewhere(fromPhoneA))
+    #expect(phoneB.place(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true) == .here)
+    #expect(!phoneB.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
+    // Background relaunch on B: still alerts (not silenced by stale t1 sighting).
+    let phoneBRelaunched = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    #expect(!phoneBRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
 
-    // Pendant connects here -> forgets both in-memory report and disk note.
-    tracker.noteConnectedHere()
-    #expect(tracker.reported == nil)
-    #expect(!ElsewhereMemory.isPersistedElsewhere(for: "mac-a", defaults: defaults))
-    // Drops out of range immediately after: must NOT answer elsewhere; holder alerts go out.
-    #expect(!tracker.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
-    #expect(tracker.place(isConnectedHere: false, hasKnownPendant: true) == .here)
-
-    // 2. Holder relaunched in background and out of reach -> new tracker instance still alerts (isHeldElsewhere == false).
-    let holderRelaunched = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
-    #expect(!holderRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
-
-    // 3. In-flight read when pendant connects here: late "elsewhere" answer must NOT restore elsewhere.
+    // 2. Late in-flight answer landing AFTER connect: t1 < t2, so it never silences B.
     let gate = AsyncGate()
-    let inFlightTracker = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    let inFlight = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
     let readTask = Task { @MainActor in
-        await inFlightTracker.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+        await inFlight.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
             await gate.wait()
             return PendantReports(report: fromPhoneA)
         }
     }
     await gate.waitUntilWaiting()
-    inFlightTracker.noteConnectedHere()
+    inFlight.noteLocalConnection(for: "mac-a", at: t2)
     await gate.release()
-    let lateApplied = await readTask.value
-    #expect(!lateApplied)
-    #expect(inFlightTracker.reported == nil)
-    #expect(!inFlightTracker.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
-    #expect(!ElsewhereMemory.isPersistedElsewhere(for: "mac-a", defaults: defaults))
+    _ = await readTask.value
+    #expect(inFlight.place(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true) == .here)
+    #expect(!inFlight.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
 
-    // 4. Background relaunch on phone B (without the pendant): stays quiet before any live read.
-    let phoneB = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    // 3. Pendant later moves back to Phone A (sighting t4 > t3): B becomes elsewhere and quiet again.
     _ = await phoneB.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+        PendantReports(report: backOnPhoneA)
+    }
+    #expect(
+        phoneB.place(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true) == .elsewhere(backOnPhoneA))
+    #expect(phoneB.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
+    let phoneBQuietRelaunch = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    #expect(phoneBQuietRelaunch.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
+
+    // 4. Phone WITHOUT the pendant (no local connection ever recorded): stays quiet on read & relaunch.
+    let suiteC = "ReportedPendantTrackerTestsC.\(UUID().uuidString)"
+    let defaultsC = UserDefaults(suiteName: suiteC)!
+    defer { defaultsC.removePersistentDomain(forName: suiteC) }
+    let phoneC = ReportedPendantTracker(viewer: .iphone, defaults: defaultsC)
+    _ = await phoneC.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
         PendantReports(report: fromPhoneA)
     }
-    let phoneBRelaunched = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
-    #expect(phoneBRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: true))
-    // Pure read check: asking with isConnectedHere: true does NOT clear disk behind the scenes.
-    #expect(!phoneBRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: true, hasKnownPendant: true))
-    #expect(ElsewhereMemory.isPersistedElsewhere(for: "mac-a", defaults: defaults))
+    #expect(phoneC.place(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false) == .elsewhere(fromPhoneA))
+    #expect(phoneC.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false))
+    let phoneCRelaunched = ReportedPendantTracker(viewer: .iphone, defaults: defaultsC)
+    #expect(phoneCRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false))
     // Pairing change does not leak across computers.
-    #expect(!phoneBRelaunched.isHeldElsewhere(pairingKey: "mac-b", isConnectedHere: false, hasKnownPendant: true))
+    #expect(!phoneCRelaunched.isHeldElsewhere(pairingKey: "mac-b", isConnectedHere: false, hasKnownPendant: false))
 }
 
 private actor AsyncGate {

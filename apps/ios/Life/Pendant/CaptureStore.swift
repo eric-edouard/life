@@ -48,15 +48,15 @@ final class CaptureStore {
                 }
             if isConnectedHere != connectedNow {
                 isConnectedHere = connectedNow
-                if connectedNow { onConnectedHere?() }
+                onLocalConnectionChange?(connectedNow)
             }
         }
     }
     /// Whether the Pendant is recording, on its own: `shown` changes about once a second while it records, and
     /// `RootView` reading it there redrew the whole app each time.
     private(set) var isRecording = false
-    /// Called once on each transition to connected here (so reported-elsewhere state is forgotten).
-    @ObservationIgnored var onConnectedHere: (() -> Void)?
+    /// Called on each transition into or out of local connection so the last-connected-here instant is kept fresh.
+    @ObservationIgnored var onLocalConnectionChange: ((Bool) -> Void)?
     /// Whether a pendant is connected here (including an Omi resting between syncs).
     private(set) var isConnectedHere = false
     private(set) var availability = Availability.starting

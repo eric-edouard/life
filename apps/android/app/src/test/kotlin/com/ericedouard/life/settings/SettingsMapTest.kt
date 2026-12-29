@@ -222,7 +222,7 @@ class SettingsMapTest {
     /** Until a page is drawn no row, search or link to a setting may end on it. */
     @Test fun everySettingOpensOnAPageThisAppDraws() {
         val view = view(*rows.map { it.key to it.section }.toTypedArray())
-        for (setting in view.listed) {
+        for (setting in view.listed(com.ericedouard.life.pendant.ReportedPendant.Place.None)) {
             val openings = listOfNotNull(
                 SettingsMap.openingOf(setting), SettingsMap.openingOfFound(setting.key, view), SettingsMap.openingOfLink(setting.key, view),
             )

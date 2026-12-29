@@ -153,9 +153,6 @@ data class SettingsView(
         return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
     }
 
-    val listed: List<Setting>
-        get() = listed(com.ericedouard.life.pendant.ReportedPendant.Place.None)
-
     /** What `step` is now, in a word; null when that isn't known. */
     fun word(step: MacStep): String? = when (step.status) {
         MacStep.Status.Waiting -> "Waiting for your computer"

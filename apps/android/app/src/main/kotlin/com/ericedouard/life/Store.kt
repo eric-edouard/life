@@ -449,10 +449,12 @@ class Store(private val context: Context) {
     init {
         // An alert whose level he turned off goes at once, not at the next copy.
         scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
-        // Forget stale "held elsewhere" state once whenever the pendant connects to this phone.
+        // Keep the last-connected-here instant fresh on connect, disconnect, and launch if already connected.
         scope.launch(Dispatchers.Default) {
+            var seenInitial = false
             pendant.status.map { it.link.isConnectedHere }.distinctUntilChanged().collect { connected ->
-                if (connected) reportedPendant.noteConnectedHere()
+                if (connected || seenInitial) reportedPendant.noteLocalConnection()
+                seenInitial = true
             }
         }
         scope.launch(Dispatchers.Default) { PendantWidget.follow(context, this@Store) }
@@ -729,6 +731,7 @@ class Store(private val context: Context) {
         namedVoices.clear()
         clearWakeDetector()
         clearHeyLife()
+        reportedPendant.clearPairing()
     }
 
     internal fun clearHeyLife() {

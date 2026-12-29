@@ -236,7 +236,7 @@ internal fun HeyLifeContent(app: App) {
 
             if (view != null) {
                 SettingsHeading("Settings")
-                heyLifeSetting?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+                heyLifeSetting?.takeIf { it in view.listed(place) }?.let { SettingLine(app, view, it) }
                 SettingsRow(
                     app,
                     SettingsPath.VoiceRecognition,

@@ -117,8 +117,9 @@ data class ReportedPendant(
         /**
          * One pure choice for every surface (button, page, Settings tile, setup, local alerts):
          * 1. Connected here (including an Omi resting between syncs): [Place.Here].
-         * 2. Otherwise, another paired phone holds it (`isAskingPhone == false`, or Mac viewer with any report):
-         *    [Place.Elsewhere]. An unknown asking phone (`isAskingPhone == null`) on a phone never gives Elsewhere.
+         * 2. Otherwise, another paired phone holds it (`isAskingPhone == false`, or Mac viewer with any report)
+         *    and its sighting is strictly newer than the last time the pendant was connected here: [Place.Elsewhere].
+         *    An unknown asking phone (`isAskingPhone == null`) on a phone never gives Elsewhere.
          * 3. Otherwise, today's behaviour: [Place.Here] if this phone knows a pendant, else [Place.None].
          */
         fun place(
@@ -126,9 +127,10 @@ data class ReportedPendant(
             isConnectedHere: Boolean,
             hasKnownPendant: Boolean,
             reported: ReportedPendant?,
+            lastConnectedHereAtMillis: Long? = null,
         ): Place {
             if (isConnectedHere) return Place.Here
-            if (reported != null) {
+            if (reported != null && isNewerThanLocalConnection(reported.recordingKnownAtMillis, lastConnectedHereAtMillis)) {
                 when (viewer) {
                     Viewer.Mac -> return Place.Elsewhere(reported)
                     Viewer.Iphone, Viewer.Android -> if (reported.isAskingPhone == false) return Place.Elsewhere(reported)
@@ -136,6 +138,10 @@ data class ReportedPendant(
             }
             return if (hasKnownPendant) Place.Here else Place.None
         }
+
+        /** Strict `>`: prefers alerting over silence when clocks tie. */
+        fun isNewerThanLocalConnection(sightingAtMillis: Long, lastConnectedHereAtMillis: Long?): Boolean =
+            lastConnectedHereAtMillis == null || sightingAtMillis > lastConnectedHereAtMillis
 
         fun holderName(viewer: Viewer, platform: Platform): String = when (viewer) {
             Viewer.Iphone -> when (platform) {
@@ -282,6 +288,7 @@ data class ReportedPendantState(
     val failureCount: Int = 0,
     val outOfReachReason: OutOfReachReason? = null,
     val pairingId: String? = null,
+    val lastConnectedHereAtMillis: Long? = null,
 ) {
     val isHostAway: Boolean get() = failureCount >= 2
 
@@ -291,14 +298,14 @@ data class ReportedPendantState(
             isConnectedHere = isConnectedHere,
             hasKnownPendant = hasKnownPendant,
             reported = report,
+            lastConnectedHereAtMillis = lastConnectedHereAtMillis,
         )
 }
 
 /**
  * Holds the latest reported pendant from the paired computer.
- * Makes no reads while a pendant is connected here, and persists the last "held elsewhere"
- * answer per pairing so background relaunches never fire false "not answering" alerts while
- * never silencing the phone that actually holds the pendant.
+ * Makes no reads while a pendant is connected here, and compares each sighting's `recordingKnownAtMillis`
+ * against the last moment the pendant was connected here (persisted per pairing).
  */
 class ReportedPendantStore(
     private val api: () -> ReportedPendantReader?,
@@ -307,47 +314,81 @@ class ReportedPendantStore(
 ) {
     private val _state = MutableStateFlow(ReportedPendantState())
     val state: StateFlow<ReportedPendantState> = _state.asStateFlow()
-    private val localConnectEpoch = java.util.concurrent.atomic.AtomicLong(0L)
 
-    private fun readPersistedPairing(): String? = prefs?.getString(KEY_ELSEWHERE_PAIRING, null)
+    private fun readLongIfMatching(pairingKey: String, key: String): Long? {
+        val p = prefs ?: return null
+        if (p.getString(KEY_PAIRING, null) != pairingKey) return null
+        val v = p.getLong(key, Long.MIN_VALUE)
+        return if (v == Long.MIN_VALUE) null else v
+    }
 
-    private fun writePersistedPairing(id: String?) {
-        val editor = prefs?.edit() ?: return
-        if (id != null) editor.putString(KEY_ELSEWHERE_PAIRING, id) else editor.remove(KEY_ELSEWHERE_PAIRING)
+    private fun writeTimestamp(pairingKey: String, key: String, value: Long?) {
+        val p = prefs ?: return
+        val editor = p.edit()
+        if (p.getString(KEY_PAIRING, null) != pairingKey) {
+            editor.remove(KEY_LAST_CONNECTED_MS).remove(KEY_ELSEWHERE_SIGHTING_MS)
+            editor.putString(KEY_PAIRING, pairingKey)
+        }
+        if (value != null) editor.putLong(key, value) else editor.remove(key)
         editor.apply()
     }
 
-    /**
-     * Called once when the pendant transitions to connected here: forgets any in-memory report,
-     * invalidates any in-flight read, and clears the persisted disk note.
-     */
-    fun noteConnectedHere() {
-        localConnectEpoch.incrementAndGet()
-        writePersistedPairing(null)
-        _state.value = ReportedPendantState(pairingId = _state.value.pairingId)
+    /** Records the latest moment the pendant was connected here (connect, disconnect, or launch if connected). */
+    fun noteLocalConnection(nowMillis: Long = System.currentTimeMillis()) {
+        val currentId = pairingId() ?: return
+        val existing = readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
+        val latest = if (existing != null && existing > nowMillis) existing else nowMillis
+        writeTimestamp(currentId, KEY_LAST_CONNECTED_MS, latest)
+        _state.value = _state.value.copy(pairingId = currentId, lastConnectedHereAtMillis = latest)
+    }
+
+    /** Clears the local connection timestamp when the owner forgets the pendant on this phone. */
+    fun forgetLocalConnection() {
+        val currentId = pairingId() ?: return
+        writeTimestamp(currentId, KEY_LAST_CONNECTED_MS, null)
+        _state.value = _state.value.copy(lastConnectedHereAtMillis = null)
+    }
+
+    /** Clears all memory and persisted pendant state on unpair (`Store.left()`). */
+    fun clearPairing() {
+        prefs?.edit()?.remove(KEY_PAIRING)?.remove(KEY_LAST_CONNECTED_MS)?.remove(KEY_ELSEWHERE_SIGHTING_MS)?.apply()
+        _state.value = ReportedPendantState()
     }
 
     fun syncPairing(nextId: String?) {
         val prev = _state.value.pairingId
         if (prev != nextId) {
-            if (prev != null) writePersistedPairing(null)
-            _state.value = ReportedPendantState(pairingId = nextId)
+            if (prev != null || nextId == null) {
+                prefs?.edit()?.remove(KEY_PAIRING)?.remove(KEY_LAST_CONNECTED_MS)?.remove(KEY_ELSEWHERE_SIGHTING_MS)?.apply()
+            }
+            val lastHere = nextId?.let { readLongIfMatching(it, KEY_LAST_CONNECTED_MS) }
+            _state.value = ReportedPendantState(pairingId = nextId, lastConnectedHereAtMillis = lastHere)
         }
     }
 
     /**
-     * Pure read — never writes to disk.
-     * True when the pendant is held by another phone, including after a background relaunch before
-     * the first live read (persisted per pairing). Always false when connected here.
+     * Pure read — never writes to disk. Uses the same `sightingAt > lastConnectedHereAt` rule.
      */
     fun isHeldElsewhere(isConnectedHere: Boolean, hasKnownPendant: Boolean): Boolean {
         if (isConnectedHere) return false
         val currentId = pairingId() ?: return false
         val current = _state.value
-        if (current.pairingId == currentId && current.report != null) {
-            return current.place(isConnectedHere = false, hasKnownPendant = hasKnownPendant) is ReportedPendant.Place.Elsewhere
+        val lastHere = if (current.pairingId == currentId) {
+            current.lastConnectedHereAtMillis ?: readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
+        } else {
+            readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
         }
-        return readPersistedPairing() == currentId
+        if (current.pairingId == currentId && current.report != null) {
+            return ReportedPendant.place(
+                viewer = ReportedPendant.Viewer.Android,
+                isConnectedHere = false,
+                hasKnownPendant = hasKnownPendant,
+                reported = current.report,
+                lastConnectedHereAtMillis = lastHere,
+            ) is ReportedPendant.Place.Elsewhere
+        }
+        val sighting = readLongIfMatching(currentId, KEY_ELSEWHERE_SIGHTING_MS) ?: return false
+        return ReportedPendant.isNewerThanLocalConnection(sighting, lastHere)
     }
 
     suspend fun refreshOnce(isConnectedHere: Boolean) {
@@ -355,22 +396,27 @@ class ReportedPendantStore(
         syncPairing(currentId)
         if (isConnectedHere || currentId == null) return
         val client = api() ?: return
-        val startEpoch = localConnectEpoch.get()
         try {
             val next = client.read()
-            if (pairingId() != currentId || localConnectEpoch.get() != startEpoch) return
-            val nextState = ReportedPendantState(
+            if (pairingId() != currentId) return
+            val lastHere = readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
+            _state.value = ReportedPendantState(
                 report = next,
                 failureCount = 0,
                 outOfReachReason = null,
                 pairingId = currentId,
+                lastConnectedHereAtMillis = lastHere,
             )
-            _state.value = nextState
-            val elsewhere = nextState.place(isConnectedHere = false, hasKnownPendant = false) is ReportedPendant.Place.Elsewhere
-            writePersistedPairing(if (elsewhere) currentId else null)
+            val elsewhere = ReportedPendant.place(
+                viewer = ReportedPendant.Viewer.Android,
+                isConnectedHere = false,
+                hasKnownPendant = false,
+                reported = next,
+            ) as? ReportedPendant.Place.Elsewhere
+            writeTimestamp(currentId, KEY_ELSEWHERE_SIGHTING_MS, elsewhere?.reported?.recordingKnownAtMillis)
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            if (pairingId() != currentId || localConnectEpoch.get() != startEpoch) return
+            if (pairingId() != currentId) return
             val prev = _state.value
             val reason = when (e) {
                 is LifeError.UnknownPhone -> OutOfReachReason.UnknownPhone
@@ -384,6 +430,8 @@ class ReportedPendantStore(
     }
 
     companion object {
-        internal const val KEY_ELSEWHERE_PAIRING = "reported_pendant_elsewhere_pairing"
+        internal const val KEY_PAIRING = "reported_pendant_pairing"
+        internal const val KEY_LAST_CONNECTED_MS = "reported_pendant_last_connected_ms"
+        internal const val KEY_ELSEWHERE_SIGHTING_MS = "reported_pendant_elsewhere_sighting_ms"
     }
 }

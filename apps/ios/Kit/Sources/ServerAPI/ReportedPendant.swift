@@ -80,17 +80,20 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
 
     /// One pure choice for every surface (button, page, Settings tile, setup, local alerts):
     /// 1. Connected here (including an Omi resting between syncs): `.here`.
-    /// 2. Otherwise, another paired phone holds it (`isAskingPhone == false`, or Mac viewer with any report):
-    ///    `.elsewhere`. An unknown asking phone (`isAskingPhone == nil`) on a phone never gives `.elsewhere`.
+    /// 2. Otherwise, another paired phone holds it (`isAskingPhone == false`, or Mac viewer with any report)
+    ///    and its sighting is strictly newer than the last time the pendant was connected here: `.elsewhere`.
+    ///    An unknown asking phone (`isAskingPhone == nil`) on a phone never gives `.elsewhere`.
     /// 3. Otherwise, today's behaviour: `.here` if this phone knows a pendant, else `.none`.
     public static func place(
         viewer: Viewer,
         isConnectedHere: Bool,
         hasKnownPendant: Bool,
-        reported: ReportedPendant?
+        reported: ReportedPendant?,
+        lastConnectedHereAt: Date? = nil
     ) -> Place {
         if isConnectedHere { return .here }
-        if let reported {
+        if let reported, isNewerThanLocalConnection(reported.recordingKnownAt, lastConnectedHereAt: lastConnectedHereAt)
+        {
             switch viewer {
             case .mac:
                 return .elsewhere(reported)
@@ -99,6 +102,12 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
             }
         }
         return hasKnownPendant ? .here : .none
+    }
+
+    /// Strict `>`: prefers alerting over silence when clocks tie.
+    public static func isNewerThanLocalConnection(_ sightingAt: Date, lastConnectedHereAt: Date?) -> Bool {
+        guard let lastConnectedHereAt else { return true }
+        return sightingAt > lastConnectedHereAt
     }
 
     /// How the phone holding the pendant is named for `viewer`.
@@ -135,9 +144,6 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
     public static func isEffectiveNoPendant(hasNoPendant: Bool, place: Place) -> Bool {
         hasNoPendant && place == .none
     }
-
-    /// Connected here: make no reads. Otherwise read on foreground and every 5 s while elsewhere and visible.
-    public static func shouldRead(isConnectedHere: Bool) -> Bool { !isConnectedHere }
 
     /// "at 19:10" / "at 7:10 PM" for today; "on 28 Dec at 19:10" / "on Dec 28 at 7:10 PM" for another day.
     public static func whenPhrase(
@@ -263,57 +269,21 @@ extension ServerClient {
     }
 }
 
-/// Persists whether the paired computer last reported a pendant held by another phone, keyed by pairing.
-/// Pure reads (`isElsewhere`, `isPersistedElsewhere`) never touch disk; writes happen only after a
-/// successful live read (`record`) or when the pendant connects locally / pairing changes (`clear`).
-public enum ElsewhereMemory {
-    public static let key = "life.reportedPendant.elsewherePairing"
-
-    public static func isPersistedElsewhere(for pairingKey: String?, defaults: UserDefaults = .standard) -> Bool {
-        guard let pairingKey else { return false }
-        return defaults.string(forKey: key) == pairingKey
-    }
-
-    public static func isElsewhere(
-        pairingKey: String?,
-        isConnectedHere: Bool,
-        hasKnownPendant: Bool,
-        viewer: ReportedPendant.Viewer,
-        reported: ReportedPendant?,
-        defaults: UserDefaults = .standard
-    ) -> Bool {
-        if isConnectedHere { return false }
-        guard let pairingKey else { return false }
-        if let reported {
-            return ReportedPendant.place(
-                viewer: viewer, isConnectedHere: false, hasKnownPendant: hasKnownPendant, reported: reported
-            ).isElsewhere
-        }
-        return isPersistedElsewhere(for: pairingKey, defaults: defaults)
-    }
-
-    public static func record(_ isElsewhere: Bool, for pairingKey: String?, defaults: UserDefaults = .standard) {
-        if isElsewhere, let pairingKey {
-            defaults.set(pairingKey, forKey: key)
-        } else {
-            defaults.removeObject(forKey: key)
-        }
-    }
-
-    public static func clear(defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: key)
-    }
-}
-
-/// Core state machine for `ReportedPendantStore`, kept in Kit so store-level races (local connect
-/// forgetting in-memory + disk state, in-flight read discarded on local connect, background relaunch)
-/// are directly unit-tested.
+/// Core state for `ReportedPendantStore`, kept in Kit so every read-time comparison
+/// (`sightingAt > lastConnectedHereAt`) and background relaunch path is unit-tested directly.
 @preconcurrency @MainActor public final class ReportedPendantTracker {
+    private struct Persisted: Codable {
+        var pairingKey: String
+        var lastConnectedHereAt: Date?
+        var elsewhereSightingAt: Date?
+    }
+
+    private static let storageKey = "life.reportedPendant.state"
+
     public let viewer: ReportedPendant.Viewer
     public private(set) var reports: PendantReports
     public private(set) var pairingKey: String?
     private let defaults: UserDefaults
-    private var localConnectEpoch: UInt64 = 0
 
     public init(
         viewer: ReportedPendant.Viewer,
@@ -329,49 +299,80 @@ public enum ElsewhereMemory {
     public var isHostAway: Bool { reports.isHostAway }
     public var outOfReachReason: String? { reports.outOfReachReason }
 
-    /// Pure read — never writes to disk.
-    public func place(isConnectedHere: Bool, hasKnownPendant: Bool) -> ReportedPendant.Place {
-        ReportedPendant.place(
-            viewer: viewer, isConnectedHere: isConnectedHere,
-            hasKnownPendant: hasKnownPendant, reported: reported)
+    private func persisted(for key: String?) -> Persisted? {
+        guard let key, let data = defaults.data(forKey: Self.storageKey),
+            let saved = try? JSONDecoder.json().decode(Persisted.self, from: data),
+            saved.pairingKey == key
+        else { return nil }
+        return saved
+    }
+
+    private func save(_ state: Persisted?) {
+        if let state, let data = try? JSONEncoder().encode(state) {
+            defaults.set(data, forKey: Self.storageKey)
+        } else {
+            defaults.removeObject(forKey: Self.storageKey)
+        }
     }
 
     /// Pure read — never writes to disk.
+    public func place(
+        pairingKey activeKey: String? = nil,
+        isConnectedHere: Bool,
+        hasKnownPendant: Bool
+    ) -> ReportedPendant.Place {
+        let key = activeKey ?? pairingKey
+        let lastHere = persisted(for: key)?.lastConnectedHereAt
+        return ReportedPendant.place(
+            viewer: viewer, isConnectedHere: isConnectedHere,
+            hasKnownPendant: hasKnownPendant, reported: key == pairingKey ? reported : nil,
+            lastConnectedHereAt: lastHere)
+    }
+
+    /// Pure read — never writes to disk. Uses the same `sightingAt > lastConnectedHereAt` rule.
     public func isHeldElsewhere(
         pairingKey activeKey: String?,
         isConnectedHere: Bool,
         hasKnownPendant: Bool
     ) -> Bool {
-        ElsewhereMemory.isElsewhere(
-            pairingKey: activeKey,
-            isConnectedHere: isConnectedHere,
-            hasKnownPendant: hasKnownPendant,
-            viewer: viewer,
-            reported: activeKey == pairingKey ? reported : nil,
-            defaults: defaults)
+        if isConnectedHere { return false }
+        guard let activeKey else { return false }
+        if activeKey == pairingKey, reported != nil {
+            return place(pairingKey: activeKey, isConnectedHere: false, hasKnownPendant: hasKnownPendant).isElsewhere
+        }
+        guard let saved = persisted(for: activeKey), let sightingAt = saved.elsewhereSightingAt else { return false }
+        return ReportedPendant.isNewerThanLocalConnection(sightingAt, lastConnectedHereAt: saved.lastConnectedHereAt)
     }
 
     public func facts(at now: Date, isHostAway extraAway: Bool = false) -> ReportedPendant.Facts? {
         reports.facts(at: now, isHostAway: extraAway)
     }
 
-    /// Called once when the pendant transitions to connected here: forgets the in-memory report,
-    /// invalidates any in-flight read, and clears the persisted disk note.
-    public func noteConnectedHere() {
-        localConnectEpoch &+= 1
-        reports = PendantReports()
-        ElsewhereMemory.clear(defaults: defaults)
+    /// Records the latest moment the pendant was connected here (called on connect, disconnect, and launch if connected).
+    public func noteLocalConnection(for key: String?, at now: Date = .now) {
+        guard let key else { return }
+        var state = persisted(for: key) ?? Persisted(pairingKey: key)
+        if let existing = state.lastConnectedHereAt, existing > now { return }
+        state.lastConnectedHereAt = now
+        save(state)
+    }
+
+    /// Clears the local connection timestamp when the owner forgets the pendant on this phone.
+    public func forgetLocalConnection(for key: String?) {
+        guard let key, var state = persisted(for: key) else { return }
+        state.lastConnectedHereAt = nil
+        save(state)
     }
 
     public func syncPairing(_ nextKey: String?) {
         guard nextKey != pairingKey else { return }
-        if pairingKey != nil { ElsewhereMemory.clear(defaults: defaults) }
+        if pairingKey != nil || nextKey == nil { save(nil) }
         reports = PendantReports()
         pairingKey = nextKey
     }
 
-    /// Reads once from `fetch` when not connected here. Discards the late answer if the pendant
-    /// connected locally or pairing changed while the read was in flight.
+    /// Reads once from `fetch` when not connected here. Order against local connection does not matter:
+    /// read-time `sightingAt > lastConnectedHereAt` rejects any older sighting automatically.
     @discardableResult
     public func refreshOnce(
         pairingKey nextKey: String?,
@@ -380,15 +381,16 @@ public enum ElsewhereMemory {
     ) async -> Bool {
         syncPairing(nextKey)
         guard !isConnectedHere, let nextKey else { return false }
-        let startEpoch = localConnectEpoch
         let nextReports = await fetch()
-        guard !Task.isCancelled, pairingKey == nextKey, localConnectEpoch == startEpoch else { return false }
+        guard !Task.isCancelled, pairingKey == nextKey else { return false }
         reports = nextReports
         if !reports.isHostAway {
             let elsewhere = ReportedPendant.place(
                 viewer: viewer, isConnectedHere: false, hasKnownPendant: false, reported: reports.report
-            ).isElsewhere
-            ElsewhereMemory.record(elsewhere, for: nextKey, defaults: defaults)
+            ).reported
+            var state = persisted(for: nextKey) ?? Persisted(pairingKey: nextKey)
+            state.elsewhereSightingAt = elsewhere?.recordingKnownAt
+            save(state)
         }
         return true
     }

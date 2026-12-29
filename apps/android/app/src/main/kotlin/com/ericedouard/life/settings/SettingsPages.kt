@@ -100,7 +100,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.More(SettingsArea.Computer) -> ConnectionAndSetupPage(app)
     is SettingsPath.More -> SettingsFrame(app, path.area.placeTitle, ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
-        val changed = SettingsMap.changed(path.area, view)
+        val changed = SettingsMap.changed(path.area, view, com.ericedouard.life.pendant.pendantPlace(app))
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
         changed.forEach { SettingEditorOf(app, view, it, isNamed = true) }
     }
@@ -138,7 +138,11 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     }
     is SettingsPath.Section -> {
         val title = app.store.settingsModel.view?.sections?.firstOrNull { it.id == path.id }?.title.orEmpty()
-        SettingsFrame(app, title) { view -> view.listed.filter { it.section == path.id }.forEach { SettingLine(app, view, it) } }
+        SettingsFrame(app, title) { view ->
+            view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+                .filter { it.section == path.id }
+                .forEach { SettingLine(app, view, it) }
+        }
     }
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
@@ -273,7 +277,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 view, model, app.store.screenToday,
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
-            view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
+            view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(
@@ -336,7 +340,8 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
         if (app.store.settings.isDeveloperShown) SettingsRow(app, SettingsPath.Developer, "Developer", "For building and testing Life")
     }
-    val changed = SettingsMap.changed(area, view).size
+    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val changed = SettingsMap.changed(area, view, place).size
     SettingsRow(
         app, SettingsPath.Defaults(area), "Defaults",
         when (changed) {
@@ -354,8 +359,10 @@ private fun AllRows(app: App, view: SettingsView) {
     SettingField(search, "Search settings", isOneLine = true)
     val words = search.text.trim().toString()
     val withDeveloper = app.store.settings.isDeveloperShown
-    val found = remember(view, words, withDeveloper) {
-        if (words.isEmpty()) SettingsFind.all(view, withDeveloper).filter { it.isBuilt } else SettingsFind.matching(words, view)
+    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val found = remember(view, words, withDeveloper, place) {
+        if (words.isEmpty()) SettingsFind.all(view, withDeveloper, place).filter { it.isBuilt }
+        else SettingsFind.matching(words, view, place)
     }
     view.unreadLine?.let { Said(it, isProblem = true) }
     Found(app, view, found)

@@ -56,8 +56,12 @@ data class SettingsFind(
         )
 
         /** Everything Settings holds, A to Z, by the names the pages use. Developer's show once Developer is on. */
-        fun all(view: SettingsView?, withDeveloper: Boolean): List<SettingsFind> {
-            val settings = view?.listed.orEmpty().mapNotNull { setting ->
+        fun all(
+            view: SettingsView?,
+            withDeveloper: Boolean,
+            place: com.ericedouard.life.pendant.ReportedPendant.Place = com.ericedouard.life.pendant.ReportedPendant.Place.None,
+        ): List<SettingsFind> {
+            val settings = view?.listed(place).orEmpty().mapNotNull { setting ->
                 val home = SettingsMap.home(setting.key, setting.section)
                 val isDeveloper = home == SettingsMap.Home.Developer
                 if (isDeveloper && !withDeveloper) return@mapNotNull null
@@ -67,9 +71,13 @@ data class SettingsFind(
         }
 
         /** What `words` finds, by any name a setting or a page goes by, Developer's included. */
-        fun matching(words: String, view: SettingsView?): List<SettingsFind> {
+        fun matching(
+            words: String,
+            view: SettingsView?,
+            place: com.ericedouard.life.pendant.ReportedPendant.Place = com.ericedouard.life.pendant.ReportedPendant.Place.None,
+        ): List<SettingsFind> {
             val tokens = GlobalSearch.tokens(words)
-            return all(view, withDeveloper = true).filter { found ->
+            return all(view, withDeveloper = true, place = place).filter { found ->
                 found.key?.let { view?.setting(it) }?.matches(words) == true ||
                     (found.also + found.title).any { GlobalSearch.matches(it, tokens) }
             }

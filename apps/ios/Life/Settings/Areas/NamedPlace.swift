@@ -265,11 +265,14 @@ struct PlaceSettingTile<Picture: View>: View {
     /// Drawn from what the setting is now; a switch shows his tap at once.
     @ViewBuilder let picture: (SettingValue) -> Picture
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let view = settings.value
-        if let setting = view?.setting(key), isVisibleSetting(setting, view: view) {
+        if let setting = view?.setting(key),
+            isVisibleSetting(setting, view: view, place: onboarding?.pendantPlace ?? .none)
+        {
             tile(setting).accessibilityIdentifier(AID.settingsRow(key))
         }
     }

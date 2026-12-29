@@ -310,43 +310,49 @@ class ReportedPendantTest {
         assertEquals("pairing-new", store.state.value.pairingId)
     }
 
-    @Test fun storeConnectDisconnectInFlightAndBackgroundRelaunch() = kotlinx.coroutines.runBlocking {
+    @Test fun storeSightingTimestampComparisonCoversEveryRaceAndRelaunch() = kotlinx.coroutines.runBlocking {
         val prefs = InMemoryPrefs()
-        val now = 1_800_000_000_000L
+        val t1 = 1_800_000_000_000L // Phone A's sighting
+        val t2 = t1 + 60_000L       // Phone B connects locally
+        val t3 = t1 + 120_000L      // Phone B disconnects (out of reach)
+        val t4 = t1 + 300_000L      // Pendant later moved back to Phone A
+
         val fromPhoneA = ReportedPendant(
             batteryPercent = 80, charging = "unverified", connection = "ready",
-            isAskingPhone = false, knownAtMillis = now, linkedPlatform = ReportedPendant.Platform.Ios,
-            recording = "recording", recordingKnownAtMillis = now,
+            isAskingPhone = false, knownAtMillis = t1, linkedPlatform = ReportedPendant.Platform.Ios,
+            recording = "recording", recordingKnownAtMillis = t1,
+        )
+        val backOnPhoneA = ReportedPendant(
+            batteryPercent = 75, charging = "unverified", connection = "ready",
+            isAskingPhone = false, knownAtMillis = t4, linkedPlatform = ReportedPendant.Platform.Ios,
+            recording = "recording", recordingKnownAtMillis = t4,
         )
 
-        // 1. Report says elsewhere -> connects here -> disconnects: isHeldElsewhere is false and alert goes out.
-        val store = ReportedPendantStore(
+        // 1. Sequence (a): Phone B connects (t2), disconnects (t3) before computer gets B's sighting;
+        //    B opens app and a NEW read still returns Phone A's older sighting (t1 < t3).
+        //    Must NOT silence B, both in foreground and after background relaunch.
+        val phoneB = ReportedPendantStore(
             api = { object : ReportedPendantReader { override suspend fun read() = fromPhoneA } },
             pairingId = { "pairing-a" },
             prefs = prefs,
         )
-        store.refreshOnce(isConnectedHere = false)
-        assertTrue(store.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
-        assertTrue(store.state.value.place(isConnectedHere = false, hasKnownPendant = true) is ReportedPendant.Place.Elsewhere)
+        phoneB.noteLocalConnection(nowMillis = t2)
+        phoneB.noteLocalConnection(nowMillis = t3)
+        phoneB.refreshOnce(isConnectedHere = false)
+        assertEquals(ReportedPendant.Place.Here, phoneB.state.value.place(isConnectedHere = false, hasKnownPendant = true))
+        assertFalse(phoneB.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
 
-        store.noteConnectedHere()
-        assertNull(store.state.value.report)
-        assertNull(prefs.getString(ReportedPendantStore.KEY_ELSEWHERE_PAIRING, null))
-        assertFalse(store.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
-        assertEquals(ReportedPendant.Place.Here, store.state.value.place(isConnectedHere = false, hasKnownPendant = true))
-
-        // 2. Holder relaunched in background and out of reach -> still alerts (isHeldElsewhere == false).
-        val holderRelaunched = ReportedPendantStore(
+        val phoneBRelaunched = ReportedPendantStore(
             api = { null },
             pairingId = { "pairing-a" },
             prefs = prefs,
         )
-        assertFalse(holderRelaunched.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+        assertFalse(phoneBRelaunched.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
 
-        // 3. In-flight read when pendant connects here: late "elsewhere" answer must NOT restore elsewhere.
+        // 2. Late in-flight answer landing AFTER connect: t1 < t2, so it never silences B.
         val started = kotlinx.coroutines.CompletableDeferred<Unit>()
         val release = kotlinx.coroutines.CompletableDeferred<ReportedPendant?>()
-        val inFlightStore = ReportedPendantStore(
+        val inFlight = ReportedPendantStore(
             api = {
                 object : ReportedPendantReader {
                     override suspend fun read(): ReportedPendant? {
@@ -358,33 +364,51 @@ class ReportedPendantTest {
             pairingId = { "pairing-a" },
             prefs = prefs,
         )
-        val job = launch { inFlightStore.refreshOnce(isConnectedHere = false) }
+        val job = launch { inFlight.refreshOnce(isConnectedHere = false) }
         started.await()
-        inFlightStore.noteConnectedHere()
+        inFlight.noteLocalConnection(nowMillis = t2)
         release.complete(fromPhoneA)
         job.join()
-        assertNull(inFlightStore.state.value.report)
-        assertFalse(inFlightStore.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
-        assertNull(prefs.getString(ReportedPendantStore.KEY_ELSEWHERE_PAIRING, null))
+        assertEquals(ReportedPendant.Place.Here, inFlight.state.value.place(isConnectedHere = false, hasKnownPendant = true))
+        assertFalse(inFlight.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
 
-        // 4. Background relaunch on phone B (without pendant): stays quiet before any live read.
-        val phoneB = ReportedPendantStore(
-            api = { object : ReportedPendantReader { override suspend fun read() = fromPhoneA } },
+        // 3. Pendant later moves back to Phone A (sighting t4 > t3): B becomes elsewhere and quiet again.
+        val phoneBBack = ReportedPendantStore(
+            api = { object : ReportedPendantReader { override suspend fun read() = backOnPhoneA } },
             pairingId = { "pairing-a" },
             prefs = prefs,
         )
-        phoneB.refreshOnce(isConnectedHere = false)
-        val phoneBRelaunched = ReportedPendantStore(
+        phoneBBack.refreshOnce(isConnectedHere = false)
+        assertTrue(phoneBBack.state.value.place(isConnectedHere = false, hasKnownPendant = true) is ReportedPendant.Place.Elsewhere)
+        assertTrue(phoneBBack.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+        val phoneBQuietRelaunch = ReportedPendantStore(
             api = { null },
             pairingId = { "pairing-a" },
             prefs = prefs,
         )
-        assertTrue(phoneBRelaunched.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
-        // Pure read: asking with isConnectedHere = true does NOT mutate prefs.
-        val writesBefore = prefs.writes
-        assertFalse(phoneBRelaunched.isHeldElsewhere(isConnectedHere = true, hasKnownPendant = true))
-        assertEquals(writesBefore, prefs.writes)
-        assertEquals("pairing-a", prefs.getString(ReportedPendantStore.KEY_ELSEWHERE_PAIRING, null))
+        assertTrue(phoneBQuietRelaunch.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+
+        // 4. Phone WITHOUT the pendant stays quiet on read & relaunch, and pure reads never mutate prefs.
+        val prefsC = InMemoryPrefs()
+        val phoneC = ReportedPendantStore(
+            api = { object : ReportedPendantReader { override suspend fun read() = fromPhoneA } },
+            pairingId = { "pairing-a" },
+            prefs = prefsC,
+        )
+        phoneC.refreshOnce(isConnectedHere = false)
+        val phoneCRelaunched = ReportedPendantStore(
+            api = { null },
+            pairingId = { "pairing-a" },
+            prefs = prefsC,
+        )
+        val writesBefore = prefsC.writes
+        assertTrue(phoneCRelaunched.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = false))
+        assertFalse(phoneCRelaunched.isHeldElsewhere(isConnectedHere = true, hasKnownPendant = false))
+        assertEquals(writesBefore, prefsC.writes)
+
+        // 5. Unpair (clearPairing) clears persisted state cleanly.
+        phoneCRelaunched.clearPairing()
+        assertFalse(phoneCRelaunched.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = false))
     }
 
     private class InMemoryPrefs : android.content.SharedPreferences {
