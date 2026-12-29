@@ -47,7 +47,6 @@ private struct DesktopPage<BottomBar: View>: View {
                     bottomBar(page)
                 }
             }
-            .toolbar { PageAgentsItem(page: page) }
             .environment(\.pageID, page.id)
             .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
             .toastsUnderHeader()

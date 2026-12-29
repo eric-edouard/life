@@ -134,7 +134,6 @@ import java.io.File
  */
 @Composable
 internal fun PluginChatRoute(
-    agents: @Composable () -> Unit,
     model: PluginChatModel,
     dictationHost: DictationHost? = null,
     isPaired: Boolean,
@@ -159,7 +158,6 @@ internal fun PluginChatRoute(
     }
 
     PluginChatScreen(
-        agents = agents,
         model = model,
         dictationHost = dictationHost,
         onAttach = onAttach,
@@ -172,7 +170,6 @@ internal fun PluginChatRoute(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PluginChatScreen(
-    agents: @Composable () -> Unit = {},
     model: PluginChatModel,
     dictationHost: DictationHost? = null,
     onAttach: ((subject: String, uris: List<Uri>, from: FileIntake.From, copied: () -> Unit) -> Unit)? = null,
@@ -253,7 +250,6 @@ internal fun PluginChatScreen(
         containerColor = brand.page,
         topBar = {
             PluginChatTopBar(
-                agents = agents,
                 modelName = modelTitle,
                 modelDetail = modelDetail,
                 spokenModel = spokenModel,
@@ -455,7 +451,6 @@ internal fun PluginChatScreen(
 
 @Composable
 private fun PluginChatTopBar(
-    agents: @Composable () -> Unit,
     modelName: String,
     modelDetail: String?,
     spokenModel: String,
@@ -487,8 +482,6 @@ private fun PluginChatTopBar(
                 tint = brand.ink,
             )
         }
-
-        Box(Modifier.align(Alignment.CenterEnd)) { agents() }
 
         val pillModifier = Modifier
             .align(Alignment.Center)

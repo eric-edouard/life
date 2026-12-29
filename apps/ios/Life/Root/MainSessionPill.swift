@@ -100,6 +100,7 @@ struct MainSessionPillHost: ViewModifier {
 struct MainSessionPill: View {
     /// Closed with no agent running: less than the room it is laid out in, which it fills with a second row.
     static let height = Metrics.tapTarget - Metrics.Spacing.s
+    private static let ringsShown = 3
 
     @Binding var isExpanded: Bool
     let roomWidth: CGFloat
@@ -220,8 +221,17 @@ struct MainSessionPill: View {
                     hidesDetailAtAccessibilitySizes: true)
             }
             if let work, let label = work.label {
-                RunningAgentsRow(work: work, label: label)
-                    .appears()
+                HStack(spacing: Metrics.Spacing.xs) {
+                    HStack(spacing: Metrics.Spacing.tight) {
+                        ForEach(work.running.prefix(Self.ringsShown)) { turn in
+                            WorkRing(work: turn, diameter: .pillRow)
+                                .appears(.scale(scale: 0.4).combined(with: .opacity))
+                        }
+                    }
+                    .opacity(Metrics.Opacity.callTint)
+                    Text(label).font(.meta).foregroundStyle(Palette.muted).contentTransition(.interpolate)
+                }
+                .appears()
             }
         }
         .lineLimit(1)
@@ -445,25 +455,5 @@ struct ModelPillRow: View {
                     .layoutPriority(1)
             }
         }
-    }
-}
-
-struct RunningAgentsRow: View {
-    let work: AgentWorkNow
-    let label: String
-    var ringLimit = 3
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.xs) {
-            HStack(spacing: Metrics.Spacing.tight) {
-                ForEach(work.running.prefix(ringLimit)) { turn in
-                    WorkRing(work: turn, diameter: .pillRow)
-                        .appears(.scale(scale: 0.4).combined(with: .opacity))
-                }
-            }
-            .opacity(Metrics.Opacity.callTint)
-            Text(label).font(.meta).foregroundStyle(Palette.muted).contentTransition(.interpolate)
-        }
-        .accessibleLineLimit(1, accessibility: 1)
     }
 }
