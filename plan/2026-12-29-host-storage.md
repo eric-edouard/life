@@ -34,7 +34,7 @@ Exercise the real deletion preview, confirmation and matter reader on B. Verify 
 
 ## First batch evidence
 
-On a synthetic Mac fixture, real restic backup, restore and backup on the recovered install passed. Five warm runs with a simulated partial snapshot had a 22 ms median both before and after cleanup. The repeat stage received the prior 70 manifest entries. These small fixtures cannot predict full archive latency. Failure, lock, substitution and targeted Move tests passed locally. The fresh reader saw the older matter again. The occupied host retained its newer deletion. No history overlay. Windows verification pending.
+On a synthetic Mac fixture, real restic backup, restore and backup on the recovered install passed. Five warm runs with a simulated partial snapshot had a 22 ms median both before and after cleanup. The repeat stage received the prior 70 manifest entries. These small fixtures cannot predict full archive latency. Failure, lock, substitution and targeted Move tests passed locally. The fresh reader saw the older matter again. The occupied host retained its newer deletion. No history overlay. Hosted Windows verification passed for staging and historical restore in #6608.
 
 ## Host inventory and recovery boundaries
 
@@ -57,3 +57,12 @@ Sunday retention selects complete daily snapshots separately per component, keep
 ### Private writes
 
 Reserve each sibling exclusively, close before publication, and preserve the original error even if cleanup fails. A failed link accepts only a valid regular-file winner. An interrupted process or a failed unlink may leave plaintext. This does not address concurrent repair of already malformed keys or malicious same-account swaps. No format changes. Reverting the code does not require restoring or converting files.
+
+### Move recovery key rollback
+
+Move preserves secrets during the data swap. A failed lease write or unpark used to leave the incoming key with
+the old data. Keep the prior file bytes in memory across those steps, refuse links and non-files, and roll back
+the key before the data swap on failure. Exercise fresh and parked hosts, failed key rollback and retry with synthetic
+fixtures. A failed unpark can leave the cloud lease on this computer. A crash or persistent write failure can prevent
+local recovery. This assumes quiescent writers and does not defend against a same-user path swap. No stored format
+change. Revert the code for rollback. Signed upgrades, reboot and OS-bound credential portability remain unverified.

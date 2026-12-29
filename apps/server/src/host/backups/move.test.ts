@@ -1,13 +1,15 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import {
   chmodSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +17,7 @@ import { dirname, join } from "node:path";
 
 import { releasePath, takeOwned } from "../../core/lock";
 import { MACHINE_DIR } from "../../core/platform";
+import * as secret from "../../core/secret";
 import { OWNER_WRITES } from "../../core/write-allowlists";
 import { nightly } from "../night/nightly";
 import {
@@ -44,6 +47,7 @@ import {
   isMovePreparing,
   isMoveRestoring,
   leasePathOf,
+  parkedStatePath,
   readActiveHostLease,
   readOrCreateHostId,
   writeActiveHostLease,
@@ -554,6 +558,144 @@ describe("recordings that wait in the holding store", () => {
     writeFileSync(join(support, "holding", "notes.txt"), "x");
     await prepareOver(support, true).prepared;
     expect(readdirSync(join(support, "holding"))).toEqual(["notes.txt"]);
+  });
+});
+
+describe("Move recovery key rollback", () => {
+  function fixture(previous?: Buffer) {
+    const folder = makeTemp();
+    const repo = repositoryPathOf(folder);
+    mkdirSync(repo, { recursive: true });
+    const lifeExportDir = makeTemp();
+    makeFakeLifeExport(lifeExportDir);
+    const { fakeExec } = makeFakeResticExec({
+      lifeExportDir,
+      validKey: "incoming",
+    });
+    const machineDir = makeTemp();
+    const install = {
+      archive: makeTemp(),
+      data: makeTemp(),
+      state: makeTemp(),
+    };
+    const key = join(install.state, "backup.key");
+    const marker = join(install.data, "marker.txt");
+    if (previous !== undefined) {
+      writeFileSync(key, previous);
+      writeFileSync(marker, "prior");
+      writeParkedState(
+        {
+          hostId: readOrCreateHostId(machineDir),
+          parkedAt: "2026-12-25T16:00:00.000Z",
+          repository: repo,
+          version: 1,
+        },
+        machineDir
+      );
+    }
+    const run = () =>
+      restoreFromMove(
+        { folder, key: "incoming" },
+        {
+          exec: fakeExec,
+          install,
+          machineDir,
+          isSetUp: () => previous !== undefined,
+          resticBin: "restic",
+          restore: () => {
+            mkdirSync(install.data, { recursive: true });
+            writeFileSync(marker, "restored");
+            return Promise.resolve({
+              files: 1,
+              kept: null,
+              leftOut: EMPTY_LEFT_OUT,
+              notRestored: null,
+            });
+          },
+        }
+      );
+    return { key, repo, marker, machineDir, run };
+  }
+
+  test("lease refusal restores prior bytes or absence and permits retry", async () => {
+    for (const previous of [
+      undefined,
+      Buffer.alloc(0),
+      Buffer.from([255, 32, 13, 10]),
+    ]) {
+      const { key, repo, marker, machineDir, run } = fixture(previous);
+      const lease = leasePathOf(repo);
+      mkdirSync(lease);
+      await expect(run()).rejects.toThrow();
+      expect(isMoveRestoring(machineDir)).toBe(false);
+      expect(existsSync(key) ? readFileSync(key) : undefined).toEqual(previous);
+      expect(
+        existsSync(marker) ? readFileSync(marker, "utf8") : undefined
+      ).toBe(previous === undefined ? undefined : "prior");
+      expect(isMoveParked(machineDir)).toBe(previous !== undefined);
+      rmSync(lease, { recursive: true });
+      await run();
+      expect(readFileSync(key, "utf8")).toBe("incoming");
+      expect(readFileSync(marker, "utf8")).toBe("restored");
+    }
+  });
+
+  test("failed unpark restores the local key even after the host claimed the lease", async () => {
+    const { key, repo, machineDir, marker, run } = fixture(
+      Buffer.from("prior-key")
+    );
+    const parked = parkedStatePath(machineDir);
+    rmSync(parked);
+    mkdirSync(parked);
+    await expect(run()).rejects.toThrow();
+    expect(readActiveHostLease(repo)?.state).toBe("active");
+    expect(readFileSync(key, "utf8")).toBe("prior-key");
+    expect(readFileSync(marker, "utf8")).toBe("prior");
+    expect(isMoveRestoring(machineDir)).toBe(false);
+  });
+
+  test("refuses a directory, link or dangling link without touching its target", async () => {
+    const { key, marker, run } = fixture();
+    mkdirSync(key);
+    await expect(run()).rejects.toThrow("regular file");
+    rmSync(key, { recursive: true });
+    const target = makeTemp();
+    const sentinel = join(target, "sentinel");
+    writeFileSync(sentinel, "untouched");
+    symlinkSync(target, key, "junction");
+    await expect(run()).rejects.toThrow("regular file");
+    expect(readFileSync(sentinel, "utf8")).toBe("untouched");
+    rmSync(target, { recursive: true });
+    await expect(run()).rejects.toThrow("regular file");
+    expect(lstatSync(key).isSymbolicLink()).toBe(true);
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  test("a key rollback error preserves the lease failure and still rolls back data", async () => {
+    const { key, repo, marker, machineDir, run } = fixture(
+      Buffer.from("prior-key")
+    );
+    mkdirSync(leasePathOf(repo));
+    const write = secret.writePrivate;
+    const failure = new Error("rollback blocked");
+    const spy = spyOn(secret, "writePrivate").mockImplementation(
+      (path, value) => {
+        if (path === key && typeof value !== "string") throw failure;
+        write(path, value);
+      }
+    );
+    try {
+      const error = await run().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(AggregateError);
+      if (!(error instanceof AggregateError)) throw error;
+      expect(error.errors).toEqual([expect.any(Error), failure]);
+      expect(error.message).not.toContain("prior-key");
+      expect(error.message).not.toContain("incoming");
+      expect(readFileSync(marker, "utf8")).toBe("prior");
+      expect(isMoveRestoring(machineDir)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 import {
-  existsSync,
+  lstatSync,
+  unlinkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -82,6 +83,24 @@ function rewriteBackupSettingForTarget(
   );
 }
 
+function backupKeyPath(stateDir: string) {
+  return join(
+    stateDir,
+    pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key"
+  );
+}
+
+function readLocalKey(path: string) {
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file) return undefined;
+  if (!file.isFile())
+    throw new MoveError(
+      "invalid_key",
+      "The backup key must be a regular file."
+    );
+  return readFileSync(path);
+}
+
 function resolveRestoreKey(
   explicitKey: string | undefined,
   stateDir: string
@@ -93,15 +112,7 @@ function resolveRestoreKey(
   if (envKey !== undefined && envKey.length > 0) {
     return envKey;
   }
-  const keyRel = pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key";
-  const localKeyPath = join(stateDir, keyRel);
-  if (existsSync(localKeyPath)) {
-    const kept = readFileSync(localKeyPath, "utf8").trim();
-    if (kept.length > 0) {
-      return kept;
-    }
-  }
-  return undefined;
+  return readLocalKey(backupKeyPath(stateDir))?.toString("utf8").trim();
 }
 
 async function unpackSnapshotToRoot(
@@ -226,24 +237,54 @@ function commitRestoredHost(args: {
   voiceSnapId: string | undefined;
 }): string {
   rewriteBackupSettingForTarget(args.install.state, args.repository);
-  const keyRel = pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key";
-  writePrivate(join(args.install.state, keyRel), args.key);
-
-  const restoredAt = clock().toISOString();
-  // Claim active-host.json BEFORE clearing local parked state so a cloud write failure never unparks without the lease.
-  writeActiveHostLease(args.repository, {
-    hostId: args.hostId,
-    lifeSnapshotId: args.lifeSnapId,
-    platform: args.platform,
-    state: "active",
-    updatedAt: restoredAt,
-    version: 1,
-    ...(args.voiceSnapId !== undefined
-      ? { voiceSnapshotId: args.voiceSnapId }
-      : {}),
-  });
-  clearParkedState(args.machineDir);
-  return restoredAt;
+  const path = backupKeyPath(args.install.state);
+  const previous = readLocalKey(path);
+  // The outer swap preserves secrets, so it cannot undo this replacement.
+  writePrivate(path, args.key);
+  try {
+    const restoredAt = clock().toISOString();
+    // Claim active-host.json BEFORE clearing local parked state so a cloud write failure never unparks without the lease.
+    writeActiveHostLease(args.repository, {
+      hostId: args.hostId,
+      lifeSnapshotId: args.lifeSnapId,
+      platform: args.platform,
+      state: "active",
+      updatedAt: restoredAt,
+      version: 1,
+      ...(args.voiceSnapId !== undefined
+        ? { voiceSnapshotId: args.voiceSnapId }
+        : {}),
+    });
+    clearParkedState(args.machineDir);
+    return restoredAt;
+  } catch (error) {
+    try {
+      whileBusy(() => {
+        if (previous !== undefined) {
+          writePrivate(path, previous);
+          return;
+        }
+        try {
+          unlinkSync(path);
+        } catch (cause) {
+          if (
+            cause instanceof Error &&
+            "code" in cause &&
+            cause.code === "ENOENT"
+          )
+            return;
+          throw cause;
+        }
+      });
+    } catch (rollback) {
+      throw new AggregateError(
+        [error, rollback],
+        "Move failed and the previous backup key could not be restored.",
+        { cause: rollback }
+      );
+    }
+    throw error;
+  }
 }
 
 async function startVoiceBestEffort(
