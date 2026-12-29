@@ -1,4 +1,4 @@
-# The side chat uses Life's own composer and thread parts [IMPLEMENTING]
+# The side chat uses Life's own composer and thread parts [DONE]
 
 Created: 2026-12-29
 Updated: 2026-12-29
@@ -103,7 +103,13 @@ Round 2 (29 Dec 2026): reshape, everything else holds. Taken: the larger body ca
 ## Milestones
 
 - [x] Independent plan review · C01
-- [ ] Server: files, steps, names, delete · C02
-- [ ] iPhone and Mac on the shared composer · C03
-- [ ] Android on the shared composer · C04
-- [ ] Independent review, screens checked, landed · C05
+- [x] Server: files, steps, names, delete · C02
+- [x] iPhone and Mac on the shared composer · C03
+- [x] Android on the shared composer · C04
+- [x] Independent review, screens checked, landed · C05
+
+## Outcome
+
+Landed 29 Dec 2026: server #6503, Android #6502, iPhone and Mac #6508. The top pill also shows what is left with the plugin's host, asked the same day: server #6526, Android #6538, iPhone and Mac #6549.
+
+Not shown yet: the Mac window, a real file sent through a live side chat, a PDF on Windows, a live lookup and a live Delete. These are looked at on the owner's computer after the release.
