@@ -214,7 +214,7 @@ const coordinatorBriefOf = (
           `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Check it for other failures while you work and repair them in this same batch, but do not wait on slow remaining jobs once all known failures are fixed: report repaired so the next round starts and cancels the doomed run." : ""}`,
         ]),
     `Goal: every failure of this batch fixed, fast and cheap. The formatters already ran and landed what they could. Reproduce each failure on the batch's pinned snapshot ${state.pinned ?? state.candidate} (focused tests and gates, never the full suite), not on current main: main keeps moving and its newer breakage is not this batch's. How you triage, group, and order the work is yours.`,
-    'The recheck is that snapshot plus only this batch\'s fixes, each picked onto it in main\'s order. So land each fix on main as a self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. The batch stays frozen on the pinned snapshot: a fix that cannot be picked fails back into repair with pick-conflict.md naming the rejected commit and cause id(s) instead of importing newer main. To supersede a rejected commit, report the complete remaining fix list under the same cause id(s) so unrelated successful fixes stay intact. When a main commit already fixes a pinned file alongside unrelated post-batch files, include `"paths":["<repo-relative file>"]` on that cause so only those files are picked; when it also bundles unrelated post-batch edits inside the same text file, include `"hunks":{"<repo-relative file>":[<1-indexed --unified=0 hunk numbers>]}`.',
+    'The recheck is that snapshot plus only this batch\'s fixes, each picked onto it in main\'s order. So land each fix on main as a self-contained commit that also applies to the pinned snapshot: it must not rely on a helper or change main gained after it. The batch stays frozen on the pinned snapshot: a fix that cannot be picked fails back into repair with pick-conflict.md naming the rejected commit and cause id(s) instead of importing newer main. Unscoped follow-up fixes reported under an existing fixed cause id keep its earlier landed commits automatically; after a pick conflict (status: "unfixed") or with paths/hunks scoping, report the complete remaining fix list under the same cause id(s) so unrelated successful fixes stay intact. When a main commit already fixes a pinned file alongside unrelated post-batch files, include `"paths":["<repo-relative file>"]` on that cause so only those files are picked; when it also bundles unrelated post-batch edits inside the same text file, include `"hunks":{"<repo-relative file>":[<1-indexed --unified=0 hunk numbers>]}`.',
     `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${PROMOTION_GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
     `Limits: at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. No two workers edit the same file at once (a scope map of cause → owned files is the easy way; a shared baseline or fixture has one owner).`,
     "Before starting a worker on a cause, check main and open PRs (gh pr list --search) for a fix already landed or in flight, and reuse it. A cause you can fix in a line or two, fix yourself (still its own PR); workers are for the rest.",
@@ -725,7 +725,32 @@ const REPORTED_CAUSES = z.array(
     }, "paths and hunks must be disjoint on the same cause")
 );
 
-/** Merges a round's reported causes: a cause reported again after being fixed recurred, so that fix failed. */
+const mergeLanded = (
+  prior: string[] | undefined,
+  reported: string[] | undefined
+): string[] | undefined => {
+  if (prior === undefined || prior.length === 0) {
+    return reported;
+  }
+  if (reported === undefined || reported.length === 0) {
+    return prior;
+  }
+  const merged = [...prior];
+  for (const sha of reported) {
+    if (
+      !merged.some((existing: string): boolean => shaMatches(existing, sha))
+    ) {
+      merged.push(sha);
+    }
+  }
+  return merged;
+};
+
+/**
+ * Merges a round's reported causes: a cause reported again after being fixed recurred, so that fix failed.
+ * Unscoped follow-up fixes under an existing fixed cause keep prior landed commits; pick-conflict replacements
+ * (`prior.status === "unfixed"`) and scoped (`paths`/`hunks`) reports replace `landed`.
+ */
 const mergeCauses = (
   known: RepairCause[],
   reported: z.infer<typeof REPORTED_CAUSES>
@@ -738,10 +763,21 @@ const mergeCauses = (
       (prior?.failed ?? 0) +
       (prior?.status === "fixed" ? 1 : 0) +
       (cause.status === "unfixed" ? 1 : 0);
+    const shouldPreserveLanded =
+      prior?.status === "fixed" &&
+      cause.status === "fixed" &&
+      prior.paths === undefined &&
+      prior.hunks === undefined &&
+      cause.paths === undefined &&
+      cause.hunks === undefined;
+    const landed = shouldPreserveLanded
+      ? mergeLanded(prior.landed, cause.landed)
+      : cause.landed;
     const next: RepairCause = {
       ...cause,
       attempts: (prior?.attempts ?? 0) + 1,
       failed,
+      ...(landed === undefined ? {} : { landed }),
     };
     if (at === -1) {
       causes.push(next);
