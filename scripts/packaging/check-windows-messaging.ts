@@ -378,6 +378,10 @@ for (const [i, network] of names.filter((n) => n !== FIRST).entries()) {
         (n) => n.name === network && "appKeys" in n
       );
       try {
+        // PowerShell starts slowly on a runner: adding before it has seen the standing runner can miss every one.
+        await until("the watcher to see the runner", MIN, () =>
+          Promise.resolve(existsSync(seen))
+        );
         const done = await lifeOk(["bridge", "add", network], 3 * MIN);
         must(
           !wantsKeys ||
