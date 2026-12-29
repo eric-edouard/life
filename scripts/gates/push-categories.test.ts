@@ -133,11 +133,10 @@ describe("local press notification", (): void => {
       notifier.indexOf("func receivedPress("),
       notifier.indexOf("private func add(")
     );
-    expect(receipt).toContain("PhoneCopy.IncidentNotification.pressTitle");
-    expect(receipt).toContain("PhoneCopy.IncidentNotification.pressReceived");
+    expect(receipt).toContain("content.title = PressCopy.pressed");
     expect(
-      read("apps/ios/LifeUI/PhoneCopy+IncidentNotifications.swift")
-    ).toContain('let pressReceived = "On it"');
+      read("apps/ios/Kit/Sources/LifeThreadState/Thread/Press/PressEntry.swift")
+    ).toContain('let pressed = "Pendant button pressed"');
     expect(receipt).toContain(
       'await add(UNNotificationRequest(identifier: "pendantPress", content: content, trigger: nil))'
     );
