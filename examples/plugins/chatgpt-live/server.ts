@@ -358,9 +358,11 @@ export class ChatGPTLiveSession {
 
   private connectSocket(): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(this.wsUrl(), {
-        headers: { Authorization: `Bearer ${this.apiKey}` },
-      });
+      const ws = new WebSocket(
+        this.wsUrl(),
+        // @ts-expect-error Bun WebSocket accepts `{ headers }` as second arg (DOM lib only types protocols).
+        { headers: { Authorization: `Bearer ${this.apiKey}` } }
+      );
       ws.binaryType = "arraybuffer";
       let setupDone = false;
       let sentUpdate = false;
