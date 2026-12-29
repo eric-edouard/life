@@ -1,12 +1,12 @@
 import XCTest
 
-/// Regression case `unsent-ask-let-go`: words written with Life out of reach wait under "Waiting for a connection", and
+/// Regression case `unsent-ask-let-go`: words written offline wait under "Waiting for a connection", and
 /// "Don’t send" lets them go: gone from the thread, and never asked once Life is back.
 @MainActor internal final class WT1UnsentAskTests: FlowTest {
     private static let words = "Remind me to take the car to the pool"
 
     internal func testDontSend() {
-        writeWithLifeOutOfReach(appearance: "Light")
+        writeOffline(appearance: "Light")
         app.buttons["Don’t send"].tap()
         vanishes(text(Self.words), "the words he let go")
         step(2)
@@ -16,13 +16,13 @@ import XCTest
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "ask_life" })
     }
 
-    internal func testWaitingInTheDark() { writeWithLifeOutOfReach(appearance: "Dark") }
+    internal func testWaitingInTheDark() { writeOffline(appearance: "Dark") }
 
-    private func writeWithLifeOutOfReach(appearance: String) {
-        launch("O3", extraArguments: ["-appearance", appearance])
+    private func writeOffline(appearance: String) {
+        launch("WT1", extraArguments: ["-appearance", appearance])
         appears(field, "the thread")
         step(1)
-        appears(element(AID.noticeOutOfReach), "Your computer isn't answering")
+        appears(element(AID.noticeOutOfReach), "You're offline")
         askLife(Self.words)
         appears(text("Waiting for a connection"), "his words wait")
         appears(app.buttons["Don’t send"], "Don’t send")
