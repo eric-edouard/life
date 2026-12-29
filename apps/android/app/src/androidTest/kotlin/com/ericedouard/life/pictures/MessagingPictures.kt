@@ -109,6 +109,15 @@ class MessagingPictures : Pictures() {
         see("And there is no bus back")
     }
 
+    @Test fun addressInAMessage() = picture(
+        "chat-address", "A chat with an address", "A street address and a phone number are underlined in his bubble and in hers, the rest of the words are not.",
+        Light, Dark, life = { withChats(PAGE to MadeUpChats.withAddress) },
+    ) {
+        tap("Messaging")
+        tapRow("Marta Lindqvist")
+        see("Rua das Flores 12")
+    }
+
     @Test fun mergedChat() = picture(
         "chat-person", "One person's chats as one", "WhatsApp and Telegram read as one, with a mark where it changes network.",
         life = { withChats(PAGE to MadeUpChats.inesOnTwo) },
@@ -229,6 +238,14 @@ private object MadeUpChats {
         network = "imessage", isStart = true, mine = 7,
     )
 
+    val withAddress = page(
+        "Marta Lindqvist",
+        message("Where should I come on Friday?", "2026-12-17T08:30"),
+        message("Rua das Flores 12, Porto, second door. Ring twice", "2026-12-17T08:31", from = null, delivery = "read") { addresses("Rua das Flores 12, Porto") },
+        message("Our workshop is at 12 rue des Tilleuls, 69002 Lyon. Or call +33 6 12 34 56 78 before 9", "2026-12-17T08:33") { addresses("12 rue des Tilleuls, 69002 Lyon") },
+        network = "imessage", isStart = true, mine = 3,
+    )
+
     val withHidden = page(
         "Marta Lindqvist",
         message("Monday or Tuesday?", "2026-12-17T08:30"),
@@ -319,6 +336,8 @@ private object MadeUpChats {
             more()
         }
     }
+
+    private fun JsonObjectBuilder.addresses(vararg written: String) = putJsonArray("addresses") { written.forEach { add(JsonPrimitive(it)) } }
 
     private fun JsonObjectBuilder.reaction(key: String, from: String) = putJsonArray("reactions") {
         addJsonObject {

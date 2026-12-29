@@ -18,6 +18,10 @@ extension EnvironmentValues {
 
     /// Whether an app taking `url` is on the phone (or `isEveryAppInstalled`).
     @MainActor internal func isAppInstalled(_ url: URL, isEveryAppInstalled: Bool) -> Bool {
-        isEveryAppInstalled || (UIApplication.shared as any InstalledAppProbe).canOpenURL(url)
+        #if DEBUG
+            // `-e2eEveryApp YES`: a simulator holds no other company's app.
+            if UserDefaults.standard.bool(forKey: "e2eEveryApp") { return true }
+        #endif
+        return isEveryAppInstalled || (UIApplication.shared as any InstalledAppProbe).canOpenURL(url)
     }
 #endif

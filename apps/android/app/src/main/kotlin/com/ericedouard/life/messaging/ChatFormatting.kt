@@ -689,6 +689,7 @@ internal fun ChatFormattedText(
     mentionColour: Color,
     mentions: List<ChatMessage.Mention> = emptyList(),
     showLinkDestinations: Boolean = false,
+    addresses: List<String> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val open by rememberUpdatedState(LocalOpenLink.current)
@@ -713,7 +714,7 @@ internal fun ChatFormattedText(
         }
     }
     if (!hasVisualBlocks) {
-        val annotated = remember(text, supported, syntax, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+        val annotated = remember(text, supported, syntax, linkColour, mentionColour, mentions, showLinkDestinations, addresses, brand.muted, ink) {
             buildFormattedAnnotatedStringCached(
                 text = text,
                 supported = supported,
@@ -726,7 +727,7 @@ internal fun ChatFormattedText(
                 showLinkDestinations = showLinkDestinations,
                 openLink = openLink,
                 preParsedBlocks = blocks.takeIf { it.isNotEmpty() },
-            )
+            ).withWrittenLinks(addresses, linkColour, openLink)
         }
         BasicText(annotated, modifier = modifier, style = style)
         return
@@ -735,15 +736,17 @@ internal fun ChatFormattedText(
         blocks.forEach { block ->
             when (block) {
                 is ChatFormatting.BlockNode.Paragraph -> {
-                    val annotated = remember(block, supported, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+                    val annotated = remember(block, supported, linkColour, mentionColour, mentions, showLinkDestinations, addresses, brand.muted, ink) {
                         renderLinesAnnotated(block.lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, openLink)
+                            .withWrittenLinks(addresses, linkColour, openLink)
                     }
                     BasicText(annotated, style = style)
                 }
                 is ChatFormatting.BlockNode.Heading -> {
                     val lines = listOf(if ("headers" in supported || "bold" in supported) listOf(ChatFormatting.InlineNode.Bold(block.children)) else block.children)
-                    val annotated = remember(lines, supported, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+                    val annotated = remember(lines, supported, linkColour, mentionColour, mentions, showLinkDestinations, addresses, brand.muted, ink) {
                         renderLinesAnnotated(lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, openLink)
+                            .withWrittenLinks(addresses, linkColour, openLink)
                     }
                     BasicText(annotated, style = style)
                 }
@@ -762,8 +765,9 @@ internal fun ChatFormattedText(
                     }
                 }
                 is ChatFormatting.BlockNode.Blockquote -> {
-                    val annotated = remember(block, supported, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+                    val annotated = remember(block, supported, linkColour, mentionColour, mentions, showLinkDestinations, addresses, brand.muted, ink) {
                         renderLinesAnnotated(block.lines, supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, openLink)
+                            .withWrittenLinks(addresses, linkColour, openLink)
                     }
                     val barColor = ink.copy(alpha = 0.35f)
                     Box(
@@ -783,8 +787,9 @@ internal fun ChatFormattedText(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         block.items.forEachIndexed { idx, item ->
                             val prefix = if (block.ordered) "${if (item.marker > 0) item.marker else block.start + idx}." else if (isRich) "•" else "-"
-                            val annotated = remember(item, supported, linkColour, mentionColour, mentions, showLinkDestinations, brand.muted, ink) {
+                            val annotated = remember(item, supported, linkColour, mentionColour, mentions, showLinkDestinations, addresses, brand.muted, ink) {
                                 renderLinesAnnotated(listOf(item.children), supported, linkColour, mentionColour, brand.muted, ink, mentions, showLinkDestinations, openLink)
+                                    .withWrittenLinks(addresses, linkColour, openLink)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 BasicText(prefix, style = style.copy(color = ink.copy(alpha = 0.7f)))

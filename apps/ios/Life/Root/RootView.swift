@@ -54,12 +54,15 @@ struct RootView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(\.library) private var library
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// What is open over the thread: only `OutsideThread`'s cases.
     @State private var door = OutsideThreadDoor()
     @Namespace private var pageZoom
     @State private var links = RootLinks()
+    /// The address tapped in a chat, while he picks its maps app.
+    @State private var addressToOpen: String?
     /// A password field on a page has focus (`SecretFieldFocused`): no Ask Life field.
     @State private var isTypingSecret = false
     @State private var text = ""
@@ -520,6 +523,10 @@ struct RootView: View {
                     openAppURL(url, isInApp: true)
                     return .handled
                 }
+                if let address = MapsApp.address(in: url) {
+                    openInMaps(address)
+                    return .handled
+                }
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
                 let activeAskRef: String? =
                     if case .ask(let presentation) = door.topField { cards.openedAsk(for: presentation.id) } else {
@@ -532,8 +539,26 @@ struct RootView: View {
                 return .handled
             }
         )
+        .mapsMenu($addressToOpen, opens: mapsApps, open: openInMaps)
         .font(.body15)
         .tint(Palette.fg)
+    }
+
+    private var mapsApps: [MapsApp] {
+        MapsApp.offered { app in
+            app.probe.map { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) } ?? false
+        }
+    }
+
+    /// An address tapped in a chat: at once in the one maps app here, else he picks.
+    private func openInMaps(_ address: String) {
+        let apps = mapsApps
+        if apps.count == 1, let only = apps.first { openInMaps(only, address) } else { addressToOpen = address }
+    }
+
+    private func openInMaps(_ app: MapsApp, _ address: String) {
+        guard let url = app.url(for: .init(address: "", name: address)) else { return }
+        UIApplication.shared.open(url)
     }
 
     /// Routes system `TabView` taps (e.g. Duo vertical rail) through the same tab-switch and root-pop behavior as

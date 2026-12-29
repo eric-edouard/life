@@ -299,7 +299,11 @@ extension CatalogView {
                     TextBubble(
                         text: "Are we still on for Sunday?", look: whatsapp, isLastOfRun: false)
                     TextBubble(
-                        text: "The route is on example.com/routes/north-face", look: whatsapp)
+                        text: "The route is on example.com/routes/north-face", look: whatsapp, isFirstOfRun: false,
+                        isLastOfRun: false)
+                    TextBubble(
+                        text: "Meet at 12 rue des Tilleuls, 69002 Lyon, or call +33 6 12 34 56 78", look: whatsapp,
+                        isFirstOfRun: false, addresses: ["12 rue des Tilleuls, 69002 Lyon"])
                     MessageCaption(openVersions: {}, isMine: false)
                 }
                 VStack(spacing: Metrics.Spacing.optical) {

@@ -1067,3 +1067,28 @@ test("read_chat_notification: phone/Mac reads compact rich context by pushId or 
     afterHide.messages.some((m) => m.text.includes("Hidden secret text"))
   ).toBe(false);
 });
+
+test("read_messaging_chat_page names the street addresses in a message, as written, none in a message without", async () => {
+  wa.add(BEN, {
+    at: "2026-12-09T11:00:00.000Z",
+    fromMe: false,
+    id: id("address"),
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "On se retrouve au 12 rue des Tilleuls\n69002 Lyon ? Sinon 3 rue Bleue",
+  });
+  const page = await readMessagingChatPage();
+  expectWire("read_messaging_chat_page_addresses", steadyTokens(page));
+  const shown = z
+    .object({
+      messages: z.array(
+        z.object({ addresses: z.array(z.string()).optional(), id: z.string() })
+      ),
+    })
+    .parse(page).messages;
+  expect(shown.flatMap((m) => m.addresses ?? [])).toEqual([
+    "12 rue des Tilleuls\n69002 Lyon",
+    "3 rue Bleue",
+  ]);
+  expect(shown.filter((m) => m.addresses)).toHaveLength(1);
+});

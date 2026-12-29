@@ -78,6 +78,11 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(around.messages.map { $0.id.id.split(separator: "/").last } == ["4", "3", "2"])
 }
 
+@Test func aMessageNamesTheAddressesInItsWords() throws {
+    let messages = try read(ChatPage.self, "read_messaging_chat_page_addresses").messages
+    #expect(messages.compactMap(\.addresses) == [["12 rue des Tilleuls\n69002 Lyon", "3 rue Bleue"]])
+}
+
 @Test func aChatPageHoldsEveryKindOfMessage() throws {
     let page = try read(ChatPage.self, "read_messaging_chat_page_kinds")
     func message(_ n: String) throws -> ChatMessage {

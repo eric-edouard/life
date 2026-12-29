@@ -518,7 +518,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   he is at the newest drops into place as the chat slides up; scrolled up, nothing moves and one glass pill says
   what waits: "2 new messages", "❤️ to your message" for a reaction out of view, or "Draft ready", and past a screen with
   nothing new it is an arrow down. A reaction to a message he is looking at pops onto it with a light tap; the chat's
-  row says "Reacted ❤️ to your message" until something newer comes. A message in another language carries its
+  row says "Reacted ❤️ to your message" until something newer comes. A street address or a phone number in a
+  message is underlined: a tap opens the address in his maps app (he picks when the phone has several) or offers the call. A message in another language carries its
   translation inside its bubble, in its own inset, made on his computer as the message arrives; one still being made holds
   its room ("Translating…"). A voice message is its words, lit as they are heard; a tap on one
   plays from it. A photo or video with no words is the picture alone, never its file's name; what Life can't show says

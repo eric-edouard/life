@@ -881,4 +881,17 @@ extension View {
             Button(PhoneCopy.cancel) { /* the system closes it */  }
         }
     }
+
+    /// Which maps app opens an address tapped in a chat: the system's own menu.
+    func mapsMenu(_ address: Binding<String?>, opens: [MapsApp], open: @escaping (MapsApp, String) -> Void) -> some View
+    {
+        confirmationDialog(
+            address.wrappedValue ?? "",
+            isPresented: Binding(get: { address.wrappedValue != nil }, set: { if !$0 { address.wrappedValue = nil } }),
+            titleVisibility: .visible, presenting: address.wrappedValue
+        ) { address in
+            ForEach(opens, id: \.self) { app in Button("Open in \(app.name)") { open(app, address) } }
+            Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
+        }
+    }
 }

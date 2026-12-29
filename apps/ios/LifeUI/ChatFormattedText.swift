@@ -19,6 +19,8 @@ public struct ChatFormattedText: View, Equatable {
     public var mentions: [RequestForOwner.Draft.Mention] = []
     public var mentionColour: Color = Palette.ai
     public var showLinkDestinations: Bool = false
+    /// The street addresses Life found in `text`, beside those the system's detector reads.
+    public var addresses: [String] = []
 
     public init(
         text: String,
@@ -28,8 +30,10 @@ public struct ChatFormattedText: View, Equatable {
         ink: Color,
         mentions: [RequestForOwner.Draft.Mention] = [],
         mentionColour: Color = Palette.ai,
-        showLinkDestinations: Bool = false
+        showLinkDestinations: Bool = false,
+        addresses: [String] = []
     ) {
+        self.addresses = addresses
         self.text = text
         self.formatting = formatting
         self.channel = channel
@@ -48,7 +52,8 @@ public struct ChatFormattedText: View, Equatable {
             linkColour: linkColour,
             mentions: mentions,
             mentionColour: mentionColour,
-            showLinkDestinations: showLinkDestinations
+            showLinkDestinations: showLinkDestinations,
+            addresses: addresses
         )
         Group {
             switch plan {
@@ -133,8 +138,6 @@ public struct ChatFormattedText: View, Equatable {
         init(_ value: AttributedString) { self.value = value }
     }
 
-    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-
     private static let planCache: NSCache<NSString, CachedPlan> = {
         let cache = NSCache<NSString, CachedPlan>()
         cache.countLimit = 600
@@ -154,7 +157,8 @@ public struct ChatFormattedText: View, Equatable {
         linkColour: Color,
         mentions: [RequestForOwner.Draft.Mention],
         mentionColour: Color,
-        showLinkDestinations: Bool
+        showLinkDestinations: Bool,
+        addresses: [String] = []
     ) -> NSString {
         let syntax = ChatFormatting.syntax(forChannel: channel)
         let fmtKey = formatting?.joined(separator: ",") ?? ""
@@ -163,7 +167,7 @@ public struct ChatFormattedText: View, Equatable {
             ? ""
             : "\(mentions.map(\.name).joined(separator: "\u{1F}"))|\(mentionColour)"
         return
-            "\(syntax.rawValue)|\(fmtKey)|\(showLinkDestinations ? "1" : "0")|\(linkColour)|\(mentionKey)|\(text)"
+            "\(syntax.rawValue)|\(fmtKey)|\(showLinkDestinations ? "1" : "0")|\(linkColour)|\(mentionKey)|\(addresses.joined(separator: "\u{1F}"))|\(text)"
             as NSString
     }
 
@@ -174,12 +178,13 @@ public struct ChatFormattedText: View, Equatable {
         linkColour: Color,
         mentions: [RequestForOwner.Draft.Mention],
         mentionColour: Color,
-        showLinkDestinations: Bool
+        showLinkDestinations: Bool,
+        addresses: [String]
     ) -> RenderPlan {
         let key = cacheKey(
             text: text, formatting: formatting, channel: channel, linkColour: linkColour,
             mentions: mentions, mentionColour: mentionColour,
-            showLinkDestinations: showLinkDestinations
+            showLinkDestinations: showLinkDestinations, addresses: addresses
         )
         if let cached = planCache.object(forKey: key) {
             return cached.value
@@ -193,7 +198,7 @@ public struct ChatFormattedText: View, Equatable {
                         text, formatting: nil, channel: channel, mentions: mentions,
                         showLinkDestinations: showLinkDestinations
                     ),
-                    linkColour: linkColour, mentionColour: mentionColour
+                    linkColour: linkColour, mentionColour: mentionColour, addresses: addresses
                 )
             )
         } else {
@@ -216,7 +221,9 @@ public struct ChatFormattedText: View, Equatable {
                     text, formatting: formatting, channel: channel, mentions: mentions,
                     showLinkDestinations: showLinkDestinations
                 )
-                plan = .single(attributedFromRuns(runs, linkColour: linkColour, mentionColour: mentionColour))
+                plan = .single(
+                    attributedFromRuns(runs, linkColour: linkColour, mentionColour: mentionColour, addresses: addresses)
+                )
             } else {
                 let rendered: [RenderedBlock] = blocks.compactMap { block in
                     switch block {
@@ -227,7 +234,7 @@ public struct ChatFormattedText: View, Equatable {
                                     lines: lines, supported: supported, mentions: mentions,
                                     showLinkDestinations: showLinkDestinations
                                 ),
-                                linkColour: linkColour, mentionColour: mentionColour
+                                linkColour: linkColour, mentionColour: mentionColour, addresses: addresses
                             ))
                     case .heading(_, let children):
                         let wrapped: [ChatFormatting.InlineNode] =
@@ -239,7 +246,7 @@ public struct ChatFormattedText: View, Equatable {
                                     lines: [wrapped], supported: supported, mentions: mentions,
                                     showLinkDestinations: showLinkDestinations
                                 ),
-                                linkColour: linkColour, mentionColour: mentionColour
+                                linkColour: linkColour, mentionColour: mentionColour, addresses: addresses
                             ))
                     case .codeBlock(_, let code, let raw):
                         let isRich = supported.contains("code_block")
@@ -251,7 +258,7 @@ public struct ChatFormattedText: View, Equatable {
                                     lines: lines, supported: supported, mentions: mentions,
                                     showLinkDestinations: showLinkDestinations
                                 ),
-                                linkColour: linkColour, mentionColour: mentionColour
+                                linkColour: linkColour, mentionColour: mentionColour, addresses: addresses
                             ),
                             isRich: supported.contains("blockquote")
                         )
@@ -266,7 +273,7 @@ public struct ChatFormattedText: View, Equatable {
                                     lines: [item.children], supported: supported, mentions: mentions,
                                     showLinkDestinations: showLinkDestinations
                                 ),
-                                linkColour: linkColour, mentionColour: mentionColour
+                                linkColour: linkColour, mentionColour: mentionColour, addresses: addresses
                             )
                             return (prefix: prefix, content: content)
                         }
@@ -292,7 +299,7 @@ public struct ChatFormattedText: View, Equatable {
                                 text, formatting: nil, channel: channel, mentions: mentions,
                                 showLinkDestinations: showLinkDestinations
                             ),
-                            linkColour: linkColour, mentionColour: mentionColour
+                            linkColour: linkColour, mentionColour: mentionColour, addresses: addresses
                         ))
                     : .blocks(rendered)
             }
@@ -333,9 +340,13 @@ public struct ChatFormattedText: View, Equatable {
     private static func attributedFromRuns(
         _ runs: [ChatFormatting.StyledRun],
         linkColour: Color,
-        mentionColour: Color
+        mentionColour: Color,
+        addresses: [String] = []
     ) -> AttributedString {
         var out = AttributedString()
+        var text = ""
+        /// Links already made, code and Life's own muted words: nothing is looked for in them.
+        var settled: [NSRange] = []
         for run in runs {
             var part = AttributedString(run.text)
             var intent: InlinePresentationIntent = []
@@ -348,24 +359,27 @@ public struct ChatFormattedText: View, Equatable {
             if run.styles.contains(.spoiler) { part.backgroundColor = Palette.fg.opacity(Metrics.Opacity.wash) }
             if run.styles.contains(.mention) { part.foregroundColor = mentionColour }
             if run.styles.contains(.muted) { part.foregroundColor = Palette.muted }
-            if let url = run.linkURL {
-                part.link = url
-                part.foregroundColor = linkColour
-            } else if !run.styles.contains(.inlineCode), !run.styles.contains(.muted),
-                let detector = linkDetector,
-                run.text.contains(".") || run.text.contains("://") || run.text.contains("@")
-            {
-                for match in detector.matches(in: run.text, range: NSRange(run.text.startIndex..., in: run.text)) {
-                    guard let url = match.url, let range = Range(match.range, in: run.text),
-                        let start = AttributedString.Index(range.lowerBound, within: part),
-                        let end = AttributedString.Index(range.upperBound, within: part)
-                    else { continue }
-                    part[start..<end].link = url
-                    part[start..<end].foregroundColor = linkColour
-                }
+            if let url = run.linkURL { mark(&part, as: url, linkColour) }
+            if run.linkURL != nil || run.styles.contains(.inlineCode) || run.styles.contains(.muted) {
+                settled.append(NSRange(location: text.utf16.count, length: run.text.utf16.count))
             }
+            text += run.text
             out.append(part)
         }
+        // Looked for in the whole block: an address may run over two lines or be partly bold.
+        let skipping = settled.compactMap { Range($0, in: text) }
+        for found in WrittenLinks.found(in: text, addresses: addresses, skipping: skipping) {
+            guard let start = AttributedString.Index(found.range.lowerBound, within: out),
+                let end = AttributedString.Index(found.range.upperBound, within: out)
+            else { continue }
+            mark(&out[start..<end], as: found.url, linkColour)
+        }
         return out
+    }
+
+    private static func mark(_ words: inout some AttributedStringProtocol, as url: URL, _ colour: Color) {
+        words.link = url
+        words.foregroundColor = colour
+        words.underlineStyle = .single
     }
 }
