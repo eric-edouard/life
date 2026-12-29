@@ -2003,8 +2003,8 @@ public final class LifeThread {
         stopRetry = Task { [weak self] in
             var delay = 1
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(delay))
-                guard let self, !Task.isCancelled, canReconnect, owesLifeAStop else { break }
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                guard let self, canReconnect, owesLifeAStop else { break }
                 await flushStops()
                 delay = min(delay + delay, Self.retryLimitSeconds)
             }
@@ -2954,7 +2954,7 @@ extension LifeThread.Kept {
         pendingWakeCancels = try? container.decodeIfPresent(
             [LifeThread.PendingWakeCancel].self, forKey: .pendingWakeCancels)
         readThrough = try container.decodeIfPresent(Date.self, forKey: .readThrough)
-        owedStops = try? container.decodeIfPresent([UUID: LifeThread.OwedStop].self, forKey: .owedStops)
+        owedStops = try container.decodeIfPresent([UUID: LifeThread.OwedStop].self, forKey: .owedStops)
         queuedAsks = try? container.decodeIfPresent([LifeThread.QueuedAsk].self, forKey: .queuedAsks)
     }
 }
