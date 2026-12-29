@@ -1,7 +1,7 @@
 import LifeUI
 import SwiftUI
 
-/// The one progress bar: how much of something counted is done, `fg` on a `tint` track. With no count yet it is a wait,
+/// The one progress bar: how much of something counted is done or left, `fg` on a `tint` track. With no count yet it is a wait,
 /// which is the `Spinner`'s.
 struct ProgressBar: View {
     /// 0 to 1.

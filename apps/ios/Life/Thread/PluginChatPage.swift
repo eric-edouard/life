@@ -11,6 +11,7 @@ struct PluginChatPage: View {
     var initialAttachments: [AskAttachment] = []
     var demoThumbnails: [String: UIImage] = [:]
     var demoStartsTalking: Binding<Bool>?
+    var demoOpensPill = false
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
@@ -27,10 +28,14 @@ struct PluginChatPage: View {
     @State private var inFlightAttachments: [AskAttachment] = []
     @State private var thumbnails: [String: UIImage] = [:]
     @State private var didSeedAttachments = false
+    @State private var isPillExpanded = false
+    @State private var pageWidth: CGFloat = 0
     @State private var answerRoom = AnswerRoomViewport()
     @State private var position = ScrollPosition(idType: String.self)
     @ScaledMetric(relativeTo: .body) private var sentEndInset = Metrics.sentEndInset
     private var chat: PluginChat { session.chat }
+    /// What the pill opens to. Without it the pill is the model menu itself.
+    private var budget: PluginChat.Budget? { session.showsDeletion ? nil : chat.budget }
     private var hasTrailingSideBar: Bool { phoneLayout == .foldedDuo && rail == .trailing }
     private var maxColumnWidth: CGFloat {
         readingWidth.isFinite ? max(0, readingWidth - Metrics.Spacing.l * 2) : .infinity
@@ -135,7 +140,17 @@ struct PluginChatPage: View {
         .navigationBarBackButtonHidden()
         .safeAreaBar(edge: .top) { header }
         .safeAreaBar(edge: .bottom) { footer }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            pageWidth = $0
+        }
+        .overlay(alignment: .top) { budgetPill }
+        .onChange(of: budget == nil) { _, isMissing in
+            if isMissing { isPillExpanded = false }
+        }
         .onAppear {
+            if demoOpensPill { isPillExpanded = true }
             if !didSeedAttachments {
                 didSeedAttachments = true
                 if !initialAttachments.isEmpty { attachments = initialAttachments }
@@ -206,60 +221,105 @@ struct PluginChatPage: View {
         return image
     }
 
-    private var header: some View {
-        let families = chat.modelFamilies
-        let variants = chat.selectedFamilyVariants
-        let showsVariants = variants.count > 1 || variants.contains(where: { $0.variant != nil })
-        return ZStack {
-            Menu {
-                Section {
-                    ForEach(families) { family in
-                        Toggle(
-                            isOn: Binding(
-                                get: { family.family == chat.model.family },
-                                set: { isOn in
-                                    if isOn, family.targetID != chat.model.id {
-                                        session.perform(.model(family.targetID))
-                                    }
-                                }
-                            )
-                        ) {
-                            Text(family.title)
-                            if let subtitle = family.subtitle { Text(subtitle) }
+    @ViewBuilder private var budgetPill: some View {
+        if let budget {
+            ZStack(alignment: .top) {
+                OpeningPillDismissal(isExpanded: $isPillExpanded, label: "Dismiss budget details")
+                OpeningPill(
+                    isExpanded: $isPillExpanded,
+                    roomWidth: pageWidth,
+                    voiceOverLabel: chat.model.voiceOverLabel,
+                    hint: isPillExpanded ? "Collapses budget details" : "Shows your budget and Change model",
+                    identifier: "plugin-chat-model-pill"
+                ) {
+                    modelRow
+                } details: {
+                    VStack(spacing: Metrics.Spacing.m) {
+                        PillMeterRow(label: "Budget", value: budget.text, fraction: budget.fraction)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Budget, \(budget.text)")
+                        Menu {
+                            modelChoices
+                        } label: {
+                            ChangeModelLabel()
                         }
+                        .buttonStyle(.plain)
+                        .disabled(!canChangeModel)
+                        .accessibilityIdentifier("plugin-chat-change-model")
                     }
                 }
-                if showsVariants {
-                    Section {
-                        Picker(
-                            "Variant",
-                            selection: Binding(
-                                get: { chat.model.id },
-                                set: { if $0 != chat.model.id { session.perform(.model($0)) } }
-                            )
-                        ) {
-                            ForEach(variants) { variant in
-                                Text(variant.variantLabel).tag(variant.id)
+                // Centred on Back.
+                .padding(.top, Metrics.Spacing.s + (Metrics.tapTarget - OpeningPillMetrics.height) / 2)
+            }
+        }
+    }
+
+    private var canChangeModel: Bool {
+        chat.canSend && !session.busy && !session.showsDeletion && !chat.models.isEmpty
+    }
+
+    private var modelRow: some View {
+        ModelPillRow(
+            title: chat.model.name, detail: chat.model.pillDetail, hidesDetailAtAccessibilitySizes: true)
+    }
+
+    @ViewBuilder private var modelChoices: some View {
+        let variants = chat.selectedFamilyVariants
+        Section {
+            ForEach(chat.modelFamilies) { family in
+                Toggle(
+                    isOn: Binding(
+                        get: { family.family == chat.model.family },
+                        set: { isOn in
+                            if isOn, family.targetID != chat.model.id {
+                                session.perform(.model(family.targetID))
                             }
                         }
+                    )
+                ) {
+                    Text(family.title)
+                    if let subtitle = family.subtitle { Text(subtitle) }
+                }
+            }
+        }
+        if variants.count > 1 || variants.contains(where: { $0.variant != nil }) {
+            Section {
+                Picker(
+                    "Variant",
+                    selection: Binding(
+                        get: { chat.model.id },
+                        set: { if $0 != chat.model.id { session.perform(.model($0)) } }
+                    )
+                ) {
+                    ForEach(variants) { variant in
+                        Text(variant.variantLabel).tag(variant.id)
                     }
                 }
+            }
+        }
+    }
+
+    private var header: some View {
+        ZStack {
+            Menu {
+                modelChoices
             } label: {
-                ModelPillRow(
-                    title: chat.model.name, detail: chat.model.pillDetail,
-                    hidesDetailAtAccessibilitySizes: true
-                )
-                .padding(.horizontal, Metrics.Spacing.l)
-                .frame(minHeight: MainSessionPill.height)
-                .glassEffect(.bar.interactive(), in: .capsule)
-                .frame(minHeight: Metrics.tapTarget)
+                modelRow
+                    .padding(.horizontal, Metrics.Spacing.m)
+                    .frame(minHeight: OpeningPillMetrics.height)
+                    .glassEffect(.bar.interactive(), in: .capsule)
+                    .frame(minHeight: Metrics.tapTarget)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Change model")
             .accessibilityValue(chat.model.voiceOverLabel)
             .accessibilityIdentifier("plugin-chat-model-pill")
-            .disabled(!chat.canSend || session.busy || session.showsDeletion || chat.models.isEmpty)
+            .disabled(!canChangeModel)
             .padding(.horizontal, Metrics.tapTarget + Metrics.Spacing.s)
+            // With a budget `budgetPill` stands here instead; this one keeps the header's room.
+            .opacity(budget == nil ? 1 : 0)
+            .allowsHitTesting(budget == nil)
+            .accessibilityHidden(budget != nil)
             HStack {
                 Button(action: back) {
                     Glyph(.back).foregroundStyle(Palette.fg)

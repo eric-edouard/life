@@ -76,6 +76,13 @@ public struct PluginChat: Decodable, Equatable, Sendable {
         }
     }
 
+    /// What is left with the plugin's host, in Life's words.
+    public struct Budget: Decodable, Equatable, Sendable {
+        /// 0 to 1.
+        public let fraction: Double
+        public let text: String
+    }
+
     public struct Switches: Codable, Equatable, Sendable {
         public var continueConversation: Bool
         public var knowsSituation: Bool {
@@ -111,6 +118,7 @@ public struct PluginChat: Decodable, Equatable, Sendable {
     public let messages: [Message]
     public let isReplying: Bool
     public let step: Step?
+    public let budget: Budget?
     public let deletion, unavailable: String?
 
     public var asksBeforeLeaving: Bool { deletion == nil && (!messages.isEmpty || isReplying) }

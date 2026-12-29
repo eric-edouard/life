@@ -71,6 +71,9 @@ struct PluginChatTests {
         #expect(chat.selectedFamilyVariants.map(\.variantLabel) == ["Fastest", "Cheapest"])
         #expect(chat.messages.first?.files == [ThreadFile(id: "att-1", name: "photo.png", type: "image/png", size: 12)])
         #expect(chat.step == PluginChat.Step(verb: "Checking", what: "your list"))
+        #expect(chat.budget?.fraction == 0.75)
+        #expect(chat.budget?.text == "$7.50 left")
+        #expect(try state().budget == nil)
         #expect(chat.isReplying)
     }
 

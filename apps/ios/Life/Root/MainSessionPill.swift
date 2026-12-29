@@ -42,21 +42,11 @@ struct MainSessionPillHost: ViewModifier {
             .overlay(alignment: .top) {
                 if isVisible {
                     ZStack(alignment: .top) {
-                        if isExpanded {
-                            Color.clear
-                                .contentShape(.rect)
-                                .ignoresSafeArea()
-                                .onTapGesture {
-                                    Motion.animate(Motion.toast) { isExpanded = false }
-                                }
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityLabel("Dismiss session details")
-                        }
+                        OpeningPillDismissal(isExpanded: $isExpanded, label: "Dismiss session details")
 
                         MainSessionPill(
                             isExpanded: $isExpanded,
-                            collapsedMaxWidth: collapsedMaxWidth,
-                            expandedWidth: expandedWidth,
+                            roomWidth: containerFrame.width,
                             openModelSettings: {
                                 Motion.animate(Motion.toast) { isExpanded = false }
                                 door.openSettings(.ai(.agents), zoom: .system)
@@ -68,15 +58,6 @@ struct MainSessionPillHost: ViewModifier {
                     .ignoresSafeArea(.container, edges: .top)
                 }
             }
-    }
-
-    private var collapsedMaxWidth: CGFloat {
-        max(140, containerFrame.width - 136)
-    }
-
-    private var expandedWidth: CGFloat {
-        let available = containerFrame.width > 0 ? containerFrame.width - Metrics.Spacing.l * 2 : 320
-        return min(max(available, 220), 340)
     }
 
     /// Between the safe top edge and the pill where there is a vertical rail (Duo folded / landscape).
@@ -93,19 +74,15 @@ struct MainSessionPillHost: ViewModifier {
         guard let settingsCenterY, containerFrame.height > 0 else { return safeFloor + Self.railTop }
         // The overlay ignores the top container safe area, so y = 0 aligns with the screen's top edge:
         // center vertically on `settingsCenterY` on both standard iPhones and unfolded Duo portrait.
-        return max(0, settingsCenterY - MainSessionPill.height / 2)
+        return max(0, settingsCenterY - OpeningPillMetrics.height / 2)
     }
 }
 
 /// Approved A: one continuous Liquid Glass pill centered in the native header that grows in place from top center,
 /// enclosing the centered model row at top and the context meter, cache status and "Change model" action below.
 struct MainSessionPill: View {
-    /// Collapsed, as drawn: less than the room it is laid out in.
-    static let height = Metrics.tapTarget - Metrics.Spacing.s
-
     @Binding var isExpanded: Bool
-    let collapsedMaxWidth: CGFloat
-    let expandedWidth: CGFloat
+    let roomWidth: CGFloat
     let openModelSettings: () -> Void
     @Environment(OutsideThreadDoor.self) private var door
     @State private var plugin: PluginChatSession?
@@ -113,7 +90,6 @@ struct MainSessionPill: View {
     @Environment(LifeStore.self) private var life
     @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let expanded = isExpanded
@@ -157,37 +133,17 @@ struct MainSessionPill: View {
     }
 
     func pillSurface(_ model: MainSessionPillPresentation, isExpanded: Bool, plugin: PluginChatSession?) -> some View {
-        let cornerRadius: CGFloat = isExpanded ? 24 : 20
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return VStack(spacing: isExpanded ? Metrics.Spacing.m : Metrics.Spacing.zero) {
-            Button {
-                Haptics.play(.selection)
-                Motion.animate(Motion.toast) { self.isExpanded.toggle() }
-            } label: {
-                headerRow(model)
-                    .frame(maxWidth: isExpanded ? .infinity : nil)
-                    .frame(minHeight: Self.height)
-                    .padding(.horizontal, isExpanded ? Metrics.Spacing.l : Metrics.Spacing.m)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(model.voiceOverLabel)
-            .accessibilityHint(isExpanded ? "Collapses session details" : "Shows context and cache details")
-            .accessibilityIdentifier(AID.sessionPill)
-
-            if isExpanded {
-                expandedDetails(model, plugin: plugin)
-                    .padding(.horizontal, Metrics.Spacing.l)
-                    .padding(.bottom, Metrics.Spacing.l)
-                    .appears(
-                        reduceMotion ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
-            }
+        OpeningPill(
+            isExpanded: $isExpanded,
+            roomWidth: roomWidth,
+            voiceOverLabel: model.voiceOverLabel,
+            hint: isExpanded ? "Collapses session details" : "Shows context and cache details",
+            identifier: AID.sessionPill
+        ) {
+            headerRow(model)
+        } details: {
+            expandedDetails(model, plugin: plugin)
         }
-        .padding(.top, isExpanded ? Metrics.Spacing.s : Metrics.Spacing.zero)
-        .frame(width: isExpanded ? expandedWidth : nil)
-        .glassEffect(.bar.interactive(), in: shape)
-        .frame(maxWidth: isExpanded ? expandedWidth : collapsedMaxWidth)
-        .motion(Motion.toast, value: isExpanded)
         .motion(Motion.standard, value: model.isCompacting)
     }
 
@@ -218,24 +174,8 @@ struct MainSessionPill: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Text("Context")
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                    Spacer(minLength: Metrics.Spacing.s)
-                    Text(model.contextText)
-                        .font(.lineStrong)
-                        .monospacedDigit()
-                        .foregroundStyle(Palette.fg)
-                        .multilineTextAlignment(.trailing)
-                }
-                // Keep the row height stable while T3 refreshes its measurements.
-                ProgressBar(value: model.context?.fraction ?? 0)
-                    .opacity(model.context?.fraction == nil ? 0 : 1)
-                    .accessibilityHidden(model.context?.fraction == nil)
-            }
-            .accessibilityElement(children: .combine)
+            // Keep the row height stable while T3 refreshes its measurements.
+            PillMeterRow(label: "Context", value: model.contextText, fraction: model.context?.fraction)
 
             HStack(spacing: Metrics.Spacing.s) {
                 Text("Cache")
@@ -260,17 +200,7 @@ struct MainSessionPill: View {
                 Haptics.play(.selection)
                 openModelSettings()
             } label: {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Glyph(.switchModel, size: 15)
-                        .foregroundStyle(Palette.fg)
-                    Text("Change model")
-                        .font(.lineStrong)
-                        .foregroundStyle(Palette.fg)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: Metrics.tapTarget)
-                .pillFill(Palette.tint)
-                .contentShape(.capsule)
+                ChangeModelLabel()
             }
             .buttonStyle(SpringPressStyle(pressedScale: 0.98))
             .accessibilityIdentifier(AID.sessionPillChangeModel)

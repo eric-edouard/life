@@ -41,7 +41,7 @@
                                 context: .init(usedTokens: 42000, maxTokens: 100000)),
                             settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false, now: .now)
                         MainSessionPill(
-                            isExpanded: .constant(true), collapsedMaxWidth: 200, expandedWidth: 320,
+                            isExpanded: .constant(true), roomWidth: 352,
                             openModelSettings: {}
                         )
                         .pillSurface(model, isExpanded: true, plugin: session)
@@ -54,7 +54,8 @@
                             session: session,
                             initialAttachments: previewAttachments,
                             demoThumbnails: previewThumbnails,
-                            demoStartsTalking: state == "dictating" ? $startsTalking : nil
+                            demoStartsTalking: state == "dictating" ? $startsTalking : nil,
+                            demoOpensPill: state.hasSuffix("Open")
                         )
                         .environment(demoDoor ?? OutsideThreadDoor())
                         .onAppear {
@@ -170,16 +171,23 @@
             {
                 messages = []
             }
+            let budget =
+                state.hasPrefix("budgetLow")
+                ? #"{"fraction":0.02,"text":"$0.20 left"}"#
+                : state.hasPrefix("budget") ? #"{"fraction":0.75,"text":"$7.50 left"}"# : "null"
             return """
                 {"name":"Side chat","model":\(activeModel),"models":[\(models)],
                 "switches":{"continueConversation":true,"knowsSituation":true,"accessToLife":false},
                 "messages":[\(messages.joined(separator: ","))],"isReplying":\(isReplying),
-                "step":\(stepJSON),"deletion":\(deletion),"unavailable":\(missing)}
+                "step":\(stepJSON),"budget":\(budget),"deletion":\(deletion),"unavailable":\(missing)}
                 """
         }
     }
 
     #Preview("Pill") { PluginChatPreview(state: "pill") }
+    #Preview("Budget") { PluginChatPreview(state: "budget") }
+    #Preview("Budget Open") { PluginChatPreview(state: "budgetOpen") }
+    #Preview("Budget Nearly Empty") { PluginChatPreview(state: "budgetLowOpen") }
     #Preview("Empty") { PluginChatPreview(state: "empty") }
     #Preview("Typing") { PluginChatPreview(state: "typing") }
     #Preview("Dictating") { PluginChatPreview(state: "dictating") }
