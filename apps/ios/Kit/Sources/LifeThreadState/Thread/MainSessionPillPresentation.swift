@@ -12,6 +12,11 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
             if let totalText { return "\(usedText) / \(totalText)" }
             return "\(usedText) tokens"
         }
+
+        /// How full it is, or what it holds where no limit is known.
+        public var share: String {
+            fraction.map { "\(Int(($0 * 100).rounded()))% full" } ?? "\(usedText) used"
+        }
     }
 
     public let driver: String?
@@ -22,6 +27,8 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
     public let context: ContextDisplay?
     public var contextText: String { context?.summary ?? "Unknown" }
     public let cacheText: String
+    /// Life's warmth and how full its context is, on one line.
+    public var standing: String { [cacheText, context?.share].compactMap { $0 }.joined(separator: " · ") }
     public let pendingSwitchText: String?
     public let hasKnownModel: Bool
 

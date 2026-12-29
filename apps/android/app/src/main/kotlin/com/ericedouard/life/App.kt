@@ -103,7 +103,6 @@ import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
 import com.ericedouard.life.dictation.ComposerOwner
-import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.settings.HiddenInLife
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenRevealController
@@ -457,6 +456,9 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
+
+    /** Whether the thread's session pill is open, over Life's model and his agents. */
+    var isSessionPillOpen by mutableStateOf(false)
 
     /** App-wide dictation engine keeping capture alive across `Matter -> Thread` (`#5342`). */
     val dictationHost: DictationHost by lazy {
@@ -1342,6 +1344,10 @@ class App(application: Application) : AndroidViewModel(application) {
                 store.hostMove.markMoving()
                 openHostMoveScanner(autoScan = true)
             }
+            ScreenLink.AgentWork -> {
+                pages.closeAll(Tab.Life)
+                isSessionPillOpen = store.pairing.status.value.life != null
+            }
             ScreenLink.Messaging -> pages.closeAll(Tab.Messaging)
             is ScreenLink.Settings -> openSettingsAt(screen.place)
             is ScreenLink.Entry -> {
@@ -1350,7 +1356,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 maybeStartLiveVoiceForEntry(screen.id)
                 refresh()
             }
-            ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight, ScreenLink.AgentWork, ScreenLink.Voices -> Unit
+            ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight, ScreenLink.Voices -> Unit
         }
     }
 
@@ -1420,14 +1426,12 @@ internal fun pageSurface(shown: TabbedPages.Shown): String = when (shown.page) {
     is PersonPage -> "person"
     PluginChatPage -> "plugin_chat"
     is ArtifactPreviewPage -> "artifact_preview"
-    AgentWorkPage -> "activity"
     SettingsPage, is SettingsPathPage -> "settings"
     else -> "other"
 }
 
 internal fun screenLinkPage(screen: ScreenLink): Page? = when (screen) {
     ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight -> PendantPage
-    ScreenLink.AgentWork -> AgentWorkPage
     ScreenLink.Voices -> VoicesPage()
     else -> null
 }

@@ -26,7 +26,7 @@ struct SearchRow<Leading: View>: View {
                         Text(title).font(.titleLight).foregroundStyle(Palette.fg).accessibleLineLimit()
                         Spacer(minLength: Metrics.Spacing.zero)
                         if let time {
-                            Text(time).font(.line).monospacedDigit().lineLimit(1).fixedSize()
+                            Text(time).font(.line).monospacedDigit().fixedSize()
                                 .foregroundStyle(Palette.muted)
                         }
                     }
