@@ -79,7 +79,7 @@ Small, synthetic, one model. It picks a wording; it proves nothing about his rea
 1. **A handoff tells the truth at once.** For a start from Ask Life:
    - It returns when the agent service has taken it (a tick, 5 s at most), not when the worker's first turn begins. The receipt is `forward_owner_ask_to_agent`'s: `handed`, the assignment, `next` (starts now, or waits behind other work) and where the result goes. It counts as an act of the turn, as `started` does now.
    - A worker that can't run now is refused with its reason before anything is opened or told, as a forward is. The check is live: its AI (`runtimeRefusalOf`) and its folder. It covers a matter's present holder and a worker reused for the same brief, both returned unchecked today. The `cannot_run` record never refuses: only a finished turn clears it, so a refusal on it would lock the worker out for good.
-   - **A first turn that fails before it begins is tried once more, then told in his conversation.** Found while building, and unlike what the plan review assumed: his unread words are given back and taken again on another assignment (`giveBack`), without end and without a word to him. The second try is now the last (`isGivenBefore`), and its report goes before the close, with `includeUnstarted`, because nothing can be told on a closed assignment. Only while the work was still waited for (`isWaiting`): a worker he stopped himself reports no failure. A provider's failure is told at once, as today. A connector's start has no handed work, so it stays silent.
+   - **A first turn that fails before it begins is tried once more, then told in his conversation.** Found while building, and unlike what the plan review assumed: his unread words are given back and taken again on another assignment (`giveBack`), without end and without a word to him. The second try is now the last (`isGivenBefore`), and its report goes before the close, with `includeUnstarted`, because nothing can be told on a closed assignment. Only while the work was still waited for (`isWaiting`): a worker he stopped himself reports no failure. A provider's failure follows the same two tries. A connector's start has no handed work, so it stays silent.
    - Any other caller of `change_registered_agent` keeps today's stages.
 2. **Work goes to a worker that can take it.** On a start, the eligible workers are ordered: not refused lately (`refusedSinceOf`), then free, then oldest. An order, never an exclusion, so one is always found and its real reason given: no duplicate worker, no false "no agent takes this matter". His own pick always wins. The matter's last worker keeps it, busy or not, unless refused lately. This lives in the start's `readTaker` alone: `agentForMatterInStore` also checks a running worker's own cards (`owner-request-home.ts`), and the automatic path does not change.
 3. **The brief says what the main session is, and why** (`main-session.v44`, wording D with the two sending lines below). The two "wants" bullets become:
@@ -148,8 +148,8 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
 
 - [x] Plan reviewed · P01 (passes at 5a96e853b, third round; history below)
 - [x] Truthful handoff, right worker · B01 (#6437)
-- [ ] Brief v44 with its cases · B02
-- [ ] Hold while it answers · B03
+- [ ] Brief v45 with its cases · B02
+- [x] Hold while it answers · B03 (#6445)
 - [ ] Read after a week · L01
 
 ## Review of 29 Dec
