@@ -68,7 +68,7 @@ struct ThreadView: View, Equatable {
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding
-    @Environment(SettingsStore.self) private var settings
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.fillAsk) private var fillAsk
 
@@ -513,7 +513,7 @@ struct ThreadView: View, Equatable {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
                 Text("Set up AI in Settings to ask Life questions.")
                     .font(.threadCaption).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                QuietChip(title: "Set up AI") { door?.openSettings(.area(.ai), zoom: .system) }
+                QuietChip(title: "Set up AI") { door?.openSettings(.area(.aiUsage), zoom: .system) }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Metrics.Spacing.xl)

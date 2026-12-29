@@ -25,7 +25,7 @@ extension LifeStore {
     }
 
     /// Retries host confirmation for a key already saved locally on this iPhone.
-    func confirmSavedBackupKey(keyId: String, generation: UUID?) async -> HostBackupCustodyResult {
+    func confirmSavedBackupKey(keyId: String, generation: Int?) async -> HostBackupCustodyResult {
         if let why = whyOutOfReach {
             return .savedLocallyNeedsConfirmation(
                 keyId: keyId,
