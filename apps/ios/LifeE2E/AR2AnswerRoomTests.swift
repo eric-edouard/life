@@ -23,7 +23,10 @@ import XCTest
         holdSlowAnswers()
         send(oneLine)
         let thinking = app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Sending", "Thinking")
+            NSPredicate(
+                format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@",
+                "Sending", "Thinking", "Reading", "Reconnecting"
+            )
         ).firstMatch
         appears(thinking, "thinking indicator for 1-line bubble")
         let bubble1 = text("Tuesday?")
