@@ -102,8 +102,6 @@ enum OutsideThread {
     case pairOtherOptions
     /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
-    /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
-    case agentWork
     /// A project he found: its goal, where it stands and its matters (`ProjectPage`).
     case project(ProjectPresentation)
 
@@ -160,7 +158,7 @@ extension OutsideThread: TabbedPage {
     var isPushed: Bool {
         switch self {
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .project:
+            .pluginChat, .draftLanding, .pendant, .settings(nil), .settingsPage, .project:
             true
         default: false
         }
@@ -751,7 +749,7 @@ private struct ModalLevel: ViewModifier {
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
+            .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

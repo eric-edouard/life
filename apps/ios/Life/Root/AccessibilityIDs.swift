@@ -17,13 +17,10 @@ enum AID {
     /// The Face ID check confirmed in place on a live answer: its line and its Try again.
     static let faceIDLine = "thread.faceID"
     static let faceIDTryAgain = "thread.faceID.tryAgain"
-    /// The agents' pill above the Life tab's field, and the "Working on" page it opens (`AgentWorkPill`, `AgentWorkPage`).
-    static let agentWorkPill = "agentWork.pill"
-    /// The main session pill centered in the Life thread header and its "Change model" action (`MainSessionPill`).
+    /// The main session pill centered in the Life thread header (open, its first row) and its "Change model" action (`MainSessionPill`).
     static let sessionPill = "thread.sessionPill"
     static let sessionPillChangeModel = "thread.sessionPill.changeModel"
     static let pageLoading = "page.loading"
-    static let agentWorkPage = "agentWork.page"
     static let searchTab = "search.tab"
     static let searchResult = "search.result"
     static let searchAskLife = "search.askLife"

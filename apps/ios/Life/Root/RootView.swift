@@ -41,7 +41,6 @@ struct RootView: View {
     @Environment(HostMoveState.self) private var hostMove
     @Environment(PartyBook.self) private var parties
     @Environment(Toasts.self) private var toasts
-    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
     @Environment(ReadStore<PersonNow>.self) private var person
     @Environment(ReadStore<Matter>.self) private var matters
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -151,7 +150,6 @@ struct RootView: View {
         case .artifact: "artifact_preview"
         case .chatPage, .chatInfo, .messageVersions, .forward: "chat_send"
         case .archivedChats: "chat_list"
-        case .agentWork: "activity"
         default: "other"
         }
     }
@@ -453,7 +451,7 @@ struct RootView: View {
             guard visibility.isOnScreen, life.isPaired else { return }
             await life.followThread()
         }
-        // What his workers are doing, for the agents' pill: read while the app is on screen.
+        // What his workers are doing, for the session pill: read while the app is on screen.
         .task(id: visibility.isOnScreen && life.isPaired) {
             guard visibility.isOnScreen, life.isPaired else { return }
             await life.followAgentWork()
@@ -550,8 +548,7 @@ struct RootView: View {
             .modifier(
                 MainSessionPillHost(
                     settingsCenterY: sideBar == nil ? settingsCenterY : nil,
-                    isVisible: door.isRootVisible(.life) && !showsDedicatedOnboarding
-                        && !(phoneLayout == .desktop && life.isOutOfReach),
+                    isVisible: isSessionPillVisible,
                     isExpanded: $isSessionPillExpanded
                 )
             )
@@ -566,6 +563,10 @@ struct RootView: View {
             .onChange(of: sizeClass) { _, _ in
                 settingsCenterY = nil
             }
+    }
+
+    private var isSessionPillVisible: Bool {
+        door.isRootVisible(.life) && !showsDedicatedOnboarding && !(phoneLayout == .desktop && life.isOutOfReach)
     }
 
     /// What stands between the pill and the words resting under it: on the rail, as much as between the screen's top and
@@ -626,12 +627,6 @@ struct RootView: View {
         .background {
             Palette.bg.ignoresSafeArea()
             OnboardingAmbientGlow()
-        }
-        // Outside the bar, the work pill keeps its room without raising the bar's blur.
-        .safeAreaInset(edge: .bottom, spacing: Metrics.Spacing.zero) {
-            if !EdgeBlur.isBehindWorkPill(phoneLayout), !isTypingSecret {
-                AgentWorkPillSlot(under: nil, isAsking: isAsking)
-            }
         }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
         .modifier(SetupLineObserver(shown: $setupLine))
@@ -767,9 +762,6 @@ struct RootView: View {
     func bottomBar(under page: OutsideThreadDoor.Shown? = nil) -> some View {
         let hasComposer = !isTypingSecret && (page?.what.isFieldPage ?? true)
         return VStack(spacing: Metrics.Spacing.zero) {
-            if !isTypingSecret, page != nil || EdgeBlur.isBehindWorkPill(phoneLayout) {
-                AgentWorkPillSlot(under: page?.what, isAsking: isAsking)
-            }
             // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
             if hasComposer { askField }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
@@ -1204,7 +1196,9 @@ struct RootView: View {
             show(.ask(.voices()))
         case .agentWork:
             guard !showsDedicatedOnboarding else { return }
-            show(.agentWork)
+            toThread(animated: false)
+            // Out of reach, the desktop hides the pill behind its own notice: it never opens later by itself.
+            isSessionPillExpanded = isSessionPillVisible
         case .computerScreen:
             guard !showsDedicatedOnboarding else { return }
             // His hands are on the computer as it opens: a link from outside stops at the page with its button.
@@ -1525,7 +1519,7 @@ struct RootView: View {
         suggestionFollowUpTask = Task {
             async let design: Void = life.refreshDesignCatalog()
             async let asks: Void = life.refreshItems()
-            // An answer may have handed work on: a worker's turn starts, and the agents' pill shows it.
+            // An answer may have handed work on: a worker's turn starts, and the session pill shows it.
             async let work: Void = life.refreshAgentWork()
             _ = await (design, asks, work)
             // T3 samples prompt suggestions asynchronously after turn completion (5 s server bound).
@@ -1609,37 +1603,6 @@ private struct ThreadJumpButton: View {
         }
         .motion(Motion.toast, value: isShown)
         .motion(Motion.toast, value: unread)
-    }
-}
-
-/// Isolated observer for `agentWork.value` so agent progress ticks never invalidate `RootView.body` during scroll.
-private struct AgentWorkPillSlot: View {
-    let page: OutsideThread?
-    let isAsking: Bool
-    @Environment(OutsideThreadDoor.self) private var door
-    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
-
-    init(under page: OutsideThread?, isAsking: Bool) {
-        self.page = page
-        self.isAsking = isAsking
-    }
-
-    var body: some View {
-        let isShownHere: Bool =
-            switch page {
-            case .file?, .artifact?, .agentWork?, .pendant?, .settings?, .settingsPage?: false
-            default: door.selectedTab == .life && !isAsking
-            }
-        let isVisible = isShownHere && !(agentWork.value?.running.isEmpty ?? true)
-        Group {
-            if isShownHere, let now = agentWork.value, !now.running.isEmpty {
-                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoom: .of(zoomFrom)) }
-                    .padding(.bottom, Metrics.Spacing.xs)
-                    .appears(AnyTransition(GlassTravel(edge: .bottom)))
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .motion(Motion.toast, value: isVisible)
     }
 }
 

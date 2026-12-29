@@ -10,7 +10,7 @@ import SwiftUI
 /// a full turn every 0.8 s, linear (18, or 14 in a row or a line; an agent's ring,
 /// which he watches for minutes, takes 1.8 s). With Reduce Motion the arc stands still and pulses.
 struct Spinner: View {
-    enum Size: CGFloat { case regular = 18, small = 14, workPill = 22, workPage = 30 }
+    enum Size: CGFloat { case regular = 18, small = 14, pillRow = 11, workPage = 30 }
     var size: Size = .regular
     var track: Color = Palette.tint
 
@@ -18,12 +18,13 @@ struct Spinner: View {
     /// Set once on appear: the turn (or pulse) repeats in the render server, never a body per frame.
     @State private var isMoving = false
 
-    private var turn: Double { size == .workPill || size == .workPage ? 1.8 : 0.8 }
+    private var line: CGFloat { size == .pillRow ? 1.6 : 2 }
+    private var turn: Double { size == .pillRow || size == .workPage ? 1.8 : 0.8 }
 
     var body: some View {
         ZStack {
-            Circle().stroke(track, lineWidth: 2)
-            Circle().trim(from: 0, to: 0.25).stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            Circle().stroke(track, lineWidth: line)
+            Circle().trim(from: 0, to: 0.25).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round))
                 // Centred on 12 o'clock at rest (a trim starts at 3), as the frames draw it.
                 .rotationEffect(.degrees(-135))
                 // The repeat holds the turn and the pulse alone: a layout change around it never joins it.

@@ -31,6 +31,30 @@ import XCTest
         XCTAssertEqual(app.buttons[AID.sessionPill].frame.midY, gear.frame.midY, accuracy: 1)
     }
 
+    /// With agents at work the pill has a second row: level with the buttons where they stand beside it, whole and on
+    /// screen in every pose, closed and open.
+    internal func testTheAgentsRowKeepsThePillLevelInEachPose() {
+        executionTimeAllowance = 300
+        inEachPose { pose in
+            launch("AW1", extraArguments: ["-fakePendant", "bluetoothOff", "-appearance", "Dark"])
+            let pill = app.buttons[AID.sessionPill].firstMatch
+            appears(pill, "the session pill, \(pose)")
+            poll("the agents, \(pose)") { pill.label.hasSuffix("4 agents working") }
+            Thread.sleep(forTimeInterval: Self.zoomEnds)
+            XCTAssertEqual(pill.frame.height, 44, accuracy: 1, pose)
+            if abs(gear.frame.midY - pill.frame.midY) < 60 {
+                XCTAssertEqual(pill.frame.midY, gear.frame.midY, accuracy: 1, pose)
+            }
+            shot("agents, closed, \(pose)")
+            pill.tap()
+            let last = text("Just finished")
+            appears(last, "the list, \(pose)")
+            Thread.sleep(forTimeInterval: Self.zoomEnds)
+            XCTAssertTrue(app.frame.contains(app.buttons[AID.sessionPillChangeModel].frame), pose)
+            shot("agents, open, \(pose)")
+        }
+    }
+
     internal func testPagesFromTheTopButtonsShowTheirOwn() { opensEachPageAndComesBack(tapsPendantGear: true) }
 
     /// Unfolded and upright, the Duo draws the top buttons above the safe area, where no touch reached them. The Pendant's

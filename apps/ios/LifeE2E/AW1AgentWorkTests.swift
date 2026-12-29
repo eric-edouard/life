@@ -1,20 +1,57 @@
 import XCTest
 
-/// AW1: while his workers run, the agents' pill floats above the Life tab's field with their count, hides while he
-/// types, and zooms "Working on" out of itself: each turn with its step, then "Just finished" (glossary, "agent work
-/// overview"). Made-up work (`fixtures/e2e/agent_work.json`).
+/// AW1: while his workers run, the session pill grows a second row with their count, as tall as the buttons beside it,
+/// and opens into one list: Life, each turn with its step, then "Just finished" (glossary, "agent work overview").
+/// Made-up work (`fixtures/e2e/agent_work.json`).
 @MainActor internal final class AW1AgentWorkTests: FlowTest {
-    internal func testThePillOpensWorkingOn() {
+    private static let screen = "life://open?screen=agent-work"
+    private var pill: XCUIElement { app.buttons[AID.sessionPill].firstMatch }
+    private var step: XCUIElement { text("Comparing the last two quotes") }
+
+    private func shot(_ name: String) {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        (picture.name, picture.lifetime) = (name, .keepAlways)
+        add(picture)
+    }
+
+    internal func testThePillHoldsTheAgentsAndOpensTheirMatter() {
         launch("AW1")
-        let pill: XCUIElement = element(AID.agentWorkPill)
-        appears(pill, "the agents' pill")
-        XCTAssertEqual(pill.label, "4 agents working")
+        appears(pill, "the session pill")
+        poll("the agents\u{2019} row") { self.pill.label.hasSuffix("4 agents working") }
+        let gear = app.buttons["thread.settings"].firstMatch
+        XCTAssertEqual(pill.frame.midY, gear.frame.midY, accuracy: 1)
+        XCTAssertEqual(pill.frame.height, 44, accuracy: 1)
+        shot("closed")
         pill.tap()
-        appears(element(AID.agentWorkPage), "Working on")
-        appears(text("Comparing the last two quotes"), "the first turn's step")
+        appears(step, "the first turn's step")
+        appears(app.buttons[AID.sessionPillChangeModel], "Change")
         appears(text("Subtask"), "a delegated task beside its worker")
         appears(text("Just finished"), "the finished section")
-        goBack("Working on")
+        shot("open")
+        step.tap()
+        poll("its matter, over the thread") { !self.pill.exists }
+        goBack("the matter")
         appears(pill, "the pill, back on the thread")
+        XCTAssertFalse(step.exists, "closed again")
+        pill.tap()
+        appears(step, "open")
+        pill.tap()
+        poll("Life's row closes it") { !self.step.exists }
+    }
+
+    internal func testTheScreenLinkOpensThePillFromAnywhere() {
+        launch("AW1", open: Self.screen)
+        appears(step, "the agents, on a cold launch")
+        pill.tap()
+        poll("closed") { !self.step.exists }
+        app.buttons["thread.settings"].firstMatch.tap()
+        poll("a page over the thread") { !self.pill.exists }
+        openLink(Self.screen)
+        appears(step, "the agents, from a pushed page")
+        pill.tap()
+        poll("closed again") { !self.step.exists }
+        element(AID.messagingTab).tap()
+        openLink(Self.screen)
+        appears(step, "the agents, from another tab")
     }
 }

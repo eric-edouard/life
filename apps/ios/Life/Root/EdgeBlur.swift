@@ -72,14 +72,6 @@ enum EdgeBlur {
         }
     }
 
-    /// Whether Life's bottom edge rises over the work pill, or stops at the field under it.
-    static func isBehindWorkPill(_ layout: PhoneLayout) -> Bool {
-        switch layout {
-        case .phone: false
-        case .foldedDuo, .openUpright, .openSideways, .desktop: true
-        }
-    }
-
     /// What Life draws of it, at the screen's `edge`.
     @ViewBuilder
     func drawn(at edge: VerticalEdge) -> some View {

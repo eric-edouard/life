@@ -64,6 +64,8 @@ struct LifeApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if let state = PluginChatPreview.selected {
                 PluginChatDemo(state: state).stores(of: appDelegate)
+            } else if let state = SessionPillStates.selected {
+                SessionPillStates(state: state).stores(of: appDelegate)
             } else if let liveVoiceState = LiveVoiceDemo.selected {
                 LiveVoiceDemo(state: liveVoiceState).stores(of: appDelegate)
             } else if OmiUpdateStates.isSelected {
