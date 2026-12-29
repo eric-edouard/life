@@ -25,6 +25,7 @@ import { readAgentWork } from "../../agents/agent-work";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,
+  startOnOwnerAsk,
   WAIT_MS,
 } from "../../agents/change-registered-agent";
 import { readRegisteredAgents } from "../../agents/registered-agents";
@@ -176,34 +177,35 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
       words,
     });
     const startedBy = caller.can.word === "agent" ? caller.agent : undefined;
-    const done = await changeRegisteredAgent(
-      { ...change, said: words },
-      caller,
-      WAIT_MS,
-      ref !== undefined
-        ? { entry, ref, startedBy, via: "ask-life" }
-        : { via: "connector" }
-    );
-    if (["started", "done", "asked"].includes(done.state)) {
+    const done =
+      change.action === "start" && ref !== undefined && entry !== undefined
+        ? await startOnOwnerAsk(
+            { ...change, action: "start", said: words },
+            caller,
+            { entry, ref, startedBy }
+          )
+        : await changeRegisteredAgent(
+            { ...change, said: words },
+            caller,
+            WAIT_MS,
+            ref !== undefined
+              ? { entry, ref, startedBy, via: "ask-life" }
+              : { via: "connector" }
+          );
+    if (["started", "handed", "done", "asked"].includes(done.state)) {
       caller.acted({
         agent: caller.agentNameOf(done.agent),
         kind: "agent",
         told: words,
       });
     }
-    return entry !== undefined && done.state === "started"
-      ? {
-          ...done,
-          result:
-            "arrives in this conversation by itself, even after your reply",
-        }
-      : done;
+    return done;
   },
   says: [
     "Manage {{owner}}'s registered agents (Life's durable workers) on {{owner}}'s word: `start` one on a Matter (`step`) or a new one, {{owner}}'s words its brief; `stop`, `resume`, `rename`, `change_model`; `re_point` or `hand_over` work to another Matter, agent or runtime. A new task for an existing agent is {{owner}}'s ask passed on, not a new agent. Acts within seconds; returns what it did or why not.",
     [
       "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: a coding-capable one when its project has a repo, else the default; {{owner}}'s words, verbatim, reach the agent as its brief), or start a new agent (in `folder`, else a folder of its own), with `name`, `runtime`, `model`, `options` (its effort or speed), else the agent service's defaults, {{owner}}'s words its brief; `stop` or `resume` one; `re_point` it to another matter (`step`); `rename` it (`name`); `change_model`; `hand_over` (`step` with `agent`, the",
-      "matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told which agent or runtime it came from, with a link to the old session, and that its workspace beats what it was told, and the move's phase is then on `read_matter` or the agent's `switch`). Through the agent tool server, never on the main session itself. Recorded as {{owner}}'s ask of the agent service, which acts within seconds (Ask Life only: the same change twice in one ask is done once); returns what it did or why not.",
+      "matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told which agent or runtime it came from, with a link to the old session, and that its workspace beats what it was told, and the move's phase is then on `read_matter` or the agent's `switch`). Through the agent tool server, never on the main session itself. Recorded as {{owner}}'s ask of the agent service, which acts within seconds (Ask Life only: the same change twice in one ask is done once); returns what it did or why not. A start on {{owner}}'s ask is `handed` (assigned, not done): `next` says whether it is picked up now or waits, `result` where it goes, so there is nothing to poll.",
     ].join(" "),
   ],
 });

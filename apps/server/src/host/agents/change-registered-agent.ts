@@ -9,6 +9,10 @@ import {
   selectionOf,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  nextOfHanded,
+  RESULT_ARRIVES,
+} from "../../agent-service-reads/agent-service-turn-reads";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
@@ -234,6 +238,64 @@ async function waitForStart(
   }
 }
 
+/**
+ * A start on his words in Ask Life: over once the agent service took it or refused it, never waiting for the worker's first
+ * turn. What becomes of it reaches his conversation by itself, a first turn that never begins included (`settleAgentTurn`).
+ */
+async function waitForHandoff(
+  line: { id: string },
+  change: AgentChange,
+  { report }: ToolCall,
+  limitMs: number
+) {
+  for (let waited = 0; ; waited += POLL_MS) {
+    const read = readAgentServiceStore((db) => {
+      const {
+        agent,
+        assignment,
+        change: taken,
+      } = readStartFacts(db, line.id, change);
+      const why = taken?.error ?? undefined;
+      return why === undefined && agent !== null && assignment !== null
+        ? {
+            handed: {
+              agent: agent.id,
+              assignment: assignment.id,
+              model: agentSelectionOf(agent).model,
+              next: nextOfHanded(db, agent.id, assignment.id),
+              runtime: agent.runtime,
+            },
+          }
+        : { why };
+    }, null);
+    const { handed, why } = (read.state === "ok" ? read.value : null) ?? {};
+    if (handed !== undefined) {
+      report({ step: START_STAGES[0] });
+      return {
+        action: "start" as const,
+        ...handed,
+        result: `${RESULT_ARRIVES}; so does word that it could not start`,
+        state: "handed" as const,
+      };
+    }
+    if (why !== undefined || waited >= limitMs) {
+      return {
+        action: "start" as const,
+        agent: null,
+        failed: {
+          reason:
+            why ?? `no answer from the agent service in ${limitMs / 1000} s`,
+        },
+        state:
+          why === undefined
+            ? ("unconfirmed" as const)
+            : ("not_started" as const),
+      };
+    }
+    await Bun.sleep(POLL_MS);
+  }
+}
+
 /** Any other action: done when the agent service applied it, refused with its reason (a throw), or not yet. */
 async function waitForChange(
   line: { id: string },
@@ -277,33 +339,16 @@ export type AgentChangeSource =
       via: "ask-life";
     };
 
-/**
- * Records his word as an ask of the agent service, then reports what the agent service did with it (JSON): a start's stages, each as its
- * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done` (a move `asked`, at once to his own apps),
- * `unconfirmed`, or refused (a throw). On a matter, his words reach the agent verbatim as `said` (its brief), never saved as the matter's
- * goal. Each call is a new ask: a repeated start for a matter its agent already holds answers with that agent.
- */
-export async function changeRegisteredAgent(
+/** Records his word as one ask of the agent service, its Life-side facts read. */
+async function recordAgentAsk(
   { said, ...rest }: RegisteredAgentChange,
-  call: ToolCall & Pick<Caller, "isHisPhone" | "isMacApp"> = {
-    reader: { clientId: "life", kind: "app" },
-    report: () => undefined,
-  },
-  limitMs = WAIT_MS,
-  source: AgentChangeSource = { via: "connector" }
+  source: AgentChangeSource
 ) {
   const why = off("agentService");
   if (why) {
     throw new Error(`Not done: ${why}`);
   }
   const change = await withSubject(rest);
-  const isStart = change.action === "start";
-  if (isStart) {
-    call.report({
-      limitSeconds: limitMs / 1000,
-      plan: [...START_STAGES],
-    });
-  }
   const askSpec =
     source.via === "ask-life"
       ? {
@@ -337,6 +382,44 @@ export async function changeRegisteredAgent(
     askSpec.via,
     askSpec.why
   );
+  return { change, line };
+}
+
+/** His words of Ask Life's thread `entry` start a worker: handed on, answered once the agent service took them (`waitForHandoff`). */
+export async function startOnOwnerAsk(
+  change: RegisteredAgentChange & { action: "start" },
+  call: ToolCall,
+  source: { entry: number; ref: string; startedBy?: string | undefined },
+  limitMs = WAIT_MS
+) {
+  call.report({ limitSeconds: limitMs / 1000, plan: [START_STAGES[0]] });
+  const asked = await recordAgentAsk(change, { ...source, via: "ask-life" });
+  return await waitForHandoff(asked.line, asked.change, call, limitMs);
+}
+
+/**
+ * Records his word as an ask of the agent service, then reports what the agent service did with it (JSON): a start's stages, each as its
+ * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done` (a move `asked`, at once to his own apps),
+ * `unconfirmed`, or refused (a throw). On a matter, his words reach the agent verbatim as `said` (its brief), never saved as the matter's
+ * goal. Each call is a new ask: a repeated start for a matter its agent already holds answers with that agent.
+ */
+export async function changeRegisteredAgent(
+  asked: RegisteredAgentChange,
+  call: ToolCall & Pick<Caller, "isHisPhone" | "isMacApp"> = {
+    reader: { clientId: "life", kind: "app" },
+    report: () => undefined,
+  },
+  limitMs = WAIT_MS,
+  source: AgentChangeSource = { via: "connector" }
+) {
+  const isStart = asked.action === "start";
+  if (isStart) {
+    call.report({
+      limitSeconds: limitMs / 1000,
+      plan: [...START_STAGES],
+    });
+  }
+  const { change, line } = await recordAgentAsk(asked, source);
   if (isStart) {
     return await waitForStart(line, change, call, limitMs);
   }

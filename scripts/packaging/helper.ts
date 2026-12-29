@@ -103,7 +103,6 @@ export const buildHelper = async (
   resourcesOut: string,
   version: string
 ): Promise<void> => {
-  const publicMac = process.env.LIFE_PUBLIC_MAC_VERSION ?? "";
   await mkdir(dirname(binaryOut), { recursive: true });
   await Promise.all([
     execOk(
@@ -115,9 +114,6 @@ export const buildHelper = async (
         // How the helper tells an update's new version from the one it replaced (`startup-admission.ts`).
         "--define",
         `process.env.LIFE_VERSION=${JSON.stringify(version)}`,
-        // The Mac version the public feed holds, for a promoted build only (`release-platforms.ts`); else its own.
-        "--define",
-        `process.env.LIFE_PUBLIC_MAC_VERSION=${JSON.stringify(publicMac === "" ? version : publicMac)}`,
         join(SRC, "agent-service", "life-entry.ts"),
         join(SRC, "host", "search", "search-worker.ts"),
         "--outfile",
