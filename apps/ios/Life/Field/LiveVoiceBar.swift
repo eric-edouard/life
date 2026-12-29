@@ -77,15 +77,26 @@ struct LiveVoiceBar: View {
                     Haptics.play(.light)
                     toggleMute()
                 } label: {
-                    Glyph(isMuted ? .micOff : .mic, size: 20)
-                        .foregroundStyle(isMuted ? Palette.on : Palette.fg)
-                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                        .glassEffect(
-                            isMuted ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive(),
-                            in: .circle
-                        )
-                        .frame(width: Metrics.Dictation.cardDiscMin, height: Metrics.tapTarget)
-                        .contentShape(.rect)
+                    ZStack {
+                        Glyph(.mic, size: 20)
+                        if isMuted {
+                            // Crisp diagonal slash over the mic so muted reads at a glance without adding a new Glyph.Mark.
+                            Path { path in
+                                path.move(to: CGPoint(x: 2, y: 2))
+                                path.addLine(to: CGPoint(x: 18, y: 18))
+                            }
+                            .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .frame(width: 20, height: 20)
+                        }
+                    }
+                    .foregroundStyle(isMuted ? Palette.on : Palette.fg)
+                    .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                    .glassEffect(
+                        isMuted ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive(),
+                        in: .circle
+                    )
+                    .frame(width: Metrics.Dictation.cardDiscMin, height: Metrics.tapTarget)
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isMuted ? "Unmute your microphone" : "Mute your microphone")
