@@ -3,6 +3,7 @@ import { z } from "zod";
 import { notDone } from "../../../core/refused";
 import { settings } from "../../../core/settings";
 import { readAgentScopeNames } from "../../../memory/identity/read-truth";
+import { readModelPrivacy } from "../../../models/ai-privacy";
 import {
   SettingChange,
   settingDefinitionOf,
@@ -35,7 +36,20 @@ export const READ_SETTINGS = connectorTool({
   input: SettingsQuery,
   name: "read_settings",
   run: async (q, caller) => {
-    const view = await readSettingsView(q);
+    const settingsView = await readSettingsView(q);
+    const view =
+      settingsView.aiOverview &&
+      caller.can.isHisRead &&
+      caller.isBudgeted === false &&
+      isOwnersApp(caller)
+        ? {
+            ...settingsView,
+            aiOverview: {
+              ...settingsView.aiOverview,
+              privacy: readModelPrivacy(),
+            },
+          }
+        : settingsView;
     // Compact summary of Life-only chat notification overrides, mutes, draft levels, and filters (`chat-marks.json`).
     let cachedMarks: ReturnType<typeof readChatMarks> | undefined;
     const marksNow = () => {

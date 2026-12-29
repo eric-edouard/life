@@ -569,6 +569,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   with every built-in tool off, no computers, no analytics, error reports, live model catalog or updater (its `.env`,
   docs/operations.md); it keeps each wake's conversation in its own database and session volume there, until
   `docker compose down -v`. Nothing runs unless a developer starts `scripts/evals/replay.ts --run` with such an agent.
+- Direct model requests through `models/providers/api-routes.ts` never follow redirects. Before each OpenRouter
+  POST, including retries, Life checks that the routing evidence is still current and any required consent still holds.
+  HTTP errors omit response bodies. This does not change local model output files.
+  Paired phone and Mac apps can read the last 50 direct attempts or policy blocks in the connector process
+  through `read_settings` (`aiOverview.privacy`). Each entry contains only time, router, text/image categories and
+  attempted or blocked. An attempt does not prove delivery. The list resets on restart, has no separate upload and
+  excludes other processes, including separate background jobs, speech, subscription clients and embedded agents.
+  It cannot establish that nothing else was sent. There is no global zero-retention switch.
 - OpenRouter memory and agents use the model he chooses. Life pins the hosts, disables fallback and denies data
   collection on every request. It uses only hosts explicitly marked `safety_retention: false` when listed, with
   `zdr: true`. If those hosts are down, the request waits. Otherwise a host may keep flagged messages for safety

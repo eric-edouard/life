@@ -338,6 +338,9 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
   const sent: unknown[] = [];
   let flags: (boolean | undefined)[] = [];
   let down = false;
+  let withdraw = false;
+  let retry = false;
+  const sibling = "example/sibling";
   let offline = false;
   // As OpenRouter does for some hosts (`google-vertex` answers as "Google"): the reply's name isn't the tag's.
   let servedBy = "Cloud ";
@@ -354,6 +357,10 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
             })
             .parse(JSON.parse(init.body));
           sent.push({ ...body.provider, max_tokens: body.max_tokens });
+          if (retry) {
+            setSettings({ openrouter: { model, mayKeepCopy: [] } });
+            return new Response("synthetic", { status: 429 });
+          }
           const data = JSON.stringify({
             choices: [{ delta: { content: "{}" }, finish_reason: "stop" }],
             provider: `${servedBy}${body.provider.only[0]}`,
@@ -372,17 +379,33 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
                 architecture: { input_modalities: ["text", "image"] },
                 supported_parameters: ["reasoning"],
               },
+              {
+                id: sibling,
+                name: "Sibling",
+                supported_parameters: ["reasoning"],
+                context_length: 300_000,
+                architecture: { input_modalities: ["text", "image"] },
+              },
             ],
           });
         const tags = ["anthropic", "openai"];
         if (url.endsWith("/zdr"))
           return Response.json({
-            data: flags.map((flag, i) => ({
-              model_id: model,
-              tag: tags[i],
-              safety_retention: flag,
-            })),
+            data: [
+              { model_id: sibling, tag: "anthropic", safety_retention: false },
+              ...flags.map((flag, i) => ({
+                model_id: model,
+                tag: tags[i],
+                safety_retention: flag,
+              })),
+            ],
           });
+        if (withdraw && url.includes(sibling)) {
+          await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+          });
+          setSettings({ openrouter: { model, mayKeepCopy: [] } });
+        }
         return Response.json({
           data: {
             endpoints: tags.map((tag, i) => ({
@@ -487,6 +510,26 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
       expect(sent).toEqual([]);
       offline = false;
     }
+    flags = [true, true];
+    for (const first of [llm.model, `${model}@anthropic`]) {
+      setSystemTime(nextColdTime());
+      setSettings({ openrouter: { model, mayKeepCopy: [model] } });
+      withdraw = true;
+      await expect(ask(`${first} ${sibling}@anthropic`)).rejects.toMatchObject({
+        name: "model_paused",
+      });
+      expect(settings().openrouter?.mayKeepCopy).toEqual([]);
+      expect(sent).toEqual([]);
+    }
+    withdraw = false;
+    retry = true;
+    setSettings({ openrouter: { model, mayKeepCopy: [model] } });
+    await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
+    expect(sent).toHaveLength(1);
+    const previous = await readOpenRouterRoute(sibling, "balanced");
+    expect(previous.isCurrent?.()).toBe(true);
+    await readOpenRouterCatalog(fetch, true);
+    expect(previous.isCurrent?.()).toBe(false);
   } finally {
     fetcher.mockRestore();
     setSystemTime();

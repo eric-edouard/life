@@ -11,6 +11,7 @@ import { log } from "../../core/log";
 import { readOpenRouterKey } from "../../core/secret";
 import type { OpenRouterSpeed } from "../../core/settings";
 import { OpenRouterSpeed as OpenRouterSpeedSchema } from "../../core/settings";
+import { recordModelAttempt } from "../ai-privacy";
 import type { Answer, ModelCall, Tokens } from "../contract/model-call";
 import {
   add,
@@ -24,6 +25,7 @@ import {
   providerOfHosts,
   openRouterLimits,
   MAX_TOKENS,
+  rethrowModelPause,
   readOpenRouterRoute,
   pausedModelLine,
   servedNameOf,
@@ -130,7 +132,7 @@ export function routesOf(spec: string, engine: string) {
  * mid-reply). Any other failure (no key, no credit, another host) skips that router's hosts. Every host's tokens, cost and
  * refusal are kept, its reply in the call's folder when it has one.
  */
-async function checkedRoute(route: Route) {
+async function checkedRoute(route: Route, hasImages: boolean) {
   const dynamic = route.host.startsWith(`${DYNAMIC_OPENROUTER_HOST}:`);
   const parsed = OpenRouterSpeedSchema.safeParse(
     route.host.slice(DYNAMIC_OPENROUTER_HOST.length + 1)
@@ -140,13 +142,15 @@ async function checkedRoute(route: Route) {
   const resolved = await readOpenRouterRoute(route.model, speed, {
     pin: dynamic ? undefined : route.host,
   });
-  if (resolved.pause)
+  if (resolved.pause) {
+    recordModelAttempt("openrouter", hasImages, "blocked");
     throw failureOf(
       "model_paused",
       resolved.pause === "retention"
         ? pausedModelLine(resolved.name)
         : "Life couldn't check this model. It will try again."
     );
+  }
   return resolved;
 }
 
@@ -192,15 +196,23 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     stream: true,
     stream_options: { include_usage: true },
   };
+  const hasImages = pictures.length > 0;
   const hosts = (
     await Promise.all(
       rawHosts.map(async (route) => {
         if (route.router !== "openrouter")
-          return [{ ...route, provider: routingOf([route.host]) }];
-        const decision = await checkedRoute(route);
+          return [
+            {
+              ...route,
+              isCurrent: undefined,
+              provider: routingOf([route.host]),
+            },
+          ];
+        const decision = await checkedRoute(route, hasImages);
         return decision.hosts.map((host) => ({
           ...route,
           host,
+          isCurrent: decision.isCurrent,
           provider: providerOfHosts([host], decision.provider.zdr === true),
         }));
       })
@@ -222,10 +234,11 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     logRetry(failed);
     let isForAnother: boolean;
     // A previous attempt can outlive the snapshot. Recheck each retry before sending.
-    const provider =
+    const grant =
       failed && router === "openrouter"
-        ? (await checkedRoute(route)).provider
-        : route.provider;
+        ? await checkedRoute(route, hasImages)
+        : route;
+    const { provider } = grant;
     if (!provider.only.length) continue;
     // Read before sending: the catalog can expire during a long reply.
     const servedAs =
@@ -242,7 +255,9 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
           reasoning_effort: effort,
           provider,
         },
-        deadline
+        deadline,
+        hasImages,
+        grant.isCurrent
       );
       if (call.dir !== undefined) {
         await Bun.write(
@@ -257,6 +272,7 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         (answer.failure === "stopped" && reply.finish === "stop") ||
         answer.failure === "not_json";
     } catch (e) {
+      rethrowModelPause(e);
       answer = {
         failure: (e as Error).name,
         refusal: (e as Error).message,
@@ -347,7 +363,9 @@ const forAnother = (failure: string, message: string) =>
 async function askHost(
   { host, model, router }: Route,
   body: object,
-  deadline: AbortSignal
+  deadline: AbortSignal,
+  hasImages: boolean,
+  isCurrent?: () => boolean
 ) {
   const { key, url } = ROUTERS[router];
   const secret = readRouterKey(key);
@@ -370,15 +388,19 @@ async function askHost(
       );
     }
     return e instanceof SyntaxError || e instanceof z.ZodError
-      ? e
-      : forAnother("network", (e as Error).message);
+      ? failureOf(e.name, `${router}: invalid response`)
+      : forAnother("network", `${router}: connection failed`);
   };
   try {
+    const payload = JSON.stringify({ ...body, model });
+    if (isCurrent && !isCurrent()) {
+      recordModelAttempt("openrouter", hasImages, "blocked");
+      throw failureOf("model_paused", "Life needs to check this model again.");
+    }
+    recordModelAttempt(router, hasImages, "attempted");
     const res = await fetch(url, {
-      body: JSON.stringify({
-        ...body,
-        model,
-      }),
+      body: payload,
+      redirect: "manual",
       headers: {
         authorization: `Bearer ${secret}`,
         "content-type": "application/json",
@@ -391,7 +413,9 @@ async function askHost(
       throw failure(e);
     });
     if (!(res.ok && res.body)) {
-      const message = `${router} ${res.status}: ${(await res.text()).slice(-300)}`;
+      // The HTTP status decides retry eligibility even if the body is already broken.
+      if (res.body) await Promise.allSettled([res.body.cancel()]);
+      const message = `${router} ${res.status}`;
       throw res.status >= 500 || res.status === 429
         ? forAnother(`http_${res.status}`, message)
         : failureOf(`http_${res.status}`, message);
@@ -420,8 +444,8 @@ async function askHost(
 function notJson(router: Router, text: string): string | undefined {
   try {
     extractJson(text);
-  } catch (e) {
-    return `${router}: not JSON (${(e as Error).message})`;
+  } catch {
+    return `${router}: not JSON`;
   }
   return undefined;
 }
@@ -434,10 +458,18 @@ function answerOf(
 ): Answer {
   const u = reply.usage;
   const served = reply.provider ?? "";
+  const finish =
+    reply.finish === undefined
+      ? "cut before it finished"
+      : ["stop", "length", "content_filter", "error", "tool_calls"].includes(
+            reply.finish
+          )
+        ? reply.finish
+        : "unknown";
   const stopped =
     reply.finish === "stop" && reply.text
       ? undefined
-      : `${router}: stopped (${reply.finish ?? "cut before it finished"})`;
+      : `${router}: stopped (${finish})`;
   const names = [host.split("/")[0] ?? "", servedAs];
   const isServedAsAsked =
     served !== "" && names.some((name) => slug(name) === slug(served));
@@ -449,7 +481,7 @@ function answerOf(
           "wrong_host",
           isServedAsAsked
             ? undefined
-            : `${router}: served by ${served || "an unnamed host"}, not ${host}`,
+            : `${router}: served by ${served ? "an unexpected host" : "an unnamed host"}`,
         ],
         ["stopped", stopped],
         ["not_json", notJson(router, reply.text)],
@@ -459,7 +491,7 @@ function answerOf(
     ...(refusal && { failure, refusal }),
     fields: {
       costUsd: u?.cost ?? undefined,
-      host: served,
+      host: isServedAsAsked ? host : "unknown",
       tokens: u && {
         cached: u.prompt_tokens_details?.cached_tokens ?? 0,
         input: u.prompt_tokens,
