@@ -32,6 +32,8 @@ class SettingsModel(
     private val api: () -> LifeAPI?,
     private val scope: CoroutineScope,
     private val follow: (SettingsView) -> Unit = {},
+    private val onReportingPick: (String, Boolean) -> Unit = { _, _ -> },
+    private val onReportingAnswer: (String, Boolean) -> Unit = { _, _ -> },
     private val onTranscriptionOff: () -> Unit = {},
     private val beforeRead: () -> Any? = { null },
     private val afterRead: (SettingsView, Any?) -> Unit = { _, _ -> },
@@ -322,6 +324,10 @@ class SettingsModel(
 
     private fun picks(key: String, shown: JsonElement): Int {
         if (key == "transcription" && !shown.isOn) onTranscriptionOff()
+        if (key == "reporting.analytics" || key == "reporting.diagnostics") {
+            answered++
+            onReportingPick(key, shown.isOn)
+        }
         picked[key] = shown
         refusals.remove(key)
         return ((newest[key] ?: 0) + 1).also { newest[key] = it }
@@ -372,6 +378,7 @@ class SettingsModel(
         confirmed: Boolean,
         acceptsRetention: String? = null,
     ): SettingSave {
+        val pick = newest[key]
         val failure = try {
             api.changeSetting(key, value, confirmed, acceptsRetention)
             null
@@ -381,6 +388,9 @@ class SettingsModel(
         val isLost = failure?.isLost == true
         if (!holds(api)) return failure?.let { SettingSave.Refused(it.reason) } ?: SettingSave.Saved
         answered++
+        if (pick == newest[key] && (key == "reporting.analytics" || key == "reporting.diagnostics")) {
+            onReportingAnswer(key, failure == null && value.isOn)
+        }
         // Before the read: whatever lands from here on was asked after it.
         if (isLost) unknowns[key] = value else if (failure == null) unknowns.remove(key)
         val now = read(api)?.setting(key)?.takeIf { !it.isUnavailable }

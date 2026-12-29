@@ -110,17 +110,21 @@ final class OnboardingReporter {
 @MainActor
 extension LifeStore {
     fileprivate var sharesUsage: Bool {
-        isPaired && !isOutOfReach && settings.value?.reportingChoices?["reporting.analytics"] == true
+        isPaired && !isOutOfReach && usagePeriod.client == pairedClientID && usagePeriod.since != nil
     }
 
     /// Best-effort post-setup UI failure/retry telemetry (`POST /reporting/phone`, gated by `reporting.diagnostics`).
     func reportUiFailure(_ surface: String, action: String) {
-        guard isPaired, !isOutOfReach, settings.value?.reportingChoices?["reporting.diagnostics"] == true else {
+        guard isPaired, !isOutOfReach, errorPeriod.client == pairedClientID, let since = errorPeriod.since else {
             return
         }
         let api = self.api
         let report = PhoneReport.Submission(PhoneReport.FailureTracker.shared.record(surface, action: action))
-        Task { try? await api.reportToDeveloper(report) }
+        let version = errorPeriod.version
+        Task {
+            guard errorPeriod.version == version, errorPeriod.since == since else { return }
+            try? await api.reportToDeveloper(report)
+        }
     }
 
     func clearUiFailure(_ surface: String) {
@@ -132,7 +136,12 @@ extension LifeStore {
         guard sharesUsage, let observation = observation() else { return }
         let report = PhoneReport.Submission(observation)
         let api = self.api
-        Task { try? await api.reportToDeveloper(report) }
+        let version = usagePeriod.version
+        let since = usagePeriod.since
+        Task {
+            guard sharesUsage, usagePeriod.version == version, usagePeriod.since == since else { return }
+            try? await api.reportToDeveloper(report)
+        }
     }
 
     func beginSession(startKind: String? = nil) {

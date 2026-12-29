@@ -171,67 +171,73 @@ class CrashOutbox(private val directory: File, private val maxFiles: Int = 20) {
     }
 }
 
-/**
- * Persisted `reporting.diagnostics` / `reporting.analytics` consent boundary (`at >= consent[1]` on server).
- * Clears `CrashOutbox` immediately whenever diagnostics consent is OFF or cleared on unpair/re-pair.
- */
-class DiagnosticConsent(
-    private val prefs: SharedPreferences,
-    private val outbox: CrashOutbox,
-    private val nowMillis: () -> Long = System::currentTimeMillis,
-) {
-    @Volatile var isDiagnosticsOn: Boolean = prefs.getBoolean(KEY_DIAG_ON, false)
+/** A live paired answer grants permission. Only a stop survives process death. */
+class DiagnosticConsent(private val prefs: SharedPreferences, private val outbox: CrashOutbox) {
+    class Period(val since: Long)
+    @Volatile var diagnosticsPeriod: Period? = null
         private set
-
-    @Volatile var diagnosticsSinceMs: Long = prefs.getLong(KEY_DIAG_SINCE, 0L)
+    @Volatile var usagePeriod: Period? = null
         private set
-
-    @Volatile var isAnalyticsOn: Boolean = prefs.getBoolean(KEY_ANALYTICS_ON, false)
-        private set
-
-    @Volatile var usagePeriod: Any? = if (isAnalyticsOn) Any() else null
-        private set
+    val isDiagnosticsOn get() = diagnosticsPeriod != null
+    val isAnalyticsOn get() = usagePeriod != null
+    val diagnosticsSinceMs get() = diagnosticsPeriod?.since ?: 0L
 
     var lastExitTimestampMs: Long
         get() = prefs.getLong(KEY_LAST_EXIT, 0L)
         set(value) = prefs.edit { putLong(KEY_LAST_EXIT, value) }
 
-    @Synchronized fun update(isDiagnosticsOn: Boolean, isAnalyticsOn: Boolean) {
-        val nextSince = if (isDiagnosticsOn) {
-            if (this.isDiagnosticsOn && diagnosticsSinceMs > 0L) diagnosticsSinceMs else nowMillis()
-        } else {
-            0L
-        }
-        this.isDiagnosticsOn = isDiagnosticsOn
-        this.diagnosticsSinceMs = nextSince
-        if (this.isAnalyticsOn != isAnalyticsOn) usagePeriod = if (isAnalyticsOn) Any() else null
-        this.isAnalyticsOn = isAnalyticsOn
-        prefs.edit {
-            putBoolean(KEY_DIAG_ON, isDiagnosticsOn)
-            putLong(KEY_DIAG_SINCE, nextSince)
-            putBoolean(KEY_ANALYTICS_ON, isAnalyticsOn)
-        }
-        if (!isDiagnosticsOn) outbox.clear()
+    private val pending = mutableSetOf<String>()
+
+    @Synchronized fun choosing(key: String, on: Boolean) {
+        pending.add(key)
+        if (on) return
+        val errors = key == ERRORS
+        val period = if (errors) diagnosticsPeriod else usagePeriod
+        if (errors) diagnosticsPeriod = null else usagePeriod = null
+        prefs.edit { putLong("paused.$key", period?.since ?: prefs.getLong("paused.$key", Long.MAX_VALUE)) }
+        discard(if (errors) "/diagnostics" else "/events")
+    }
+
+    @Synchronized fun answered(key: String, enabled: Boolean) {
+        pending.remove(key)
+        if (enabled) prefs.edit { remove("paused.$key") }
+    }
+
+    private fun discard(path: String) {
+        outbox.list().filter { it.path == path }.forEach { outbox.remove(it.id) }
+    }
+
+    private fun current(key: String, held: Period?, on: Boolean?, start: Long?): Period? {
+        if (key in pending) return held
+        val blocked = prefs.getLong("paused.$key", 0L)
+        val valid = on == true && start != null && start > blocked
+        if (blocked != 0L && (on == false || valid)) prefs.edit { remove("paused.$key") }
+        if (!valid || start == null) return null
+        return held?.takeIf { it.since == start } ?: Period(start)
+    }
+
+    @Synchronized fun update(errors: Boolean?, diagnosticsSince: Long?, usage: Boolean?, analyticsSince: Long?) {
+        diagnosticsPeriod = current(ERRORS, diagnosticsPeriod, errors, diagnosticsSince)
+        usagePeriod = current(USAGE, usagePeriod, usage, analyticsSince)
+        if (errors == false) discard("/diagnostics")
+        if (usage == false) discard("/events")
     }
 
     @Synchronized fun clear() {
-        isDiagnosticsOn = false
-        diagnosticsSinceMs = 0L
-        isAnalyticsOn = false
+        diagnosticsPeriod = null
         usagePeriod = null
+        pending.clear()
         prefs.edit {
-            remove(KEY_DIAG_ON)
-            remove(KEY_DIAG_SINCE)
-            remove(KEY_ANALYTICS_ON)
+            remove("paused.$ERRORS")
+            remove("paused.$USAGE")
             remove(KEY_LAST_EXIT)
         }
         outbox.clear()
     }
 
     companion object {
-        const val KEY_DIAG_ON = "crashDiagnosticsOn"
-        const val KEY_DIAG_SINCE = "crashDiagnosticsSinceMs"
-        const val KEY_ANALYTICS_ON = "crashAnalyticsOn"
+        const val ERRORS = "reporting.diagnostics"
+        const val USAGE = "reporting.analytics"
         const val KEY_LAST_EXIT = "crashLastExitMs"
     }
 }
@@ -332,10 +338,13 @@ object CrashAndErrorReporter {
         isDiagnosticsAllowed: Boolean,
         isEventsAllowed: Boolean,
         diagnosticsConsentSinceMs: Long = 0L,
+        analyticsConsentSinceMs: Long = 0L,
         send: suspend (path: String, bodyJson: String) -> Int,
     ) {
         for (entry in outbox.list()) {
-            if (entry.path == "/diagnostics" && isDiagnosticsAllowed && entry.occurredAtMillis < diagnosticsConsentSinceMs) {
+            if ((entry.path == "/diagnostics" && isDiagnosticsAllowed && entry.occurredAtMillis < diagnosticsConsentSinceMs) ||
+                (entry.path == "/events" && isEventsAllowed && entry.occurredAtMillis < analyticsConsentSinceMs)
+            ) {
                 outbox.remove(entry.id)
                 continue
             }

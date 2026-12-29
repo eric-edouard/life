@@ -79,6 +79,8 @@ final class LifeStore {
     }
     /// His settings (`read_settings`): the Settings screen and Ask Life's settings block draw only from it. Kept, so the
     /// screen's first frame shows the last read.
+    let usagePeriod = ReportingPeriod("reporting.analytics")
+    let errorPeriod = ReportingPeriod("reporting.diagnostics")
     let settingsStore: ReadStore<SettingsView>
     /// The Lives connected to his (`read_connected_lives`): all of them under "", one with its whole history under its id.
     let connectedLivesStore: ReadStore<ConnectedLives>
@@ -801,6 +803,9 @@ final class LifeStore {
     /// The settings read again; false when Life didn't answer, so what is held may be old.
     func rereadSettings() async -> Bool {
         let token = unlock.beginRead()
+        let client = pairedClientID
+        let usage = usagePeriod.version
+        let errors = errorPeriod.version
         let known = settings.value
         let answered =
             await read(
@@ -811,13 +816,16 @@ final class LifeStore {
                 },
                 received: { self.unlock.read($0, from: token) }
             ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
-        if answered {
-            let before = known?.reportingChoices
-            let after = settings.value?.reportingChoices
-            if before?["reporting.analytics"] != after?["reporting.analytics"] { PhoneReport.UsageTracker.reset() }
-            if before?["reporting.diagnostics"] != after?["reporting.diagnostics"] {
-                PhoneReport.FailureTracker.reset()
-            }
+        if answered, let client, client == pairedClientID, let view = settings.value {
+            let oldUsage = usagePeriod.since
+            let oldErrors = errorPeriod.since
+            usagePeriod.read(
+                usage, client: client, on: view.reportingChoices?["reporting.analytics"], start: view.analyticsSince)
+            errorPeriod.read(
+                errors, client: client, on: view.reportingChoices?["reporting.diagnostics"],
+                start: view.diagnosticsSince)
+            if oldUsage != usagePeriod.since { PhoneReport.UsageTracker.reset() }
+            if oldErrors != errorPeriod.since { PhoneReport.FailureTracker.reset() }
         }
         // A source, someone or a matter hidden, here or on his computer: what was found and searched goes.
         if let known, let read = settings.value, read.hidesMore(than: known) { forgetSearch() }
@@ -1113,6 +1121,10 @@ final class LifeStore {
         linksStore.startOver()
         peopleStore.startOver()
         integrationsStore.startOver()
+        usagePeriod.reset()
+        errorPeriod.reset()
+        PhoneReport.UsageTracker.reset()
+        PhoneReport.FailureTracker.reset()
         settingsStore.startOver()
         computerLoadStore.startOver()
         screenTodayStore.startOver()
