@@ -111,14 +111,16 @@ struct SettingsColumnRowTests {
         #expect(SettingsColumnRow.macPath(.connectionAndSetup) == .area(.computer))
         #expect(SettingsColumnRow.macPath(.ai(.limits)) == .ai(.limits))
         for (name, steps) in SettingsLinks.pages {
-            let pages = steps.reduce([]) { SettingsColumnRow.macPages($0, adding: $1) }
+            let pages = steps.reduce(into: [SettingsPath]()) { $0 = SettingsColumnRow.macPages($0, adding: $1) }
             #expect(!pages.contains { SettingsColumnRow.macPath($0) != $0 }, "SettingsLinks.\(name)")
         }
     }
 
     @Test func aFoldedStepGoesBackToItsAreaOrIsPushed() {
         let pages = { (name: String) in
-            (SettingsLinks.pages[name] ?? []).reduce([]) { SettingsColumnRow.macPages($0, adding: $1) }
+            (SettingsLinks.pages[name] ?? []).reduce(into: [SettingsPath]()) {
+                $0 = SettingsColumnRow.macPages($0, adding: $1)
+            }
         }
         #expect(pages("computer/more") == [.area(.computer)])
         #expect(pages("computer/defaults") == [.defaults(nil)])
