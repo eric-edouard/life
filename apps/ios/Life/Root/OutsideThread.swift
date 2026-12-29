@@ -635,7 +635,7 @@ struct PageAgentsPill: View {
                 .frame(maxWidth: compact ? Metrics.tapTarget - 2 * Metrics.Spacing.s : 88)
                 .clipped()
                 .padding(.horizontal, Metrics.Spacing.s)
-                .frame(height: MainSessionPill.height)
+                .frame(minHeight: MainSessionPill.height)
                 .glassEffect(.bar.interactive(), in: .capsule)
                 .frame(minHeight: Metrics.tapTarget)
                 .contentShape(.rect)

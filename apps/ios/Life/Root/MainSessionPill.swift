@@ -417,6 +417,6 @@ struct RunningAgentsRow: View {
             .opacity(Metrics.Opacity.callTint)
             Text(label).font(.meta).foregroundStyle(Palette.muted).contentTransition(.interpolate)
         }
-        .lineLimit(1)
+        .accessibleLineLimit(1, accessibility: 1)
     }
 }
