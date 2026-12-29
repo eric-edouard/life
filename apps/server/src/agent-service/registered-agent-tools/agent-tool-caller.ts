@@ -5,7 +5,10 @@ import type {
   AssignmentRow,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
-import { agentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  agentInRole,
+  agentOf,
+} from "../../agent-service-reads/agent-service-read";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
@@ -324,7 +327,7 @@ export function agentToolCallerOf(
         : toldWordsOf(agentService, s, words).entry,
     hisWords,
     isMainSession: (agent) =>
-      agent !== undefined && agentOf(agentService.db, agent)?.role === "main",
+      agent !== undefined && agentInRole(agentService.db, "main")?.id === agent,
     isSpoken,
     needsTapConfirm: false,
     can,

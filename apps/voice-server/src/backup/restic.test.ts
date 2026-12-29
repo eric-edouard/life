@@ -209,4 +209,31 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   } finally {
     await rm(join(dir, "fail-check"), { force: true });
   }
+
+  // Parked marker or active-host lease owned by another host must refuse before running restic.
+  const prevMachineDir = process.env.LIFE_MACHINE_DIR;
+  const machineDir = join(dir, "machine");
+  await mkdir(machineDir, { recursive: true });
+  process.env.LIFE_MACHINE_DIR = machineDir;
+  try {
+    await writeFile(
+      join(dir, "active-host.json"),
+      JSON.stringify({ hostId: "other-host", state: "active" })
+    );
+    expect(await restic.daily(new Date(2026, 10, 9, 12))).toBe(false);
+    expect(await calls()).toEqual([]);
+    expect(restic.status().lastError).toContain("Another computer took over");
+    await rm(join(dir, "active-host.json"), { force: true });
+
+    await writeFile(join(machineDir, "move-parked.json"), "{}");
+    expect(await restic.daily(new Date(2026, 10, 10, 12))).toBe(false);
+    expect(await calls()).toEqual([]);
+    expect(restic.status().lastError).toContain("Another computer took over");
+  } finally {
+    if (prevMachineDir === undefined) {
+      delete process.env.LIFE_MACHINE_DIR;
+    } else {
+      process.env.LIFE_MACHINE_DIR = prevMachineDir;
+    }
+  }
 });

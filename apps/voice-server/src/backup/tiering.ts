@@ -6,13 +6,13 @@
 //   - Tier 3 (>= 90 days): settled completed blocks transcoded to Opus 12 kbps VOIP (16 kHz mono,
 //     no silence trim).
 
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
-import { resolveBinary } from "@life/server/src/core/proc";
 import type { Db } from "@voice/db";
 
 import { oggOpusSeconds } from "../shared/index";
@@ -68,9 +68,52 @@ export interface TieringResult {
   transcoded: number;
 }
 
-// Finds `ffmpeg` via Life's shared service-safe binary resolver (PATH, bundled tools/bin, Homebrew/Windows dirs).
+const POSIX_FFMPEG_DIRS = [
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+  "/opt/local/bin",
+  "/usr/bin",
+];
+
+function windowsFfmpegDirs(env: Record<string, string | undefined>): string[] {
+  const dirs: string[] = [];
+  if (env.LOCALAPPDATA !== undefined && env.LOCALAPPDATA !== "") {
+    dirs.push(win32.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"));
+  }
+  if (env.USERPROFILE !== undefined && env.USERPROFILE !== "") {
+    dirs.push(win32.join(env.USERPROFILE, "scoop", "shims"));
+  }
+  dirs.push("C:\\ProgramData\\chocolatey\\bin");
+  if (env.ProgramFiles !== undefined && env.ProgramFiles !== "") {
+    dirs.push(win32.join(env.ProgramFiles, "ffmpeg", "bin"));
+  }
+  return dirs;
+}
+
+// Finds `ffmpeg` from config, PATH, bundled tools/bin, or standard macOS/Linux/Windows locations without importing core/proc.
 export function resolveFfmpegBinary(configured?: string): string | null {
-  return resolveBinary("ffmpeg", { configured });
+  if (configured !== undefined && configured.length > 0) {
+    return configured;
+  }
+  const onPath = Bun.which("ffmpeg");
+  if (onPath !== null && onPath.length > 0) {
+    return onPath;
+  }
+  const isWin = process.platform === "win32";
+  const path = isWin ? win32 : posix;
+  const execDir = path.dirname(process.execPath);
+  const dirs = [
+    path.join(execDir, "tools", "bin"),
+    ...(isWin ? windowsFfmpegDirs(process.env) : POSIX_FFMPEG_DIRS),
+  ];
+  const filename = isWin ? "ffmpeg.exe" : "ffmpeg";
+  for (const dir of dirs) {
+    const candidate = path.join(dir, filename);
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 // Transcodes an Ogg Opus buffer to 16 kHz mono VOIP VBR at `bitrateKbps` without silence trimming.
