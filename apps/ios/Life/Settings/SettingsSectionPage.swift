@@ -22,7 +22,7 @@ struct SettingsSectionPage: View {
                 let place = onboarding?.pendantPlace ?? .none
                 ForEach(view.settings(in: id).filter { isVisibleSetting($0, view: view, place: place) }) { setting in
                     let rowID = zoomID(zoomScope, setting.key)
-                    LiveSettingRow(setting: setting) { door.openSettings(.value(setting.key), zoom: .from(rowID)) }
+                    LiveSettingRow(setting: setting) { door.openSetting(setting, zoom: .from(rowID)) }
                         .pageZoomSource(rowID)
                 }
             } else {
