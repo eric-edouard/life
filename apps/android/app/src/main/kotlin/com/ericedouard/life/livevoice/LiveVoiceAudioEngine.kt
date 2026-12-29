@@ -478,6 +478,8 @@ class LiveVoiceAudioEngine(
         else -> OutputPort(OutputPort.Kind.OTHER)
     }
 
+    internal enum class RouteAction { Keep, FollowHeadset, End }
+
     companion object {
         const val CAPTURE_RATE = 16_000
         const val PLAYBACK_RATE = 24_000
@@ -485,8 +487,6 @@ class LiveVoiceAudioEngine(
         /** 40 ms of 16 kHz mono Int16 PCM = 1,280 bytes. */
         private const val READ_BYTES = 1_280
         private const val MAX_SESSION_MS = 60L * 60_000L
-
-        internal enum class RouteAction { Keep, FollowHeadset, End }
 
         /** Putting on Bluetooth/wired headphones or switching headset profiles follows the new device; disconnecting a headset ends. */
         internal fun routeChangeAction(wasHeadset: Boolean, isNowHeadset: Boolean): RouteAction = when {

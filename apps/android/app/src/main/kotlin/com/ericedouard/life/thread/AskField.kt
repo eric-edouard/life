@@ -331,11 +331,14 @@ fun AskField(
                     (words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }
                 var isQueueMenuOpen by remember { mutableStateOf(false) }
                 val showSlotKey = !isLiveVoice || words.isNotBlank() || attached.isNotEmpty()
+                // Keep the wave icon and active cream fill while the slot exits into live voice (no grey flash or icon flip).
+                val slotShowsVoice = voiceInSlot || (hasLiveVoice && !showSlotKey)
                 if (supportsLiveVoice) {
                     AnimatedVisibility(visible = showSlotKey, enter = keyEnter, exit = keyExit) {
                         Box {
                             FilledIconButton(
                                 onClick = {
+                                    if (!showSlotKey) return@FilledIconButton
                                     when {
                                         voiceInSlot -> startLiveVoice()
                                         isDictating -> {
@@ -346,10 +349,10 @@ fun AskField(
                                     }
                                 },
                                 modifier = Modifier.padding(vertical = 2.dp),
-                                enabled = voiceInSlot || canSend,
+                                enabled = slotShowsVoice || canSend,
                             ) {
                                 AnimatedContent(
-                                    targetState = voiceInSlot,
+                                    targetState = slotShowsVoice,
                                     transitionSpec = {
                                         if (reducedMotion) {
                                             ContentTransform(fadeIn(Motion.standardSpec()), fadeOut(Motion.standardSpec()))
