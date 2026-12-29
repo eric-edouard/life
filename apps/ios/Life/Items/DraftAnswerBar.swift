@@ -162,7 +162,7 @@ struct DraftAnswerBar: View {
     private var line: (words: String, isTrouble: Bool)? {
         switch state {
         case .notSent(let why): (words: why, isTrouble: true)
-        case .partlySent(let why): (words: why, isTrouble: true)
+        case .partlySent(let why, _): (words: why, isTrouble: true)
         case .open(let failure?): (words: failure, isTrouble: true)
         case .mayHaveGone:
             confirmed > 0

@@ -443,19 +443,24 @@ class AnswersTest {
         val rootCard = drafted(fields = """"bubbles":["One","Two","Three","Four"]""").copy(ref = "dec_1", cardVersion = "v_root", edits = listOf("Shorter"))
         val rootItem = RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, isOpen = true, card = rootCard)
 
+        val basePage = com.ericedouard.life.thread.ThreadPage(emptyList(), listOf(rootItem))
+
         // 1. Stop 1 -> local rem1 (2 of 4 sent)
         answers.tap(rootCard, "send")!!.join()
-        val page1 = com.ericedouard.life.thread.ThreadPage(emptyList(), listOf(rootItem)).withLocalRemainders(answers.localRemainders.value)
+        val page1 = basePage.withLocalRemainders(answers.localRemainders.value)
         assertEquals("dec_rem1", page1.latestRef("dec_1"))
         val rem1 = page1.card("dec_rem1")!!.card!!
         assertEquals(listOf("One", "Two"), page1.remainderChain("dec_rem1")?.sentBubbles)
         assertEquals("2 of 4 sent. Lena wrote since.", page1.remainderChain("dec_rem1")?.stopLine(2))
         assertEquals(emptyList<String>(), rem1.quickEdits(null, null, emptyMap(), false))
 
-        // 2. Stop 2 on rem1 -> local rem2 (3 of 4 sent), no quick edits
+        // 2. Stop 2 on rem1 BEFORE any host read: overlay on the ORIGINAL basePage (only root) -> rem1 is closed,
+        //    only rem2 is open, "3 of 4 sent. Lena wrote again.", no quick edits.
         answers.tap(rem1, "send")!!.join()
-        val page2 = page1.withLocalRemainders(answers.localRemainders.value)
+        val page2 = basePage.withLocalRemainders(answers.localRemainders.value)
         assertEquals("dec_rem2", page2.latestRef("dec_1"))
+        assertFalse(page2.card("dec_rem1")!!.isAnswerable)
+        assertEquals(listOf("dec_rem2"), page2.cards.filter { it.isAnswerable }.map { it.ref })
         val rem2 = page2.card("dec_rem2")!!.card!!
         assertEquals(listOf("One", "Two", "Three"), page2.remainderChain("dec_rem2")?.sentBubbles)
         assertEquals("3 of 4 sent. Lena wrote again.", page2.remainderChain("dec_rem2")?.stopLine(1))
@@ -673,5 +678,25 @@ class AnswersTest {
         answers.answer(confirmV1.answer(confirmV1.options.first())!!, confirmV1, DRAWN_DRAFT_FIELDS, cardNow = { confirmV1 })!!.join()
         assertEquals(1, call.requests.size)
         assertTrue(answers.states.value["dec_confirm"] is ActionState.Succeeded)
+    }
+
+    @Test fun forgetNeverErasesMayHaveHappenedOrPartlySent() = runBlocking {
+        val mhg = """{"ref":"dec_cal","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"No word."}}"""
+        val stop = """{"ref":"dec_part","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"1 of 2 sent."},"stopped":{"sent":1,"of":2,"remainder":"dec_r","remainderCardVersion":"v2","why":"Lena wrote"}}"""
+        val call = says(mhg, stop)
+        val answers = answers(call)
+        val calCard = card(ref = "dec_cal", options = """[{"id":"add","label":"Add to calendar","adds":true}]""")
+        val draftCard = drafted(fields = """"bubbles":["One","Two"]""").copy(ref = "dec_part", cardVersion = "v1")
+
+        answers.tap(calCard, "add")!!.join()
+        answers.forget("dec_cal")
+        assertTrue((answers.states.value["dec_cal"] as? ActionState.Failed)?.failure?.mayHaveHappened == true)
+        assertNull(answers.tap(calCard, "add"))
+
+        answers.tap(draftCard, "send")!!.join()
+        answers.forget("dec_part")
+        assertNotNull((answers.states.value["dec_part"] as? ActionState.Failed)?.failure?.stopped)
+        assertNull(answers.tap(draftCard, "send"))
+        assertEquals(2, call.requests.size)
     }
 }

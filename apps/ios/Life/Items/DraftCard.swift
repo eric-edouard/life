@@ -178,7 +178,7 @@ struct DraftCard: View {
         life.runs.cardAnswer(on: card.ref, version: card.cardVersion)
     }
     private var remainderChain: RemainderChain? { cards.remainderChain(of: card.ref) }
-    private var priorBubbles: [String] { remainderChain?.sentBubbles ?? [] }
+    private var priorBubbles: [String] { context == .chat ? [] : (remainderChain?.sentBubbles ?? []) }
     private var action: ActionState<ActionProof> {
         guard cardAnswer != nil || card.active != nil else { return .idle }
         return life.state(of: .answer(ref: card.active?.activeRef ?? card.ref))

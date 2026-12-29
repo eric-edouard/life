@@ -472,7 +472,6 @@ fun RequestCard(
                         discard(option)
                     }
                     else -> {
-                        answers.forget(ask.ref)
                         card.answer(option)?.let {
                             val approval = if (option.outgoing) it.copy(approvedEdit = card.draft?.replacesMessage) else it
                             if (answers.answer(approval, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) {
@@ -618,7 +617,6 @@ fun RequestCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (doneEnabled) card.answer(ticked)?.let {
-                    answers.forget(ask.ref)
                     tappedId = MULTI_SELECT_DONE_ID
                     if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
                     else tappedId = null

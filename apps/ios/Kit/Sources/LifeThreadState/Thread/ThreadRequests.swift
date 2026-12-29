@@ -413,13 +413,16 @@ public final class ThreadRequests {
     ) {
         guard let pair = parent.stopped(stopped, request: request, words: words, at: at) else { return }
         answeredAsks[parent.ref] = pair.closedParent
+        localRemainders.removeValue(forKey: parent.ref)
         localRemainders[pair.remainder.ref] = pair.remainder
     }
 
-    /// Prefer the host read over a local remainder once it lands; otherwise local remainder, local answer, thread read, or push.
+    /// Prefer a local answer (including a closed parent from a stop) over a stale read or local remainder;
+    /// otherwise prefer the host read over a local remainder once it lands.
     public func ask(_ ref: String) -> RequestThreadItem? {
+        if let answered = answeredAsks[ref] { return answered }
         if let local = localRemainders[ref] { return read.value?.ask(ref) ?? local }
-        return answeredAsks[ref] ?? read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
+        return read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
     }
 
     /// Only matter pages and their Ask pages fall back to matter checks. Routing still uses `ask`.
@@ -437,9 +440,20 @@ public final class ThreadRequests {
         matterChecks = matterChecks.filter { kept.contains($0.key) }
     }
 
+    /// Every known card across the host read, local answers, and local remainders, deduplicated by ref so no card
+    /// can appear twice when a local remainder is closed or superseded before a host read lands.
+    private var knownCards: [RequestThreadItem] {
+        var seen = Set<String>()
+        var out: [RequestThreadItem] = []
+        for item in (read.value?.cards ?? []) + Array(answeredAsks.values) + Array(localRemainders.values)
+        where seen.insert(item.ref).inserted {
+            out.append(ask(item.ref) ?? item)
+        }
+        return out
+    }
+
     private func remainderChild(of ref: String) -> String? {
-        let all = (read.value?.cards ?? []) + Array(localRemainders.values) + Array(answeredAsks.values)
-        return all.first { ($0.requestForOwner ?? $0.asked)?.remainderOf == ref }?.ref
+        knownCards.first { ($0.requestForOwner ?? $0.asked)?.remainderOf == ref }?.ref
     }
 
     /// The newest card standing in for `ref` (`replacedBy` or `remainderOf` child), or `ref` itself.
@@ -483,7 +497,7 @@ public final class ThreadRequests {
     /// Resolves to one live revision per chain; drops superseded, withdrawn, broken-setup, and discarded cards.
     public func threadRows(isDiscarded: (RequestForOwner) -> Bool) -> [RequestThreadItem] {
         var seen = Set<String>()
-        let candidates = (read.value?.cards ?? []) + Array(localRemainders.values) + Array(answeredAsks.values)
+        let candidates = knownCards
         func row(for item: RequestThreadItem) -> RequestThreadItem? {
             guard !isWithdrawn(item.ref) else { return nil }
             if item.isAnswerable {
@@ -759,6 +773,7 @@ public final class ThreadRequests {
     public func keepAnswered(_ shown: RequestThreadItem, by request: AnswerRequest, at: Date, pairing: Int) {
         guard pairing == self.pairing else { return }
         inFlightQueuedRefs.remove(shown.ref)
+        localRemainders.removeValue(forKey: shown.ref)
         let answered = shown.answered(request, at: at)
         // A matter-only check settles on its matter: a matter id in `answeredAsks` would route as an ask.
         if ask(shown.ref) == nil,

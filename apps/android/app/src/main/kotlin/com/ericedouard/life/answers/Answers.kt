@@ -77,6 +77,8 @@ class Answers(
     fun runningAnswer(ref: String): AnswerRequest? = runs.runningAnswer(ref)
     fun heardAt(ref: String): Instant? = runs.heardAt(ref)
     fun forget(ref: String) {
+        val failed = (runs[ref] as? ActionState.Failed)?.failure
+        if (failed?.mayHaveHappened == true || failed?.stopped != null) return
         runs.forget(ref)
         runs.forgetAnswer(ref)
     }

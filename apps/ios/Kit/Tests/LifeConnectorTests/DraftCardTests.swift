@@ -212,7 +212,8 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(DraftBarState.redrafting.controls == [.stop])
     #expect(DraftBarState.sending.controls.isEmpty)
     #expect(DraftBarState.notSent("WhatsApp is down").controls == [.discard, .edit, .change, .tryAgain])
-    #expect(DraftBarState.partlySent("2 of 4 sent. Lena wrote since.").controls == [.send])
+    #expect(DraftBarState.partlySent("2 of 4 sent. Lena wrote since.", canSend: false).controls.isEmpty)
+    #expect(DraftBarState.partlySent("2 of 4 sent. Lena wrote since.", canSend: true).controls == [.send])
     #expect(DraftBarState.mayHaveGone.controls == [.check])
     #expect(DraftBarState.done.controls.isEmpty && DraftBarState.later(until: nil).controls.isEmpty)
 }
@@ -349,16 +350,20 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(!inLife.isEditingDraft("dec_1", in: chat))
 }
 
-/// A2: a draft that stopped partway with a remainder card offers Send in place for the remainder card
-/// (never re-sending the first card) with the reason under the row.
+/// A2: a stopped root card itself never offers Send again; only the open remainder card (with `stopLine`) offers Send.
 @Test func partlySentDraftOffersSendForTheRemainder() {
     var failure = ActionFailure(reason: "1 of 3 sent. Mai wrote since.", retry: .allowed)
     failure.stopped = AnswerResult.Stopped(
         sent: 1, of: 3, remainder: "dec_rem", remainderCardVersion: "v2", why: "Mai wrote since")
     let state = ActionState<ActionProof>.failed(failure, steps: [])
-    let bar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
-    #expect(bar == .partlySent("1 of 3 sent. Mai wrote since."))
-    #expect(bar.controls == [.send])
+    let closedRootBar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
+    #expect(closedRootBar == .partlySent("1 of 3 sent. Mai wrote since.", canSend: false))
+    #expect(closedRootBar.controls.isEmpty)
+
+    let openRemainderBar = DraftBarState.of(
+        action: .idle, tapped: nil, send: "send", isRedrafting: false, stopLine: "1 of 3 sent. Mai wrote since.")
+    #expect(openRemainderBar == .partlySent("1 of 3 sent. Mai wrote since.", canSend: true))
+    #expect(openRemainderBar.controls == [.send])
 }
 
 /// A2: as soon as every part is confirmed while the call is still open, the bar turns `.done` (green check) at once.
@@ -415,7 +420,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     //    mayHaveGone offers Check (never Send).
     let openBar = DraftBarState.of(
         action: .idle, tapped: nil, send: "send", isRedrafting: false, stopLine: chain?.stopLine(remaining: 1))
-    #expect(openBar == .partlySent("3 of 4 sent. Lena wrote again."))
+    #expect(openBar == .partlySent("3 of 4 sent. Lena wrote again.", canSend: true))
     #expect(openBar.controls == [.send])
     let notSentBar = DraftBarState.of(
         action: .failed(ActionFailure(reason: "Offline", retry: .allowed), steps: []), tapped: "send", send: "send",
@@ -550,4 +555,58 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     } else {
         Issue.record("Expected retry on v1 to succeed")
     }
+}
+
+/// Second stop before any host read lands: root stops -> rem1, then rem1 stops -> rem2, all locally before a host
+/// read. `rem1` must read as closed, `threadRows` must show ONE open card (`rem2`) with `"3 of 4 sent. Lena wrote again."`
+/// and no duplicate refs, `keepAnswered` must close `rem2` locally, and the arriving host read must match cleanly.
+@MainActor @Test func threadRequestsSecondStopBeforeHostReadShowsSingleRem2AndNoDuplicates() throws {
+    let baseReadJson = """
+        {"earlier":null,"version":"v1","items":[
+          {"ref":"dec_root","at":"2026-11-18T09:59:00.000Z","state":"needs_you","isOpen":true,"kind":"ask","requestForOwner":{
+            "ref":"dec_root","cardVersion":"v1","group":"agent question","isWaitingOnOwner":true,"title":"Reply","question":"Send?","asker":"planner",
+            "clips":[],"likelyPeople":[],"links":[],"needs":[],
+            "options":[{"id":"send","label":"Send","outgoing":true}],
+            "draft":{"channel":"whatsapp","to":"Lena","bubbles":["B1","B2","B3","B4"]}
+          }}
+        ]}
+        """
+    let baseRead = try JSONDecoder.wire.decode(ThreadRead.self, from: Data(baseReadJson.utf8))
+    let cards = ThreadRequests(cache: nil)
+    cards.read.apply(.succeeded(baseRead, Date(timeIntervalSince1970: 100)))
+
+    // Stop 1: root -> rem1
+    let root = try #require(cards.ask("dec_root"))
+    let stop1 = AnswerResult.Stopped(
+        sent: 2, of: 4, remainder: "dec_rem1", remainderCardVersion: "v2", why: "Lena wrote since")
+    cards.recordStoppedRemainder(
+        parent: root, stopped: stop1,
+        request: AnswerRequest(ref: "dec_root", options: ["send"], cardVersion: "v1"),
+        words: ["B1", "B2", "B3", "B4"], at: Date(timeIntervalSince1970: 101))
+    #expect(cards.latestRef(from: "dec_root") == "dec_rem1")
+    #expect(cards.threadRows { _ in false }.map(\.ref) == ["dec_rem1"])
+
+    // Stop 2 on rem1 BEFORE any host read: rem1 -> rem2
+    let rem1 = try #require(cards.ask("dec_rem1"))
+    let stop2 = AnswerResult.Stopped(
+        sent: 1, of: 2, remainder: "dec_rem2", remainderCardVersion: "v3", why: "Lena wrote again")
+    cards.recordStoppedRemainder(
+        parent: rem1, stopped: stop2,
+        request: AnswerRequest(ref: "dec_rem1", options: ["send"], cardVersion: "v2"),
+        words: ["B3", "B4"], at: Date(timeIntervalSince1970: 102))
+
+    #expect(cards.ask("dec_rem1")?.isAnswerable == false)
+    #expect(cards.latestRef(from: "dec_root") == "dec_rem2")
+    #expect(cards.remainderChain(of: "dec_rem2")?.sentBubbles == ["B1", "B2", "B3"])
+    #expect(cards.remainderChain(of: "dec_rem2")?.stopLine(remaining: 1) == "3 of 4 sent. Lena wrote again.")
+    let rows = cards.threadRows { _ in false }
+    #expect(rows.map(\.ref) == ["dec_rem2"])
+    #expect(rows.count == 1 && rows.first?.isAnswerable == true)
+
+    // Completing rem2 locally via keepAnswered closes it cleanly (never stays open).
+    let rem2 = try #require(cards.ask("dec_rem2"))
+    cards.keepAnswered(
+        rem2, by: AnswerRequest(ref: "dec_rem2", options: ["send"], cardVersion: "v3"),
+        at: Date(timeIntervalSince1970: 103), pairing: cards.pairing)
+    #expect(cards.ask("dec_rem2")?.isAnswerable == false)
 }

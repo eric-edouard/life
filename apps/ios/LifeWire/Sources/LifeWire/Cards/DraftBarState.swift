@@ -11,8 +11,8 @@ public enum DraftBarState: Sendable, Equatable {
     case open(failure: String?)
     /// Nothing went: why, and Try again in Send's place.
     case notSent(String)
-    /// Some messages went and the rest surely did not: says how far it went; the rest goes from the new remainder card.
-    case partlySent(String)
+    /// Some messages went and the rest surely did not: says how far it went. Only the open remainder card offers Send.
+    case partlySent(String, canSend: Bool = false)
     /// Life changes its words: the old ones stand until then.
     case redrafting
     /// His Later holds it: when it comes back, and no answer until then.
@@ -48,7 +48,7 @@ public enum DraftBarState: Sendable, Equatable {
                     switch delivery {
                     case .sent: return .done
                     case .mayHaveGone: return .mayHaveGone
-                    case .partlySent: return .partlySent(failure.reason)
+                    case .partlySent: return .partlySent(failure.reason, canSend: false)
                     case .handed, .notSent: break
                     }
                 }
@@ -59,7 +59,7 @@ public enum DraftBarState: Sendable, Equatable {
         }
         if let laterUntil { return .later(until: laterUntil) }
         if !isAnswerable { return .done }
-        if let stopLine { return .partlySent(stopLine) }
+        if let stopLine { return .partlySent(stopLine, canSend: true) }
         return isRedrafting ? .redrafting : .open(failure: nil)
     }
 
@@ -74,7 +74,7 @@ public enum DraftBarState: Sendable, Equatable {
         case .suggesting: [.dismiss, .somethingElse]
         case .open, .busy: [.discard, .edit, .change, .send]
         case .notSent: [.discard, .edit, .change, .tryAgain]
-        case .partlySent: [.send]
+        case .partlySent(_, let canSend): canSend ? [.send] : []
         case .mayHaveGone: [.check]
         case .later, .sending, .done: []
         }

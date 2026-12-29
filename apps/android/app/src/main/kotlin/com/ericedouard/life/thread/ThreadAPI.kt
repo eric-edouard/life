@@ -143,7 +143,7 @@ data class ThreadPage(
         val pending = local.filterValues { (_, rem) -> rem.ref !in byRef }
         if (pending.isEmpty()) return this
         val replaced = pending.mapValues { it.value.first }
-        val updated = cards.map { replaced[it.ref] ?: it } + pending.values.map { it.second }
+        val updated = (cards + pending.values.map { it.second }).map { replaced[it.ref] ?: it }
         return copy(cards = updated)
     }
 
