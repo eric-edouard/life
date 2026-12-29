@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
@@ -53,6 +55,7 @@ import com.ericedouard.life.settings.agents.providerShortLabel
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Motion
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import java.time.Duration
@@ -313,10 +316,21 @@ internal fun MainSessionDetails(
                 presentation.pendingSwitchText?.let {
                     BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
                 }
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion)), content = agents)
+                val scroll = rememberScrollState()
+                Box(Modifier.weight(1f, fill = false)) {
+                    Column(Modifier.verticalScroll(scroll).animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion)), content = agents)
+                    // What leaves softens out at both edges.
+                    val clear = panelColor.copy(alpha = 0f)
+                    if (scroll.canScrollBackward) {
+                        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(panelColor, clear))))
+                    }
+                    if (scroll.canScrollForward) {
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(clear, panelColor))))
+                    }
+                }
                 if (!pluginChatName.isNullOrBlank()) {
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
+                        Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -331,50 +345,69 @@ internal fun MainSessionDetails(
 
 @Composable
 private fun LifeRow(presentation: MainSessionPillPresentation, onClose: () -> Unit, onChangeModel: () -> Unit) {
-    val brand = Brand.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.weight(1f).heightIn(min = 52.dp)
-                .clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose)
-                .clearAndSetSemantics {
-                    contentDescription = "${presentation.talkBackLabel}, context ${presentation.contextText}, cache ${presentation.cacheText}"
-                    role = Role.Button
-                    onClick("Close") { onClose(); true }
-                },
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Disc { BasicText(providerShortLabel(presentation.driver), style = small(brand.muted).copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)) }
-            Column {
-                BasicText(
-                    buildAnnotatedString {
-                        append(presentation.modelTitle)
-                        presentation.effort?.let { withStyle(SpanStyle(color = brand.muted, fontWeight = FontWeight.Normal)) { append(" $it") } }
-                    },
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink),
-                )
-                BasicText(
-                    if (presentation.isCompacting) "Compacting…" else presentation.standing,
-                    style = small(brand.muted).copy(fontSize = 13.sp),
-                )
-            }
+    // In large text Change stands under Life's words, which then wrap whole.
+    if (isLargeText) {
+        Column(Modifier.fillMaxWidth()) {
+            LifeWords(presentation, onClose, Modifier.fillMaxWidth())
+            ChangeModel(onChangeModel)
         }
-        Box(
-            Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp).clip(RoundedCornerShape(50))
-                .clickable(role = Role.Button, onClick = onChangeModel)
-                .clearAndSetSemantics {
-                    contentDescription = "Change model"
-                    role = Role.Button
-                    onClick { onChangeModel(); true }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            LifeWords(presentation, onClose, Modifier.weight(1f))
+            ChangeModel(onChangeModel)
+        }
+    }
+}
+
+@Composable
+private fun LifeWords(presentation: MainSessionPillPresentation, onClose: () -> Unit, modifier: Modifier) {
+    val brand = Brand.current
+    Row(
+        modifier.heightIn(min = 52.dp)
+            .clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose)
+            .clearAndSetSemantics {
+                contentDescription = "${presentation.talkBackLabel}, context ${presentation.contextText}, cache ${presentation.cacheText}"
+                role = Role.Button
+                onClick("Close") { onClose(); true }
+            },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Disc { BasicText(providerShortLabel(presentation.driver), style = small(brand.muted).copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)) }
+        Column {
             BasicText(
-                "Change",
-                Modifier.background(brand.tint, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
-                maxLines = 1, style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
+                buildAnnotatedString {
+                    append(presentation.modelTitle)
+                    presentation.effort?.let { withStyle(SpanStyle(color = brand.muted, fontWeight = FontWeight.Normal)) { append(" $it") } }
+                },
+                maxLines = if (isLargeText) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink),
+            )
+            BasicText(
+                if (presentation.isCompacting) "Compacting…" else presentation.standing,
+                style = small(brand.muted).copy(fontSize = 13.sp),
             )
         }
+    }
+}
+
+@Composable
+private fun ChangeModel(onChangeModel: () -> Unit) {
+    val brand = Brand.current
+    Box(
+        Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp).clip(RoundedCornerShape(50))
+            .clickable(role = Role.Button, onClick = onChangeModel)
+            .clearAndSetSemantics {
+                contentDescription = "Change model"
+                role = Role.Button
+                onClick { onChangeModel(); true }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            "Change",
+            Modifier.background(brand.tint, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
+            maxLines = 1, style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
+        )
     }
 }
 

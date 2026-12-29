@@ -44,6 +44,7 @@ import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.settings.agents.providerShortLabel
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import java.time.Instant
 import kotlinx.coroutines.launch
@@ -119,17 +120,29 @@ internal fun AgentWorkList(app: App, isOutOfReach: Boolean, now: Instant, openMa
     val work = agents.work
     val problem = agents.workProblem.takeIf { work == null }
     if (isOutOfReach) {
-        BasicText("Can’t reach your computer", Modifier.padding(vertical = 8.dp), style = small(brand.muted))
+        BasicText("Can’t reach your computer", Modifier.padding(start = AGENT_DISC + 12.dp, top = 8.dp, bottom = 8.dp), style = small(brand.muted))
         return
     }
     if (problem != null) {
         LaunchedEffect(Unit) { app.store.reportUiFailure("activity", "shown") }
         val scope = rememberCoroutineScope()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(problem, Modifier.weight(1f).padding(vertical = 8.dp), style = small(brand.muted))
+        val words = @Composable { modifier: Modifier -> BasicText(problem, modifier.padding(vertical = 8.dp), style = small(brand.muted)) }
+        val again = @Composable {
             Pill("Try again", primary = false) {
                 app.store.reportUiFailure("activity", "retry")
                 scope.launch { agents.refreshWork() }
+            }
+        }
+        val beside = Modifier.fillMaxWidth().padding(start = AGENT_DISC + 12.dp)
+        if (isLargeText) {
+            Column(beside) {
+                words(Modifier)
+                again()
+            }
+        } else {
+            Row(beside, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                words(Modifier.weight(1f))
+                again()
             }
         }
         return

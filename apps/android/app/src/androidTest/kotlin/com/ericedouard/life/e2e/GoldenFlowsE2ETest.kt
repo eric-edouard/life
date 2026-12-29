@@ -312,6 +312,14 @@ class GoldenFlowsE2ETest {
             device.pressBack()
             tapSpokenEnd("2 agents working")
             see("Just finished")
+
+            // The link to his agents, from another tab with a page left over the thread: both go, and the pill stands open.
+            tapRow("Car for Saturday")
+            waitUntilGone(By.text("Just finished"))
+            follow("life://open?screen=messaging")
+            follow("life://open?screen=agent-work")
+            see("Just finished")
+            find(By.desc("Change model"), "Change model")
         }
     }
 
@@ -350,6 +358,12 @@ class GoldenFlowsE2ETest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
         dismissSystemDialogs()
+    }
+
+    /** A link while the app is open: the activity there takes it. */
+    private fun follow(link: String) {
+        context.startActivity(Intent(context, MainActivity::class.java).setData(link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        device.waitForIdle()
     }
 
     private fun relaunch(link: String? = null) {

@@ -31,7 +31,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
@@ -130,9 +133,13 @@ fun ThreadRoute(app: App) {
         }
     }
     val agents = app.store.agents
-    // The thread in front follows his agents: at once as it comes forward, as the pill opens and as Life's page changes.
-    LaunchedEffect(app.pages.isThreadInFront, isPillOpen, app.thread.pagesRead) {
-        while (app.pages.isThreadInFront) {
+    // The app's own state, not the tabs': leaving the app ends the reads at once, coming back starts them.
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isInFront = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && app.pages.isThreadOnTop && !app.setup.isShowing
+    // The thread in front follows his agents: at once as it comes forward, as Life's page changes and as the pill opens.
+    LaunchedEffect(isPillOpen) { if (isPillOpen) agents.refreshWork() }
+    LaunchedEffect(isInFront, app.thread.pagesRead) {
+        while (isInFront) {
             agents.refreshWork()
             delay(if (agents.work?.running.isNullOrEmpty()) 30_000L else 10_000L)
         }

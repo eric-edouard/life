@@ -17,6 +17,7 @@ struct AgentWorkList: View {
 
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+    @Environment(\.dynamicTypeSize) private var textSize
     /// Why its first read failed: stays through the poll's next tries, until one succeeds.
     @State private var failure: String?
 
@@ -43,16 +44,20 @@ struct AgentWorkList: View {
             if isOutOfReach {
                 notice(GlanceCopy.canTReachYourComputer)
             } else if work == nil, let failure {
-                HStack(spacing: Metrics.Spacing.s) {
-                    notice(failure)
-                    Spacer(minLength: 0)
+                // In the largest text Try again stands under the words, as Change does.
+                let row =
+                    textSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
+                    : AnyLayout(HStackLayout(spacing: Metrics.Spacing.s))
+                row {
+                    notice(failure).frame(maxWidth: .infinity, alignment: .leading)
                     Button(PhoneCopy.tryAgain, action: retry).buttonStyle(.pill(.quiet))
                 }
             } else if !lines.isEmpty {
                 AtMost(height: room) {
                     ViewThatFits(in: .vertical) {
                         rows
-                        ScrollView { rows }
+                        scrollingRows
                     }
                 }
             }
@@ -62,7 +67,7 @@ struct AgentWorkList: View {
             switch phase {
             case .failed(let why):
                 failure = why
-                life.reportUiFailure("activity", action: "shown")
+                if work == nil { life.reportUiFailure("activity", action: "shown") }
             case .unreachable, .notPaired: break
             case .loaded:
                 failure = nil
@@ -91,12 +96,29 @@ struct AgentWorkList: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// More than fits: what leaves softens out at both edges, and at rest neither end is under a fade.
+    private var scrollingRows: some View {
+        ScrollView { rows }
+            .contentMargins(.top, Metrics.Spacing.s, for: .scrollContent)
+            .contentMargins(.bottom, Metrics.Spacing.xl, for: .scrollContent)
+            .mask {
+                VStack(spacing: Metrics.Spacing.zero) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Metrics.Spacing.s)
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Metrics.Spacing.xl)
+                }
+            }
+    }
+
     private func notice(_ words: String) -> some View {
         Text(words)
             .font(.line)
             .foregroundStyle(Palette.muted)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, Metrics.Spacing.s)
+            .padding(.leading, Spinner.Size.workPage.rawValue + Metrics.Spacing.m)
     }
 
     private func retry() {

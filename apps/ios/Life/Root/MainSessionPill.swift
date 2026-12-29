@@ -295,6 +295,7 @@ struct MainSessionPill: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .padding(.top, Metrics.Spacing.m)
             }
         }
     }

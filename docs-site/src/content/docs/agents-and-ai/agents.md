@@ -7,7 +7,8 @@ code:
   - apps/server/src/host/agents/change-registered-agent.ts
   - apps/server/src/agent-service/main-session/first-message-on-open.ts
   - apps/server/src/host/life-thread/first-message.ts
-  - apps/ios/Life/AgentWork/*.swift
+  - apps/ios/Life/Root/AgentWorkList.swift
+  - apps/ios/Life/Root/MainSessionPill.swift
   - apps/ios/Life/Settings/AgentPage.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/agents/*.kt
 ---
