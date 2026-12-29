@@ -102,6 +102,7 @@
   ],
   "pendant": [
     "connection",
+    "connector",
     "location",
     "onboarding",
     "pairing",
@@ -197,6 +198,7 @@
     "connector",
     "dictation",
     "messaging",
+    "pendant",
     "people",
     "settings",
     "shell",
