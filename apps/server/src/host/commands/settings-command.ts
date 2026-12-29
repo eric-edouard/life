@@ -188,9 +188,15 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
               "Not done: --setup may change only setup settings."
             );
           }
-          return printJson(
-            await changeSetting(changes, "setup", "setup", { by: "tap" })
-          );
+          const starting =
+            changes.some(
+              ({ key, value }) => key === "reporting.setup" && value === true
+            ) && !settings().reporting?.setup;
+          const result = await changeSetting(changes, "setup", "setup", {
+            by: "tap",
+          });
+          if (starting) createSetupReporter().started();
+          return printJson(result);
         }
         if (opts.said === undefined || opts.said === "") {
           sub.outputHelp({ error: true });

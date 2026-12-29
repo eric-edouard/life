@@ -233,7 +233,6 @@ const Row = z
         z.object({ presence: z.unknown() }).strict(),
         z.object({ since: z.literal(true) }).strict(),
         z.object({ consent: z.literal(true) }).strict(),
-        z.object({ consent: z.literal("untilRefused") }).strict(),
       ])
       .optional(),
     key: z.string().min(1),
@@ -266,18 +265,10 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
         isOn ? (stored ?? clock().toISOString()) : undefined,
     };
   }
-  // On until he refuses (`false`); its ID is drawn at its first event, so turning it back on starts a fresh one.
-  if ("consent" in kept && kept.consent === "untilRefused") {
-    return {
-      isOn: (stored) => stored !== false,
-      of: (on, stored) =>
-        on ? (Array.isArray(stored) ? stored : undefined) : false,
-    };
-  }
   if ("consent" in kept) {
-    // On unless his Off (`false`); on again, a new random ID from now.
+    // Re-enabling creates a new reporting period. Preserve existing IDs on repeated saves.
     return {
-      isOn: (stored) => stored !== false,
+      isOn: (stored) => Array.isArray(stored),
       of: (on, stored) =>
         on
           ? Array.isArray(stored)

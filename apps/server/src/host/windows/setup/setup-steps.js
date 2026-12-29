@@ -829,7 +829,7 @@ export function createStepsUI(ctx) {
       const reportChecked =
         typeof S.reportWanted === "boolean"
           ? S.reportWanted
-          : S.settings.reporting?.setup !== false;
+          : Boolean(S.settings.reporting?.setup);
       const reportErr = S.saveWhy
         ? `<div class="why-row">${whyLine(S.saveWhy)}<button type="button" class="chip sm" data-retry-report>Try again</button></div>`
         : "";

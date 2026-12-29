@@ -43,6 +43,8 @@ export function reportInstallActiveIfDue(
   const watchDir = join(stateDir, "watch");
   const stampPath = join(watchDir, STAMP_FILE);
   try {
+    const s = settings();
+    if (!s.reporting?.analytics) return false;
     if (
       existsSync(stampPath) &&
       readFileSync(stampPath, "utf8").trim() === day
@@ -51,7 +53,6 @@ export function reportInstallActiveIfDue(
     }
     mkdirSync(watchDir, { recursive: true });
     writeFileSync(stampPath, `${day}\n`, "utf8");
-    const s = settings();
     const hasPhone = hasPairedPhone();
     reportToDeveloper(
       stateDir,

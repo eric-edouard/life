@@ -11,7 +11,6 @@ import {
 } from "../../core/settings";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { readSettingsView } from "../setup/settings-view";
-import { mintReportingConsents } from "./reporting-consents";
 import { changeSetting } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
@@ -25,10 +24,10 @@ const set = (key: string, value: unknown) =>
   changeSetting([{ key, value }], "test", "typed", { by: "tap" });
 
 describe("developer reporting", (): void => {
-  it("reporting is on by default, his Off stays, and on again needs his yes", async (): Promise<void> => {
+  it("reporting is off by default, his Off stays, and on again needs his yes", async (): Promise<void> => {
     const key = "reporting.diagnostics";
     expect(await set(key, false)).toStrictEqual([
-      { default: true, key, value: false },
+      { default: false, key, value: false },
     ]);
     expect(readSettings().reporting?.diagnostics).toBe(false);
     await expect(
@@ -36,17 +35,31 @@ describe("developer reporting", (): void => {
     ).rejects.toThrow("Are you sure");
     await expect(set(key, "yes")).rejects.toThrow(NOT_DONE);
     expect(await set(key, true)).toStrictEqual([
-      { default: true, key, value: true },
+      { default: false, key, value: true },
     ]);
   });
-  it("Life mints each switch's consent at start, never over his Off", (): void => {
-    setSettings({ reporting: { analytics: false } });
-    mintReportingConsents();
-    const { analytics, diagnostics } = readSettings().reporting ?? {};
-    expect(analytics).toBe(false);
-    expect(diagnostics).toBeArray();
-    mintReportingConsents();
-    expect(readSettings().reporting?.diagnostics).toStrictEqual(diagnostics);
+  it("fresh and restored switches are off and reading never grants permission", async () => {
+    for (const reporting of [{}, { analytics: false }]) {
+      setSettings({ reporting });
+      for (const key of [
+        "reporting.analytics",
+        "reporting.diagnostics",
+        "reporting.setup",
+      ]) {
+        const view = await readSettingsView({ key });
+        expect(view.settings[0]).toMatchObject({
+          default: false,
+          value: false,
+        });
+      }
+      expect(readSettings().reporting).toEqual(reporting);
+    }
+  });
+  it("preserves independent prior choices including previously automatic IDs", async () => {
+    const analytics: [string, number] = [crypto.randomUUID(), 1];
+    setSettings({ reporting: { analytics, diagnostics: false } });
+    await set("reporting.analytics", true);
+    expect(readSettings().reporting).toEqual({ analytics, diagnostics: false });
   });
   it("rotates the ID after revocation", async (): Promise<void> => {
     const key = "reporting.diagnostics";
@@ -62,16 +75,17 @@ describe("developer reporting", (): void => {
     await set(key, true);
     expect(idOf(readSettings().reporting?.diagnostics)).not.toBe(first);
   });
-  it("setup progress is on until refused; turning it back on forgets the old ID", async (): Promise<void> => {
+  it("setup progress preserves an existing ID until revoked", async (): Promise<void> => {
     const key = "reporting.setup";
     const id: [string, number] = [crypto.randomUUID(), 1];
     setSettings((now) => ({ reporting: { ...now.reporting, setup: id } }));
     const { settings: shown } = await readSettingsView({ key });
-    expect(shown[0]).toMatchObject({ default: true, value: true });
+    expect(shown[0]).toMatchObject({ default: false, value: true });
     await set(key, false);
     expect(readSettings().reporting?.setup).toBe(false);
     await set(key, true);
-    expect(readSettings().reporting?.setup).toBeUndefined();
+    expect(readSettings().reporting?.setup).toBeArray();
+    expect(readSettings().reporting?.setup).not.toEqual(id);
   });
 });
 

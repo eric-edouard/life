@@ -27,14 +27,9 @@ internal struct SetupBlockersRenderedUITests {
         #expect(!page.says("Until your phone is paired, Life sends") && page.says("When on, Life sends"))
         try await page.capture("mac-1-sharing-off")
 
-        helper.refuses = true
         progress.set(true)
-        await page.settle { progress.failed }
-        #expect(page.button("Turn on") != nil && page.button("Try again") == nil)
-
-        helper.refuses = false
-        _ = page.button("Turn on")?.accessibilityPerformPress?()
         await page.settle { progress.isOn }
+        #expect(!progress.failed)
         #expect(progress.isOn && page.says("Until your phone is paired, Life sends"))
 
         helper.refuses = true
