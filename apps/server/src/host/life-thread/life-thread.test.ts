@@ -1520,8 +1520,10 @@ it("partial stop exposes stopped on closed root and remainderOf on open remainde
       verdict: "deliver",
     }),
   ]);
-  const openSpy = spies.shift();
-  openSpy?.mockRestore();
+  spyOn(
+    await import("../open-requests/open-requests"),
+    "readOpenRequests"
+  ).mockRestore();
 
   const page = await fullPage();
   const rootItem = page.items.find((i) => i.kind === "ask" && i.ref === rootId);
