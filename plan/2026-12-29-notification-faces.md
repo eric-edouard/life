@@ -19,7 +19,7 @@ He was shown the banner as it is and two options, and picked **A**: one title fo
 | | Title | Body | Picture |
 |---|---|---|---|
 | One person | Nora on WhatsApp | See you at 8 | Nora's |
-| Group | Lake House on WhatsApp | Ben: Can you call me? | the group's own, else initials |
+| Group | Lake House on WhatsApp | Ben: Can you call me? | the group's own, else the drawn group symbol |
 
 - No subtitle, no count. The expanded view keeps the earlier messages.
 - Reactions, voice notes, photos, calls and translations keep their words (`plan/2026-12-28-message-notifications-ui-spec.md`, section 2, updated here).
@@ -50,7 +50,7 @@ An answered call is no news (`message-notify.ts` skips it), so it is never the m
    - Every chat push records `notification.written` or `notification.fallback`, with where the picture came from (phone, Life, initials, none) and
      whether iOS took the conversion; a time limit during the picture is `written`, not `fallback`. Ids and counts only.
 3. The picture: the phone's copy, else asked of Life (`read_people_and_organization_pictures`, for the pairing the push was read with),
-   at most 4 s, else initials drawn on the face's hue. A slow or failed picture never holds or loses the words: the written notification
+   at most 4 s without an answer, else the face the app draws: initials for one, the group symbol for a group. A slow or failed picture never holds or loses the words: the written notification
    replaces the pending fallback before the picture is asked, so iOS's time limit delivers it.
    What the extension fetches is not written to disk (`PictureCache` alone does, with its rules for hidden people).
 4. Entitlement `com.apple.developer.usernotifications.communication` on the app target, `INSendMessageIntent` in its `NSUserActivityTypes`
@@ -80,7 +80,7 @@ The app id `com.ericedouard.life` needs the capability before a build with the e
 ## Checks
 
 - Kit: a group with two read messages before one new reads the new one alone (fails on main); one person, group, reaction, voice, translation titles and bodies;
-  the communication content keeps category, thread, `userInfo`, sound and level, and names the chat; no picture, or a group's stack of members, gives the initials of the chat's name, not of the title; an empty name or app leaves no "on"; an answered call is skipped; removal by `pushId` still finds it; a handle never holds a number.
+  the communication content keeps category, thread, `userInfo`, sound and level, and names the chat; no picture, or a group's stack of members, gives the app's own drawn face, from the chat's name and never the title; an empty name or app leaves no "on"; an answered call is skipped; removal by `pushId` still finds it; a handle never holds a number.
 - Server: two read and five unread keep the newest (fails on main).
 - Android: `ChatNotificationTest` for the same cases.
 - Simulator: photos of a real banner, one person and a group, with and without a picture, light and dark.

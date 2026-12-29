@@ -186,7 +186,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         return (DrawnFace.png(name: payload.name, isGroup: payload.isGroup), "initial")
     }
-    /// A banner waits no longer than this for a picture.
+    /// How long the picture may go without an answer; a dropped connection is tried once more.
     private static let pictureSeconds: TimeInterval = 4
 
     /// Per-attempt read budget inside iOS's ~28 s extension window: gives a cold Mac Link dial room to land instead of
@@ -228,6 +228,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             AppEvents.record(
                 "notification.fallback",
                 [
+                    "push": held.original.userInfo["kind"] as? String ?? "card",
                     "reason": timedOut ? "timedOut" : "unread",
                     "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
                 ])
