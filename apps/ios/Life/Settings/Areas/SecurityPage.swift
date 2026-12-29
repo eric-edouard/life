@@ -132,6 +132,7 @@ struct SecurityPage: View {
         let plugins = view.plugins
         let pendingCount = plugins.filter { $0.needsApproval == true || $0.isPendingApproval }.count
         let brokenCount = plugins.filter { $0.error != nil }.count
+        let onCount = plugins.filter(\.isEnabled).count
         let pluginsDetail: String =
             if plugins.isEmpty {
                 "None"
@@ -139,11 +140,10 @@ struct SecurityPage: View {
                 pendingCount == 1 ? "1 needs review" : "\(pendingCount) need review"
             } else if brokenCount > 0 {
                 brokenCount == 1 ? "1 can’t run" : "\(brokenCount) can’t run"
+            } else if onCount == 0 {
+                "\(plugins.count) off"
             } else {
-                let onCount = plugins.filter(\.isEnabled).count
-                onCount == 0
-                    ? "\(plugins.count) off"
-                    : "\(onCount) of \(plugins.count) on"
+                "\(onCount) of \(plugins.count) on"
             }
         SettingsRowButton(
             title: "Plugins",
