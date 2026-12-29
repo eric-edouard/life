@@ -475,6 +475,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
             itemsIndexed(lines, key = { _, line -> line.key }, contentType = { _, line -> line is Line.Turn }) { index, line ->
                 val below = lines.getOrNull(index + 1)
+                if (line.key == lastRowKey) SideEffect(keepBottom)
                 Column(
                     Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth()
                         .animateItem()
@@ -590,6 +591,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
             itemsIndexed(queuedAsks, key = { _, it -> "queued:${it.id}" }) { _, queuedAsk ->
                 val rowKey = "queued:${queuedAsk.id}"
+                if (rowKey == lastRowKey) SideEffect(keepBottom)
                 QueuedAskRow(
                     queued = queuedAsk,
                     sendNow = { model.sendQueuedAskNow(queuedAsk.id) },

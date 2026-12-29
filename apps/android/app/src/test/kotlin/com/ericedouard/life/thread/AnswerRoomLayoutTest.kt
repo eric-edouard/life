@@ -189,9 +189,13 @@ class AnswerRoomLayoutTest {
                         }
                     }
                     item(key = lastKey) {
+                        val mod = tracker.rowModifier(lastKey, ownerKey, lastKey, trackedKeys, { 600 }, { 68 }, 0)
+                        SideEffect {
+                            if (!listState.isScrollInProgress) listState.requestScrollToItem(2, 1_000_000)
+                        }
                         Box(
                             Modifier.fillMaxWidth()
-                                .then(tracker.rowModifier(lastKey, ownerKey, lastKey, trackedKeys, { 600 }, { 68 }, 0))
+                                .then(mod)
                                 .height(90.dp),
                         )
                     }
