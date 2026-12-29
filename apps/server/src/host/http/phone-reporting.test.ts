@@ -277,7 +277,7 @@ describe("POST /reporting/phone", (): void => {
       expect((await post("phone", shown, Number.MAX_SAFE_INTEGER)).status).toBe(
         400
       );
-      expect(send.mock.calls.every(([, , at]) => at === 1234)).toBe(true);
+      expect(send.mock.calls.every((call) => call[2] === 1234)).toBe(true);
       const reported: unknown[] = send.mock.calls.map(([, report]) => report);
       expect(reported).toStrictEqual(sent);
     } finally {

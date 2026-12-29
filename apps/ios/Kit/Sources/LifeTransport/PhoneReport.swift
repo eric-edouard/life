@@ -59,7 +59,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     /// Zero PII: only closed enum categories, coarse buckets, and normalized build strings.
     @preconcurrency @MainActor
     public final class UsageTracker {
-        public static private(set) var shared = UsageTracker()
+        public private(set) static var shared = UsageTracker()
         public static func reset() { shared = UsageTracker() }
         private let build: String?
         private var sessionStartedAt: Date?
@@ -184,7 +184,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     /// Tracks post-setup UI failure states and repeated "Try again" taps in memory (capped at 20 per surface).
     @preconcurrency @MainActor
     public final class FailureTracker {
-        public static private(set) var shared = FailureTracker()
+        public private(set) static var shared = FailureTracker()
         public static func reset() { shared = FailureTracker() }
         private let build: String?
         private var attempts: [String: Int] = [:]

@@ -263,7 +263,7 @@ describe("bun life settings report-usage", (): void => {
           expect(await run(["report-usage", bad])).toBe(CLI_OK);
         }
       });
-      expect(send.mock.calls.every(([, , at]) => at === 1234)).toBe(true);
+      expect(send.mock.calls.every((call) => call[2] === 1234)).toBe(true);
       expect(send.mock.calls.map(([, event]) => event)).toStrictEqual([
         {
           event: "screen_dwell",

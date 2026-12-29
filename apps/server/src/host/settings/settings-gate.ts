@@ -231,7 +231,7 @@ export function reportSettingToggle(
     return;
   }
   const consent = settings().reporting?.analytics;
-  if (!consent || now < consent[1]) return;
+  if (!Array.isArray(consent) || now < consent[1]) return;
   const recent = (toggleTimestamps.get(settingKey) ?? []).filter(
     (t) => t >= consent[1] && now - t <= MIN
   );

@@ -63,7 +63,7 @@ import {
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
  *   savingOpenRouterKey?: boolean,
- *   settings: { reporting?: { setup?: boolean } },
+ *   settings: { reporting?: { setup?: false | [string, number] } },
  *   isCloudForOthers: boolean,
  *   speechChoice: string,
  *   speechProgress: string,
@@ -771,7 +771,7 @@ export function createSetupHandlers(rawCtx) {
       });
       return;
     }
-    if (S.reportWanted !== false && S.settings.reporting?.setup) {
+    if (S.reportWanted !== false && Boolean(S.settings.reporting?.setup)) {
       reportStep("computer", true);
     }
     go(1);

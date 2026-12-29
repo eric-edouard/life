@@ -41,6 +41,24 @@ class SetupPictures : Pictures() {
         }
     }
 
+    @Test fun community() {
+        for (sharing in listOf(false, true)) {
+            picture(
+                if (sharing) "community-share" else "community-off", "Help improve Life",
+                "Optional independent usage and diagnostics switches before leaving setup.",
+                Look.Light, Look.Dark, Look.LargeText,
+                life = at(SetupRecord(isBegun = true, isOpen = true)),
+                cursor = SetupWalkCursor(page = SetupPage.Health.id, laterPages = SetupPage.phonePages.map { it.id }),
+            ) {
+                scrollTo("Continue")
+                tap("Continue")
+                scrollTo("Share usage")
+                if (sharing) tap("Share usage")
+                scrollTo(if (sharing) "Save and open Life" else "Open Life")
+            }
+        }
+    }
+
     @Test fun setupLocation() {
         picture(
             "setup-location", "Setup, location", "What location is for, that it goes on with the app closed, and Android's question behind one button.",

@@ -163,10 +163,10 @@ export function appAnswer() {
     ),
     importRunning: runningImport() !== null,
     // Only the start of each consent period, never the ID.
-    analyticsSince: current.reporting?.analytics
+    analyticsSince: Array.isArray(current.reporting?.analytics)
       ? current.reporting.analytics[1]
       : null,
-    diagnosticsSince: current.reporting?.diagnostics
+    diagnosticsSince: Array.isArray(current.reporting?.diagnostics)
       ? current.reporting.diagnostics[1]
       : null,
     moveParked,

@@ -206,7 +206,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
           const starting =
             changes.some(
               ({ key, value }) => key === "reporting.setup" && value === true
-            ) && !settings().reporting?.setup;
+            ) && !Array.isArray(settings().reporting?.setup);
           const result = await changeSetting(changes, "setup", "setup", {
             by: "tap",
           });

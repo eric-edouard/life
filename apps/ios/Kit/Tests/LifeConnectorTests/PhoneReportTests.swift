@@ -248,5 +248,6 @@ import Testing
     let submission = PhoneReport.Submission(session, now: end)
     #expect(submission.at == 1_000_000)
     let body = try JSONEncoder().encode(submission.report)
-    #expect(!String(decoding: body, as: UTF8.self).contains("began"))
+    let fields = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+    #expect(fields["began"] == nil)
 }

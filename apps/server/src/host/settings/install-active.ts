@@ -44,7 +44,7 @@ export function reportInstallActiveIfDue(
   const stampPath = join(watchDir, STAMP_FILE);
   try {
     const s = settings();
-    if (!s.reporting?.analytics) return false;
+    if (!Array.isArray(s.reporting?.analytics)) return false;
     if (
       existsSync(stampPath) &&
       readFileSync(stampPath, "utf8").trim() === day
