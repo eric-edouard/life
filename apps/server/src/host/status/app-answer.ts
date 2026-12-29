@@ -8,7 +8,6 @@ import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
 import { readStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
-import { isBackupKeyUnsaved } from "../backups/backup";
 import {
   checkHostTakeover,
   isMoveInProgress,
@@ -25,6 +24,7 @@ import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 import { runningImport } from "../integrations/unfinished-imports";
+import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";

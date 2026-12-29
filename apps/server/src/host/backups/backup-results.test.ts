@@ -25,7 +25,10 @@ import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readBackup } from "../health/backup-status";
 import { OWNER_CHANGES } from "../health/owner-changes";
-import { readBackupTarget } from "../platform/backup-target";
+import {
+  isBackupKeyUnsaved,
+  readBackupTarget,
+} from "../platform/backup-target";
 import {
   BACKUP_LOCK,
   BACKUP_STAGING,
@@ -33,7 +36,6 @@ import {
   backupLine,
   backupSettingsOf,
   cloudFoldersOf,
-  isBackupKeyUnsaved,
   isBackupReady,
   isLocalRepository,
   passwordOf,

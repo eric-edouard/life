@@ -31,7 +31,7 @@ public enum PhonePermission: String, CaseIterable, Sendable {
     }
 
     /// Life asks for it at setup, so not asked yet is missing. The others are asked where he first uses them.
-    public var isAskedAtSetup: Bool { [.notifications, .microphone, .location, .health].contains(self) }
+    public var isAskedAtSetup: Bool { [.notifications, .location, .health].contains(self) }
 }
 
 /// Settings' Permissions, from what iOS says of each (pure).
@@ -45,8 +45,10 @@ public struct PhonePermissions: Equatable, Sendable {
             (self.permission, self.status) = (permission, status)
         }
 
-        /// iOS can still be asked, right here. Focus too, which nothing else asks for later; it is his to leave.
-        public var canAsk: Bool { status == .notAsked && (permission.isAskedAtSetup || permission == .focus) }
+        /// iOS can still be asked, right here. Microphone and Focus too: his to allow or leave without flagging missing.
+        public var canAsk: Bool {
+            status == .notAsked && (permission.isAskedAtSetup || permission == .microphone || permission == .focus)
+        }
 
         public var isMissing: Bool {
             status == .notAsked && permission.isAskedAtSetup || PhoneAccess.needsSettings(status)
