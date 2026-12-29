@@ -28,6 +28,7 @@ public struct Keychain: Sendable {
     }
 
     public func read(_ account: String) -> String? {
+        if ShotKeys.isOn { return ShotKeys.held.withLock { $0[service + account] } }
         var item: CFTypeRef?
         let search = query(account).merging([
             kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne,
@@ -43,6 +44,7 @@ public struct Keychain: Sendable {
     /// Replaces the item in one write (never a delete then an add, which a crash between would leave empty), or adds it.
     @discardableResult
     public func save(_ value: String, account: String) -> Bool {
+        if ShotKeys.isOn { ShotKeys.held.withLock { $0[service + account] = value }; return true }
         let updated = SecItemUpdate(query(account) as CFDictionary, fields(value) as CFDictionary)
         guard updated == errSecItemNotFound else { return updated == errSecSuccess }
         return add(value, account: account)
@@ -63,4 +65,11 @@ public struct Keychain: Sendable {
     }
 
     public func delete(_ account: String) { SecItemDelete(query(account) as CFDictionary) }
+}
+
+import Synchronization
+
+enum ShotKeys {
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-e2eShoot")
+    static let held = Mutex<[String: String]>([:])
 }

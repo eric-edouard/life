@@ -109,6 +109,48 @@ import SwiftUI
             if scenario.voice != nil { seedVoiceServer() }
         }
 
+        private static func shootIfRequested() {
+            guard let out = defaults.string(forKey: "e2eShoot") else { return }
+            let width = CGFloat(defaults.integer(forKey: "e2eWidth"))
+            let isDark = defaults.bool(forKey: "e2eDark")
+            Task { @MainActor in
+                func window() -> UIWindow? {
+                    UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+                        .first { !$0.isHidden && $0.rootViewController != nil }
+                }
+                try? await Task.sleep(for: .seconds(1))
+                let size = CGSize(width: width, height: 900)
+                window()?.windowScene?.sizeRestrictions?.minimumSize = size
+                window()?.windowScene?.sizeRestrictions?.maximumSize = size
+                window()?.overrideUserInterfaceStyle = isDark ? .dark : .light
+                try? await Task.sleep(for: .seconds(8))
+                func scrolls(_ view: UIView) -> [UIScrollView] {
+                    ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls)
+                }
+                func save(_ suffix: String) {
+                    guard let window = window() else { print("no window"); return }
+                    let png = UIGraphicsImageRenderer(bounds: window.bounds).pngData { _ in
+                        window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                    }
+                    try? png.write(to: URL(filePath: out + suffix + ".png"))
+                    print("shot", suffix, window.bounds.size)
+                }
+                save("-top")
+                if let window = window(),
+                    let page = scrolls(window).filter({
+                        $0.contentSize.height > $0.bounds.height + 1 && $0.bounds.width > 400
+                    })
+                    .max(by: { $0.bounds.width < $1.bounds.width })
+                {
+                    page.contentOffset.y =
+                        page.contentSize.height - page.bounds.height + page.adjustedContentInset.bottom
+                    try? await Task.sleep(for: .seconds(1))
+                    save("-foot")
+                }
+                exit(0)
+            }
+        }
+
         private static func seedShare() {
             let picture = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).pngData { context in
                 UIColor.systemTeal.setFill()
@@ -183,6 +225,7 @@ import SwiftUI
         internal static func start(life: LifeStore) {
             guard isOn, let dir, FakeLife.state.withLock({ $0 != nil }) else { return }
             E2ELiveVoice.configureIfRequested(life)
+            shootIfRequested()
             Task {
                 var seen = FakeLife.step(in: dir)
                 while !Task.isCancelled {
