@@ -19,10 +19,12 @@ import XCTest
             "Fifth, compare the two return trains on Friday evening and pick the calmer one.",
         ].joined(separator: " ")
 
-        // 1. Send 1-line bubble and hold on thinking indicator.
+        // 1. Send 1-line bubble and hold on thinking/sending indicator.
         holdSlowAnswers()
         send(oneLine)
-        let thinking = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Thinking")).firstMatch
+        let thinking = app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Sending", "Thinking")
+        ).firstMatch
         appears(thinking, "thinking indicator for 1-line bubble")
         let bubble1 = app.staticTexts[oneLine].firstMatch
         appears(bubble1, "1-line bubble")

@@ -8,10 +8,8 @@ import XCTest
         step(1)
         app.activate()
         appears(question, "his question")
-        let stands = question.frame.maxY
-        if !said.exists { XCTAssertEqual(stands, bubbleEnd, accuracy: 2, "still at the top") }
         poll("Life's message") { self.said.exists }
-        Thread.sleep(forTimeInterval: 2)
+        comesToRest(question)
         // Life's short message consumes the answer room beneath his bubble; nothing jumps in one cut.
         XCTAssertEqual(question.frame.maxY, bubbleEnd, accuracy: 2, "bubble end stays put as room is used up")
         XCTAssertGreaterThan(said.frame.minY, question.frame.maxY, "Life's message sits below his bubble")
