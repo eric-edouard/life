@@ -33,6 +33,23 @@ Adjacent turn resolution. Carry a trailing code prompt (even without punctuation
 
 Read-side outcome. The shared filter now protects additional credential formats, source titles, excerpts, reaction quotes and local embeddings. Speech callers can protect an ordered sequence before windowing. The existing voice unit reader also retains its strict filter. Focused synthetic proof: 108 tests across nine individual files, including Unicode cuts and rebuild, and changed-file lint passed. About 0.92 ms for the 86 kB prose sample. Scope is recognized formats on these paths. Speech cannot identify every freeform value or an omitted label. Caches, old records and originals are unchanged. No migration or destructive action. Custody and retrieval remain blocked. Next: independent review and hosted checks.
 
+## Release migration matrix, 2026-12-30
+
+Scope covers source redaction, voice memory and recording lookup on macOS and Windows hosts. No new durable shape, settings, key, permission, endpoint, startup job or migration. New derived titles, quotes and model inputs can contain redactions. Keep every supported forward converter and the standard backup and restore checks.
+
+| Starting point or order | Expected behavior and recovery |
+| --- | --- |
+| Fresh | Start with the normal empty stores. Protection runs on covered host reads without setup. No Vault copies. |
+| v1.7.0 through v1.7.5 (production at review) and supported earlier installations or restores | Run existing forward migrations, then the same reads as fresh. Preserve source bytes, corrections, hidden spans, labels, marks, references, saved logins and recovery keys. No cache purge or rewrite. Old indexes, snapshots and previously generated answers can retain sensitive text. A restore can bring that text back. |
+| Host first, older iPhone, Mac or Android | Same client contract. Updated host masks covered output. An older voice service without capture timings yields the existing omission for a timed read. |
+| Client or voice service first | Same contract. An old host still has the old exposure until updated. Do not claim protection from the client update. |
+| Interrupted or retried | Retry the read against current visibility and corrections. No Vault checkpoint or partial copy to recover. Existing migrations retain their own backup and retry rules. |
+| Rollback | Reverting these reads loses protection. Previously masked derived text stays masked. Use a release compatible with the stored shape or the tested matching backup path. Never regenerate missing keys or assume a downgrade reverses other migrations. |
+
+Synthetic evidence on 716f9c09e2. Source and unit record definitions and the transcript reader have identical Git blobs at every release from v1.7.0 (same commit as v1.6.2) through v1.7.5 and this revision. Four focused data migration checks passed (128 assertions) covering rollback inventory, frozen v0.14 records and voice marks, and v0.10 transcripts. Phone memory fixtures cover Unicode deletion coordinates and search and model reads before and after rebuild. Recording fixtures cover missing timing, bounded pagination, interrupted visibility and cuts. These checks do not exercise installed upgrades, both mixed binary orders, credential recovery or Windows runtime.
+
+Block release for source mutation, lost corrections or keys, exposed covered values, or a failed supported upgrade or restore. Keep preservation and reveal out of this release pending authenticated enrollment, owner presence, revocation and lost-device recovery proof. No host fallback.
+
 ## Voice memory follow-up, 2026-12-30
 
 On c8493d8616 and before #6594, voiceLines drops entire benign pin requests and token sentences. Keep the ordered speech pass before filtering and the strict second pass for memory. Share a pure memory-turn array helper between voiceLines and conversationSummaryPart quote verification. Preserve indices, deletion handling, source refs, and all existing visibility checks. No change to generic callers, voice search, paging scope or outbound speech.
