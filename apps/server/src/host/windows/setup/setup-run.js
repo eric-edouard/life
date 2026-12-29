@@ -163,19 +163,24 @@ const sendReport = (step) =>
 
 /** Reads the durable machine-local first-run cursor from the authenticated setup server.
  * @returns {Promise<string | null>} */
-export async function readSetupCursor() {
-  const reply = await readJson("/setup-cursor");
-  return typeof reply?.step === "string" ? reply.step : null;
+export async function fetchSetupCursor() {
+  const reply = /** @type {unknown} */ (await readJson("/setup-cursor"));
+  return typeof reply === "object" &&
+    reply !== null &&
+    "step" in reply &&
+    typeof reply.step === "string"
+    ? reply.step
+    : null;
 }
 
 /** Persists an allowlisted first-run cursor (or clears it with null), independent of telemetry.
  * @param {string | null} step */
-export async function writeSetupCursor(step) {
+export async function postSetupCursor(step) {
   try {
     const reply = await fetch("/setup-cursor", {
       body: JSON.stringify({ step }),
       headers: {
-        authorization: `Bearer ${S.key}`,
+        authorization: `Bearer ${/** @type {{key:string}} */ (/** @type {unknown} */ (S)).key}`,
         "content-type": "application/json",
       },
       method: "POST",

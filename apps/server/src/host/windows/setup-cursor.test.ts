@@ -21,7 +21,7 @@ const makeDir = () => {
 afterEach(() => {
   while (dirs.length > 0) {
     const dir = dirs.pop();
-    if (dir) {
+    if (dir !== undefined) {
       rmSync(dir, { force: true, recursive: true });
     }
   }

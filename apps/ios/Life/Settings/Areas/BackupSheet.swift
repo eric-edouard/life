@@ -99,10 +99,7 @@ struct BackupSheet: View {
             }
         ) {
             if finishing.isShown {
-                FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) {
-                    finishing = (false, false)
-                    Task { await refreshHostBackup() }
-                }
+                FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) { finishedAtComputer() }
             } else {
                 BackupHead(state: state, reason: settings.value?.setupStep(at: "backup")?.reason) {
                     computer(state)
@@ -118,11 +115,18 @@ struct BackupSheet: View {
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
-        .task {
-            async let refreshSettings: Void = settingsActions.refreshSettings()
-            async let refreshOffer: Void = refreshHostBackup()
-            _ = await (refreshSettings, refreshOffer)
-        }
+        .task { await refreshBackup() }
+    }
+
+    private func finishedAtComputer() {
+        finishing = (false, false)
+        Task { await refreshHostBackup() }
+    }
+
+    private func refreshBackup() async {
+        async let refreshSettings: Void = settingsActions.refreshSettings()
+        async let refreshOffer: Void = refreshHostBackup()
+        _ = await (refreshSettings, refreshOffer)
     }
 
     private var canOfferPhoneCustody: Bool {

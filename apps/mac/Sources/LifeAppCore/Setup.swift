@@ -205,12 +205,12 @@ public final class Setup {
     public internal(set) var backupKey: String? { didSet { holdUpdates() } }
     /// Tracks whether the displayed backup key has been observed as pending on the host before auto-clearing.
     enum KeyPendingState: Equatable {
-        case none
+        case idle
         case awaitingFreshRead
         case observedPending
     }
 
-    internal var keyPendingState: KeyPendingState = .none
+    internal var keyPendingState: KeyPendingState = .idle
     /// True while unsaved recovery key flow temporarily interrupts routing without creating an explicit visit.
     public internal(set) var isRecoveringKey = false
     /// The page he opened that the unsaved key came before: shown once he saved it.

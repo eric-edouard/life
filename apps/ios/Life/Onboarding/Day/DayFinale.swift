@@ -28,15 +28,16 @@ struct DayFinale: View {
     private func isOn(_ page: SetupPage) -> Bool { walk.standing(page) == .lit }
 
     var body: some View {
-        day
-            .task(id: walk.hasUnresolvedHostVoiceOrPendant) {
-                guard walk.hasUnresolvedHostVoiceOrPendant else { return }
-                for _ in 0..<5 {
-                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                    guard !Task.isCancelled, walk.hasUnresolvedHostVoiceOrPendant else { return }
-                    await onboarding.rereadComputer()
-                }
-            }
+        day.task(id: walk.hasUnresolvedHostVoiceOrPendant) { await retryUnresolvedSteps() }
+    }
+
+    private func retryUnresolvedSteps() async {
+        guard walk.hasUnresolvedHostVoiceOrPendant else { return }
+        for _ in 0..<5 {
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            guard !Task.isCancelled, walk.hasUnresolvedHostVoiceOrPendant else { return }
+            await onboarding.rereadComputer()
+        }
     }
 
     private var day: some View {

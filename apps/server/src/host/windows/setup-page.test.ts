@@ -4313,7 +4313,7 @@ for (const cursor of ["sources", "backup", "recovery"]) {
             }
             if (args[1] === "check") out = JSON.stringify({ ready: verified });
           }
-          return route.fulfill({ body: out + "\nexit: 0" });
+          return route.fulfill({ body: `${out}\nexit: 0` });
         });
         await page.goto(
           standalone ? setupPageUrlOf(setup.url, "backup") : setup.url
@@ -4367,15 +4367,15 @@ test.skipIf(!browser)(
       await page.route("**/run", (route) => {
         const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
         return route.fulfill({
-          body:
-            (args[1] === "folders" ? JSON.stringify([DRIVE]) : "{}") +
-            "\nexit: 0",
+          body: `${args[1] === "folders" ? JSON.stringify([DRIVE]) : "{}"}\nexit: 0`,
         });
       });
       await page.goto(setup.url);
       await page.locator('[data-bk][role="radio"]').waitFor();
       await page.locator("#skip").click();
-      await page.locator(".foot [data-pair-later]").waitFor();
+      const pairLater = page.locator(".foot [data-pair-later]");
+      await pairLater.waitFor();
+      expect(await pairLater.isVisible()).toBe(true);
     } finally {
       await page.close();
     }

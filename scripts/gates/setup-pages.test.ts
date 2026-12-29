@@ -72,7 +72,7 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
     expect(SETUP_CATALOG.outsidePages).toContain(outsideOnly);
   }
   expect(new Set(ALL_SETUP_PAGES).size).toBe(ALL_SETUP_PAGES.length);
-  for (const page of ["sources", "messaging", "backup"]) {
+  for (const page of ["sources", "messaging", "backup"] as const) {
     expect(SETUP_CATALOG.outsidePages).toContain(page);
   }
   expect(SETUP_CATALOG.outsidePages).not.toContain("far");

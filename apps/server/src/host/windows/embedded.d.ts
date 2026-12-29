@@ -31,6 +31,8 @@ declare module "*/setup-actions.js" {
   export function createSetupActions(ctx: Record<string, unknown>): {
     connectAll: (signal?: AbortSignal) => Promise<void>;
     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>;
+    deferAi: () => Promise<void>;
+    readFolders: (isQuiet?: boolean, direction?: number) => Promise<void>;
   };
   const path: string;
   export default path;
@@ -83,6 +85,10 @@ declare module "*/setup-state.js" {
       | undefined
   ) => boolean;
   export const hasUnfinishedFirstRun: () => boolean;
+  export const integrationWithId: (
+    id: string
+  ) => Record<string, unknown> | undefined;
+  export const sources: () => Record<string, unknown>[];
   export const isHistoryEligible: () => boolean;
   export const isMemoryAiReady: () => boolean;
   export const isPaidHistory: () => boolean;

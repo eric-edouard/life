@@ -16,8 +16,8 @@ public enum HostBackupCustodyResult: Equatable, Sendable {
 /// Phone-only host backup custody: enforces pairing generation before storage and before acknowledgment,
 /// exact read-back via `BackupKeys.keep`, key-ID-verified `POST /backup/key-saved`, and bounded lost-response
 /// reconciliation via `GET /backup`.
+@MainActor
 public enum HostBackupCustody {
-    @MainActor
     public static func startAndKeep(
         in folder: HostBackup.Folder,
         deviceName: String,
@@ -61,7 +61,6 @@ public enum HostBackupCustody {
 
     /// Confirms an already locally-saved `keyId` with the host. Re-reads `GET /backup` on a lost response
     /// and retries confirmation once if still pending under the same pairing generation.
-    @MainActor
     public static func confirmSavedKey(
         keyId: String,
         expectedGeneration: UUID?,
@@ -108,7 +107,6 @@ public enum HostBackupCustody {
         }
     }
 
-    @MainActor
     private static func reconcileLostAck(
         keyId: String,
         expectedGeneration: UUID,
@@ -124,7 +122,10 @@ public enum HostBackupCustody {
                     "Your key is saved on this \(deviceName), but the pairing changed before your computer confirmed it. Confirm it on your computer."
             )
         }
-        guard let status = try? await api.readHostBackup() else {
+        let status: HostBackup
+        do {
+            status = try await api.readHostBackup()
+        } catch {
             return .savedLocallyNeedsConfirmation(
                 keyId: keyId,
                 reason:

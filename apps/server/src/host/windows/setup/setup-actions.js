@@ -99,6 +99,7 @@ import {
  *   draw: () => void,
  *   finish: () => void,
  *   go: (by: number) => void,
+ *   saveCursor?: (step: string) => Promise<boolean>,
  *   isFinished: (app: unknown) => boolean,
  *   json: (text: string) => unknown,
  *   leaveKey: () => void,
@@ -398,7 +399,6 @@ export function createSetupActions(rawCtx) {
       stepNow() === "backup" &&
       S.explicitStep === "" &&
       S.recoveringKey !== true &&
-      S.checkedFolders === true &&
       S.backupWhy === "" &&
       S.folders.length === 0 &&
       !isBackupSet(S) &&

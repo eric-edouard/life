@@ -4213,43 +4213,28 @@
     "typescript/no-unnecessary-condition": {
       "count": 2
     },
-    "typescript/no-unsafe-argument": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 3
-    },
-    "typescript/no-unsafe-call": {
-      "count": 4
-    },
     "typescript/no-unsafe-member-access": {
-      "count": 29
-    },
-    "typescript/no-unsafe-return": {
-      "count": 7
+      "count": 2
     }
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
     "typescript/no-unsafe-assignment": {
-      "count": 16
+      "count": 14
     },
     "typescript/no-unsafe-call": {
-      "count": 25
+      "count": 20
     },
     "typescript/no-unsafe-member-access": {
-      "count": 103
+      "count": 84
     },
     "typescript/no-unsafe-return": {
-      "count": 3
+      "count": 1
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 37
+      "count": 35
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {
@@ -4259,17 +4244,14 @@
     "typescript/no-floating-promises": {
       "count": 5
     },
-    "typescript/no-unsafe-argument": {
-      "count": 2
-    },
     "typescript/no-unsafe-assignment": {
-      "count": 14
+      "count": 6
     },
     "typescript/no-unsafe-call": {
-      "count": 10
+      "count": 6
     },
     "typescript/no-unsafe-member-access": {
-      "count": 17
+      "count": 5
     },
     "typescript/no-unsafe-return": {
       "count": 3
@@ -4278,7 +4260,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 13
+      "count": 6
     },
     "typescript/strict-void-return": {
       "count": 1

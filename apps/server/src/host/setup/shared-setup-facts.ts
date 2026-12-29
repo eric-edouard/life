@@ -1,13 +1,15 @@
 import type { Settings } from "../../core/settings";
 import { isBackupOn } from "../../core/settings";
-import { isBackupKeyUnsaved } from "../backups/backup";
 import {
   connectorAddressOf,
   connectorOrigin,
 } from "../connector/connector-http";
 import type { BackupProblem } from "../health/backup-status";
 import { backupProblemOf, readBackup } from "../health/backup-status";
-import { readBackupTarget } from "../platform/backup-target";
+import {
+  isBackupKeyUnsaved,
+  readBackupTarget,
+} from "../platform/backup-target";
 
 // Where a step stands both among the setup steps (`../status/setup-steps.ts`) and at the computer (`mac-steps.ts`): one
 // fact each, so the card that says a thing stopped never opens a page that says it is on.

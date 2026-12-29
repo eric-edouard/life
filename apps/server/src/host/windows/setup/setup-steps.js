@@ -160,6 +160,8 @@ export function sourcesAnswerOf(list, picked) {
   return pending > 0 ? `Continue, finish ${pending} later` : "Continue";
 }
 
+/** @param {{ FAR: string[], aiIntegration: typeof import("./setup-state.js").aiIntegration,
+ * hasEnabledSources: () => boolean, picked: typeof import("./setup-state.js").picked }} ctx */
 const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
   if (!hasEnabledSources()) {
     return "Continue";
@@ -734,8 +736,8 @@ export function createStepsUI(ctx) {
     voice: () => /** @type {() => string} */ (voicePage)(),
     agents: () => agentsPage(S, memoryControls(true)),
     ai() {
-      const { app, busy, flows, ai, confirmingDeepSeek, saveWhy } =
-        /** @type {{ app?: { started?: boolean } | null, ai?: string | null, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
+      const { app, busy, flows, ai, confirmingDeepSeek, saveWhy, settings } =
+        /** @type {{ app?: { started?: boolean } | null, settings?: { aiDeferred?: boolean, engine?: string }, ai?: string | null, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
           /** @type {unknown} */ (S)
         );
       const edit =
@@ -750,22 +752,22 @@ export function createStepsUI(ctx) {
           : "";
       const unfinishedProvider =
         app?.started === true &&
-        S.settings?.aiDeferred !== true &&
+        settings?.aiDeferred !== true &&
         ai === null &&
         confirmingDeepSeek !== true &&
         flows?.ai === undefined &&
         aiIntegration?.()?.state !== "working"
-          ? `<div class="tile" data-ai-unfinished><div class="say">Your AI sign-in wasn’t finished. Resume signing in or set up AI later without repeating setup.</div><div class="chips chips-start">${typeof S.settings?.engine === "string" && S.settings.engine !== "" ? `<button type="button" class="chip sm" data-resume-ai="${esc(S.settings.engine)}">Resume sign-in</button>` : ""}<button type="button" class="chip sm quiet" data-skip>Set up later</button></div></div>`
+          ? `<div class="tile" data-ai-unfinished><div class="say">Your AI sign-in wasn’t finished. Resume signing in or set up AI later without repeating setup.</div><div class="chips chips-start">${typeof settings?.engine === "string" && settings.engine !== "" ? `<button type="button" class="chip sm" data-resume-ai="${esc(settings.engine)}">Resume sign-in</button>` : ""}<button type="button" class="chip sm quiet" data-skip>Set up later</button></div></div>`
           : "";
       return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${unfinishedProvider}${memoryControls(false)}${defer}`;
     },
     backup() {
-      const { checkedBackup, hasBackup, saveWhy, settings } =
-        /** @type {{ checkedBackup: boolean, hasBackup: boolean, saveWhy: string, settings: { backup?: { repository: string } | null } }} */ (
+      const { backupKey, checkedBackup, hasBackup, saveWhy, settings } =
+        /** @type {{ backupKey: string | null, checkedBackup: boolean, hasBackup: boolean, saveWhy: string, settings: { backup?: { repository: string } | null } }} */ (
           /** @type {unknown} */ (S)
         );
-      if (S.backupKey) {
-        return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">Save this key outside this PC and outside your backup folder, such as in a password manager or on paper. Life shows it until you say you saved it.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>${whyLine(saveWhy)}`;
+      if (typeof backupKey === "string" && backupKey !== "") {
+        return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">Save this key outside this PC and outside your backup folder, such as in a password manager or on paper. Life shows it until you say you saved it.</p><div class="key">${esc(backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>${whyLine(saveWhy)}`;
       }
       if (isKeyUnread(S)) {
         const { isKeyReadFailed } =
@@ -867,6 +869,11 @@ export function createStepsUI(ctx) {
         )
       ),
     far() {
+      const history =
+        /** @type {{ farSince?: number, farTimedOut: boolean, checkingFar?: boolean,
+         * ints: import("../../integrations/integrations").Integration[], settings?: { engine?: string }, saveWhy: string }} */ (
+          /** @type {unknown} */ (S)
+        );
       if (!hasEnabledSources()) {
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">No sources connected yet. Life starts from today, and you can add sources any time.</p>`;
       }
@@ -876,41 +883,42 @@ export function createStepsUI(ctx) {
         );
       const isCounted = far !== undefined && far.choices.length > 0;
       if (isCounted) {
-        S.farSince = undefined;
-        S.farTimedOut = false;
+        history.farSince = undefined;
+        history.farTimedOut = false;
       }
       if (!isCounted) {
-        S.farSince ??= pageNow();
-        const isCheckingFar =
-          /** @type {{ checkingFar?: boolean }} */ (S).checkingFar === true;
+        history.farSince ??= pageNow();
+        const isCheckingFar = history.checkingFar === true;
         const timedOut =
-          S.farTimedOut === true || pageNow() - S.farSince >= 5000;
+          history.farTimedOut === true || pageNow() - history.farSince >= 5000;
         const status = timedOut
           ? '<div class="say">Life couldn’t finish counting your history right now.</div>'
-          : `<div class="num"><span class="spin"></span>Reading what your sources hold…${elapsedClock(S.farSince)}</div>`;
+          : `<div class="num"><span class="spin"></span>Reading what your sources hold…${elapsedClock(history.farSince)}</div>`;
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${status}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button><button type="button" class="chip quiet" data-check-far${isCheckingFar ? " disabled" : ""}>${isCheckingFar ? "Checking…" : "Retry"}</button></div>`;
       }
-      const held = S.ints.filter(
+      const held = history.ints.filter(
         (x) =>
           (x.group === "sources" || x.group === "messaging") &&
           (x.state === "working" || x.state === "connecting") &&
-          x.holds
+          typeof x.holds === "string" &&
+          x.holds !== ""
       );
-      const holding = held.length
-        ? `<div class="tile">${held
-            .map((x) => {
-              const iconUrl = sourceIconUrlOf(x.id);
-              const icon =
-                iconUrl !== ""
-                  ? `<img class="net-mark" src="${iconUrl}" alt="" aria-hidden="true">`
-                  : "";
-              return `<div class="kv"><span class="hold-head">${icon}${esc(x.name)}</span><b>${esc(x.holds)}</b></div>`;
-            })
-            .join("")}</div>`
-        : "";
+      const holding =
+        held.length > 0
+          ? `<div class="tile">${held
+              .map((x) => {
+                const iconUrl = sourceIconUrlOf(x.id);
+                const icon =
+                  iconUrl !== ""
+                    ? `<img class="net-mark" src="${iconUrl}" alt="" aria-hidden="true">`
+                    : "";
+                return `<div class="kv"><span class="hold-head">${icon}${esc(x.name)}</span><b>${esc(x.holds)}</b></div>`;
+              })
+              .join("")}</div>`
+          : "";
       const isPaid =
-        S.settings?.engine === "openrouter" ||
-        S.settings?.engine === "both" ||
+        history.settings?.engine === "openrouter" ||
+        history.settings?.engine === "both" ||
         far.choices.some((c) => c.usd !== undefined);
       const cards = far.choices
         .map((choice) => {
@@ -934,7 +942,7 @@ export function createStepsUI(ctx) {
           });
         })
         .join("");
-      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts" role="radiogroup" aria-label="How far back should Life read?"${savingLook(S)}>${cards}</div><div class="priv">History reading runs while this PC is awake. Normal sleep stays on.</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts" role="radiogroup" aria-label="How far back should Life read?"${savingLook(S)}>${cards}</div><div class="priv">History reading runs while this PC is awake. Normal sleep stays on.</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(history.saveWhy)}`;
     },
     langs() {
       const pills = LANGS.map(

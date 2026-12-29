@@ -1,17 +1,16 @@
-import { createHash } from "node:crypto";
-
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { sha256Hex } from "../../core/hash";
 import {
   cloudFoldersOf,
   foldersToOffer,
-  isBackupKeyUnsaved,
   readUnsavedKey,
   saidKeySaved,
   startBackup,
 } from "../backups/backup";
 import { HEADERS, text } from "../connector/connector-http";
+import { isBackupKeyUnsaved } from "../platform/backup-target";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
 import {
@@ -95,10 +94,7 @@ export const backupRoutes = (
       } catch {
         return text("No readable backup key is waiting.", 409);
       }
-      if (
-        createHash("sha256").update(key).digest("hex").slice(0, 16) !==
-        body.data.keyId
-      ) {
+      if (sha256Hex(key).slice(0, 16) !== body.data.keyId) {
         return text("This backup key is no longer waiting.", 409);
       }
       saidKeySaved();

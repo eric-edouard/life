@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { realTime } from "../../core/clock";
 import { MACHINE_DIR } from "../../core/platform";
 
 /** Allowlisted machine-local first-run cursor values on Windows. Zero personal data. */
@@ -57,7 +58,7 @@ export function writeSetupCursor(
     return;
   }
   mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  const temp = `${file}.${process.pid}.${realTime()}.tmp`;
   writeFileSync(temp, `${JSON.stringify({ step })}\n`, "utf-8");
   renameSync(temp, file);
 }

@@ -43,7 +43,11 @@ import type { BackupStatus } from "../health/backup-status";
 import { BACKUP_STATUS, readBackup } from "../health/backup-status";
 import { supervisedJob } from "../health/job-status";
 import { recordOwnerChange } from "../health/owner-changes";
-import { readBackupTarget } from "../platform/backup-target";
+import {
+  KEY_UNSAVED,
+  isBackupKeyUnsaved,
+  readBackupTarget,
+} from "../platform/backup-target";
 import { freeSpaceOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import type { Manifest } from "./export";
@@ -54,9 +58,6 @@ import { currentLeasePlatform } from "./move-lease";
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
 const BACKUP_STAGING = join(MACHINE_DIR, "backup-staging");
 const BACKUP_LOCK = join(MACHINE_DIR, "backup.lock");
-/** There from the moment a key is minted until he says he saved it (`saidKeySaved`). On this computer only: no export or
- * restore carries it, and a backup made before it, or a key he typed back in, never asks. */
-const KEY_UNSAVED = join(MACHINE_DIR, "backup-key-unsaved");
 const inBackupTurn = oneAtATimeAcross(BACKUP_LOCK);
 
 const backupSize = (s = readBackup()): string =>
@@ -175,12 +176,6 @@ function startBackup(
   });
   return key;
 }
-
-/** Whether his backup's key was minted here and he hasn't said he saved it: the one time setup shows it again. */
-const isBackupKeyUnsaved = (): boolean =>
-  existsSync(KEY_UNSAVED) &&
-  settings().backup?.repository !== undefined &&
-  existsSync(SECRETS.backupKey);
 
 /** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
 function readUnsavedKey(): string {
@@ -618,7 +613,6 @@ export {
   backupSize,
   cloudFoldersOf,
   foldersToOffer,
-  isBackupKeyUnsaved,
   isBackupReady,
   passwordOf,
   readUnsavedKey,

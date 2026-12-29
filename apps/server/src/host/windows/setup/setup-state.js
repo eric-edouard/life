@@ -201,17 +201,29 @@ export function invalidateYouConfirmation() {
   state.confirmedDraft = null;
 }
 
-/** The integration `id` as the supervisor reads it now. */
-export const integrationWithId = (id) => S.ints.find((x) => x.id === id);
+/** The shared fields read while deciding which page to show.
+ * @typedef {{
+ *   ai: string | null, app: { started?: boolean, phonePaired?: boolean, backupKeyUnsaved?: boolean, setup?: { aiPicks?: typeof AI_PICKS } } | null,
+ *   backupKey: string | null, backupWhy: string, checkedFolders: boolean, current: string,
+ *   explicitStep: string, far: string | null, folders: unknown[], hasBackup: boolean,
+ *   ints: import("../../integrations/integrations").Integration[], recoveringKey: boolean,
+ *   settings?: { aiDeferred?: boolean, backfillFrom?: string, engine?: string },
+ *   setupCursor: string | null
+ * }} NavigationState */
+const navigation = /** @type {NavigationState} */ (/** @type {unknown} */ (S));
+
+/** The integration `id` as the supervisor reads it now. @param {string} id */
+export const integrationWithId = (id) =>
+  navigation.ints.find((x) => x.id === id);
 
 /** The AI's integration: what "How far back" prices, and where DeepSeek's first word shows. */
 export const aiIntegration = () => integrationWithId("ai");
 
-export const started = () => S.app?.started === true;
+export const started = () => navigation.app?.started === true;
 
 /** Where his words go, and what each costs: the AI's picks from the latest `/app` refresh, falling back to the initial catalog. */
 export const AI_PICKS = SETUP_CATALOG.aiPicks;
-export const aiPicks = () => S.app?.setup?.aiPicks ?? AI_PICKS;
+export const aiPicks = () => navigation.app?.setup?.aiPicks ?? AI_PICKS;
 
 /** The PC's own language, named in English: what `init --language` writes his memory in. */
 export function memoryLanguage() {
@@ -242,9 +254,7 @@ export function hasMissingScreenPermission() {
 
 /** Whether Memory AI is ready (not deferred and working). */
 export const isMemoryAiReady = () => {
-  const settings = /** @type {{ aiDeferred?: boolean } | undefined} */ (
-    S.settings
-  );
+  const { settings } = navigation;
   return (
     started() &&
     settings?.aiDeferred !== true &&
@@ -259,16 +269,15 @@ export const isHistoryEligible = () =>
 /** Whether first-run setup is still unfinished according to the durable machine-local cursor. */
 export const hasUnfinishedFirstRun = () =>
   started() &&
-  S.app?.phonePaired !== true &&
-  typeof S.setupCursor === "string" &&
-  S.setupCursor !== "" &&
-  S.setupCursor !== "done";
+  navigation.app?.phonePaired !== true &&
+  typeof navigation.setupCursor === "string" &&
+  navigation.setupCursor !== "" &&
+  navigation.setupCursor !== "done";
 
 /** Whether the History page is pricing a paid engine (requires explicit selection and a valid current estimate). */
 export const isPaidHistory = () => {
   const choices = aiIntegration()?.howFarBack?.choices ?? [];
-  const engine = /** @type {{ engine?: string } | undefined} */ (S.settings)
-    ?.engine;
+  const engine = navigation.settings?.engine;
   return (
     engine === "openrouter" ||
     engine === "both" ||
@@ -281,26 +290,22 @@ export const isPaidHistory = () => {
 export function isKnown(id) {
   switch (id) {
     case "ai": {
-      const settings = /** @type {{ aiDeferred?: boolean } | undefined} */ (
-        S.settings
-      );
+      const { settings } = navigation;
       return (
         started() &&
-        S.ai === null &&
+        navigation.ai === null &&
         (settings?.aiDeferred === true || aiIntegration()?.state === "working")
       );
     }
     case "backup": {
       return (
-        S.hasBackup === true &&
-        S.backupKey === null &&
-        S.app?.backupKeyUnsaved !== true
+        navigation.hasBackup === true &&
+        navigation.backupKey === null &&
+        navigation.app?.backupKeyUnsaved !== true
       );
     }
     case "far": {
-      const settings = /** @type {{ backfillFrom?: string } | undefined} */ (
-        S.settings
-      );
+      const { settings } = navigation;
       return (
         aiIntegration()?.howFarBack?.picked !== undefined ||
         (typeof settings?.backfillFrom === "string" &&
@@ -316,7 +321,7 @@ export function isKnown(id) {
   }
 }
 
-/** Older tabs kept the pairing page under its former name. */
+/** Older tabs kept the pairing page under its former name. @param {string | null} id */
 export const savedStepOf = (id) =>
   id === "you" ? "ai" : id === "phone" ? "pair" : id;
 
@@ -324,9 +329,7 @@ export const needsIdentity = () =>
   stepNow() === "ai" && !started() && !isYouConfirmed();
 
 export const live = () => {
-  const { explicitStep } = /** @type {{ explicitStep: string }} */ (
-    /** @type {unknown} */ (S)
-  );
+  const { explicitStep } = navigation;
   /** @type {string[]} */
   const steps = FIRST_RUN_STEPS.filter(
     (id) =>
@@ -334,12 +337,12 @@ export const live = () => {
       (!isKnown(id) &&
         !(
           id === "backup" &&
-          S.current === "pair" &&
-          S.checkedFolders &&
-          S.folders.length === 0 &&
-          !S.backupWhy
+          navigation.current === "pair" &&
+          navigation.checkedFolders &&
+          navigation.folders.length === 0 &&
+          navigation.backupWhy === ""
         ) &&
-        (id !== "far" || isHistoryEligible() || S.current === "far"))
+        (id !== "far" || isHistoryEligible() || navigation.current === "far"))
   );
   if (started() && hasMissingScreenPermission()) {
     steps.splice(1, 0, "computer_screen");
@@ -357,7 +360,7 @@ export const live = () => {
 
 /** Where "Set up later" on Sources goes: bypasses the rest of Apps and History to Backup in first run, or ends an explicit visit. */
 export function skipAppsDestination() {
-  if (S.explicitStep !== "") {
+  if (navigation.explicitStep !== "") {
     return null;
   }
   const afterApps = Math.max(
@@ -374,14 +377,15 @@ export function skipAppsDestination() {
 /** Saving an answer can remove the current page before the next page is selected. Returns null past the last step.
  * Driven by entry intent (`explicitStep` vs first-run), never catalog membership. */
 export function nextStep() {
-  if (S.recoveringKey === true) {
+  if (navigation.recoveringKey === true) {
     return null;
   }
   const current =
-    S.explicitStep === "" && FIRST_RUN_STEPS.includes(S.current)
-      ? S.current
+    navigation.explicitStep === "" &&
+    FIRST_RUN_STEPS.includes(navigation.current)
+      ? navigation.current
       : stepNow();
-  if (S.explicitStep !== "") {
+  if (navigation.explicitStep !== "") {
     if (current === "sources") {
       return "messaging";
     }
@@ -412,20 +416,20 @@ export function nextStep() {
   return live().find((id) => FIRST_RUN_STEPS.indexOf(id) > at) ?? null;
 }
 
-/** The step shown: recovery interrupts routing without overwriting explicitStep; explicit visits stay active; otherwise first-run step. */
+/** The step shown: recovery interrupts routing without overwriting explicitStep; explicit visits stay active; otherwise first-run step. @returns {string} */
 export function stepNow() {
-  if (S.recoveringKey === true) {
+  if (navigation.recoveringKey === true) {
     return "backup";
   }
   const all = live();
-  if (all.includes(S.current)) return S.current;
+  if (all.includes(navigation.current)) return navigation.current;
   // A separate visit can finish the saved page. Resume forward, as on Mac.
-  const at = FIRST_RUN_STEPS.indexOf(S.current);
+  const at = FIRST_RUN_STEPS.indexOf(navigation.current);
   return (
-    (at >= 0
+    (at !== -1
       ? FIRST_RUN_STEPS.slice(at + 1).find((id) => all.includes(id))
       : undefined) ??
-    all[0] ??
+    all.at(0) ??
     "pair"
   );
 }
@@ -456,7 +460,7 @@ export function isAnswerOff() {
   );
 }
 
-/** The step's place among the ones he still has to answer. */
+/** The step's place among the ones he still has to answer. @returns {number} */
 export const stepAt = () => live().indexOf(String(stepNow()));
 
 const sourceFlow = /** @type {{ isAfterSources: boolean }} */ (
@@ -471,17 +475,17 @@ export function keepAfterSources(isAfterSources) {
 
 /** The Messaging or History page reached from explicit Sources: it has a Back and the flow's dots; opened by itself it has neither. */
 export const isInSourceFlow = () =>
-  S.explicitStep !== "" &&
+  navigation.explicitStep !== "" &&
   (stepNow() === "messaging" || stepNow() === "far") &&
   sourceFlow.isAfterSources;
 
 /** A page opened by itself (the closing screen, the tray, a Mac step): Back has nowhere to go, and its answer closes it.
  * Driven by entry intent (`explicitStep`), never catalog membership. */
 export const isAlone = () => {
-  if (S.recoveringKey === true) {
+  if (navigation.recoveringKey === true) {
     return true;
   }
-  const { explicitStep } = /** @type {{ explicitStep: string }} */ (S);
+  const { explicitStep } = navigation;
   if (explicitStep === "") {
     return false;
   }
@@ -502,12 +506,12 @@ export const progressDotKeyOf = (step) =>
 /** Progress dots shown in the footer: first-run steps (grouping `sources` and `messaging` under one dot),
  * standalone Connect apps (`sources` + eligible `far`), and empty on standalone outside pages. */
 export function progressSteps() {
-  if (S.recoveringKey === true || isAlone()) {
+  if (navigation.recoveringKey === true || isAlone()) {
     return [];
   }
   const current = String(stepNow());
-  if (S.explicitStep !== "") {
-    if (S.explicitStep === "sources" || isInSourceFlow()) {
+  if (navigation.explicitStep !== "") {
+    if (navigation.explicitStep === "sources" || isInSourceFlow()) {
       return isHistoryEligible() || current === "far"
         ? ["sources", "far"]
         : ["sources"];
@@ -570,10 +574,10 @@ export function picked() {
     return null;
   }
   if (isPaidHistory()) {
-    if (typeof S.far !== "string" || S.far === "") {
+    if (typeof navigation.far !== "string" || navigation.far === "") {
       return null;
     }
-    const chosen = choices.find((c) => c.from === S.far) ?? null;
+    const chosen = choices.find((c) => c.from === navigation.far) ?? null;
     return chosen !== null &&
       typeof chosen.usd === "number" &&
       Number.isFinite(chosen.usd)
@@ -581,8 +585,8 @@ export function picked() {
       : null;
   }
   return (
-    choices.find((c) => c.from === S.far) ??
-    choices.find((c) => c.pick) ??
+    choices.find((c) => c.from === navigation.far) ??
+    choices.find((c) => c.pick === true) ??
     choices[0]
   );
 }

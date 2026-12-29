@@ -10,6 +10,7 @@ import {
   aiIntegration,
   enterPair,
   hasEnabledSources,
+  integrationWithId,
   isHistoryEligible,
   LANGS,
   live,
@@ -21,6 +22,7 @@ import {
   progressSteps,
   S,
   skipAppsDestination,
+  sources,
   stepNow,
   needsIdentity,
 } from "./setup/setup-state.js";
@@ -916,15 +918,11 @@ describe("Windows onboarding handoff (revision 3)", () => {
         { id: "openrouter", line: "OR line", name: "OpenRouter" },
       ],
       hasEnabledSources,
-      integrationWithId: (id: string) =>
-        (S.ints as { id: string }[]).find((x) => x.id === id),
+      integrationWithId,
       phoneOriginProblem,
       picked,
       provider: () => "OneDrive",
-      sources: () =>
-        (S.ints as { group?: string; id: string }[]).filter(
-          (x) => x.group === "sources"
-        ),
+      sources,
     });
 
   test("history eligibility requires ready Memory AI, readable connected input (including messaging, never checked boxes), and no picked range", () => {
@@ -1078,21 +1076,21 @@ describe("Windows onboarding handoff (revision 3)", () => {
     const actions = createSetupActions({
       S,
       codex: { codexLines: () => [] },
-      command: async (args: string[]) => {
+      command: (args: string[]) => {
         events.push(`cmd:${args[0]}`);
         if (args[0] === "init") {
-          return { code: 1, error: "disk full", out: "" };
+          return Promise.resolve({ code: 1, error: "disk full", out: "" });
         }
         if (args[0] === "backup" && args[1] === "folders") {
-          return { code: 0, out: "[]" };
+          return Promise.resolve({ code: 0, out: "[]" });
         }
-        return { code: 0, out: "" };
+        return Promise.resolve({ code: 0, out: "" });
       },
       draw: () => undefined,
       finish: () => events.push("finish"),
       go: (by: number) => events.push(`go:${by}`),
       isFinished: () => false,
-      json: (text: string) => {
+      json: (text: string): unknown => {
         try {
           return JSON.parse(text);
         } catch {
@@ -1100,11 +1098,11 @@ describe("Windows onboarding handoff (revision 3)", () => {
         }
       },
       leaveKey: () => undefined,
-      readApp: async () => undefined,
-      readState: async () => undefined,
-      saveCursor: async (step: string | null) => {
+      readApp: () => Promise.resolve(),
+      readState: () => Promise.resolve(),
+      saveCursor: (step: string | null) => {
         events.push(`cursor:${String(step)}`);
-        return true;
+        return Promise.resolve(true);
       },
     });
     // Pre-init cursor is written BEFORE init is dispatched, even when init fails.

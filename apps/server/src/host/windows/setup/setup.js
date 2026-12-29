@@ -21,11 +21,11 @@ import {
   json,
   READ_TIMEOUT_MS,
   readJson,
-  readSetupCursor,
+  fetchSetupCursor,
   reportStep,
   runCommand,
   SLOW_READ_TIMEOUT_MS,
-  writeSetupCursor,
+  postSetupCursor,
 } from "./setup-run.js";
 import {
   aiIntegration,
@@ -40,7 +40,6 @@ import {
   isAlone,
   isAnswerOff,
   isFinished,
-  isHistoryEligible,
   isInSourceFlow,
   isMemoryAiReady,
   keepAfterSources,
@@ -83,10 +82,10 @@ import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
  * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
- * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, moveParked?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
- * @typedef {{ sources?: string[], backup?: { repository: string } | null, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
+ * @typedef {{ aiDeferred?: boolean, engine?: string, sources?: string[], backup?: { repository: string } | null, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
  * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | null, expires?: string | null, renewFailed?: string | null }} SetupWeb
  * @typedef {Object} SetupPageState
  * @property {SetupWeb | null} web
@@ -109,6 +108,11 @@ import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
  * @property {string} code
  * @property {number} codeTimer
  * @property {SetupComputer | false | null} computer
+ * @property {string | null} setupCursor
+ * @property {string} recoveryReturn
+ * @property {boolean} recoveringKey
+ * @property {boolean} sawPendingKey
+ * @property {boolean} unloading
  * @property {string} current
  * @property {boolean} done
  * @property {boolean} started
@@ -177,7 +181,7 @@ function command(args, input, onLine, signal) {
   return runCommand(
     args,
     input,
-    (line) => {
+    /** @param {string} line */ (line) => {
       if (line.startsWith("open: ")) {
         S.openedUrl = line.slice(6).trim();
         draw();
@@ -185,9 +189,12 @@ function command(args, input, onLine, signal) {
       onLine?.(line);
     },
     signal ? AbortSignal.any([signal, own.signal]) : own.signal
-  ).finally(() => RUNNING.delete(running));
+  ).finally(() => {
+    RUNNING.delete(running);
+  });
 }
-/** The commands whose streams are open, each with the page it started on. */
+/** The commands whose streams are open, each with the page it started on.
+ * @type {Set<{own: AbortController, page: string}>} */
 const RUNNING = new Set();
 /** Aborts every open command stream but those of `page` (all of them when `page` is empty: the tab is going). Called on
  * his own moves only (Back, an answer that moves on, Skip, the closing screen, Review, the tab going): a step that
@@ -244,7 +251,7 @@ function retryFar() {
  * @param {string | null} step */
 async function saveCursor(step) {
   S.setupCursor = step;
-  return await writeSetupCursor(step);
+  return await postSetupCursor(step);
 }
 
 /** Temporarily interrupts routing for unsaved backup key recovery without marking recovery explicit. */
@@ -264,6 +271,13 @@ function interruptForKeyRecovery() {
   S.sawPendingKey = true;
 }
 const codex = createCodexActions({ command, draw, json, readState, state: S });
+async function readSettings() {
+  const settings = /** @type {SetupSettings | null} */ (
+    /** @type {unknown} */ (await readJson("/settings"))
+  );
+  if (settings !== null) S.settings = settings;
+}
+
 /** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
  * own process), and the integrations. */
 async function readState(quick = false) {
@@ -271,11 +285,7 @@ async function readState(quick = false) {
   // decides whether Life answers and whether his phone paired.
   await Promise.all([
     readApp(),
-    readJson("/settings").then((settings) => {
-      if (settings) {
-        S.settings = settings;
-      }
-    }),
+    readSettings(),
     !quick &&
       readJson("/integrations", SLOW_READ_TIMEOUT_MS).then((integrations) => {
         if (integrations) {
@@ -287,8 +297,8 @@ async function readState(quick = false) {
   await actions.readUnsavedKey();
   if (
     S.app?.started === true &&
-    S.app?.backupKeyUnsaved === true &&
-    S.app?.moveParked !== true &&
+    S.app.backupKeyUnsaved === true &&
+    S.app.moveParked !== true &&
     (S.done === true ? S.backupKey !== null : stepNow() !== "backup")
   ) {
     // A backup he stopped waiting for was made, or its key can be read again: recovery temporarily interrupts routing.
@@ -321,14 +331,16 @@ let appTaken = 0;
 async function readApp() {
   appReads += 1;
   const read = appReads;
-  /** @type {unknown} */
-  const app = await readJson("/app");
+  const app = /** @type {SetupApp | null} */ (
+    /** @type {unknown} */ (await readJson("/app"))
+  );
   if (read > appTaken) {
     appTaken = read;
     takeApp(app);
   }
 }
-/** `/app`'s answer, or null when Life didn't answer in time: then the page says Life stopped answering. */
+/** `/app`'s answer, or null when Life didn't answer in time: then the page says Life stopped answering.
+ * @param {SetupApp | null} app */
 function takeApp(app) {
   S.lost = app === null;
   if (app) {
@@ -345,9 +357,7 @@ function takeApp(app) {
       S.sawPendingKey = false;
       leaveKey();
     }
-    const { speechJob: job } = /** @type {SetupApp} */ (
-      /** @type {unknown} */ (app)
-    );
+    const { speechJob: job } = app;
     S.speechProgress = job?.state === "running" ? job.line : "";
     if (
       job?.state === "installed" &&
@@ -363,19 +373,19 @@ function takeApp(app) {
       });
     }
     if (app.owner) {
-      if (!S.name && app.owner.name) {
+      if (!S.name && typeof app.owner.name === "string") {
         S.name = app.owner.name;
       }
-      if (!S.email && app.owner.email) {
+      if (!S.email && typeof app.owner.email === "string") {
         S.email = app.owner.email;
       }
-      if (!S.phone && app.owner.phone) {
+      if (!S.phone && typeof app.owner.phone === "string") {
         S.phone = app.owner.phone;
       }
     }
     if (!S.langsRead) {
       S.langsRead = true;
-      const saved = /** @type {SetupApp} */ (app).owner?.languages ?? [];
+      const saved = app.owner?.languages ?? [];
       if (saved.length > 0) {
         S.langs = Object.fromEntries(saved.map((name) => [name, true]));
       }
@@ -409,6 +419,7 @@ function returnToVoice() {
   return true;
 }
 
+/** @param {number} by */
 function go(by) {
   let keepExplicit = "";
   const from = stepNow();
@@ -970,14 +981,17 @@ function leaveKey() {
   const wasRecovering = S.recoveringKey === true;
   S.recoveringKey = false;
   S.sawPendingKey = false;
-  const opened = S.recoveryReturn || sessionStorage.getItem("afterKey") || "";
+  const opened =
+    S.recoveryReturn !== ""
+      ? S.recoveryReturn
+      : (sessionStorage.getItem("afterKey") ?? "");
   S.recoveryReturn = "";
   sessionStorage.removeItem("afterKey");
   if (!wasRecovering && S.explicitStep === "backup") {
     finish();
     return;
   }
-  if (hasUnfinishedFirstRun()) {
+  if (S.setupCursor !== null && hasUnfinishedFirstRun()) {
     const dest =
       S.setupCursor === "backup" || (!wasRecovering && S.current === "backup")
         ? "pair"
@@ -1307,18 +1321,11 @@ async function openAccountsForAi() {
   if (sessionStorage.getItem("openedStep") !== "ai") {
     return;
   }
-  await Promise.all([
-    readApp(),
-    readJson("/settings").then((settings) => {
-      if (settings) {
-        S.settings = settings;
-      }
-    }),
-  ]);
+  await Promise.all([readApp(), readSettings()]);
   sessionStorage.removeItem("openedStep");
   const hasMemoryAi =
-    S.settings?.aiDeferred !== true &&
-    typeof S.settings?.engine === "string" &&
+    S.settings.aiDeferred !== true &&
+    typeof S.settings.engine === "string" &&
     S.settings.engine !== "";
   if (S.app?.started === true && hasMemoryAi) {
     S.current = "agents";
@@ -1336,7 +1343,9 @@ async function startFastStep() {
     S.started = true;
     draw();
     reportStep("agents");
-    setTimeout(poll, 3000);
+    setTimeout(() => {
+      void poll();
+    }, 3000);
     void readApp()
       .then(draw)
       .catch(() => undefined);
@@ -1405,11 +1414,11 @@ async function start() {
   draw();
   reportStep(stepNow());
   if (!pairing && !accounts) {
-    const [, , , cursor] = await Promise.all([
+    const [cursor] = await Promise.all([
+      fetchSetupCursor(),
       readState(),
       actions.readVoiceKey(),
       actions.readBackupCheck(),
-      readSetupCursor(),
     ]);
     S.setupCursor = cursor;
   } else {
@@ -1417,7 +1426,7 @@ async function start() {
       .readVoiceKey()
       .then(draw)
       .catch(() => undefined);
-    void readSetupCursor()
+    void fetchSetupCursor()
       .then((cursor) => {
         S.setupCursor = cursor;
       })
@@ -1437,7 +1446,7 @@ async function start() {
     S.recoveringKey = false;
     S.explicitStep = "move";
     S.current = "move";
-  } else if (S.app?.started === true && S.app?.backupKeyUnsaved === true) {
+  } else if (S.app?.started === true && S.app.backupKeyUnsaved === true) {
     // Recovery temporarily interrupts routing without marking recovery explicit.
     if (S.explicitStep !== "" && S.explicitStep !== "backup") {
       S.recoveryReturn = S.explicitStep;
@@ -1465,7 +1474,7 @@ async function start() {
         S.current = "pair";
       } else if (
         S.setupCursor === "ai" &&
-        (S.settings?.aiDeferred === true || isMemoryAiReady())
+        (S.settings.aiDeferred === true || isMemoryAiReady())
       ) {
         // Authentication completed before the page could advance.
         S.done = false;
@@ -1608,7 +1617,9 @@ async function poll() {
   if (!isTyping()) {
     draw();
   }
-  setTimeout(poll, 3000);
+  setTimeout(() => {
+    void poll();
+  }, 3000);
 }
 /** The key and the step from the page's own address (`/#<key>&step=pair`), then neither in the address bar. */
 function takeAddress() {

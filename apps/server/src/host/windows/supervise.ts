@@ -25,11 +25,11 @@ import {
   readComputerHandoff,
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
-import { isBackupKeyUnsaved } from "../backups/backup";
 import { isMoveParked } from "../backups/move-lease";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { runningImport } from "../integrations/unfinished-imports";
+import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { readRestartAsked } from "../platform/bridge-restart";
 import {
   onLines,
@@ -510,7 +510,8 @@ export function lifeUrlOf(
   try {
     const state = readState();
     const hasUnfinishedCursor =
-      state.setupCursor != null &&
+      state.setupCursor !== null &&
+      state.setupCursor !== undefined &&
       state.setupCursor !== "done" &&
       !state.phonePaired;
     if (

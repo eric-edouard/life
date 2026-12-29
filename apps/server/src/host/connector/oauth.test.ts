@@ -35,17 +35,14 @@ import * as voice from "../../phone-push/voice-server-push";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { adminRunProblem } from "../acts/admin-readiness";
-import {
-  startBackup,
-  saidKeySaved,
-  isBackupKeyUnsaved,
-} from "../backups/backup";
+import { startBackup, saidKeySaved } from "../backups/backup";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createMcp } from "../http/mcp";
 import { requestOwnerFaceId } from "../owner-requests/face-id-check";
+import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { isSetUp } from "../setup/init";
 import * as macSteps from "../setup/mac-steps";
 import {

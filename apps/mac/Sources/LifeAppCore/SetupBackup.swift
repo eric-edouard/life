@@ -74,7 +74,7 @@ extension Setup {
         if info.backupKeyUnsaved == true {
             keyPendingState = .observedPending
         } else if info.backupKeyUnsaved == false, keyPendingState == .observedPending {
-            keyPendingState = .none
+            keyPendingState = .idle
             backupKey = nil
             isRecoveringKey = false
             holdUpdates()
@@ -154,7 +154,7 @@ extension Setup {
             return
         }
         backupWhy = nil
-        keyPendingState = .none
+        keyPendingState = .idle
         isRecoveringKey = false
         backupKey = nil
         holdUpdates()

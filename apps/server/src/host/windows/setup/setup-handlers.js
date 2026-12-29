@@ -112,6 +112,9 @@ import {
  *   draw: () => void,
  *   finish: () => void,
  *   go: (by: number) => void,
+ *   saveCursor?: (step: string | null) => Promise<boolean>,
+ *   skipApps?: () => void,
+ *   retryFar?: () => void,
  *   move?: {
  *     continueAfterRestore: () => Promise<void>,
  *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
@@ -551,7 +554,7 @@ export function createSetupHandlers(rawCtx) {
       if (S.app?.started !== true) {
         void saveCursor?.(null);
       }
-      reportStep(stepNow());
+      reportStep(String(stepNow()));
       draw();
       return true;
     }
