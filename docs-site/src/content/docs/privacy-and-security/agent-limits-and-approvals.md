@@ -62,7 +62,7 @@ If you tell Ask Life to send a message, that counts as approval. See [Approve an
 
 ## Limits
 
-- Life treats a connected assistant, such as ChatGPT or Claude, as you. It can start agents with full access, approve drafts and plugins, and change settings. For memory deletions, it can preview and ask, and you confirm the card in the Life app on your phone or Mac within 10 minutes. Life cannot check that you asked for its other actions. A malicious text in that chat could make the assistant do any of them.
+- Life treats a connected assistant, such as ChatGPT or Claude, as you. It can start agents with full access, approve drafts and change settings. For memory deletions, it can preview and ask, and you confirm the card in the Life app on your phone or Mac within 10 minutes. Life cannot check that you asked for its other actions. A malicious text in that chat could make the assistant do any of them.
 - When Life asks for Face ID, it trusts the app's report that the check passed.
 - When you sign an agent in to a website, Life keeps it on that site for up to 30 minutes. The site can still load content from other places.
 - If you saved your Mac password for unlocking, malware running as you could capture it at the next unlock.

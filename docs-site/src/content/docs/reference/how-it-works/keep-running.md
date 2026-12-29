@@ -139,7 +139,7 @@ The desktop app opens at login by default. No external supervisor restarts the d
 
    The Mac has no separate watcher program. The app reads the host's status every minute, and when no read has succeeded for 3 minutes, its menu shows “Life isn’t responding”. **Restart Life** there starts the background programs again. Time asleep is not counted.
 
-- **Sleep prevention** (Computer): Prevents sleep when enabled by the owner, pausing at 10% battery or when a Mac overheats.
+- **Sleep prevention** (Computer): Prevents sleep when enabled by the owner, pausing at 10% battery or when the computer reports that it is too hot. Some PCs do not report heat.
 
    The phone can reach Life only while the computer is awake. The watcher compares the setting with the state of the computer every minute. On a Mac, staying awake with a closed lid needs the owner's password once, for a rule that allows exactly two commands: sleep prevented, and sleep allowed. Without it, Life can only prevent sleep while the Mac is open and connected to power.
 

@@ -381,7 +381,7 @@ function generatePluginApi(): string {
     "- Reads: Only memory scopes declared in `permissions.memoryRead` over `host.memoryRead`, plus any files the plugin reads as the owner's OS user.",
     "- Stored: Plugin code lives in `$LIFE_STATE_DIR/plugins/<id>/`; plugin data, settings and annotations live in `$LIFE_STATE_DIR/plugin-data/<id>/`; secrets live in `$LIFE_STATE_DIR/plugin-secrets/<id>.json` (mode 0700/0600, excluded from exports and backups).",
     "- Leaves the computer: Whatever the plugin sends over the network. `permissions.network` is informational metadata and is not enforced by the OS.",
-    "- Who approves: `bun life plugin install` and `enable` send an approval card unless `--yes` is passed, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next startup without a card. The owner approves each action card once over `/mcp`, and a connected assistant with owner access can answer these cards in the owner's name.",
+    "- Who approves: `bun life plugin install` and `enable` send an approval card unless `--yes` is passed, though a valid folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next startup without a card. The owner answers approval cards and action cards in the Life app on a phone or Mac. A connected assistant cannot answer them.",
     "- Turn it off: Run `bun life plugin disable <id>` or `bun life plugin remove <id> --purge-data`, and Life blocks the next call.",
     "- Limits: Plugins run as the owner's OS user with no OS sandbox, including tools declared as reads. Built-in sources, built-in MCP tools and duplicate payments backend ids cannot be overwritten.",
     "",
