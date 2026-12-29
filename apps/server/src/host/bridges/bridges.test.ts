@@ -46,7 +46,7 @@ import {
 } from "./bridges";
 import type { BridgeStage } from "./bridges";
 import type { PortalJoins } from "./portal-joins";
-import { readPortalJoins } from "./portal-joins";
+import { readPortalJoins, PORTAL_JOINS } from "./portal-joins";
 
 // `signInTimeout` in the Mac's Status.swift, in seconds.
 const SIGN_IN_TIMEOUT = /signInTimeout: TimeInterval = (?<seconds>[\d_]+)/u;
@@ -1017,5 +1017,121 @@ describe("double-puppet-stays-on-after-fail: the app gives the bridges a gate ch
     expect(await pass(given(), FAILED)).toEqual(healed);
     await givingDoublePuppet([], () => Promise.resolve(), path);
     expect(await pass(given(), FAILED)).toEqual(left);
+  });
+
+  it("adding a bridge under a newly opened gate invalidates the applied record before --fail", async () => {
+    const appliedPath = join(BRIDGES, "double-puppet-applied.json");
+    const linkedin = networkNamed("linkedin");
+    const bridgeDir = join(BRIDGES, linkedin.name);
+    const savedHs = existsSync(HOMESERVER_YAML)
+      ? readFileSync(HOMESERVER_YAML)
+      : undefined;
+    const savedGate = existsSync(PORTAL_JOINS)
+      ? readFileSync(PORTAL_JOINS)
+      : undefined;
+    const savedApplied = existsSync(appliedPath)
+      ? readFileSync(appliedPath)
+      : undefined;
+    const savedSecret = existsSync(SECRETS.doublePuppet)
+      ? readFileSync(SECRETS.doublePuppet)
+      : undefined;
+    const dir = mkdtempSync(join(tmpdir(), "bridge-add-dp-"));
+    const fakeBridge = join(dir, "fake-li-bridge");
+    writeFileSync(
+      fakeBridge,
+      `#!/bin/sh
+mode=""
+cfg=""
+reg=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -e) mode="e"; shift ;;
+    -g) mode="g"; shift ;;
+    -c) cfg="$2"; shift 2 ;;
+    -r) reg="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ "$mode" = "e" ]; then
+  cat > "$cfg" <<'YAML'
+appservice:
+  port: 29319
+bridge: {}
+database: {}
+homeserver: {}
+YAML
+  exit 0
+fi
+if [ "$mode" = "g" ]; then
+  printf 'id: linkedin\\nas_token: test-token\\n' > "$reg"
+  exit 0
+fi
+exit 1
+`
+    );
+    chmodSync(fakeBridge, 0o755);
+    const addDeps = {
+      addHomeserver: () => Promise.resolve(),
+      bundledBridge: () => fakeBridge,
+      needsAppKeys: () => Promise.resolve(false),
+      readLogins: () => Promise.resolve([]),
+      restartBridges: () => Promise.resolve(),
+    };
+
+    try {
+      rmSync(bridgeDir, { force: true, recursive: true });
+      mkdirSync(dirname(HOMESERVER_YAML), { recursive: true });
+      writeFileSync(HOMESERVER_YAML, "app_service_config_files: []\n");
+      mkdirSync(dirname(SECRETS.doublePuppet), { recursive: true });
+
+      // Fresh install with empty gate leaves double-puppet-applied.json absent.
+      rmSync(appliedPath, { force: true });
+      writeFileSync(PORTAL_JOINS, JSON.stringify(FAILED));
+      await ensureBridgeAdded(linkedin, { deps: addDeps });
+      expect(existsSync(appliedPath)).toBe(false);
+      expect(doublePuppetGiven()).toEqual([]);
+
+      // Applied record is [], gate enables LinkedIn, add runs before reconciliation.
+      rmSync(bridgeDir, { force: true, recursive: true });
+      writeFileSync(appliedPath, "[]");
+      writeFileSync(
+        PORTAL_JOINS,
+        JSON.stringify({ ...OPEN, doublePuppet: ["linkedin"] })
+      );
+      await ensureBridgeAdded(linkedin, { deps: addDeps });
+
+      const config = readYaml(join(bridgeDir, "config.yaml")) as {
+        double_puppet?: { secrets?: Record<string, string> };
+      };
+      expect(config.double_puppet?.secrets).toBeDefined();
+      expect(JSON.parse(readFileSync(appliedPath, "utf8"))).toBeNull();
+
+      // --fail arrives before the watcher heals: watcher must still reconcile.
+      writeFileSync(PORTAL_JOINS, JSON.stringify(FAILED));
+      expect(await pass(doublePuppetGiven(), FAILED)).toEqual(healed);
+    } finally {
+      rmSync(bridgeDir, { force: true, recursive: true });
+      rmSync(dir, { force: true, recursive: true });
+      if (savedHs) {
+        writeFileSync(HOMESERVER_YAML, savedHs);
+      } else {
+        rmSync(HOMESERVER_YAML, { force: true });
+      }
+      if (savedGate) {
+        writeFileSync(PORTAL_JOINS, savedGate);
+      } else {
+        rmSync(PORTAL_JOINS, { force: true });
+      }
+      if (savedApplied) {
+        writeFileSync(appliedPath, savedApplied);
+      } else {
+        rmSync(appliedPath, { force: true });
+      }
+      if (savedSecret) {
+        writeFileSync(SECRETS.doublePuppet, savedSecret);
+      } else {
+        rmSync(SECRETS.doublePuppet, { force: true });
+      }
+    }
   });
 });

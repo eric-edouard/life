@@ -812,6 +812,9 @@ async function writeConfig(
         ? appservice.port + USER_PORT_OFFSET
         : appservice.port;
     const gate = readPortalJoins();
+    if (!Bun.deepEquals(doublePuppetGiven(), doublePuppetedOf(gate))) {
+      writeJson(DOUBLE_PUPPET_APPLIED, null);
+    }
     writeYaml(
       config,
       bridgeConfigOf(
