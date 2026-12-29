@@ -410,7 +410,8 @@ const verifyPhoneLaunch = async ({
       throw new Error(`Expected simulator app at ${builtApp}`);
     }
 
-    return await withScratchDir("life-launch-gate-", async (scratch) => {
+    let cancelled: NodeJS.Signals | undefined;
+    const n = await withScratchDir("life-launch-gate-", async (scratch) => {
       const appCopy = join(scratch, "Life.app");
       const e2eDir = join(scratch, "e2e");
       await cp(builtApp, appCopy, { recursive: true });
@@ -465,7 +466,13 @@ const verifyPhoneLaunch = async ({
       }
 
       const cleanup = { done: false };
+      let speed: AbortController | undefined;
       const onSignal = (signal: NodeJS.Signals): void => {
+        if (speed) {
+          cancelled = signal;
+          speed.abort();
+          return;
+        }
         if (!cleanup.done) {
           cleanup.done = true;
           destroySimulatorSync(udid);
@@ -518,30 +525,36 @@ const verifyPhoneLaunch = async ({
               udid,
             })
         );
-        const slowdown = await timedStep("heavy chat", () =>
-          checkChatSpeed({
+        const slowdown = await timedStep("heavy chat", () => {
+          speed = new AbortController();
+          return checkChatSpeed({
+            stop: speed,
             build: simBuildCommand(simDerived, packages),
             bundleId,
             ios,
             scratch,
             simDerived,
             udid,
-          })
-        );
+          });
+        });
         if (slowdown !== undefined) {
           throw new LaunchCheckFailed(slowdown);
         }
         return calls;
       } finally {
-        for (const s of STOP_SIGNALS) {
-          process.off(s, onSignal);
-        }
         if (!cleanup.done) {
           cleanup.done = true;
           await destroySimulator(udid);
         }
+        for (const s of STOP_SIGNALS) {
+          process.off(s, onSignal);
+        }
       }
     });
+    if (cancelled !== undefined) {
+      process.kill(process.pid, cancelled);
+    }
+    return n;
   });
 
 if (import.meta.main) {

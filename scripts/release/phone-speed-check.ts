@@ -3,7 +3,7 @@ import { mkdir, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import process from "node:process";
 
-import { exec, execOk } from "@life/server/src/core/proc";
+import { exec, execOk, sleepAbortable } from "@life/server/src/core/proc";
 
 import { writeHeavyChat } from "../e2e/heavy-chat";
 import { readSimulatorAppPid } from "../e2e/simulator";
@@ -15,7 +15,10 @@ interface Reading {
 }
 
 // Extra work adds noise. Only three completed, over-budget runs can stop the archive.
-export async function chatSlowdown(measure: (run: number) => Promise<Reading>) {
+export async function chatSlowdown(
+  measure: (run: number) => Promise<Reading>,
+  signal?: AbortSignal
+) {
   try {
     let best: Reading | undefined;
     for (let run = 1; run <= 3; run += 1) {
@@ -35,10 +38,17 @@ export async function chatSlowdown(measure: (run: number) => Promise<Reading>) {
       }
     }
     if (best) {
-      return `Heavy chat: ${best.instructions} instructions, over 2x good (${GOOD}). Main thread:\n${best.sample}`;
+      const top = best.sample
+        .split("\n")
+        .slice(0, 4)
+        .map((line) => line.slice(0, 90))
+        .join(", ");
+      return `Chat too slow: ${best.instructions} instructions, over 2x good (${GOOD}). Main thread: ${top}\n${best.sample}`;
     }
   } catch (error) {
-    process.stderr.write(`speed not measured: ${String(error)}\n`);
+    process.stderr.write(
+      `speed not measured: ${String(signal?.reason ?? error)}\n`
+    );
   }
   return undefined;
 }
@@ -55,11 +65,11 @@ int main(int argc, char **argv) {
 }
 `;
 
-async function readQuietCount(read: () => Promise<number>) {
+async function quietCount(read: () => Promise<number>, signal: AbortSignal) {
   let previous = await read();
   let quiet = 0;
   for (let i = 0; i < 20; i += 1) {
-    await Bun.sleep(250);
+    await sleepAbortable(250, signal);
     const current = await read();
     quiet = current - previous < 50_000_000 ? quiet + 1 : 0;
     if (quiet === 2) {
@@ -77,7 +87,7 @@ function mainThread(sample: string) {
     (line) =>
       line.includes("Main Thread") || line.includes("com.apple.main-thread")
   );
-  const stack = lines.slice(start === -1 ? 0 : start + 1);
+  const stack = start === -1 ? [] : lines.slice(start + 1);
   const counts = new Map<string, number>();
   for (const line of stack) {
     if (/^\s*\d+ Thread_/u.test(line)) {
@@ -86,8 +96,7 @@ function mainThread(sample: string) {
     const match = /(\d+)\s+(.+?)\s+\(in Life\)/u.exec(line);
     if (
       match?.[2] !== undefined &&
-      !match[2].includes("LifeApp.main") &&
-      match[2] !== "main"
+      !/^(?:[?<>]|0x|main$)|LifeApp\.main/u.test(match[2])
     ) {
       counts.set(match[2], (counts.get(match[2]) ?? 0) + Number(match[1]));
     }
@@ -97,7 +106,7 @@ function mainThread(sample: string) {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 15)
       .map(([name, count]) => `${count} ${name.slice(0, 240)}`)
-      .join("\n") || stack.slice(0, 40).join("\n")
+      .join("\n") || "function unknown"
   );
 }
 
@@ -108,16 +117,19 @@ interface Context {
   scratch: string;
   simDerived: string;
   udid: string;
+  stop: AbortController;
 }
 
-export function checkChatSpeed({
-  build,
-  bundleId,
-  ios,
-  scratch,
-  simDerived,
-  udid,
-}: Context) {
+export function checkChatSpeed(
+  { build, bundleId, ios, scratch, simDerived, udid, stop }: Context,
+  limit = 420_000
+) {
+  const { signal } = stop;
+  const timer = setTimeout(
+    () => stop.abort(new Error("speed deadline exceeded")),
+    limit
+  );
+  const group = { group: true, signal };
   const counter = join(scratch, "instructions");
   const products = join(simDerived, "Build/Products");
   return chatSlowdown(async (run) => {
@@ -125,11 +137,12 @@ export function checkChatSpeed({
       // Incremental: same project, flags and products. A broken test target must never break launch.
       await execOk([...build.slice(0, -1), "build-for-testing"], {
         cwd: ios,
-        group: true,
+        ...group,
         timeout: 120_000,
       });
       await execOk(["xcrun", "clang", "-x", "c", "-", "-o", counter], {
         stdin: counterSource,
+        ...group,
         timeout: 15_000,
       });
     }
@@ -145,7 +158,7 @@ export function checkChatSpeed({
       await symlink(resolve(ios, "../../fixtures", folder), join(dir, folder));
     }
     await writeHeavyChat(dir);
-    const stop = new AbortController();
+
     const test = exec(
       [
         "xcodebuild",
@@ -165,8 +178,7 @@ export function checkChatSpeed({
       {
         cwd: ios,
         env: { ...process.env, TEST_RUNNER_LIFE_SPEED_DIR: dir },
-        group: true,
-        signal: stop.signal,
+        ...group,
         timeout: 180_000,
       }
     );
@@ -185,24 +197,27 @@ export function checkChatSpeed({
             `ChatSpeedTests ended before ${marker}: ${result.timedOut ? "timeout" : (detail ?? result.stderr.slice(-300))}`
           );
         }
-        await Bun.sleep(50);
+        await sleepAbortable(50, signal);
       }
     };
+    let sample: ReturnType<typeof exec> | undefined;
     try {
       await wait("ready");
-      const pid = await readSimulatorAppPid(udid, bundleId);
+      const pid = await readSimulatorAppPid(udid, bundleId, signal);
       const read = async () => {
-        const n = Number(await execOk([counter, pid], { timeout: 2000 }));
+        const n = Number(
+          await execOk([counter, pid], { ...group, timeout: 2000 })
+        );
         if (!Number.isSafeInteger(n) || n <= 0) {
           throw new Error("hardware instruction counter unavailable");
         }
         return n;
       };
-      const before = await readQuietCount(read);
+      const before = await quietCount(read, signal);
       const file = join(dir, "sample.txt");
-      const sample = exec(
+      sample = exec(
         ["/usr/bin/sample", pid, "180", "25", "-mayDie", "-file", file],
-        { signal: stop.signal, timeout: 190_000 }
+        { ...group, timeout: 190_000 }
       );
       await Bun.write(join(dir, "go"), "go");
       await wait("done");
@@ -211,14 +226,16 @@ export function checkChatSpeed({
       if (result.code !== 0 || result.timedOut) {
         throw new Error(`ChatSpeedTests failed: ${result.stderr.slice(-300)}`);
       }
-      const profile = await sample;
+      await sample;
       const raw = await Bun.file(file)
         .text()
-        .catch(() => profile.stderr);
-      return { instructions, sample: mainThread(raw) || profile.stderr };
-    } finally {
-      stop.abort();
-      await test;
+        .catch(() => "");
+      signal.throwIfAborted();
+      return { instructions, sample: mainThread(raw) };
+    } catch (error) {
+      stop.abort(error);
+      await Promise.all([test, sample]);
+      throw error;
     }
-  });
+  }, signal).finally(() => clearTimeout(timer));
 }

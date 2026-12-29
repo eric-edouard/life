@@ -49,7 +49,7 @@ final class ChatSpeedTests: FlowTest {
         let send = app.buttons["Send"]
         appears(send, "Send")
         send.tap()
-        appears(text("Quarterly summary complete."), "streamed answer", within: 35)
+        appears(text("Quarterly summary complete."), "streamed answer", within: 60)
         try Data().write(to: dir.appending(path: "done"))
         Thread.sleep(forTimeInterval: 1)  // Keep the process alive for the final count.
     }

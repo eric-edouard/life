@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import process from "node:process";
 
-import { chatSlowdown } from "./phone-speed-check";
+import { withScratchDir } from "../shared/script-cli";
+import { chatSlowdown, checkChatSpeed } from "./phone-speed-check";
 
 test("only three measured slow runs block the phone build", async () => {
   const check = (...counts: number[]) =>
@@ -28,3 +32,37 @@ test("only three measured slow runs block the phone build", async () => {
   expect(await check(slow, 0, slow)).toBeUndefined();
   expect(await check(slow, slow)).toBeUndefined();
 });
+
+test.each(["deadline", "release stop"])(
+  "%s reaps the build group before scratch removal",
+  async (mode) => {
+    const folder = await withScratchDir("chat-abort-", async (scratch) => {
+      const stop = new AbortController();
+      const marker = Bun.file(join(scratch, "child"));
+      const check = checkChatSpeed(
+        {
+          build: ["sh", "-c", "sleep 60 & echo $! > child; wait", "build"],
+          bundleId: "test",
+          ios: scratch,
+          scratch,
+          simDerived: scratch,
+          stop,
+          udid: "unused",
+        },
+        mode === "deadline" ? 500 : 3000
+      );
+      if (mode === "release stop") {
+        for (let i = 0; i < 100 && !(await marker.exists()); i += 1) {
+          await Bun.sleep(10);
+        }
+        stop.abort();
+      }
+      expect(await check).toBeUndefined();
+      expect(stop.signal.aborted).toBe(true);
+      const pid = Number(await marker.text());
+      expect(() => process.kill(pid, 0)).toThrow();
+      return scratch;
+    });
+    expect(existsSync(folder)).toBe(false);
+  }
+);

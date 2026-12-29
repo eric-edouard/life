@@ -239,10 +239,14 @@ export async function removeDemoSimulator(
 }
 
 /** The host PID for the app XCTest launched on this simulator. */
-export async function readSimulatorAppPid(udid: string, bundleId: string) {
+export async function readSimulatorAppPid(
+  udid: string,
+  bundleId: string,
+  signal: AbortSignal
+) {
   const list = await execOk(
     ["xcrun", "simctl", "spawn", udid, "launchctl", "list"],
-    { timeout: 10_000 }
+    { signal, group: true, timeout: 10_000 }
   );
   const pid = list
     .split("\n")
