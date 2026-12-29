@@ -66,7 +66,7 @@ import XCTest
         comesToRest(bubble1)
         XCTAssertEqual(bubble1.frame.maxY, bubble1End, accuracy: 1.0, "bubble end stayed put with keyboard open")
         keep("04-keyboard-open")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.35)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
         vanishes(app.keyboards.firstMatch, "keyboard closed")
 
         // 5. Leave the page (open Settings) and return: room persists.
