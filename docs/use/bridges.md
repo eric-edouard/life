@@ -23,8 +23,7 @@ bun life bridge link <network> [flow]   # links it again, by its login flow (or 
 bun life bridge remove <network>        # logs out and removes the bridge; what Life archived of it stays
 ```
 
-From a checkout, only the first works as it is: anything that would start, stop or change the Life running on this
-computer is refused. Add networks in Life, or set `LIFE_STATE_DIR` to the app's state to mean that Life on purpose.
+On a Mac, add and remove networks in Life: a checkout's `add` and `remove` are refused, whatever `LIFE_STATE_DIR` says.
 
 On a Mac, bridges whose background job disappeared are started again by Life within seconds.
 

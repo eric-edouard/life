@@ -47,6 +47,10 @@ export function readPortalJoins(path = PORTAL_JOINS): PortalJoins {
 export const isPortalJoinGateOpen = (g: PortalJoins) =>
   g.passedAt !== null && g.failedWhy === null;
 
+/** The networks double puppeting is on for now, in one order: what the bridges are given of the gate. */
+export const doublePuppetedOf = (g: PortalJoins): SourceName[] =>
+  isPortalJoinGateOpen(g) ? [...g.doublePuppet].toSorted() : [];
+
 /** One change of the gate, by hand (`bun life chat-sync join-proof|double-puppet`). */
 export type PortalJoinChange =
   | { kind: "proof-room"; room: string }

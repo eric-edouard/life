@@ -18,10 +18,10 @@ nothing started it again, his WhatsApp Send was refused twice, and the card then
 ## Decisions
 
 - **One guard, where launchd is called** (`host/platform/launchd-mac.ts`), around `keepRunning`, `stopRunning` and
-  `reloadJob` for every job. Allowed: Life.app's compiled helper, or a command explicitly run on the app's own state
-  (`LIFE_STATE_DIR`), which keeps the operator commands working. Refused before any file or launchctl call: every test,
-  wherever it points, and any other checkout command. Voice keeps its stricter rule (the helper alone). The raw runner
-  also refuses inside a test. Windows is unchanged: its supervisor owns its children.
+  `reloadJob` for every job. Allowed: Life.app's compiled helper alone, as voice already had it. Refused before any file or
+  launchctl call: every test and every checkout command, one on the app's own state (`LIFE_STATE_DIR`) too (landed with
+  that exception in #6551, closed right after: "never" means never). The raw runner also refuses inside a test. Windows is
+  unchanged: its supervisor owns its children.
 - **What would end in a refused restart refuses first:** adding or removing a network, saving its app keys and installing
   the satellite stop before they log out, change settings or write a file.
 - **Self-heal is one watcher row** (`watch.bridges`, every 10 s, macOS). It acts only when launchctl itself says "not
@@ -38,7 +38,7 @@ nothing started it again, his WhatsApp Send was refused twice, and the card then
 
 ## Checks
 
-- Guard: helper and a command on the live state allowed; test and plain checkout refused with neither a plist written nor launchctl run.
+- Guard: helper allowed; a test and any checkout command refused with neither a plist written nor launchctl run.
 - Self-heal: loaded, unknown, parked, no homeserver: nothing. Gone: one restart. Back by the second look: nothing.
 - `notSent` decoded from a wire fixture on both phones; the bar state for retry, no retry, someone wrote, tap under way,
   later, sent; the row's words over "Due".
