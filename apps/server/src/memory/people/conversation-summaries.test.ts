@@ -481,9 +481,10 @@ test("a summary read from the other recording's copy of a deleted turn hides, an
       store.close();
     }
     await writeFile(storeFiles(watch).cursor, JSON.stringify({ cursor: "75" }));
+    const deletedAt = Date.now() - 1000;
     appendJsonl(CORRECTIONS, Correction, [
       {
-        at: new Date().toISOString(),
+        at: new Date(deletedAt).toISOString(),
         cuts: [],
         kind: "deleted",
         oldHashes: [],
@@ -499,7 +500,7 @@ test("a summary read from the other recording's copy of a deleted turn hides, an
         archiveState: { hasComputerCalls: true, maxSeq: 75 },
         commit: false,
         dataDir: OWNER_DATA_DIR,
-        now: Date.now,
+        now: () => deletedAt,
         stateDir,
       })
     ).toBe(1);

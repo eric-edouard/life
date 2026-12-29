@@ -433,9 +433,12 @@ export const isSendingOf = (d: SubmittedRequestForOwner): boolean =>
   !d.send &&
   isNewMessageDraft(d.draft);
 
+export const isPendingOrHeld = (d: SubmittedRequestForOwner) =>
+  isPending(d) || d.state === "held";
+
 /** An agent proposal keeps its place through delivery, Later and any send in flight. */
 export const isActiveReply = (d: SubmittedRequestForOwner): boolean =>
-  isPending(d) || d.state === "held" || isSendingOf(d);
+  isPendingOrHeld(d) || isSendingOf(d);
 
 /** The acts his answer to `d` did outside Life: a message sent, a calendar event added. */
 export const cardActsOf = (

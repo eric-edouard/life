@@ -806,10 +806,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20) Owner, 24 Dec 2026: \"We shouldn't have like provider specific messaging provider specific instructions in the code. If you just want that, they can ask for it.\" The send guard's send rules are removed."
   },
   {
-    "after": ["sha256:710cd71d5efd6b51"],
+    "after": ["sha256:227c7aac2d63c5ef"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm. Then the owner's \"remote unlock, yes\" and \"go ahead, build it\" of 21 Dec 2026: `ask_owner_to_unlock_host`, an agent's ask whose card only his Face ID tap answers. Then the owner's yes of 22 Dec 2026 to his phone using a saved limit reset and allowing usage access, asking \"Are you sure?\" each time: `change_ai_account`, his phone's tap alone with its confirm. Then 25 Dec 2026 (owner-approved Peer Link plan/2026-12-25-peer-link.md and UX picks, PR #5759): adds phone-only `manage_connected_life`."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm. Then the owner's \"remote unlock, yes\" and \"go ahead, build it\" of 21 Dec 2026: `ask_owner_to_unlock_host`, an agent's ask whose card only his Face ID tap answers. Then the owner's yes of 22 Dec 2026 to his phone using a saved limit reset and allowing usage access, asking \"Are you sure?\" each time: `change_ai_account`, his phone's tap alone with its confirm. Then 25 Dec 2026 (owner-approved Peer Link plan/2026-12-25-peer-link.md and UX picks, PR #5759): adds phone-only `manage_connected_life`. Then 29 Dec 2026 (owner's \"go\" on UI proposal screen 2): adds owner-app-only `remove_messaging_network` with `confirmed: true`."
   },
   {
     "after": [

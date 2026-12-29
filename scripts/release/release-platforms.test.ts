@@ -49,14 +49,16 @@ test("select only the platforms that consume each input", () => {
   expect(
     platformsOf(["apps/server/src/host/platform/host-platform.ts"])
   ).toEqual(hosts);
-  expect(platformsOf(["apps/ios/Life/HeyLife/HeyLifePage.swift"])).toEqual({
+  // Regression case: mac-release-without-its-window. The window is built from the iPhone app's folder.
+  for (const file of [
+    "apps/ios/Life/HeyLife/HeyLifePage.swift",
+    "apps/ios/LifeWire/Sources/Wire.swift",
+  ]) {
+    expect(platformsOf([file])).toEqual({ ...none, ios: true, mac: true });
+  }
+  expect(platformsOf(["scripts/release/phone-archive.ts"])).toEqual({
     ...none,
     ios: true,
-  });
-  expect(platformsOf(["apps/ios/LifeWire/Sources/Wire.swift"])).toEqual({
-    ...none,
-    ios: true,
-    mac: true,
   });
   for (const file of [
     "apps/server/src/host/http/gateway.ts",

@@ -53,7 +53,7 @@ private struct PhoneAreaContent: View {
     private static func spoken(_ look: PhoneSettingValues.Appearance, isHapticsOn: Bool) -> String {
         let phone =
             switch look {
-            case .auto: "Life is light or dark, as your phone is"
+            case .auto: "Life is light or dark, as your \(DestinationCopy.phone) is"
             case .light: "Life is light"
             case .dark: "Life is dark"
             }

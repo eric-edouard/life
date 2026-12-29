@@ -23,7 +23,12 @@ enum class SetupPage(
     Chats("chats", "13:00", false, "Chats", "Replies are drafted, waiting for your OK.", "Life doesn’t see your messages."),
     Plate("plate", "18:30", false, "Off your plate", "One thing less to think about.", "Tell Life what’s going on, whenever you like.");
 
+    /** Whether the phone's own setup drives it; the computer's moments are read-only status at the end. */
+    val isPhonePage: Boolean get() = this in phonePages
+
     companion object {
+        val phonePages: List<SetupPage> get() = listOf(Health, Notifications, Place, Pendant, Voice, RecordingPrivacy)
+
         fun of(id: String?): SetupPage? = id?.let { key -> entries.firstOrNull { it.id == key } }
     }
 }

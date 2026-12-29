@@ -19,6 +19,8 @@ import {
 
 const executable = 0o700;
 const REPO_ROOT = join(import.meta.dir, "../..");
+/** A binary whose symbols were kept long ago: each build deletes them. */
+const OLD_UUID = "00000000-0000-0000-0000-000000000001";
 
 const stub = async (cwd: string, name: string, code: string): Promise<void> => {
   const file = join(cwd, name);
@@ -80,6 +82,7 @@ case "$1 $2" in
     done
     test -f "$ipa"
     test -f "$HOME/Library/Application Support/Life/voice/dsyms/12345678-1234-1234-1234-123456789ABC/build.json"
+    test ! -e "$HOME/Library/Application Support/Life/voice/dsyms/${OLD_UUID}"
     printf '%s' "$build" > "$HOME/published-build"
     echo publish >> "$HOME/events"
     ;;
@@ -294,6 +297,13 @@ const simulate = async (options: {
   if (options.seedState !== undefined) {
     await writeTestFlightState(stateDir, options.seedState);
   }
+  await Bun.write(
+    join(
+      home,
+      `Library/Application Support/Life/voice/dsyms/${OLD_UUID}/build.json`
+    ),
+    JSON.stringify({ archivedAt: "2026-01-01T00:00:00.000Z" })
+  );
   await stub(home, "bun", fakeBunScript);
   if (options.exportMode !== undefined) {
     await prepareRealIpa(home);

@@ -14,6 +14,7 @@ import org.junit.Test
 class SetupWalkTest {
     private val allIds = listOf(
         "power", "backup", "how_far_back", "agents", "google", "pendant", "transcription", "owner_voice", "messaging",
+        "health", "notifications", "location",
     )
     private val allPhone = mapOf("health" to true, "notifications" to true, "location" to true, "interview" to true)
 
@@ -157,6 +158,10 @@ class SetupWalkTest {
         for ((id, page) in pairs) {
             val missing = allPhone.toMutableMap().apply { put(id, false) }
             assertEquals(listOf(page), open(walk(steps(), phone = missing)))
+            if (page != SetupPage.Plate) {
+                val declined = walk(steps(mapOf(id to ListedSetupStep.State.Skipped)), phone = missing)
+                assertFalse(page in open(declined))
+            }
             val unknown = allPhone.toMutableMap().apply { remove(id) }
             assertTrue("$id can't be told: not asked", open(walk(steps(), phone = unknown)).isEmpty())
         }
@@ -229,13 +234,33 @@ class SetupWalkTest {
         val current = walk(steps(mapOf("backup" to ListedSetupStep.State.Needed, "google" to ListedSetupStep.State.Needed)), phone = facts)
         assertEquals(SetupPage.Health, current.next(null, emptySet()))
         for (host in listOf(SetupPage.Backup, SetupPage.Past, SetupPage.Google, SetupPage.Chats)) {
-            assertFalse(host in current.dayPages)
+            assertTrue(host in current.dayPages)
+            assertFalse(host in current.phoneDayPages)
+            assertEquals(SetupPage.Health, current.resume(host, emptySet()))
             assertEquals(SetupPage.Health, current.next(host, emptySet()))
             assertNull(current.next(host, setOf(SetupPage.Health)))
         }
         val elsewhere = current.copy(hasPendantHere = false, hasPendantElsewhere = true)
         assertFalse(SetupPage.Voice in elsewhere.dayPages)
         assertFalse(SetupPage.RecordingPrivacy in elsewhere.dayPages)
+    }
+
+    @Test fun theComputersMomentsAreStatusOnly() {
+        val done = walk(steps())
+        assertTrue(listOf(SetupPage.Awake, SetupPage.Backup, SetupPage.Google, SetupPage.Chats).all { it in done.dayPages })
+        assertTrue(done.phoneDayPages.all { it.isPhonePage })
+        // SetupScreen leaves the interview to the thread after the walk.
+        val unread = SetupWalk(list = SetupWalk.StepList.Unread, phone = allPhone - "interview")
+        assertTrue(unread.dayPages.all { it.isPhonePage })
+    }
+
+    @Test fun anInterruptedWalkResumesOnAPhonePageStillToDo() {
+        val facts = allPhone + mapOf("health" to false, "location" to false)
+        val current = walk(steps(mapOf("backup" to ListedSetupStep.State.Needed)), phone = facts)
+        assertEquals(SetupPage.Place, current.resume(SetupPage.Place, emptySet()))
+        assertEquals(SetupPage.Health, current.resume(SetupPage.Place, setOf(SetupPage.Place)))
+        assertEquals(SetupPage.Health, current.resume(SetupPage.Backup, emptySet()))
+        assertNull(walk(steps()).resume(SetupPage.Health, emptySet()))
     }
 
     @Test fun lightsDetectsOpenToLitTransition() {

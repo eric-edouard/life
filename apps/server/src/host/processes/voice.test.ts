@@ -398,7 +398,12 @@ describe("local speech", (): void => {
     expect(leftover.IDENTITY_SECRET).toBeUndefined();
     expect(leftover.RESTIC_PASSWORD).toBeUndefined();
     const on = serverEnvOf(
-      inputs({ capable: true, secrets: minted, speakers: true })
+      inputs({
+        capable: true,
+        secrets: minted,
+        speakers: true,
+        speechModelsConsent: true,
+      })
     );
     const service = identityEnvOf("/s/identity", minted);
     expect(on.IDENTITY_URL).toBe("http://127.0.0.1:47614");
@@ -417,6 +422,7 @@ describe("local speech", (): void => {
         recognizes: true,
         secrets: minted,
         speakers: true,
+        speechModelsConsent: true,
         transcriber: "mai",
         ...o,
       });
@@ -462,6 +468,7 @@ describe("local speech", (): void => {
       const input = inputs({
         capable: true,
         speakers: false,
+        speechModelsConsent: true,
         transcriber,
         secrets: minted,
         openRouterKey: "test-key",
@@ -509,7 +516,7 @@ it.each([
     try {
       rmSync(VOICE_SECRETS, { force: true });
       Bun.env.OPENROUTER_API_KEY = "sk-or-secret-test";
-      setSettings({ voice: { speakers: false } });
+      setSettings({ voice: { speakers: false, speechModelsConsent: true } });
       const withoutChoice = await voiceStart(paths, o);
       expect([withoutChoice.server, kept, stopped]).toStrictEqual(
         capable
@@ -527,7 +534,11 @@ it.each([
       kept.length = 0;
       stopped.length = 0;
       setSettings({
-        voice: { speakers: true, transcriber: capable ? "hybrid" : "mai" },
+        voice: {
+          speakers: true,
+          speechModelsConsent: true,
+          transcriber: capable ? "hybrid" : "mai",
+        },
       });
       expect(await voiceStart(paths, o)).toStrictEqual({
         embedder: "off",
@@ -546,7 +557,13 @@ it.each([
       ).toBe(false);
       kept.length = 0;
       stopped.length = 0;
-      setSettings({ voice: { speakers: true, transcriber: "local" } });
+      setSettings({
+        voice: {
+          speakers: true,
+          speechModelsConsent: true,
+          transcriber: "local",
+        },
+      });
       await voiceStart(paths, o);
       expect(kept).toContain("voice-server");
       if (!capable) {

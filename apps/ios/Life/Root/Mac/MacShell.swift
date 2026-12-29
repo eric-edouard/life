@@ -22,7 +22,7 @@ extension RootView {
 
     func lifeRoot<Content: View, Phone: View>(content: () -> Content, phone _: () -> Phone) -> some View {
         content()
-            .safeAreaPadding(.top, MainSessionPillHost.desktopTop + MainSessionPill.height)
+            .safeAreaPadding(.top, MainSessionPillHost.desktopTop + Metrics.tapTarget)
             .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
     }
 }

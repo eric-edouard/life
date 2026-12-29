@@ -189,7 +189,9 @@ class PeopleInstructionsAndAgentWorkTest {
                 ),
             ),
         )
-        assertEquals("Checking flights", work.pillLabel)
+        assertEquals("Checking flights", work.label)
+        assertEquals("Research quotes", work.copy(running = work.running.map { it.copy(doing = null) }).label)
+        assertEquals(null, work.copy(running = emptyList()).label)
         assertEquals("Claude · Opus", work.running.first().runsOn?.words)
         assertEquals(0.4, work.running.first().progress(now)!!, 0.001)
         assertEquals("Step 3 of 5 · 5 min", work.running.first().meta(now))
@@ -202,6 +204,6 @@ class PeopleInstructionsAndAgentWorkTest {
 
         // Multiple running agents summarize count.
         val two = work.copy(running = work.running + work.running.first().copy(turn = 8, doing = "Writing report"))
-        assertEquals("2 agents working", two.pillLabel)
+        assertEquals("2 agents working", two.label)
     }
 }

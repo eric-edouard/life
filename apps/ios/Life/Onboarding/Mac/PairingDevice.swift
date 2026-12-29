@@ -9,7 +9,8 @@ enum PairingDevice {
     static let confirm = "Connect this Mac"
     static let connected = "Your thread is ready on this Mac."
     static let retry = "Use another link"
-    static let refusal: String? = "Use a Mac pairing link from Life on your main computer."
+    static let refusal: String? = "Use the app link from Life on your main computer."
+    static let pasteLead = "On your main computer, open Life, click this Mac, then Copy app link."
 }
 
 /// Only the local socket can start a pairing without a confirmation screen.
@@ -67,7 +68,7 @@ struct LocalPairButton: View {
             let link = await Self.readLink()
             guard life.pairOffer == nil else { return }
             guard let link, let offer = PairOffer(link: link) else {
-                refusal = "Open Life on your main computer. If it’s another Mac, paste its Mac pairing link here."
+                refusal = "Open Life on your main computer. If it’s another Mac, paste its app link here."
                 return
             }
             offer.isFirst = !life.isPaired
@@ -75,8 +76,15 @@ struct LocalPairButton: View {
         }
     }
 
-    /// The host keeps the local bearer. Only a fresh Mac link crosses this user’s private socket.
-    @concurrent fileprivate static func readLink() async -> URL? {
+    /// Whether Life itself runs on this Mac, not a helper: asks for nothing, so no pairing starts.
+    @concurrent static func isHostHere() async -> Bool {
+        guard let fd = openHost() else { return false }
+        close(fd)
+        return true
+    }
+
+    /// The host's private socket, connected and checked to be this user's own.
+    nonisolated private static func openHost() -> Int32? {
         var entry = passwd()
         var result: UnsafeMutablePointer<passwd>?
         var buffer = [CChar](repeating: 0, count: 16384)
@@ -96,7 +104,8 @@ struct LocalPairButton: View {
         withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: Array(path.utf8) + [0]) }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }
-        defer { close(fd) }
+        var isOurs = false
+        defer { if !isOurs { close(fd) } }
         var timeout = timeval(tv_sec: 5, tv_usec: 0)
         let size = socklen_t(MemoryLayout<timeval>.size)
         guard setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, size) == 0,
@@ -108,6 +117,14 @@ struct LocalPairButton: View {
         var user: uid_t = 0
         var group: gid_t = 0
         guard status == 0, getpeereid(fd, &user, &group) == 0, user == getuid() else { return nil }
+        isOurs = true
+        return fd
+    }
+
+    /// The host keeps the local bearer. Only a fresh Mac link crosses this user’s private socket.
+    @concurrent fileprivate static func readLink() async -> URL? {
+        guard let fd = openHost() else { return nil }
+        defer { close(fd) }
         var enabled: Int32 = 1
         guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size)) == 0,
             "pair".withCString({ Darwin.send(fd, $0, 4, 0) }) == 4

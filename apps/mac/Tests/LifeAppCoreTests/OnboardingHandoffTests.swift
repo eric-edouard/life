@@ -44,7 +44,9 @@ import Wire
         return try JSONDecoder.wire.decode(Info.self, from: data)
     }
 
-    private static func workingAI(picked: String? = nil, choices: [[String: Any]]? = nil) throws -> Integration {
+    private static func workingAI(state: String = "working", picked: String? = nil, choices: [[String: Any]]? = nil)
+        throws -> Integration
+    {
         let defaultChoices: [[String: Any]] = [
             ["label": "The last 3 months", "from": "2026-09-29", "hours": 3, "usd": 4, "pick": false],
             ["label": "The last year", "from": "2025-12-29", "hours": 10, "usd": 12, "pick": true],
@@ -57,7 +59,7 @@ import Wire
             "name": "OpenRouter",
             "icon": "openrouter",
             "privacy": "Zero retention",
-            "state": "working",
+            "state": state,
             "requirements": [],
             "howFarBack": far,
         ]
@@ -221,6 +223,31 @@ import Wire
         #expect(Setup.startPage(replay.info, in: replay.defaults) == .pair)
         setup.openPage(nil)
         #expect(setup.step == .pair)
+    }
+
+    @Test("History survives a restart while AI reconnects without authorizing stale estimates")
+    func resumeHistoryWhileReconnecting() async throws {
+        let replay = try Replay(started: true, paired: false)
+        defer { replay.supervisor.stop() }
+        replay.info = try Self.handoffInfo(started: true, paired: false)
+        replay.defaults.set("far", forKey: Setup.keptStep)
+        replay.integrations = [try Self.workingAI(state: "connecting"), try Self.workingWhatsApp()]
+        let setup = replay.setup()
+        defer { setup.pause() }
+        await setup.refresh()
+        setup.openPage(nil)
+        #expect(setup.step == .far)
+        setup.select(far: "2025-12-29")
+        #expect(setup.farPicked == nil)
+        #expect(setup.farAnswer == nil)
+        await setup.submitFar()
+        #expect(setup.step == .far)
+        replay.integrations = [try Self.workingAI(), try Self.workingWhatsApp()]
+        await setup.refresh()
+        #expect(setup.step == .far && setup.isFarEligible)
+        replay.integrations = [try Self.workingAI(picked: "2025-12-29"), try Self.workingWhatsApp()]
+        await setup.refresh()
+        #expect(setup.step == .backup)
     }
 
     @Test(

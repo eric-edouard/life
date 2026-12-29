@@ -434,8 +434,11 @@ function drawPanel() {
     panel.replaceChildren(
       ...satellitePanelOf({
         close,
+        copyAppLink: () => {
+          void copySatelliteLink(sat?.name ?? "that Mac");
+        },
         copyLink: () => {
-          void copySatellitePairLink();
+          void copySatelliteLink();
         },
         disconnect: () => {
           void disconnectSatellite(sat?.name ?? "this computer");
@@ -605,39 +608,61 @@ function close() {
   }
 }
 
-async function copySatellitePairLink() {
+/** @param {Promise<Blob>} contents */
+async function writeClipboard(contents) {
+  await navigator.clipboard.write([
+    new ClipboardItem({ "text/plain": contents }),
+  ]);
+}
+
+/** @param {string} [name] Connected Mac receiving an app link. */
+async function copySatelliteLink(name) {
+  const isAppLink = name !== undefined;
+  const done = { canPressAgain: true, isAppLink };
   if (isInApp) {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
+      ...done,
       note: `On ${computerName()}, click the L in the menu bar, then Add a computer.`,
     });
     draw();
     return;
   }
-  works.set(SATELLITE_ID, { busy: "Making key…" });
+  const item = isAppLink ? "link" : "key";
+  works.set(SATELLITE_ID, { busy: `Making ${item}…`, isAppLink });
   draw();
-  try {
-    const res = /** @type {{ error?: string, key?: string }} */ (
-      await post("/overview/satellite/pair-link", {})
-    );
-    if (res.key === undefined) {
-      works.set(SATELLITE_ID, {
-        canPressAgain: true,
-        problem:
-          "Turn on outside access first so your other Mac can reach this one.",
-      });
-      draw();
-      return;
+  const path = isAppLink
+    ? "/overview/satellite/app-link"
+    : "/overview/satellite/pair-link";
+  let problem = `Life couldn’t make a ${item} right now.`;
+  const contents = post(path, {}).then((answer) => {
+    const value = /** @type {{ key?: string, link?: string }} */ (answer)[item];
+    if (typeof value !== "string" || value === "") {
+      if (!isAppLink) {
+        problem =
+          "Turn on outside access first so your other Mac can reach this one.";
+      }
+      throw new Error(problem);
     }
-    await navigator.clipboard.writeText(res.key);
+    return new Blob([value], { type: "text/plain" });
+  });
+  // WebKit needs the write during the click. A refusal can arrive before the POST finishes.
+  const [made, copied] = await Promise.allSettled([
+    contents,
+    writeClipboard(contents),
+  ]);
+  if (made.status === "rejected") {
+    works.set(SATELLITE_ID, { ...done, problem });
+  } else if (copied.status === "rejected") {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      note: "Copied. Works once, for 5 minutes.",
+      ...done,
+      problem: `Life made a ${item} but couldn’t copy it. Click again for a new one.`,
     });
-  } catch {
+  } else {
     works.set(SATELLITE_ID, {
-      canPressAgain: true,
-      problem: "Life couldn’t make a key right now.",
+      ...done,
+      note: isAppLink
+        ? `Copied. Now open Life on ${name} and click Paste link.`
+        : "Copied. Works once, for 5 minutes.",
     });
   }
   draw();
@@ -665,7 +690,8 @@ async function disconnectSatellite(name) {
   const ok = await askFirst({
     button: "Disconnect",
     title: `Disconnect ${name}?`,
-    words: "Its photos and screen stop coming in. What Life already has stays.",
+    words:
+      "Its photos and screen stop coming in. What Life already has stays. A Life app connected there stays connected: remove it in Settings, under Connected apps.",
   });
   if (!ok) {
     return;

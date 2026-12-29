@@ -1356,7 +1356,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     expect(
       await opener.onReconcile({ phonePaired: false, started: true })
     ).toBe("already_handled");
-    expect(opened).toEqual(["pair"]);
+    expect(opened).toEqual([undefined]);
   });
 
   test("slow initial read racing with reconcile or manual tray click never opens a duplicate tab", async () => {

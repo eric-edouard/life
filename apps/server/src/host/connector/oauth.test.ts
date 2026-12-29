@@ -20,7 +20,7 @@ import {
   isPhoneRinging,
   recordRinging,
 } from "../../agent-service-reads/reminder-ringing";
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, MIN } from "../../core/clock";
 import { takeOwned, releasePath } from "../../core/lock";
 import { LOG_DIR } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -1241,6 +1241,13 @@ test("Mac proof is distinct, never brings voice or a phone, replaces only its ow
     }
     const result = await signIn(client, pairing, CALLBACK, undefined, proof);
     if (!("access_token" in result)) throw new Error("Mac pairing failed");
+    // One use: the same link again gets nothing.
+    expect(
+      provePairingWithProof(pairing, [id], undefined, undefined, proof)
+    ).toBe(false);
+    expect(
+      (await authorize(client, pairing, CALLBACK, undefined, proof)).back.status
+    ).toBe(200);
     expect(await verify(result.access_token)).toMatchObject({
       clientId: client,
       extra: { macApp: true },
@@ -1249,6 +1256,20 @@ test("Mac proof is distinct, never brings voice or a phone, replaces only its ow
   };
   const old = await connect();
   const mac = await connect();
+  // Five minutes: a late link gets nothing.
+  const late = new URL(
+    mintMacAppLink(ORIGIN, { mac: phoneId("host"), relay: ORIGIN })
+  ).searchParams;
+  const proveAt = (now: number) =>
+    provePairingWithProof(
+      late.get("code") ?? "",
+      [id],
+      () => now,
+      undefined,
+      late.get("macAppProof") ?? ""
+    );
+  expect(proveAt(clock().getTime() + 6 * MIN)).toBe(false);
+  expect(proveAt(clock().getTime())).toBe(true);
   expect(snapshot()).toEqual(before);
   const action = await rpc(
     mac.access_token,

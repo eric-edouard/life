@@ -318,6 +318,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func reconnectMessagingNetwork(_: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
         try await decodeWire(try wireText("life/reconnect_messaging_network_done.json"), as: NetworkReconnectReply.self)
     }
+    func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply {
+        NetworkRemoveReply(network: request.network, label: request.network.capitalized, removed: true)
+    }
+    func estimateHistory(from: String) async throws -> HistoryEstimate {
+        HistoryEstimate(
+            from: from, hours: 3, tokens: 6_000_000, usd: 4.2, engine: "openrouter", engineLabel: "OpenRouter",
+            isBilled: true)
+    }
     func webAddressProof(_: WebAddressProof.Proof?, for _: PairingTarget)
         -> WebAddressProof.Answer
     { .later }
