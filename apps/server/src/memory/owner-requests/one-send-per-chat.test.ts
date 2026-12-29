@@ -457,12 +457,11 @@ test("a failure during pre-send checks writes no `send-started`, leaving the car
     text: "Actually wait",
   });
   const [, sendLine] = await answer(card.id).done;
-  expect(sendLine?.kind).toBe("send-failed");
-  expect(sendLine?.kind === "send-failed" ? sendLine.error : "").toContain(
-    "not sent:"
-  );
-  expect(of(card.id)).toMatchObject({ state: "open" });
-  expect(of(card.id)?.sendStarted).toBeUndefined();
+  expect(sendLine).toMatchObject({ kind: "send-failed" });
+  const after = of(card.id);
+  expect(after?.state).toBe("open");
+  expect(after?.notSent?.error).toContain("not sent:");
+  expect(after?.sendStarted).toBeUndefined();
   const rawLines = readFileSync(OWNER_REQUESTS, "utf8").trim().split("\n");
   expect(
     rawLines.some(

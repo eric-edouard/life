@@ -363,9 +363,9 @@ describe("peer-inbox & peer-tools", () => {
       expect(sent).toHaveLength(2);
       const secondFrame = sent[1]?.frame;
       expect(secondFrame?.kind).toBe("reply");
-      if (secondFrame?.kind === "reply") {
-        expect(secondFrame.text).not.toContain("4111 1111 1111 1111");
-      }
+      expect(
+        secondFrame?.kind === "reply" ? secondFrame.text : ""
+      ).not.toContain("4111 1111 1111 1111");
       expect(turnOf(svc.db, directTurnId)?.outcome).toBe("finished");
       expect(turnOf(svc.db, directTurnId)?.heard_at).not.toBeNull();
       // Pick 6a (`log: A`): direct answers appear individually in the owner's Life chat with structured metadata,

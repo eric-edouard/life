@@ -598,6 +598,7 @@ describe("email thread pre-send check (someone wrote since)", () => {
     sent: Outgoing[],
     opts?: { failRead?: boolean; useMessageAt?: boolean }
   ): Descriptor => ({
+    ...source("gmail", events),
     kind: "mail",
     label: "Gmail",
     ...(opts?.useMessageAt === true

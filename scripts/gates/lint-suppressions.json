@@ -5536,7 +5536,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 1
     }
   },
   "apps/server/src/memory/owner-requests/draft-unsend.ts": {
@@ -5557,7 +5557,7 @@
       "count": 2
     },
     "typescript/no-unsafe-assignment": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unsafe-call": {
       "count": 1
