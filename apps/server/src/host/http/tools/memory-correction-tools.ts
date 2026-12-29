@@ -148,12 +148,13 @@ export const DELETE_FROM_MEMORY = sharedWrite({
       refuseSendControl([...request.refs, ...request.cuts.map((c) => c.ref)]);
     }
     const said = caller.hisWords(request.said, "consent");
-    // A connected assistant (non-owner OAuth app) may preview, but confirmation must happen on his own phone or Mac app.
-    if (
-      caller.askedVia.via === "connector" &&
-      !isOwnersApp(caller) &&
-      request.confirm !== undefined
-    ) {
+    // A connected assistant (direct connector call or via `ask_life` into the main session) may preview,
+    // but confirmation must happen on his own phone or Mac app.
+    const needsOwnerCard =
+      (caller.askedVia.via === "connector" && !isOwnersApp(caller)) ||
+      (caller.askedVia.via === "session" &&
+        caller.isAssistantWords?.(said) === true);
+    if (needsOwnerCard && request.confirm !== undefined) {
       const preview = await deleteFromMemoryAndTodoItems(
         { ...request, confirm: undefined, said },
         deletionThreadReads,
@@ -164,7 +165,9 @@ export const DELETE_FROM_MEMORY = sharedWrite({
           "confirmation digest did not match the current preview; preview again."
         );
       }
-      return await submitPendingDeletion({ ...request, said });
+      const pending = await submitPendingDeletion({ ...request, said });
+      caller.acted({ kind: "requestForOwner", requestForOwner: pending.ref });
+      return pending;
     }
     // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
     // even when his list app then refuses removing its to-do items (`todoError`).

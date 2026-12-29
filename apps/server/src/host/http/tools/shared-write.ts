@@ -43,6 +43,8 @@ export interface WriteCaller extends Caller {
     said: string | undefined,
     mode?: "act" | "consent" | "quote"
   ) => string;
+  /** Whether consent words `said` on a main-session turn came from a connected assistant's `ask_life` call. */
+  isAssistantWords?: (said: string) => boolean;
   /** Whether agent `agent` is the main session. */
   isMainSession: (agent: string | undefined) => boolean;
   isSpoken: (said: string) => boolean;

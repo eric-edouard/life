@@ -73,6 +73,7 @@ import {
   endFullSession,
   updateAgentProfile,
 } from "../store/agent-session-writes";
+import { isAssistantEntry } from "../store/forwarded-ask-reads";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import { oweThreadPush } from "../store/thread-push-queue";
 import {
@@ -417,8 +418,14 @@ export const sayOnAsk = (
 };
 
 /** His words of ask `ask` on entry `entry`, as its turn counts them (`hisWordsIn`). */
-const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
+const wordsOf = (
+  db: AgentService["db"],
+  ask: Ask,
+  entry: number
+): TurnState["words"][number] => ({
   ask: askScopeOfAsk(ask.key, entry),
+  isFromConnectedAssistant:
+    ask.fromConnectedAssistant === true || isAssistantEntry(db, entry),
   isLive: ask.input === "live",
   isSpoken: ask.spoken !== undefined || ask.input === "live",
   isPress: ask.press !== undefined,
@@ -482,7 +489,7 @@ const steerOf =
   ) =>
   async (next: Ask, nextEntry: number) => {
     linkThreadEntryTurn(db, nextEntry, turn);
-    const words = wordsOf(next, nextEntry);
+    const words = wordsOf(db, next, nextEntry);
     state.words.push(words);
     const followUp: FollowUp = {
       answered: Promise.withResolvers<MainSessionAnswer>(),
@@ -675,7 +682,7 @@ async function runMainAsk(
       ask.fromNotification !== true,
     isTap: ask.tap === true || (ask.press !== undefined && ask.words === ""),
     say,
-    words: [wordsOf(ask, entry)],
+    words: [wordsOf(agentService.db, ask, entry)],
   };
   let claimedTurn: number | undefined;
   /** His Stop, or a fence, reached the running turn. */
