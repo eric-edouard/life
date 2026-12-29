@@ -173,8 +173,7 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     }
 }
 
-/** How bright the pendant glows, 0 to 1, and what to say of it. Null when it can't be told: the level isn't known, or this
- * app doesn't send the light to the pendant yet. */
+/** How bright the pendant glows, 0 to 1, and what to say of it. Null when the level isn't known. */
 internal fun pendantLight(light: Setting, isOff: Boolean, shown: JsonElement?): Pair<Float, String?>? {
     if (light.notYet != null) return null
     if (isOff) return 0f to null

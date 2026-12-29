@@ -10,7 +10,7 @@ import Timeline
 ///
 /// Retains up to `maxPreRollSeconds` (4 s) of recent timestamped live packets in RAM before asynchronous wake detection
 /// fires, excluding historical catch-up and unbounded timestamps. When an ask opens, it seeds once from packets
-/// intersecting `wake.start - wakePreRollSeconds` (0.5 s) onward, deduplicating concurrent or overlapping deliveries,
+/// intersecting `wake.start - wakePreRollSeconds` (1.5 s) onward, deduplicating concurrent or overlapping deliveries,
 /// and computes `from`..`to` from actual retained packet bounds (never rounding away overlap with a quiet
 /// range). Trigger and ask audio stay retained for later verification and speech-end seeding until a newer ask or
 /// `reset()`.
@@ -92,8 +92,10 @@ public final class HeyLifeLiveWords: Sendable {
 
     /// Maximum volatile live audio kept in RAM before detection.
     public static let maxPreRollSeconds: TimeInterval = SpokenAskLiveAudio.maxPreRollSeconds
-    /// How far before `wake.start` retained packets are trimmed, keeping the greeting for verification.
-    public static let wakePreRollSeconds: TimeInterval = 0.5
+    /// How far before `wake.start` retained packets are trimmed, keeping the greeting for verification. The detector
+    /// scores whole pages, so a greeting at a page's end is marked a page late: 16 of 100 greetings began over 0.5 s
+    /// before the mark, up to 1 s (measured 29 Dec 2026). The server's `GREETING_BY_S` is this plus 0.5 s.
+    public static let wakePreRollSeconds: TimeInterval = 1.5
     /// Reject device timestamps running implausibly ahead of `receivedAt`.
     public static let maxFutureSkewSeconds: TimeInterval = SpokenAskLiveAudio.maxFutureSkewSeconds
     /// Reject historical catch-up pages already older than the volatile tail when received.

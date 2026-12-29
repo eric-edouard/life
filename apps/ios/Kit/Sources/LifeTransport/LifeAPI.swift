@@ -117,6 +117,10 @@ public protocol LifeAPI: Sendable {
     /// One appointment Life holds on `target`, by appointment id or push id (`read_life_calendar_appointment`).
     func readAppointment(_ key: AppointmentKey, for target: PairingTarget, timeout: TimeInterval?) async throws
         -> String
+    /// Compact rich notification context for one chat, by opaque `pushId` or `chat` ref (`read_chat_notification`).
+    func readChatNotification(
+        pushId: String?, chat: String?, for target: PairingTarget, timeout: TimeInterval?
+    ) async throws -> String
     /// Set the next actor on `target` to the owner when `isHis`, otherwise Life (`correct_memory`, `matter-holder`).
     func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget) async throws -> String
     /// Mark the matter done or dropped on `target`, ending all open steps (`correct_memory`, `outdated`).
@@ -231,6 +235,8 @@ public protocol LifeAPI: Sendable {
     func reportToDeveloper(_ report: PhoneReport) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
     func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
+    /// Clears this phone's Live Activity push tokens (`DELETE /live-activity-token`).
+    func clearLiveActivityTokens() async throws
     /// His computer's screen until it ends, told frame by frame (`GET /computer-screen`). A cancel ends it here; the
     /// computer hears of it from a batch that says `end`.
     func viewComputerScreen(_ hear: @escaping @Sendable (ComputerScreen.Heard) -> Void) async throws
@@ -577,6 +583,15 @@ public struct MCPLifeAPI: LifeAPI {
         return try await client.call("read_life_calendar_appointment", arguments, for: target, timeout: timeout)
     }
 
+    public func readChatNotification(
+        pushId: String? = nil, chat: String? = nil, for target: PairingTarget, timeout: TimeInterval? = nil
+    ) async throws -> String {
+        var arguments: [String: String] = [:]
+        if let pushId { arguments["pushId"] = pushId }
+        if let chat { arguments["chat"] = chat }
+        return try await client.call("read_chat_notification", arguments, for: target, timeout: timeout)
+    }
+
     public func removeOrRestoreLifeAppointment(
         _ appointment: String, isOn: Bool, for target: PairingTarget
     ) async throws -> String {
@@ -834,6 +849,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
         try await client.setLiveActivityToken(hex, askId: askId)
+    }
+
+    public func clearLiveActivityTokens() async throws {
+        try await client.clearLiveActivityTokens()
     }
 
     public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

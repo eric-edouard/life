@@ -58,6 +58,7 @@ struct ChatInfoContent: View {
     var receiptNote: String?
     /// Nil: no list he holds has its row, so its marks aren't known here.
     var marks: Marks?
+    var notifyDetail = "Messages and drafts"
     /// Nil: a group, or no one known.
     var person: Person?
     /// What "Default" comes to: the chat's (its person's, else its network's level) and the person's (the network's).
@@ -164,7 +165,7 @@ struct ChatInfoContent: View {
 
     @ViewBuilder private func markRows(_ marks: Marks) -> some View {
         Group {
-            Row(title: "Notifications for this chat", detail: "When a draft is ready", state: state(.notify)) {
+            Row(title: "Notifications for this chat", detail: notifyDetail, state: state(.notify)) {
                 RowMenu(
                     title: "Notifications for this chat", choices: Self.notifyChoices(chatDefault),
                     selection: marks.notify
@@ -184,7 +185,10 @@ struct ChatInfoContent: View {
             }
             // Not "Notifications Off" (drafts still made, no alert): a muted chat gets no reply drafts and its unread
             // leaves Messaging's count (`chat-list.ts`).
-            Row(title: PhoneCopy.mute, detail: "No reply drafts, unread not counted", state: state(.mute)) {
+            Row(
+                title: PhoneCopy.mute, detail: "No notifications or reply drafts, unread not counted",
+                state: state(.mute)
+            ) {
                 Menu {
                     ForEach(ChatMarkTap.Mute.allCases, id: \.self) { mute in
                         Button(PhoneCopy.mute(mute)) { tap(.mute(mute)) }

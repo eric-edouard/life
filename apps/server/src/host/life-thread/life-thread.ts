@@ -14,6 +14,7 @@ import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
 import { readMainSessionActivity } from "../../agent-service-reads/main-session-activity";
 import { projectMainSessionForWire } from "../../agent-service-reads/main-session-status";
+import { entriesHeldByMainTurn } from "../../agent-service-reads/main-turn-hold";
 import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import {
@@ -103,6 +104,7 @@ import {
   presentThreadFailure,
   receiptOfStored,
   remindersOfActs,
+  startsLiveVoiceOfStored,
   stoppedOutcomeOf,
 } from "../../wire/main-session-wire";
 import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
@@ -127,6 +129,7 @@ import {
 } from "../open-requests/open-requests";
 import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
 import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
+import { hasLiveVoicePlugin } from "../settings/settings-gate";
 import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
@@ -320,6 +323,9 @@ function wireThreadEntryOf(
       : {}),
     timeZone: readEventZone(e.asked_at),
     spoken: isHisPhone === true ? e.spoken : undefined,
+    ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoicePlugin()
+      ? { startsLiveVoice: true }
+      : {}),
     ...(wakeStart !== undefined ? { wakeStart } : {}),
     words: e.words,
   };
@@ -834,12 +840,17 @@ function readThreadStorePage(
     openQuestions: [] as number[],
     deleted: [] as { id: number; askKey: string | undefined }[],
   };
-  const agentService = readAgentServiceStore(
-    (db) => ({
-      ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
+  const agentService = readAgentServiceStore((db) => {
+    const held = entriesHeldByMainTurn(db, now);
+    const page = entriesOf(db, { from, to, now, beforeId: o.beforeId });
+    return {
+      ...page,
+      entries: page.entries.filter((e) => !held.has(e.id)),
       openQuestions:
         o.before === undefined
-          ? [...new Set(openQuestionsOf(db, gone).map((q) => q.entry))]
+          ? [...new Set(openQuestionsOf(db, gone).map((q) => q.entry))].filter(
+              (id) => !held.has(id)
+            )
           : [],
       deleted:
         o.before === undefined
@@ -851,9 +862,8 @@ function readThreadStorePage(
                   : undefined,
             }))
           : [],
-    }),
-    empty
-  );
+    };
+  }, empty);
   return agentService.state === "ok" ? agentService.value : empty;
 }
 

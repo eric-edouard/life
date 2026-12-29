@@ -142,3 +142,59 @@ describe("card removal bounded retry", (): void => {
     expect(push).not.toHaveBeenCalled();
   });
 });
+
+describe("new request notification retry", (): void => {
+  test("a new request whose push fails retries until it leaves or the request closes, without spurious removals or resurrecting settled removals", async (): Promise<void> => {
+    const start: Date = new Date("2026-12-17T08:00:00.000Z");
+    open = [card(1), card(2)];
+    await pushNewRequestsForOwner(start);
+    push.mockClear();
+
+    // Card 2 leaves (removal fails), and card 3 arrives (new push fails).
+    push.mockResolvedValue(false);
+    open = [card(1), card(THIRD_CARD)];
+    await pushNewRequestsForOwner(new Date(start.getTime() + ONE_MIN_MS));
+    expect(push.mock.calls.map(([p]) => p)).toStrictEqual([
+      { kind: "requestsForOwner.removed", removed: [card(2).pushId] },
+      {
+        kind: "requestForOwner.new",
+        level: "active",
+        pushId: card(THIRD_CARD).pushId,
+      },
+    ]);
+
+    // Next tick: both removal of card 2 and new push of card 3 succeed.
+    push.mockClear();
+    push.mockResolvedValue(true);
+    await pushNewRequestsForOwner(new Date(start.getTime() + TWO_MIN_MS));
+    expect(push.mock.calls.map(([p]) => p)).toStrictEqual([
+      { kind: "requestsForOwner.removed", removed: [card(2).pushId] },
+      {
+        kind: "requestForOwner.new",
+        level: "active",
+        pushId: card(THIRD_CARD).pushId,
+      },
+    ]);
+
+    // Third tick: neither card 2 removal nor card 3 new push repeats.
+    push.mockClear();
+    await pushNewRequestsForOwner(new Date(start.getTime() + THREE_MIN_MS));
+    expect(push).not.toHaveBeenCalled();
+
+    // Card 4 arrives and its push fails; then card 4 closes before the next tick.
+    // It must not be pushed again and must not emit a spurious removal push.
+    push.mockClear();
+    push.mockResolvedValue(false);
+    open = [card(1), card(THIRD_CARD), card(4)];
+    await pushNewRequestsForOwner(new Date(start.getTime() + FOUR_MIN_MS));
+    expect(push.mock.calls.map(([p]) => p)).toStrictEqual([
+      { kind: "requestForOwner.new", level: "active", pushId: card(4).pushId },
+    ]);
+
+    push.mockClear();
+    push.mockResolvedValue(true);
+    open = [card(1), card(THIRD_CARD)];
+    await pushNewRequestsForOwner(new Date(start.getTime() + 5 * ONE_MIN_MS));
+    expect(push).not.toHaveBeenCalled();
+  });
+});

@@ -356,3 +356,48 @@ test("hostMove.started alert push wakes iOS in background with content-available
   });
   expect(req.headers["apns-push-type"]).toBe("alert");
 });
+
+test("chat.message uses unread category, collapse-id, mutable+content-available; chat.messages.removed carries kind", () => {
+  const pushId = "0123456789abcdef";
+  const msg = apnsRequestOf(
+    { kind: "chat.message", level: "active", pushId },
+    APP_TOPIC
+  );
+  expect(JSON.parse(msg.body)).toMatchObject({
+    aps: {
+      alert: { body: "Open Life to read it.", title: "New message" },
+      category: "life.chat.message.unread",
+      "content-available": 1,
+      "interruption-level": "active",
+      "mutable-content": 1,
+      sound: "default",
+      "thread-id": "life-chat-message",
+    },
+    kind: "chat.message",
+    pushId,
+  });
+  expect(msg.headers["apns-collapse-id"]).toBe(pushId);
+  expect(msg.headers["apns-push-type"]).toBe("alert");
+
+  const quiet = apnsRequestOf(
+    { kind: "chat.message", level: "passive", pushId },
+    APP_TOPIC
+  );
+  const quietBody = z
+    .object({ aps: z.record(z.string(), z.unknown()) })
+    .parse(JSON.parse(quiet.body));
+  expect(quietBody.aps["interruption-level"]).toBe("passive");
+  expect("sound" in quietBody.aps).toBe(false);
+
+  const removed = apnsRequestOf(
+    { kind: "chat.messages.removed", removed: [pushId] },
+    APP_TOPIC
+  );
+  expect(JSON.parse(removed.body)).toEqual({
+    aps: { "content-available": 1 },
+    kind: "chat.messages.removed",
+    removed: [pushId],
+  });
+  expect(removed.headers["apns-push-type"]).toBe("background");
+  expect(removed.headers["apns-priority"]).toBe("5");
+});

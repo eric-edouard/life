@@ -49,7 +49,7 @@ import type {
   QuietLine,
 } from "../../records/registered-agent";
 import type { LatestMessages } from "../../wire/latest-messages-wire";
-import type { Runtime } from "../contracts/contract";
+import type { ChatPluginReader, Runtime } from "../contracts/contract";
 
 // The agent service's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
 // The connection `openAgentServiceStore` hands out is query-only (`pragma query_only`): a write anywhere but inside `writing` throws
@@ -59,6 +59,8 @@ import type { Runtime } from "../contracts/contract";
 export interface AgentService {
   /** The event channels the agent service reads; none given: `EVENT_CHANNELS`. */
   channels?: EventChannel[];
+  /** Host-injected reader for the enabled chat plugin and its key (`host/commands/plugin-chat-host.ts`). */
+  chatPlugins?: ChatPluginReader;
   db: Database;
   /** The wide net's embedder (`close-over-matter-assignments.ts`); none given: voice's (`embedderNow`), null: none. */
   embedder?: Embedder | null;
@@ -455,7 +457,7 @@ export const endWhenIdle = (
 ) =>
   runWrite(
     db,
-    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in ('reminders', 'host_update'))
+    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in ('reminders', 'host_update','plugin_chat'))
       and not exists (select 1 from assignment s where s.agent_id = agent.id and s.closed_at is null)
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
         and m.assignment_id is not null and m.moved_at is not null and c.error is null and m.failed is null

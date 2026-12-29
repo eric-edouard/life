@@ -435,4 +435,27 @@ describe("ota-server and his iPhones", (): void => {
       },
     });
   });
+
+  it("serves the Mac's own feed folder and nothing else of it", async (): Promise<void> => {
+    const { dir, req } = await setupHandlerFixture();
+    await Bun.write(join(dir, "mac", "appcast.xml"), "<rss/>");
+    await Bun.write(join(dir, "mac", "appcast-1.6.1.xml"), "<rss>1.6.1</rss>");
+    await Bun.write(join(dir, "mac", "appcast-old.xml"), "<rss/>");
+    await Bun.write(join(dir, "mac", "Life-1.6.1.zip"), "zip");
+    await Bun.write(join(dir, "mac", "asked.json"), "{}");
+    expect(await (await req("/mac/appcast.xml")).text()).toBe("<rss/>");
+    expect(await (await req("/mac/appcast-1.6.1.xml")).text()).toBe(
+      "<rss>1.6.1</rss>"
+    );
+    expect(await (await req("/mac/Life-1.6.1.zip")).text()).toBe("zip");
+    for (const path of [
+      "/mac/asked.json",
+      "/mac/appcast-old.xml",
+      "/mac/Life-9.9.9.zip",
+      "/mac/%2e%2e/config.json",
+      "/mac/",
+    ]) {
+      expect((await req(path)).status).toBe(HTTP_NOT_FOUND);
+    }
+  });
 });

@@ -164,4 +164,73 @@ class PushWakeTest {
         )
         assertEquals(ForegroundNotificationRouter.ToastKind.HostUpdate, shown.toast?.kind)
     }
+
+    @Test fun `chat message push resolves via readChatNotification and falls back to stand-in on timeout`() {
+        val postedStandIns = mutableListOf<Push>()
+        var timedOut = 0
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                readChatNotification = { true },
+                postChatStandIn = { postedStandIns += it },
+            ).came(Push(PushKind.CHAT_MESSAGE, ID))
+        }
+        assertEquals(0, postedStandIns.size)
+
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                readChatNotification = { Thread.sleep(200); true },
+                postChatStandIn = { postedStandIns += it },
+                onTimeout = { timedOut++ },
+            ).came(Push(PushKind.CHAT_MESSAGE, ID))
+        }
+        assertEquals(1, timedOut)
+        assertEquals(listOf(ID), postedStandIns.map { it.pushId })
+    }
+
+    @Test fun `chat messages removed clears matching chat notifications and stand-ins`() {
+        val removed = mutableSetOf<String>()
+        standIns.post(Push(PushKind.CHAT_MESSAGE, ID))
+        standIns.post(Push(PushKind.CHAT_MESSAGE, OTHER))
+        runBlocking {
+            PushWake(
+                standIns, cards, { isPaired }, { false }, { true }, { later++ },
+                CoroutineScope(Dispatchers.Default), budgetMillis = 50,
+                removeChatNotifications = { removed += it },
+            ).came(Push(PushKind.CHAT_MESSAGES_REMOVED, removed = setOf(ID)))
+        }
+        assertEquals(setOf(ID), removed)
+        assertEquals(listOf(OTHER), standIns.shown.map { it.pushId })
+    }
+
+    @Test fun `foreground router suppresses chat toast on visible chat, messaging list, or quiet level`() {
+        val now = java.time.Instant.parse("2026-12-28T10:00:00Z")
+        val route = ForegroundNotificationRouter.Route.ChatMessage(ID, "chat:whatsapp|nora", "msg:whatsapp|1")
+        val event = ForegroundNotificationRouter.Event(
+            identifier = ID,
+            title = "Nora",
+            subtitle = "See you at 8",
+            route = route,
+            kind = PushKind.CHAT_MESSAGE.wire,
+        )
+        assertEquals(
+            null,
+            ForegroundNotificationRouter().decide(event, ForegroundNotificationRouter.Context(isMessagingListVisible = true), now).toast,
+        )
+        assertEquals(
+            null,
+            ForegroundNotificationRouter().decide(event, ForegroundNotificationRouter.Context(visibleChatRef = "chat:whatsapp|nora"), now).toast,
+        )
+        assertEquals(
+            null,
+            ForegroundNotificationRouter().decide(event.copy(isQuiet = true), ForegroundNotificationRouter.Context(), now).toast,
+        )
+        val shown = ForegroundNotificationRouter().decide(event, ForegroundNotificationRouter.Context(isOnMainThread = true), now)
+        assertEquals(ForegroundNotificationRouter.ToastKind.ChatMessage, shown.toast?.kind)
+        assertEquals("Nora", shown.toast?.title)
+        assertEquals("See you at 8", shown.toast?.detail)
+    }
 }

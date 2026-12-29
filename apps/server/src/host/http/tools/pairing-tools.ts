@@ -3,7 +3,7 @@ import { z } from "zod";
 import { reportToDeveloper } from "../../../core/developer-reporting";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
-import { clearVoiceLiveActivityTokens } from "../../../phone-push/voice-server-push";
+import { clearRevokedPhonePush } from "../../../phone-push/voice-server-push";
 import { mintPairingCode } from "../../connector/oauth";
 import {
   hasPairedPhone,
@@ -98,16 +98,18 @@ export const REVOKE_PAIRED_APP = sharedWrite({
       words === undefined ? "tap" : "typed"
     );
     if (wasPhone) {
-      await clearVoiceLiveActivityTokens(client, {
-        clearAsks: !hasPairedPhone(),
-      });
+      await clearRevokedPhonePush(
+        revoked.removed,
+        revoked.forgottenTokens,
+        hasPairedPhone()
+      );
     }
     reportToDeveloper(LIFE_STATE_DIR, {
       event: "app_revoked",
       kind: wasPhone ? "phone" : "other",
     });
     caller.acted({ kind: "done", what: `Revoked ${revoked.name}` });
-    return revoked;
+    return { client: revoked.client, name: revoked.name, revoked: true };
   },
   says: [
     'After {{owner}}\'s "Are you sure?": revoke a paired app.',

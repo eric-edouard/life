@@ -298,6 +298,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "tools/promote.sh": ["./scripts/doors/promotion-rehearsal.test.ts"],
   "tools/release-main.sh": [
     "./scripts/release/release-eligibility.test.ts",
+    "./scripts/release/release-mac-feed.test.ts",
     "./scripts/release/release-recovery.test.ts",
     "./scripts/release/release-targets.test.ts",
   ],

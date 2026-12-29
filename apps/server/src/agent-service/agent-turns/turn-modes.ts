@@ -10,6 +10,7 @@ import type { TurnOutcome } from "../../records/registered-agent";
 const WAKE_RULE: TurnRule = { isEndedByCaller: false };
 
 const RULES: Record<string, TurnRule> = {
+  plugin_chat: { endsAs: "replied", isEndedByCaller: true },
   [HOST_UPDATED_CAUSE]: { endsAs: "replied", isEndedByCaller: true },
   [MAIN_ASK]: { endsAs: "replied", isEndedByCaller: true },
 };

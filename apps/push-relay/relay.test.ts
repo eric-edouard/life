@@ -194,6 +194,8 @@ test("every kind is forwarded as it came, and APNs' answer and id come back as t
   const pushes: Push[] = [
     { kind: "requestForOwner.new", level: "time-sensitive", pushId: PUSH_ID },
     { kind: "calendar.added", level: "passive", pushId: PUSH_ID },
+    { kind: "chat.message", level: "active", pushId: PUSH_ID },
+    { kind: "chat.messages.removed", removed: [PUSH_ID] },
     { kind: "thread.heard", pushId: PUSH_ID },
     { kind: "thread.answered", pushId: PUSH_ID },
     { kind: "thread.failed", pushId: PUSH_ID },
@@ -296,28 +298,28 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
   expect(() => pushRelayOf(env)).not.toThrow();
 });
 
-test("push-relay-hourly-limits: a phone is held to 300 pushes an hour, and a caller to 3000", async () => {
+test("push-relay-hourly-limits: a phone is held to 1000 pushes an hour, and a caller to 6000", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
   const tokenOf = (n: number) => n.toString(16).padStart(64, "0");
   const once = { kind: "voice.ready" };
   const token = tokenOf(1);
-  for (let n = 0; n < 300; n += 1) {
+  for (let n = 0; n < 1000; n += 1) {
     expect((await push({ push: once, token })).status).toBe(200);
   }
   expect((await push({ push: once, token })).status).toBe(429);
   // Another phone from the same caller is not the first one's fault.
   expect((await push({ push: once, token: tokenOf(2) })).status).toBe(200);
-  expect(sent).toHaveLength(301);
-  // A caller's own hour: 3000 phones over one IP, the next refused, another IP free.
+  expect(sent).toHaveLength(1001);
+  // A caller's own hour: 6000 phones over one IP, the next refused, another IP free.
   const many = relayOf();
   const fromIp = pushTo(many.fetch);
-  for (let n = 1; n <= 3000; n += 1) {
+  for (let n = 1; n <= 6000; n += 1) {
     expect((await fromIp({ push: once, token: tokenOf(n) })).status).toBe(200);
   }
-  expect((await fromIp({ push: once, token: tokenOf(4000) })).status).toBe(429);
+  expect((await fromIp({ push: once, token: tokenOf(7000) })).status).toBe(429);
   expect(
-    (await fromIp({ push: once, token: tokenOf(4001) }, { ip: "198.51.100.9" }))
+    (await fromIp({ push: once, token: tokenOf(7001) }, { ip: "198.51.100.9" }))
       .status
   ).toBe(200);
 });

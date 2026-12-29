@@ -699,6 +699,7 @@ def main():
     }
     # Tools added after plan/2026-12-12-life-naming.md (which keeps its frozen 35/37 inventory).
     added_tools = {
+        "start_live_voice",  # 29 Dec 2026: offered only while a live voice plugin is on
         "read_calendar",  # 28 Dec 2026: his registered agents read the calendar Life is given
         "act_on_signed_in_site",
         "answer_follow_up",
@@ -715,6 +716,7 @@ def main():
         "mint_pairing_code",
         "publish_web_page",
         "read_agent_work",
+        "read_chat_notification",
         "read_connected_lives",
         "read_current_situation",
         "read_hey_life_readiness",

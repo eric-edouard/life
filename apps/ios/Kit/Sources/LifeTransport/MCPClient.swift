@@ -480,6 +480,11 @@ public struct MCPClient: Sendable {
             body: try JSONEncoder().encode(Body(askId: askId, token: hex)), type: "application/json")
     }
 
+    /// Clears this phone's Live Activity push tokens (`DELETE /live-activity-token`), e.g. when Live Activities are off.
+    internal func clearLiveActivityTokens() async throws {
+        _ = try await files(method: "DELETE", path: "live-activity-token", body: nil, type: nil)
+    }
+
     /// One exchange with Life's file door, its body and answer in memory.
     fileprivate func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,
@@ -559,6 +564,13 @@ public struct MCPClient: Sendable {
                 guard !refreshedBearer else { throw MCPError.unknownPhone }
                 refreshedBearer = true
                 bearer = try await session.refreshed(rejecting: bearer, of: pairing)
+            // Life's own words. A gateway's page is no refusal: the message may have arrived.
+            case let status
+            where path.hasPrefix("plugin-chat")
+                && ([400, 403, 405, 409].contains(status)
+                    || status == 503
+                        && answer.value(forHTTPHeaderField: "content-type")?.hasPrefix("text/plain") == true):
+                throw MCPError.refused(words(data))
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
             // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
             case let status

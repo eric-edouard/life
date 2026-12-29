@@ -45,8 +45,13 @@ final class SyncStore {
     private(set) var generation = 0
     /// A dictation has this phone's microphone: what the pendant hears meanwhile goes to no ask.
     var isDictating: Bool { dictation != nil }
+    /// Non-blocking snapshot of `isDictating` for background live audio paths.
+    @ObservationIgnored nonisolated private let activeDictation = Mutex(false)
+    nonisolated var isDictatingNow: Bool { activeDictation.withLock { $0 } }
     /// The newest one: an earlier one still closing never clears it.
-    var dictation: ObjectIdentifier?
+    var dictation: ObjectIdentifier? {
+        didSet { activeDictation.withLock { $0 = dictation != nil } }
+    }
     /// Blocks or maps the server doesn't have yet; `nil` before the cutover.
     private(set) var uploads: UploadStatus?
     /// Raw packs the server doesn't have yet, and the newest snapshot the server holds (`Uploader.backUp`).

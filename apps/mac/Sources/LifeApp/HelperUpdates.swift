@@ -23,20 +23,25 @@ import Sparkle
     private var isHelper = false
     private var hasRestartedCollector = false
     private var next = Date.distantPast
+    private var followed: String?
 
     init(_ duties: Duties) { self.duties = duties }
 
     /// Reads again at the next tick: the host's version is known anew after a wake.
     func hurry() { next = .distantPast }
 
-    /// Every minute: the role can change while Life runs (paired from setup's window), the rest every 15 minutes.
+    /// Every minute: the role can change while Life runs (paired from setup's window), and a version not followed yet
+    /// starts at once. The rest, a failed update's next try included, every 15 minutes.
     func tick(now: Date = Date()) async {
         guard duties.role() == .helper else { return }
         if !isHelper {
             guard duties.retireHost() else { return }
             isHelper = true
         }
-        guard now >= next, let status = await duties.readStatus() else { return }
+        guard let status = await duties.readStatus() else { return }
+        let isNewVersion = status.updateTo != nil && status.updateTo != followed
+        guard now >= next || isNewVersion else { return }
+        followed = status.updateTo
         next = now.addingTimeInterval(Self.every)
         await duties.openAtLogin(status.paired)
         guard status.paired else { return }
@@ -91,12 +96,23 @@ import Sparkle
         self.prepareToRelaunch = prepareToRelaunch
     }
 
+    /// The feed set on this Mac: its own default first, as Sparkle reads it on the host (a maintainer's private feed).
+    static func releaseFeed(defaults: UserDefaults = .standard, bundled: String?) -> String? {
+        bundled.map { defaults.string(forKey: "SUFeedURL") ?? $0 }
+    }
+
+    /// The feed of `version` alone: the newest one can already offer a version the host has not taken.
     static func feed(_ latest: String?, for version: String?) -> String? {
         let part = "/releases/latest/download/"
-        guard let latest, latest.contains(part), let version,
-            version.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil
+        guard let latest, let version, version.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+/) != nil else { return nil }
+        if latest.contains(part) {
+            return latest.replacingOccurrences(of: part, with: "/releases/download/v\(version)/")
+        }
+        guard var address = URLComponents(string: latest), address.scheme == "https", address.host?.isEmpty == false,
+            address.path == "/mac/appcast.xml", address.query == nil, address.fragment == nil
         else { return nil }
-        return latest.replacingOccurrences(of: part, with: "/releases/download/v\(version)/")
+        address.path = "/mac/appcast-\(version).xml"
+        return address.string
     }
 
     /// Sparkle asks for a password when another user owns the app. Nobody is there to type it.

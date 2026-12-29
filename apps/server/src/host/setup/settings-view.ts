@@ -12,7 +12,11 @@ import { gogJson } from "../../core/gog";
 import { isTodoListAvailable } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
-import { settings, selectedPiModels } from "../../core/settings";
+import {
+  selectedPiModels,
+  settings,
+  withSettingsSnapshot,
+} from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import { llmFor, providerBySetupInstance, providerOf } from "../../models/llm";
@@ -25,7 +29,10 @@ import {
   retentionLabel,
 } from "../../models/runtime-auth";
 import type { OpenRouterCatalogModel } from "../../models/runtime-auth";
-import { listPluginSettingRows } from "../../plugins/plugin-settings";
+import {
+  listPluginSettingRows,
+  listSettingsPlugins,
+} from "../../plugins/plugin-settings";
 import { goalPartsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
 import {
@@ -524,10 +531,26 @@ async function readDestinationAccess(
   return "Access unverified.";
 }
 
-export async function readSettingsView(
+export function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
   windows = hostPlatform.windows,
+  readHost?: () => Promise<{
+    hostPower: unknown;
+    hostScreen?: unknown;
+    hostUnlock?: unknown;
+  }>
+) {
+  return withSettingsSnapshot((current) =>
+    readSettingsViewBody(current, q, readStatuses, windows, readHost)
+  );
+}
+
+async function readSettingsViewBody(
+  current: Settings,
+  q: z.infer<typeof SettingsQuery>,
+  readStatuses: typeof readMacStepStatuses,
+  windows: boolean,
   readHost?: () => Promise<{
     hostPower: unknown;
     hostScreen?: unknown;
@@ -546,6 +569,10 @@ export async function readSettingsView(
       (q.key === undefined || r.key === q.key) &&
       (q.section === undefined || r.section === q.section)
   );
+  const plugins =
+    q.key === undefined && (q.section === undefined || q.section === "plugins")
+      ? listSettingsPlugins()
+      : [];
   if (q.key !== undefined && defs.length === 0 && pluginRows.length === 0) {
     throw new Error(
       `Not done: no setting \`${q.key}\`. Settings: ${keysNear(q.key)}.`
@@ -556,7 +583,6 @@ export async function readSettingsView(
       (q.key === undefined && (q.section ?? m.section) === m.section) ||
       defs.some((d) => d.macStep === m.id)
   );
-  const current = settings();
   const reason = autoAddReason(defs) ?? null;
   const choicesNow = reminderChoices(windows);
   const scopeKey = `${settingsProbeGenerationNow()}:${windows ? 1 : 0}:${q.key ?? ""}:${q.section ?? ""}:${JSON.stringify(current)}`;
@@ -709,6 +735,7 @@ export async function readSettingsView(
         ?.myConversationsNeeds,
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    ...(plugins.length > 0 && { plugins }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
     ...(includes("sources") &&
       hiddenFromMemory !== undefined && { hiddenFromMemory }),

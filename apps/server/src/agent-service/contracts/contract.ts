@@ -107,6 +107,12 @@ export type Update =
 
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
+  pluginChat?: {
+    access: boolean;
+    threadId: string;
+    messageId: string;
+    stillAllowed: () => boolean;
+  };
   /** Open Life turn for background activity, never a credential. */
   turnId?: number;
   /** Only a managed turn inheriting the default can accept T3's configured backup. */
@@ -199,4 +205,21 @@ export interface Runtime {
     isNew?: boolean,
     onPromptSuggestion?: (text: string) => void
   ) => Promise<Run & { link: string; ref: string }>;
+}
+
+export interface ChatPlugin {
+  chat: {
+    model: string;
+    request?: Record<string, unknown>;
+    secret: string;
+    url: string;
+  };
+  id: string;
+  installId: string;
+  name: string;
+}
+
+export interface ChatPluginReader {
+  readKey: (plugin: ChatPlugin) => string;
+  readPlugin: (installId?: string) => ChatPlugin | undefined;
 }

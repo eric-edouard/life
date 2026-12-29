@@ -101,7 +101,7 @@ export async function deliverPart(
       return null;
     }
     let owedPush = false;
-    if (state.words[0]?.isSpoken === true) {
+    if (state.words[0]?.isSpoken === true && state.words[0].isLive !== true) {
       oweThreadPush(db, "thread.answered", id, clock());
       owedPush = true;
     } else {

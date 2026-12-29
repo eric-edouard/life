@@ -14,6 +14,8 @@ type Send = NonNullable<SubmittedRequestForOwner["send"]>;
 export { MIN as ACT_GRACE } from "../../core/clock";
 /** Why a send waiting its turn in its chat went nowhere: the send ahead passed its own limit, or its turn never came. */
 export const TURN_NEVER_CAME = "another send into this chat didn't end";
+/** Why a send that stopped before `send-started` was written leaves the draft open: nothing was handed over. */
+export const SEND_STOPPED_BEFORE_HANDOFF = "a send stopped before handing over";
 
 /** Why the message of a "Hey Life" request that closed, or may have, waits for his own Send (`sendHoldOf`). */
 export const TURNED_AWAY =
@@ -22,6 +24,10 @@ export const TURNED_AWAY =
 /** Why the message of a "Hey Life" request with unconfirmed words waits for his own Send (`sendHoldOf`). */
 export const PARTLY_UNCONFIRMED =
   "some words in this request may have been said by someone near him, so Life waits for his own Send on the card.";
+
+/** Why a message asked during a live voice conversation waits for his own Send (`sendHoldOf`). */
+export const LIVE_VOICE_HELD =
+  "this request was heard over a live voice microphone open to the room, so Life waits for his own Send on the card.";
 
 /** Why a send on his ask waits for his own Send after all, else undefined. */
 export type HeldNow = () => string | undefined;

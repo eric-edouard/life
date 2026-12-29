@@ -995,7 +995,7 @@ describe("hey-life-verified: heard on this computer", () => {
 
   it("keeps a late or paused sound-alike out of the phone wake", async () => {
     for (const words of [
-      said(1.5, "Hey like call home"),
+      said(2.5, "Hey like call home"),
       [...said(0, "Hey"), ...said(2, "like call home")],
     ]) {
       const { answer } = await run(
@@ -1004,6 +1004,17 @@ describe("hey-life-verified: heard on this computer", () => {
       );
       expect(answer).toEqual({ why: "no_wake" });
     }
+  });
+
+  it("recovers a sound-alike after the phone's 1.5 s of lead-in", async () => {
+    const { answer } = await run(
+      heardOf([turn("0", 1.5, 5)], said(1.5, "Hey like call home")),
+      () => HIS
+    );
+    expect(answer).toEqual({
+      isPartlyUnconfirmed: true,
+      text: "Hey Life call home",
+    });
   });
 
   it("never borrows a later owner sample for a sound-alike or joins it across speakers", async () => {

@@ -44,6 +44,7 @@ flowchart LR
   REP --> MAIN
   MAIN -->|"Linux tests all day,<br/>one run at a time"| WATCH["Tests lane<br/>release-main.sh tick tests"]
   WATCH -->|"red"| REP
+  PROD -->|"signed for him alone,<br/>one tap"| MAC["Life's own updater<br/>on the owner's Mac"]
   PROD -->|"only on the owner's word:<br/>release"| PUB["Public release<br/>vX.Y.0, signed, attested"]
   EMERG["Emergency PR<br/>to production"] -. "full landing check" .-> PROD
   PROD -. "folds back" .-> MAIN
@@ -251,6 +252,7 @@ in its final message, and the thread settles.
 | 28 Dec | Reverse #5872 scoped repair prechecks (repaired candidates run full 4-group proof immediately), split promotion Mac slots into `mac-slot-promote-apple` (`xcode-27`) and `mac-slot-promote-packaged` (`macos-26`), lower batch cadence to 10m with 60s active polling (idle fast-exit), let release-owned pause hold only `production` pushes while checks keep running, and add coordinator flake `retry` (1 per candidate SHA) plus `repair-history.md`. | `scripts/doors/promotion*.ts`, `scripts/gates/hosted-plan.ts`, `tools/promote.sh` |
 | 28 Dec | Speculative sign & notarize during proof (`promote.sh ship`): once a verifier-approved candidate enters `hosted`, run privacy audit + canonical notes + `vX.Y.0-rc.<short8>` signing/attestation in parallel with proof, then reuse on `vX.Y.0` only after cryptographic producer attestation + manifest + SHA-256 verification (clean `fresh` fallback on any mismatch or repair). | `scripts/release/speculative-manifest.ts`, `scripts/release/release-{cut,run,ship,notes}.ts`, `.github/workflows/release.yml` |
 | 28 Dec | The owner: main's Linux tests run all day in the background, red ones are repaired, no merge waits. He refused a gate on each merge: 7 minutes is too slow at 270 merges a day. One run at a time, never cancelled: at a merge every 5 minutes a cancelled run would never finish. | `tools/release-main.sh` `watch_tests`, `plan/2026-12-28-main-tests-watch.md` |
+| 29 Dec | The owner: every promoted version reaches his Mac without waiting for a public release, one tap each. Built and signed by CI, installed by Life's own updater: a local swap could put an older app over migrated data and needs the release key on his Mac. | `scripts/release/mac-feed.ts`, `plan/2026-12-29-mac-follows-production.md` |
 
 ## Approved, not built yet
 

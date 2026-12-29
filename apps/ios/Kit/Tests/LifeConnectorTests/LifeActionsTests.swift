@@ -114,6 +114,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readAppointment(_: AppointmentKey, for _: PairingTarget, timeout _: TimeInterval?) throws -> String {
         throw MCPError.failed("Appointment read is unavailable.")
     }
+    func readChatNotification(pushId _: String?, chat _: String?, for _: PairingTarget, timeout _: TimeInterval?) throws
+        -> String
+    {
+        throw MCPError.failed("Chat notification read is unavailable.")
+    }
     func applyOwnerInstruction(_: InstructionRequest) -> String { "{}" }
     func openMacSetupStep(_: String) -> String { "{}" }
     func revokePairedApp(_: String, confirmed _: Bool) -> String { "{}" }
@@ -343,6 +348,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func reportToDeveloper(_: PhoneReport) {}
     func setLiveActivityToken(_: String, askId _: UUID?) {
         // Test double: live activity registration is verified separately.
+    }
+    func clearLiveActivityTokens() {
+        // Test double: live activity clearing is verified separately.
     }
     /// A view of his computer: what `ComputerScreenViewTests` says of it.
     let computer = FakeComputer()

@@ -36,7 +36,10 @@ public actor Uploader {
     }
 
     var backupInFlight = false
-    var givePacksNextRound = false
+    /// A snapshot that didn't go waits this long: each try writes a whole copy of `source.sqlite` first.
+    static let snapshotRetry: Duration = .seconds(3600)
+    /// No snapshot is tried before then. In memory: a relaunch tries once more.
+    var snapshotDue = ContinuousClock.Instant.now
     let source: SourceStore
     let scanner: TimelineScanner
     /// The currently paired pendant's device ID (`nil` when forgotten); only this source uses live `CaptureStatus`.
@@ -543,7 +546,13 @@ public actor Uploader {
                 state.nextPage = fragment.last + 1
                 try save(state, for: device)
                 span = Self.windowMillis
-            } else if free.kept.isEmpty, let last = complete.map(\.page).max(), last + 1 > state.nextPage {
+            } else if free.kept.isEmpty,
+                // The newest quiet second waits: speech on the next page would keep it (`SpeechPolicy.paddingMillis`),
+                // and "Hey" was lost there (29 Dec 2026).
+                let last = complete.filter({ $0.end <= end.advanced(by: -SpeechPolicy().paddingMillis) })
+                    .map(\.page).max(),
+                last + 1 > state.nextPage
+            {
                 state.nextPage = last + 1
                 try save(state, for: device)
                 span = Self.windowMillis

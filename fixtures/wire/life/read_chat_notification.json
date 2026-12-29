@@ -1,0 +1,76 @@
+{
+  "canSend": true,
+  "cantSendReason": null,
+  "chatPicture": {
+    "id": "p_ben"
+  },
+  "chatRef": "chat:whatsapp|33600000001@s.whatsapp.net",
+  "isAlreadyRead": false,
+  "isGroup": false,
+  "messages": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "call": null,
+      "fromMe": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/0",
+      "kind": "voice",
+      "mediaLabel": "Voice message",
+      "replyToSnippet": null,
+      "senderName": "Ben",
+      "senderPicture": "p_ben",
+      "text": "On arrive dans 10 minutes",
+      "translatedText": null,
+      "voiceDurationMs": null
+    },
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "call": null,
+      "fromMe": true,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1",
+      "kind": "text",
+      "mediaLabel": null,
+      "replyToSnippet": null,
+      "senderName": "You",
+      "senderPicture": null,
+      "text": "Dinner on friday?",
+      "translatedText": null,
+      "voiceDurationMs": null
+    },
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "call": null,
+      "fromMe": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/2",
+      "kind": "photo",
+      "mediaLabel": "Photo",
+      "replyToSnippet": null,
+      "senderName": "Ben",
+      "senderPicture": "p_ben",
+      "text": "See you at dinner at 8",
+      "translatedText": null,
+      "voiceDurationMs": null
+    },
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "call": null,
+      "fromMe": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3",
+      "kind": "sticker",
+      "mediaLabel": "😊 Sticker",
+      "replyToSnippet": null,
+      "senderName": "Ben",
+      "senderPicture": "p_ben",
+      "text": "",
+      "translatedText": null,
+      "voiceDurationMs": null
+    }
+  ],
+  "name": "Ben",
+  "networkLabel": "WhatsApp",
+  "partyKind": "person",
+  "person": "person:ben",
+  "pushId": "0000000000000001",
+  "reaction": null,
+  "source": "whatsapp",
+  "unreadNewCount": 3
+}

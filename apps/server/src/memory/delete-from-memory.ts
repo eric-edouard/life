@@ -115,6 +115,8 @@ export interface DeletionHostReads {
   addOnShownDerivedOf: ShownDerivedReader;
   /** His phone's app asks: the one caller that may remove a line he told Life. Never a field of the request, which callers fill in. */
   mayRemoveSavedLine?: boolean;
+  /** Checked on the full planned refs (including cascading instruction lines) before preview or write. */
+  onPlanned?: (refs: readonly string[]) => void;
   thread?: DeletionThreadReads;
 }
 
@@ -804,6 +806,7 @@ async function readDaysAgain(
 export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
   const request = DeletionRequest.parse(ask);
   const plan = await planDeletion(request, host);
+  host.onPlanned?.(plan.refs);
   if (request.confirm !== plan.confirm) {
     return plan.preview;
   }

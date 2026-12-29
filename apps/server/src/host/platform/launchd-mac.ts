@@ -104,9 +104,7 @@ export const keepRunning = async (job: string, dir: string, args: string[]) => {
   const { path, text } = plistOf(job, dir, args);
   mkdirSync(AGENTS, { recursive: true });
   writeFileSync(path, text);
-  const label = labelOf(job);
-  await stopJob(label);
-  await bootstrapJob(label, path);
+  await reloadJob(labelOf(job), path);
 };
 
 /** Stops job `job` and removes its plist. */
@@ -117,15 +115,25 @@ export const stopRunning = async (job: string) => {
 };
 
 /** Stops the launchd job labelled `label` and waits until it is gone, so a bootstrap after it can succeed. */
-export const stopJob = async (label: string) => {
+export const stopJob = async (label: string, run: typeof exec = exec) => {
   const target = `${launchdDomain()}/${label}`;
-  await exec(["launchctl", "bootout", target]);
+  await run(["launchctl", "bootout", target]);
   // bootout returns before the job is gone, and a bootstrap then fails (6 Nov 2026: every bridge down): wait for it.
   await untilAnswers(
     async () =>
-      (await exec(["launchctl", "print", target])).code !== 0 || undefined,
+      (await run(["launchctl", "print", target])).code !== 0 || undefined,
     `${label} stopping`
   );
+};
+
+/** Restarts the launchd job `label` from its plist at `path`: the new one starts only once the old one is gone. */
+export const reloadJob = async (
+  label: string,
+  path: string,
+  run: { exec: typeof exec; execOk: typeof execOk } = { exec, execOk }
+) => {
+  await stopJob(label, run.exec);
+  await bootstrapJob(label, path, run.execOk);
 };
 
 export const MAC_JOBS = {
@@ -136,5 +144,6 @@ export const MAC_JOBS = {
   logOf,
   plistOf,
   readJobState,
+  reloadJob,
   stopRunning,
 };

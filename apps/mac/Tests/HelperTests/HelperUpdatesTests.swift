@@ -28,6 +28,29 @@ import Testing
         #expect(HelperUpdates.feed("https://example.test/appcast.xml", for: "1.6.0") == nil)
     }
 
+    @Test("helper-follows-private-feed: a feed set on this Mac gives the host's version, any other address none")
+    func privateFeed() throws {
+        let mine = "https://my-mac.example.test:8445/mac/appcast.xml"
+        #expect(
+            HelperUpdates.feed(mine, for: "1.6.1") == "https://my-mac.example.test:8445/mac/appcast-1.6.1.xml")
+        #expect(HelperUpdates.feed(mine, for: "1.6.1/../..") == nil)
+        for other in [
+            "http://my-mac.example.test/mac/appcast.xml", "https:///mac/appcast.xml", "\(mine)?v=1", "\(mine)#x",
+            "https://my-mac.example.test/other/mac/appcast.xml", "",
+        ] {
+            #expect(HelperUpdates.feed(other, for: "1.6.1") == nil)
+        }
+
+        let name = "helper-feed-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(HelperUpdates.releaseFeed(defaults: defaults, bundled: latest) == latest)
+        defaults.set(mine, forKey: "SUFeedURL")
+        #expect(HelperUpdates.releaseFeed(defaults: defaults, bundled: latest) == mine)
+        // A build with no updater stays without one.
+        #expect(HelperUpdates.releaseFeed(defaults: defaults, bundled: nil) == nil)
+    }
+
     @Test("an app that would need a password, or a build with no updater, asks for a click instead of starting")
     func needsClick() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -227,21 +250,23 @@ import Testing
         for show in shows {
             var isAcknowledged = false
             var isLifeRunning = false
-            await withCheckedContinuation { done in
+            let (wasAcknowledged, ranUnderAlert): (Bool, Bool) = await withCheckedContinuation { done in
                 // Stays open as Sparkle's does, until something else of Life has run under it.
                 window.alert = {
-                    #expect(isAcknowledged)
+                    let ackAtAlert = isAcknowledged
                     DispatchQueue.main.async { isLifeRunning = true }
-                    let end = Date(timeIntervalSinceNow: 5)
+                    // Parallel @MainActor tests can sit ahead in DispatchQueue.main's FIFO queue.
+                    let end = Date(timeIntervalSinceNow: 60)
                     while !isLifeRunning, Date() < end {
                         RunLoop.main.run(mode: .modalPanel, before: Date(timeIntervalSinceNow: 0.05))
                     }
-                    #expect(isLifeRunning)
-                    done.resume()
+                    done.resume(returning: (ackAtAlert, isLifeRunning))
                 }
                 show { isAcknowledged = true }
                 #expect(isAcknowledged)
             }
+            #expect(wasAcknowledged)
+            #expect(ranUnderAlert)
         }
     }
 
@@ -285,6 +310,11 @@ import Testing
         collectorStarts = true
         #expect(await tick(after: 60) == ["login true", "collector", "follow 1.6.0"])
         #expect(await tick(after: 60) == [])
+        // A newer host is followed at the next tick, then tried again only after 15 minutes.
+        current = try status(paired: true, updateTo: "1.7.0")
+        #expect(await tick(after: 60) == ["login true", "follow 1.7.0"])
+        #expect(await tick(after: 60) == [])
+        #expect(await tick() == ["login true", "follow 1.7.0"])
         current = try status(paired: true)
         #expect(await tick() == ["login true", "follow none"])
         mac.hurry()

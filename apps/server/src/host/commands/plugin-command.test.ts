@@ -172,3 +172,26 @@ test.each(["install", "enable", "action"])(
     }
   }
 );
+
+test("live_voice approval card discloses audio, messages, situation, names and answers", () => {
+  const ask = pluginApprovalAskOf(
+    {
+      capabilities: ["live_voice"],
+      dir: "gemini-live",
+      enabled: false,
+      id: "gemini-live",
+      name: "Gemini Live",
+      permissions: {
+        network: ["generativelanguage.googleapis.com"],
+        secrets: ["GEMINI_API_KEY"],
+      },
+    },
+    "install",
+    new Date("2026-12-29T10:00:00Z")
+  );
+  expect(ask.context).toContain("microphone audio");
+  expect(ask.context).toContain("recent Life messages");
+  expect(ask.context).toContain("current situation");
+  expect(ask.context).toContain("contact names");
+  expect(ask.context).toContain("Life's answers");
+});

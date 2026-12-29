@@ -60,16 +60,22 @@ struct InterruptionsPage: View {
                 door.open(.settingsAsk(.exception), zoom: .system)
             }
             if let level { SettingsAside(text: level.rest) }
+            SettingsRowButton(
+                title: "Message notifications",
+                detail: MessageNotificationsState.summary(networks: life.messagingNetworks, in: view),
+                zooming: { door.openSettings(.messageNotifications, zoom: .from($0)) }
+            )
             NamedPlaceRow(area: .interruptions)
         }
         .onChange(of: InterruptionLevel.now(in: view)) { _, now in if now == pending { pending = nil } }
         .task {
             async let settings: Void = life.refreshSettings()
             async let instructions: Void = life.refreshInstructions()
+            async let networks: Void = life.refreshNetworks()
             async let day = life.readYesterday()
             let read = await day
             Motion.animate { yesterday = read }
-            _ = await (settings, instructions)
+            _ = await (settings, instructions, networks)
         }
         // Read again when he comes back from iPhone Settings.
         .task(id: scenePhase) { if scenePhase == .active { await onboarding?.permissions.refresh() } }
@@ -103,7 +109,7 @@ struct InterruptionsPage: View {
 }
 
 /// iOS keeps Life from notifying him, whatever he picks under it, and the way to turn that on. Nothing while it can.
-private struct NotificationsOffRow: View {
+struct NotificationsOffRow: View {
     let permissions: PermissionsStore
 
     var body: some View {

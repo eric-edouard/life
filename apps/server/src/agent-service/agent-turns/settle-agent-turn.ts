@@ -14,6 +14,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { handedAsksOf } from "../../agent-service-reads/handed-work-reads";
 import { reminderById } from "../../agent-service-reads/reminder-reads";
 import { isLookedBefore } from "../../agent-service-reads/reminder-schedule";
 import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
@@ -23,6 +24,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { settings } from "../../core/settings";
+import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { zoneAt } from "../../memory/time/zone-store";
 import type { TurnOutcome } from "../../records/registered-agent";
 import {
@@ -318,8 +320,16 @@ export function closeTurnInTx(
   return true;
 }
 
-/** An assignment whose first turn failed before it began is closed, not retried, with why (`why_not_started`). */
-function endNotStarted({ db }: AgentService, t: TurnRow, why: string) {
+/**
+ * An assignment whose first turn failed before it began is closed, not retried, with why (`why_not_started`). His words it held
+ * are taken again on another assignment (`giveBack`), once: `endsHere` runs before the close, to end them here instead.
+ */
+function endNotStarted(
+  { db }: AgentService,
+  t: TurnRow,
+  why: string,
+  endsHere: () => void
+) {
   if (
     assignmentOf(db, t.assignment_id)?.reminder_id !== null ||
     lastTurns(db, t.assignment_id, 2).length !== 1 ||
@@ -328,12 +338,21 @@ function endNotStarted({ db }: AgentService, t: TurnRow, why: string) {
   ) {
     return false;
   }
+  endsHere();
   closeOpenAssignment(db, t.assignment_id, {
     outcome: null,
     whyNotStarted: why,
   });
   return true;
 }
+
+/** Whether `assignment` holds words of his that an earlier one gave back unread (`giveBack`): this is their second try. */
+const isGivenBefore = (db: AgentService["db"], assignment: string): boolean =>
+  handedAsksOf(db, assignment).some(
+    ({ record }) =>
+      record.deliveredAt === undefined &&
+      readLedgerAskById(record.ask)?.after.to !== assignment
+  );
 
 /** Whether a failure can pass by itself (a usage limit, a provider or T3 unreachable), so the retries are worth their wait. */
 const isPassing = (end: RunEnd) =>
@@ -354,9 +373,11 @@ const reportNoResult = (
   db: AgentService["db"],
   assignment: string,
   text: string,
-  tellAsk?: (why: string) => void
+  tellAsk?: (why: string) => void,
+  includeUnstarted = false
 ): boolean => {
   const told = deliverHandedWork(db, assignment, {
+    includeUnstarted,
     isFailure: true,
     // Only a matter's work, or one that never began, ends here: it withdraws none.
     openCards: "stay",
@@ -671,13 +692,26 @@ export async function settleAgentTurn(
     const providerLine = options?.ownerLine ?? workerFailureLineOf(end);
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", { options, usage });
+      if (a.role === "plugin_chat") return ok;
       isNotStarted =
         ok &&
         !(tellAsk && isPassing(end)) &&
         endNotStarted(
           agentService,
           t,
-          providerLine ?? end.why ?? "its first turn ended before it began"
+          providerLine ?? end.why ?? "its first turn ended before it began",
+          () => {
+            // The receipt said word would come: a second try that can't start either is the end of it, never a third.
+            if (isWaiting(a, s) && isGivenBefore(db, s.id)) {
+              reportNoResult(
+                db,
+                s.id,
+                providerLine ?? NOT_STARTED,
+                undefined,
+                true
+              );
+            }
+          }
         );
       // Not when it had closed already or he stopped its agent: that end is not a failure to tell.
       const tell = isWaiting(a, s) ? tellAsk : undefined;

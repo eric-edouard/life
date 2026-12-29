@@ -203,3 +203,40 @@ test("followRuntimeSettings moves every active roleless worker to defaultSelecti
     { agent_id: "w_override", to_runtime: "codex" },
   ]);
 });
+
+// Regression case worker-setting-refused-told: a worker's switch refused by another move was marked seen and never told.
+test("worker-setting-refused-told: a worker or main busy with another move is told once; one already on its way there is not", async () => {
+  const { db } = t.agentService;
+  t.agentService.runtimes.codex = claude.runtime;
+  await followRuntimeSettings(t.agentService);
+  const main = agent().id;
+  for (const id of ["w_busy", "w_going"]) {
+    seeding(db).run(
+      "insert into agent(id, brief, runtime, folder, status, name, created_at) values (?, 'b', 'claudeAgent', '/tmp', 'active', ?, '2026-12-21T00:00:00.000Z')",
+      [id, id]
+    );
+  }
+  const underWay = (ask: string, id: string, to: string, matter?: string) => {
+    seeding(db).run(
+      "insert into move(ask, agent_id, assignment_id, to_runtime, asked_at) values (?, ?, ?, ?, '2026-12-21T00:00:00.000Z')",
+      [ask, id, matter ?? null, to]
+    );
+    seeding(db).run(
+      "insert into agent_change(ask, agent_id, applied_at) values (?, ?, '2026-12-21T00:00:00.000Z')",
+      [ask, id]
+    );
+  };
+  underWay("busy", "w_busy", "pi", "asg_other");
+  underWay("going", "w_going", "codex");
+  underWay("main_going", main, "codex");
+  setSettings({
+    agentService: { defaultSelection: { instanceId: "codex", model: "m" } },
+  });
+  await followRuntimeSettings(t.agentService);
+  await followRuntimeSettings(t.agentService);
+  expect(threadEntriesAskedIn(db, "", "9999").map((e) => e.answer)).toEqual([
+    "“w_busy” couldn’t switch to Codex, so it stays on Claude. A move is already under way.",
+  ]);
+  expect(latestMoveOf(db, { agent: "w_going" })?.ask).toBe("going");
+  expect(moveOf()?.ask).toBe("main_going");
+});

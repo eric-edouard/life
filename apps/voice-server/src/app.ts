@@ -6,6 +6,7 @@ import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 
+import { MAX_SNAPSHOT_BYTES } from "./backup/index";
 import type { ApiEnv } from "./routes/index";
 import {
   appleHealthRoutes,
@@ -140,6 +141,7 @@ const MAP = [
 export const LIFE = [
   ...CORRECTIONS,
   "DELETE /notifications/live-activity-tokens",
+  "DELETE /notifications/push-tokens",
   "GET /apple-health",
   "GET /naming-queue",
   // Teaching the owner's voice from the computer: one offered clip, never a whole block's audio.
@@ -178,6 +180,7 @@ const UNSEARCHED = new Set([
   "/notifications/live-activity",
   "/notifications/live-activity-token",
   "/notifications/live-activity-tokens",
+  "/notifications/push-tokens",
   // Nothing of it is kept.
   "/dictation/composer",
   "/dictation/hey-life",
@@ -187,6 +190,15 @@ const UNSEARCHED = new Set([
   // It sweeps itself when AI comes back on.
   "/switches",
 ]);
+
+/** How the server listens; each upload route holds its own smaller limit. */
+export const LISTENER = {
+  // The feed holds a request up to 60 s (`wait`), and an upload from a slow phone takes a
+  // while; Bun's 10 s default would cut both off.
+  idleTimeout: 255,
+  // Bun refuses a body over 128 MiB by default, before any route sees it.
+  maxRequestBodySize: MAX_SNAPSHOT_BYTES,
+};
 
 export function createApp(s: Services) {
   const { config, db, search } = s;

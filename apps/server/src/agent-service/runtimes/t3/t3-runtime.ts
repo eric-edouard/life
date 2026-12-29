@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 
 import { providerFamilyOf } from "../../../agent-service-reads/agent-choices";
 import {
@@ -8,6 +8,7 @@ import {
   linkRootSession,
   setTurnRecipients,
 } from "../../../core/agent-acts";
+import { readJsonIfThere } from "../../../core/files";
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
@@ -17,6 +18,7 @@ import {
 } from "../../../core/model-selection";
 import {
   LIFE_SKILLS,
+  LIFE_STATE_DIR,
   lifeSkillFileOf,
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
@@ -25,6 +27,7 @@ import { WINDOWS, isMac, isOwnLife } from "../../../core/platform";
 import { settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { briefText } from "../../../models/prompt-parts";
+import { payments } from "../../../payments/backend";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
 import type {
   Agent,
@@ -38,6 +41,7 @@ import { recordTurnPlanInStore } from "../../store/turn-writes";
 import { isReadingThisLife } from "../connector-reads";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
+import { NO_TOOLS_THREAD, PLUGIN_READS_THREAD } from "../tool-guard";
 import { renewPiRoute } from "./pi-routes";
 import {
   readClassifiedT3Refusal,
@@ -116,6 +120,10 @@ export function toolDoorsOf(
 }
 
 /** Why a side step failed, in a line. */
+const threadError = (id: string, error: unknown) =>
+  id.startsWith(NO_TOOLS_THREAD) || id.startsWith(PLUGIN_READS_THREAD)
+    ? new Error("Plugin chat")
+    : error;
 const whyOf = (error: unknown) => errorOf(error).error;
 
 /** What every server start runs for Life: the tool doors and the send guard as T3's tool hooks. */
@@ -290,7 +298,8 @@ async function unlistedRefusal(
  * unexpected exceptions stay generic (`PrePromptCancelled` without a refusal).
  */
 async function checkSelection(client: T3Client, agent: Agent) {
-  const check = () => requireT3Selection(client, agent.selection);
+  const check = () =>
+    requireT3Selection(client, agent.selection, !!agent.pluginChat);
   try {
     return await check().catch(async (firstError: unknown) => {
       if (!(firstError instanceof SelectionRefused)) {
@@ -354,6 +363,7 @@ async function selectionForTurn(
 
 /** The embedded T3 server's runtimes, sharing its one server, its threads and their unloads; and the one-use pairing credential for his own T3 app (`T3_OWNER_PAIRING_SCOPES`). */
 export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
+  chatClient: () => Promise<T3Client>;
   /** One of his provider setup asks run on T3 (`runProviderSetup`), the server started if it isn't running. */
   providerSetup: (
     ask: ProviderSetupAsk
@@ -379,6 +389,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   const dirtyThreads = new Set<string>();
   /** Latest known T3 run id of a warm main-session thread, to detect unexpected post-turn runs before rearming. */
   const lastKnownRuns = new Map<string, string>();
+  /** Offered dynamic tool state last seen by a warm thread (`tools.listChanged` is false, so changes require unload). */
+  const lastToolStates = new Map<string, string>();
+  const currentToolState = (): string =>
+    `${JSON.stringify(readJsonIfThere(join(LIFE_STATE_DIR, "plugins", "state.json")) ?? null)}|${payments() ? "1" : "0"}`;
   const titles = new Map<string, string>();
 
   /**
@@ -400,7 +414,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           runtime: "t3",
           thread: threadId,
           what: "t3.rename_failed",
-          ...errorOf(error),
+          ...errorOf(threadError(threadId, error)),
         });
       });
   };
@@ -441,6 +455,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         client.close();
         dirtyThreads.clear();
         lastKnownRuns.clear();
+        lastToolStates.clear();
         running = undefined;
         for (const abort of [...suggestionAborts.values()]) {
           abort();
@@ -497,6 +512,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       dirtyThreads.delete(threadId);
       lastKnownRuns.delete(threadId);
+      lastToolStates.delete(threadId);
       return true;
     } catch (error) {
       dirtyThreads.add(threadId);
@@ -504,7 +520,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         runtime: "t3",
         thread: threadId,
         what: "t3.unload_failed",
-        ...errorOf(error),
+        ...errorOf(threadError(threadId, error)),
       });
       return false;
     }
@@ -527,7 +543,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       });
       return true;
     } catch (error) {
-      observed("stop left tasks")(error);
+      observed("stop left tasks")(threadError(threadId, error));
       return false;
     }
   };
@@ -626,8 +642,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     await syncLiveSettings(r);
     const projectId = projectIdOf(agent.folder);
     const modelSelection = await selectionForTurn(r.client, agent, projectId);
+    const toolStateNow = currentToolState();
     if (ref !== null) {
       await unloading.get(ref);
+      if (
+        isNew !== true &&
+        lastToolStates.has(ref) &&
+        lastToolStates.get(ref) !== toolStateNow
+      ) {
+        dirtyThreads.add(ref);
+      }
       // Detect unexpected post-turn runs outside the suggestion window before reusing a warm thread.
       if (isNew !== true && lastKnownRuns.has(ref) && !dirtyThreads.has(ref)) {
         try {
@@ -660,15 +684,22 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     if (usedBackup) {
       agent.recordBackup?.(modelSelection);
     }
+    if (ref !== null) {
+      lastToolStates.set(ref, toolStateNow);
+    }
     const stopRenewing = renewPiRoute(modelSelection.model);
     const run = await runT3Turn(
       {
         active,
         deps,
         dirtyThreads,
-        instructionsText: instructionsOf(agent, Object.keys(toolDoorsOf())),
+        instructionsText: agent.pluginChat
+          ? (agent.rules ?? "")
+          : instructionsOf(agent, Object.keys(toolDoorsOf())),
         lastKnownRuns,
-        observed,
+        observed: agent.pluginChat
+          ? (what) => () => observed(what)(new Error("Plugin chat"))
+          : observed,
         projectId,
         projectTitle: lifeTitleOf(basename(agent.folder) || "Life"),
         r,
@@ -868,11 +899,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       stop: async (ref) => {
         suggestionAborts.get(ref)?.();
         dirtyThreads.add(ref);
-        await stopRun(ref).catch(observed("stop"));
+        await stopRun(ref).catch((error: unknown) =>
+          observed("stop")(threadError(ref, error))
+        );
         await unloading.get(ref);
         if (dirtyThreads.has(ref) && running !== undefined) {
           const r = await running.catch((error: unknown) => {
-            observed("stop unload")(error);
+            observed("stop unload")(threadError(ref, error));
             return undefined;
           });
           if (r) {
@@ -885,7 +918,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   };
 
   return {
+    chatClient: async () => (await up()).client,
     providerSetup: async (ask) => {
+      if ("instanceId" in ask && ask.instanceId === "plugin-chat")
+        throw new Error("Private chat provider.");
       const { client } = await up();
       if (isAccountAct(ask)) {
         // Unsure or done, his screens follow what T3 now holds.

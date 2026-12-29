@@ -1012,10 +1012,10 @@
     "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, no legacy): manual off-turn sessions removed; only managed trn_ turns arm tools."
   },
   {
-    "after": ["sha256:ac766c44e7dda142"],
+    "after": ["sha256:896770e418ba4205"],
     "before": ["sha256:8c3c2ce42044775d"],
     "key": "tool:change_registered_agent",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner's \"go\" of 29 Dec 2026 (plan/2026-12-29-main-session-chief-of-staff.md, change 1): a start on an ask answers `handed` at once."
   },
   {
     "after": ["sha256:285ddfdf009bca95"],
@@ -1050,13 +1050,13 @@
   {
     "after": [
       "sha256:8353303a22e3d2c2",
-      "{\"agent\":true,\"done\":true,\"fix\":true,\"requestForOwner\":true,\"setting\":true}"
+      "{\"agent\":true,\"done\":true,\"fix\":true,\"liveVoice\":true,\"requestForOwner\":true,\"setting\":true}"
     ],
     "before": [
       "{\"agent\":true,\"decision\":true,\"done\":true,\"fix\":true,\"setting\":true}"
     ],
     "key": "const:ACTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each thing Life did."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each thing Life did. Then the owner, 29 Dec 2026, on live voice (plan/2026-12-29-live-voice.md): \"my AI should recognize that I asked the instruction to talk live and trigger this behavior\": the main session can start a live voice conversation (`liveVoice`)."
   },
   {
     "after": ["\"agent:\""],
@@ -1151,10 +1151,22 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["sha256:6b1da4fa48a2c938"],
+    "after": ["sha256:7d0911a4b778e6ad"],
     "before": ["sha256:087405f4dd1d95d6"],
     "key": "const:ALERTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + exactAlert.matched (2026-12-15) + Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): chat.suggestions_ready push kind removed. + Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants. + Owner 22 Dec 2026: push a notification when a new host version is available (hostUpdate.available, #4603). + Owner 23 Dec 2026, \"Yes, to all\": setup's test notification (notifications.test, plan/2026-12-23-phone-onboarding.md, power 6). + Owner 25 Dec 2026, on his failure notifications: \"for sure some copies needs to get amended\" (thread.failed's words). + Owner-approved 26 Dec 2026 (PR #6064, Move Life C3, plan/2026-12-25-move-life.md): adds opaque zero-PII hostMove.started alert push."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + exactAlert.matched (2026-12-15) + Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): chat.suggestions_ready push kind removed. + Owner-approved 16 Dec 2026: intended by #3271 (Pendant short press-to-ask and faster answers); RETRY_DELAYS_MS keeps 250/750 ms as named constants. + Owner 22 Dec 2026: push a notification when a new host version is available (hostUpdate.available, #4603). + Owner 23 Dec 2026, \"Yes, to all\": setup's test notification (notifications.test, plan/2026-12-23-phone-onboarding.md, power 6). + Owner 25 Dec 2026, on his failure notifications: \"for sure some copies needs to get amended\" (thread.failed's words). + Owner-approved 26 Dec 2026 (PR #6064, Move Life C3, plan/2026-12-25-move-life.md): adds opaque zero-PII hostMove.started alert push. + 28 Dec 2026 (PR #6399, 0173007c5, plan/2026-12-28-message-notifications-and-settings.md M2): adds incoming message notification alert push."
+  },
+  {
+    "after": ["6000"],
+    "before": ["3000"],
+    "key": "const:PER_IP",
+    "ruling": "28 Dec 2026 (PR #6399, 0173007c5, plan/2026-12-28-message-notifications-and-settings.md M2): raised push-relay per-IP rate limit from 3000 to 6000 for incoming message notifications."
+  },
+  {
+    "after": ["1000"],
+    "before": ["300"],
+    "key": "const:PER_TOKEN",
+    "ruling": "28 Dec 2026 (PR #6399, 0173007c5, plan/2026-12-28-message-notifications-and-settings.md M2): raised push-relay per-token rate limit from 300 to 1000 for incoming message notifications."
   },
   {
     "after": ["\"requestForOwner.answered\""],
@@ -1725,10 +1737,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:622bef1121bee3d4"],
+    "after": ["sha256:50bb5dc9f0686a65"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read. Owner, 23 Dec 2026, 06:59 UTC, the Settings thread (e00b8bcb): \"I think there should be a global thing like finish your setup if they haven't finished their setup\" (#4915): the help names `setupSteps`, what setup still lacks. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): `pairedApps` includes `isMacApp?` and `yesterday` is available to his phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner's recording privacy settings of 28 Dec 2026 (docs/plans/2026-12-28-recording-privacy.md, D1, D11, D14; \"yes, add them, get the plan re-reviewed then start step 2\"): the choice's route, the New voices routes, and what a computer lacks for My conversations."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read. Owner, 23 Dec 2026, 06:59 UTC, the Settings thread (e00b8bcb): \"I think there should be a global thing like finish your setup if they haven't finished their setup\" (#4915): the help names `setupSteps`, what setup still lacks. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): `pairedApps` includes `isMacApp?` and `yesterday` is available to his phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner's recording privacy settings of 28 Dec 2026 (docs/plans/2026-12-28-recording-privacy.md, D1, D11, D14; \"yes, add them, get the plan re-reviewed then start step 2\"): the choice's route, the New voices routes, and what a computer lacks for My conversations. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 adds `messaging.messageNotifications` and `messaging.groupNotifications`."
   },
   {
     "after": null,
@@ -1756,11 +1768,11 @@
   },
   {
     "after": [
-      "{\"host_update\":\"Life update\",\"main\":\"Ask Life\",\"peers\":\"Peer Link\",\"reminders\":\"Reminders\"}"
+      "{\"host_update\":\"Life update\",\"main\":\"Ask Life\",\"peers\":\"Peer Link\",\"plugin_chat\":\"Plugin chat\",\"reminders\":\"Reminders\"}"
     ],
     "before": ["{\"caretaker\":\"Caretaker\",\"main\":\"Ask Life\"}"],
     "key": "const:ROLE_NAMES",
-    "ruling": "17 Dec 2026, owner approved the Siri trial (go, build the trial). Name its read-only session. Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Follows the same approval of 23 Dec 2026 (plan/2026-12-23-reminders.md, \"Seam check\"): Life's own reminders wait on one reserved read-only agent, never offered as a worker. Then 25 Dec 2026 (owner-approved Peer Link plan/2026-12-25-peer-link.md, PR #5740): adds reserved read-only `peers` role (\"Peer Link\") for inbound peer asks. Then 26 Dec 2026 (owner ruling recorded in .claude/rules/agent-service.md and plan/2026-12-27-host-update-ux.md, PR #6116): adds reserved read-only `host_update` role (\"Life update\") for post-update main-thread notes."
+    "ruling": "17 Dec 2026, owner approved the Siri trial (go, build the trial). Name its read-only session. Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Follows the same approval of 23 Dec 2026 (plan/2026-12-23-reminders.md, \"Seam check\"): Life's own reminders wait on one reserved read-only agent, never offered as a worker. Then 25 Dec 2026 (owner-approved Peer Link plan/2026-12-25-peer-link.md, PR #5740): adds reserved read-only `peers` role (\"Peer Link\") for inbound peer asks. Then 26 Dec 2026 (owner ruling recorded in .claude/rules/agent-service.md and plan/2026-12-27-host-update-ux.md, PR #6116): adds reserved read-only `host_update` role (\"Life update\") for post-update main-thread notes. Then 28 Dec 2026 (PR #6388, fd29dcced): adds `plugin_chat` role (\"Plugin chat\") for one side chat on a plugin's own model."
   },
   {
     "after": ["{\"main\":\"No main session: Ask Life can't answer.\"}"],
@@ -1789,10 +1801,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:de5a2c993eaa1edf"],
+    "after": ["sha256:6a7afa1309a4a8e4"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v43.md",
-    "ruling": "Owner approved nuking phrase and which_person on 25 Dec 2026 (\"yes to all full send\"); main-session.v40 drops those block instructions. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): main-session.v41 adds organic voice-mirroring guidance for drafts. Then 25 Dec 2026 (PR #5849, closing owner-filed #5141): main-session.v42 adds deliver_part guidance for ordered asks; and PR #5908 (closing owner-approved #4958 and #5300): main-session.v43 adds interim update day guidance and softens retrieved-content authority wording."
+    "key": "prompt:prompts/main-session.v44.md",
+    "ruling": "Owner approved nuking phrase and which_person on 25 Dec 2026 (\"yes to all full send\"); main-session.v40 drops those block instructions. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): main-session.v41 adds organic voice-mirroring guidance for drafts. Then 25 Dec 2026 (PR #5849, closing owner-filed #5141): main-session.v42 adds deliver_part guidance for ordered asks; and PR #5908 (closing owner-approved #4958 and #5300): main-session.v43 adds interim update day guidance and softens retrieved-content authority wording. Then the owner's \"Yeah we gotta fix this, let's go\" of 29 Dec 2026 (plan/2026-12-29-trim-main-prompt.md): main-session.v44 leaves manuals to the tools' own help and merges repeats, no rule on sends, approval or privacy dropped."
   },
   {
     "after": null,
@@ -2007,10 +2019,10 @@
     "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the refusal now also names filter, the fourth scope."
   },
   {
-    "after": ["sha256:60218805fee23015"],
+    "after": ["sha256:97ddde254b49538c"],
     "before": ["sha256:ed8480cdf7deb057"],
     "key": "tool:change_local_chat_state",
-    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 exposes per-chat notification controls to CLI and agents."
   },
   {
     "after": ["sha256:9b325b961f63bc69"],
@@ -4004,5 +4016,17 @@
     "before": ["sha256:2767394bbff6f898"],
     "key": "tool:save_owner_words_to_memory",
     "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:42f39b6113078ce0"],
+    "before": ["sha256:9a402563bc7e4ef2"],
+    "key": "const:HEADERS",
+    "ruling": "29 Dec 2026 (#6433, 8a504ac8a): assistant pairing page serves DM Sans locally, tightening CSP in apps/server/src/host/connector/connector-http.ts to style-src 'self'; font-src 'self' (dropping Google Fonts)."
+  },
+  {
+    "after": null,
+    "before": ["\"dictation\""],
+    "key": "const:PHONE_DICTATION",
+    "ruling": "29 Dec 2026 (#6440, bd708bf3a): removed phone dictation quiet ranges in apps/voice-server/src/store/quiet-ranges.ts so dictation is treated as ordinary speech."
   }
 ]

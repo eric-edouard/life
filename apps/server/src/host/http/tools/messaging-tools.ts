@@ -1,3 +1,4 @@
+import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
 import type { FilePart } from "../../../core/chat-file-token";
@@ -48,6 +49,7 @@ import {
   changeLocalChatState,
   chatOf,
 } from "../../messaging/chat-marks";
+import { readChatNotificationOf } from "../../messaging/chat-notification-read";
 import { chatPageReader } from "../../messaging/chat-page";
 import {
   hasAnyHidden,
@@ -112,26 +114,6 @@ function sealedOf(m: PageMessage, key?: string) {
 
 const AGENT_LIST_DEFAULT = 25;
 const AGENT_LIST_MAX = 30;
-
-/** Refuses worker chat-mark writes outside notification/triage marks (`notify`, `mutedUntil`, `archived`, `filter`). */
-function assertWorkerChatMarksAllowed(change: ChatMarksChange) {
-  const hasReadThrough = change.chats?.some(
-    (c) => c.readInLifeThrough !== undefined
-  );
-  if (
-    change.pinned !== undefined ||
-    change.markedUnread !== undefined ||
-    change.hide !== undefined ||
-    change.unhide !== undefined ||
-    change.hiddenInLife !== undefined ||
-    change.matter !== undefined ||
-    hasReadThrough === true
-  ) {
-    throw notDone(
-      "workers may only change notify, mutedUntil, archived, or chat filters (never pin, unread, hide, matter, or read position)."
-    );
-  }
-}
 
 /**
  * Redacts previews/filter reasons and strips UI-only fields on a fresh copy so `/reads` callers stay within
@@ -199,9 +181,6 @@ const changeLocalChatStateOf = (
     isOffered,
     name: "change_local_chat_state",
     run: async ({ said, ...change }, caller) => {
-      if (caller.can.word === "agent") {
-        assertWorkerChatMarksAllowed(change);
-      }
       const { changed, ...done } = await changeLocalChatState(
         change,
         caller.byOf(said),
@@ -213,8 +192,8 @@ const changeLocalChatStateOf = (
       return done;
     },
     says: [
-      "Life-only chat marks: notify, mute, archive, filter.",
-      "On {{owner}}'s tap, Ask Life on {{owner}}'s words, or a worker quoting {{owner}}'s assignment words (workers: only `notify`, `mutedUntil`, `archived`, and `filter`). Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) notify, mute until, archive (Ask Life/app also pin, marked unread, hide or unhide messages, read in Life through); for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
+      "Life-only chat marks: pin, mute, archive, hide, filter.",
+      "On {{owner}}'s tap, or on {{owner}}'s words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), notify, mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
     ],
   });
 
@@ -523,6 +502,27 @@ export function messagingToolsOf(
       },
       says: "Find chat messages by their exact words, across every chat: those holding every word of `q`, newest first, each with its chat and a snippet (matches between \\u0002 and \\u0003), and up to 5 chats named like `q`. Narrow by `sources` or one `chat` (`{source, chat}`); `earlier` as `before` pages back. By meaning: `search`; what was said around one: `read_chat_history`.",
       surfaces: ["connector", "reads"],
+    }),
+    connectorTool({
+      access: "read",
+      input: z
+        .object({
+          chat: z.string().min(1).optional(),
+          pushId: z.string().regex(PUSH_ID).optional(),
+        })
+        .refine(
+          (a) =>
+            (a.chat !== undefined && a.pushId === undefined) ||
+            (a.chat === undefined && a.pushId !== undefined),
+          "name exactly one of chat or pushId."
+        ),
+      isHisOnly: true,
+      isOffered,
+      name: "read_chat_notification",
+      ownerAppOnly: "phoneOrMac",
+      run: async (a) => readChatNotificationOf(await readFold(), a),
+      says: "Compact conversation context for one incoming message notification on {{owner}}'s phone or Mac app (looked up by opaque `pushId` or `chat` ref, zero model calls).",
+      surfaces: ["connector"],
     }),
     connectorTool({
       access: "write",

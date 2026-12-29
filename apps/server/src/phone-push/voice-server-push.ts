@@ -19,6 +19,12 @@ import {
   voiceServerMissing,
   writeVoiceServer,
 } from "../voice-server/voice-server-call";
+import {
+  clearPendingPushClear,
+  markPendingPushClear,
+  readPendingPushClear,
+  takeRevokedPhonePushTokens,
+} from "./phone-push-tokens";
 
 // An outcome follows its receipt in order. Bound both receipt attempts to four seconds total of HTTP waiting.
 const RECEIPT_TIMEOUT_S = 2;
@@ -56,13 +62,23 @@ export async function notifyPhone(push: Push, except: string[] = []) {
   if (voiceServerMissing() !== undefined) {
     return false;
   }
+  const flushed = await flushPendingPushClears();
+  if (!flushed) {
+    // A clear-all for a legacy or last revoked phone could not reach the voice server yet: fail closed.
+    return false;
+  }
+  const { pendingRevoked } = readPendingPushClear();
+  const allExcept =
+    pendingRevoked.length === 0
+      ? except
+      : [...new Set([...except, ...pendingRevoked])];
   return await writeVoiceServer({
     body: push,
     method: "POST",
     path:
-      except.length === 0
+      allExcept.length === 0
         ? "/notifications"
-        : `/notifications?except=${except.map(pushTokenDigest).join(",")}`,
+        : `/notifications?except=${allExcept.map(pushTokenDigest).join(",")}`,
     ...(push.kind === "thread.heard" ? { timeoutS: RECEIPT_TIMEOUT_S } : {}),
   })
     .then((answer) => {
@@ -76,6 +92,8 @@ export async function notifyPhone(push: Push, except: string[] = []) {
       if (
         a.sent === true ||
         ![
+          "chat.message",
+          "chat.messages.removed",
           "hostMove.started",
           "hostUpdate.available",
           "notifications.test",
@@ -213,6 +231,108 @@ export async function clearVoiceLiveActivityTokens(
     });
 }
 
+/**
+ * Deletes alert push tokens (Apple APNs and Android FCM) on the voice server (`DELETE /notifications/push-tokens`).
+ * Never throws.
+ */
+export async function clearVoicePushTokens(input: {
+  all?: boolean;
+  keep?: readonly string[];
+  tokens?: readonly string[];
+}): Promise<boolean> {
+  if (voiceServerMissing() !== undefined) {
+    return false;
+  }
+  return await writeVoiceServer({
+    body: input,
+    method: "DELETE",
+    path: "/notifications/push-tokens",
+  })
+    .then(
+      (answer) =>
+        typeof answer === "object" &&
+        answer !== null &&
+        "cleared" in answer &&
+        answer.cleared === true
+    )
+    .catch((e: unknown) => {
+      log("voice.write", {
+        ...errorOf(e),
+        phase: "failed",
+        what: "clearPushTokens",
+      });
+      return false;
+    });
+}
+
+/**
+ * Flushes any pending push-token clears owed from an earlier revocation while the voice server was unreachable.
+ * Returns false only when a fail-closed `pendingClearAll` is still active and could not be flushed.
+ */
+export async function flushPendingPushClears(): Promise<boolean> {
+  const { pendingClearAll, pendingRevoked, stillPairedTokens } =
+    readPendingPushClear();
+  if (!pendingClearAll && pendingRevoked.length === 0) {
+    return true;
+  }
+  if (pendingClearAll) {
+    const ok = await clearVoicePushTokens({
+      all: true,
+      ...(stillPairedTokens.length > 0 ? { keep: stillPairedTokens } : {}),
+    });
+    if (ok) {
+      clearPendingPushClear(pendingRevoked, true);
+      return true;
+    }
+    return false;
+  }
+  const ok = await clearVoicePushTokens({ tokens: pendingRevoked });
+  if (ok) {
+    clearPendingPushClear(pendingRevoked, false);
+  }
+  return true;
+}
+
+/**
+ * Clears both Live Activity tokens and alert push tokens (Apple APNs, push relay, and Android FCM) for every
+ * `clientId` removed by `revokePairedApp`. Persists pending clears if the voice server is temporarily unreachable.
+ */
+export async function clearRevokedPhonePush(
+  removedClientIds: readonly string[],
+  forgottenTokens: Readonly<Record<string, string>>,
+  hasRemainingPairedPhone: boolean
+): Promise<void> {
+  for (const id of removedClientIds) {
+    await clearVoiceLiveActivityTokens(id, {
+      clearAsks: !hasRemainingPairedPhone,
+    });
+  }
+  const { anyUnknown, stillPairedTokens, tokens } = takeRevokedPhonePushTokens(
+    removedClientIds,
+    forgottenTokens
+  );
+  const needsClearAll = !hasRemainingPairedPhone || anyUnknown;
+  if (needsClearAll) {
+    const ok = await clearVoicePushTokens({
+      all: true,
+      ...(hasRemainingPairedPhone && stillPairedTokens.length > 0
+        ? { keep: stillPairedTokens }
+        : {}),
+    });
+    if (!ok) {
+      markPendingPushClear(tokens, true);
+    }
+    return;
+  }
+  if (tokens.length === 0) {
+    return;
+  }
+  const ok = await clearVoicePushTokens({ tokens });
+  if (!ok) {
+    markPendingPushClear(tokens, false);
+  }
+}
+
 /** The relay limits a removal to 100 ids to fit Apple's payload. Send every batch in order and return any ids whose batch failed. */
 const REMOVED_MAX = 100;
 export const notifyRemovals = async (
@@ -224,6 +344,22 @@ export const notifyRemovals = async (
     async (_, i): Promise<string[]> => {
       const removed = ids.slice(i * REMOVED_MAX, (i + 1) * REMOVED_MAX);
       return (await push({ kind: "requestsForOwner.removed", removed }))
+        ? []
+        : removed;
+    }
+  );
+  return failed.flat();
+};
+
+export const notifyChatRemovals = async (
+  ids: readonly string[],
+  push: typeof notifyPhone
+): Promise<string[]> => {
+  const failed: string[][] = await Array.fromAsync(
+    { length: Math.ceil(ids.length / REMOVED_MAX) },
+    async (_, i): Promise<string[]> => {
+      const removed = ids.slice(i * REMOVED_MAX, (i + 1) * REMOVED_MAX);
+      return (await push({ kind: "chat.messages.removed", removed }))
         ? []
         : removed;
     }

@@ -186,7 +186,7 @@ export async function runT3Turn(
     { agent, signal, threadId }
   );
 
-  const messageId = deps.newId();
+  const messageId = agent.pluginChat?.messageId ?? deps.newId();
   const begun = Promise.withResolvers<void>();
   const ended = Promise.withResolvers<RunEnd>();
   // A run that ends before its model answers rejects `begun`; its caller reads `ended` for why.
@@ -212,6 +212,7 @@ export async function runT3Turn(
 
   /** Hears the turn's whole cost (its tasks' with it): past the stop's line, the line goes in, once. */
   const spend = () => {
+    if (agent.pluginChat) return;
     spending
       .heard(ownUsd + tasks.usd())
       // Reports heard together share one answer: the line goes in once.
@@ -312,7 +313,11 @@ export async function runT3Turn(
     tasks.close();
     active.delete(threadId);
     begun.reject(
-      new Error(end.why ?? "the run ended before its model answered")
+      new Error(
+        agent.pluginChat
+          ? "Chat ended."
+          : (end.why ?? "the run ended before its model answered")
+      )
     );
     const turnRunIds = new Set(followers.flatMap((f) => f.runId ?? []));
     const completedRunId = followers.at(-1)?.runId;
@@ -566,6 +571,7 @@ export async function runT3Turn(
         titles: ctx.titles,
       },
       {
+        stillAllowed: agent.pluginChat?.stillAllowed,
         agentFolder: agent.folder,
         messageId,
         modelSelection,

@@ -54,6 +54,7 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.Standing
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset
+import com.ericedouard.life.settings.networks.messageNotificationsSummary
 import com.ericedouard.life.settings.text
 
 /** When Life may interrupt him: the one choice, what it makes of yesterday, then his exceptions in his words. */
@@ -68,6 +69,7 @@ internal fun InterruptionsArea(app: App) {
         isAllowed = areOn()
         instructions.refresh()
     }
+    WhileInFront { app.store.networks.refresh() }
     WhileInFront {
         try {
             app.store.api()?.readYesterday()?.let { yesterday = it }
@@ -111,6 +113,14 @@ internal fun InterruptionsArea(app: App) {
             detail = { line -> yesterday?.notifications?.count { line.id in it.heldBy }?.takeIf { it > 0 }?.let { "Held $it yesterday" } },
         ) { app.pages.open(SettingsAskPage(SettingsAsk.exception)) }
         if (level != null) Said(DayPicture.rest(level))
+        val msgSetting = view.setting(SettingsMap.MESSAGE_NOTIFICATIONS)
+        val msgShown = msgSetting?.let(app.store.settingsModel::shown)
+        SettingsRow(
+            app,
+            SettingsPath.MessageNotifications,
+            "Message notifications",
+            messageNotificationsSummary(app.store.networks.reaches, msgSetting, msgShown),
+        )
         AreaRows(app, view, SettingsArea.Interruptions)
     }
 }

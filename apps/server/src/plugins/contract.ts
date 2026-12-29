@@ -6,15 +6,18 @@ import type { PaymentsBackend } from "../payments/contract";
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest } from "../sources/shared/contract";
-import type {
-  IntegrationAppearance,
-  IntegrationTerms,
+import {
+  type IntegrationAppearance,
+  IntegrationAppearanceSchema,
+  type IntegrationTerms,
 } from "../wire/integration";
 
 export const PluginCapability = z.enum([
   "actions",
   "annotations",
+  "chat",
   "events",
+  "live_voice",
   "payments",
   "source",
   "tools",
@@ -92,7 +95,7 @@ export const PluginSettingFieldSchema = z
       .regex(/^[a-z][a-zA-Z0-9_]{0,39}$/)
       .refine((k) => !FORBIDDEN_KEYS.has(k), "reserved setting key"),
     label: z.string().min(1).max(80),
-    type: z.enum(["boolean", "choice", "number", "string"]),
+    type: z.enum(["boolean", "choice", "number", "string", "voice"]),
   })
   .strict()
   .refine(
@@ -106,7 +109,8 @@ export const PluginSettingFieldSchema = z
     }
     if (f.type === "boolean") return typeof f.default === "boolean";
     if (f.type === "number") return typeof f.default === "number";
-    if (f.type === "string") return typeof f.default === "string";
+    if (f.type === "string" || f.type === "voice")
+      return typeof f.default === "string";
     return (
       typeof f.default === "string" && (f.choices?.includes(f.default) ?? false)
     );
@@ -131,8 +135,36 @@ export type PluginPermissions = z.infer<typeof PluginPermissions>;
 /** On-disk manifest (`<pluginDir>/plugin.json`) required for every owner-installed plugin. */
 export const PluginManifest = z
   .object({
+    appearance: IntegrationAppearanceSchema.optional(),
     capabilities: z.array(PluginCapability).max(10).optional(),
-    command: z.array(z.string().min(1)).min(1),
+    chat: z
+      .strictObject({
+        url: z.url({ protocol: /^https$/ }).refine((value) => {
+          const u = new URL(value);
+          return !u.username && !u.password && !u.search && !u.hash;
+        }),
+        model: z.string().trim().min(1),
+        secret: z.string().min(1),
+        request: z
+          .record(z.string(), z.json())
+          .refine(
+            (fields) =>
+              !Object.keys(fields).some((k) =>
+                [
+                  "messages",
+                  "model",
+                  "tools",
+                  "tool_choice",
+                  "stream",
+                  "__proto__",
+                ].includes(k)
+              )
+          )
+          .optional(),
+      })
+      .optional(),
+    command: z.array(z.string().min(1)).min(1).optional(),
+    description: z.string().min(1).max(300).optional(),
     events: z.array(PluginDomainEventType).max(4).optional(),
     id: PluginId,
     name: z.string().min(1).max(80),
@@ -147,7 +179,33 @@ export const PluginManifest = z
       .optional(),
     timeoutMs: z.int().min(500).max(60_000).optional(),
   })
-  .strict();
+  .strict()
+  .refine((m) => !!(m.command ?? m.chat), "A plugin needs a command or chat.")
+  .refine(
+    (m) => !m.chat || m.permissions?.secrets?.includes(m.chat.secret),
+    "Declare the chat secret in permissions."
+  )
+  .refine(
+    (m) => !m.capabilities || m.capabilities.includes("chat") === !!m.chat,
+    "Declare chat together with its capability."
+  )
+  .refine(
+    (m) =>
+      m.capabilities?.includes("live_voice") !== true ||
+      (m.command !== undefined &&
+        m.chat === undefined &&
+        m.capabilities.every((c) => c === "live_voice") &&
+        (m.events === undefined || m.events.length === 0) &&
+        (m.permissions?.memoryRead === undefined ||
+          m.permissions.memoryRead.length === 0)),
+    "A live_voice plugin must have a command and declare no other capability, event or memory read."
+  )
+  .refine(
+    (m) =>
+      m.settings?.some((f) => f.type === "voice") !== true ||
+      m.capabilities?.includes("live_voice") === true,
+    'A "voice" setting is allowed only on a live_voice plugin.'
+  );
 
 export type PluginManifest = z.infer<typeof PluginManifest>;
 

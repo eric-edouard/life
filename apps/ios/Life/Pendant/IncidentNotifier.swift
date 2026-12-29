@@ -22,6 +22,7 @@ import UserNotifications
 final class IncidentNotifier: NSObject {
     /// Marks the notification that shows his answer's result: Life's push removing the answered card spares it.
     nonisolated static let resultKey = "lifeResult"
+    nonisolated static let mutedChatResultCategoryID = "life.chat.message.muted"
     private static let stateKey = "incidentReducer"
     private static let changesKey = "pendantChanges"
     private static let macReachKey = "macReach"
@@ -117,6 +118,36 @@ final class IncidentNotifier: NSObject {
         identifier: CalendarNotification.category, actions: CalendarNotification.actions, intentIdentifiers: [])
 
     var actOnThread: ((ThreadNotification.Action, NotificationRoute) async -> Bool)?
+    /// Handles Quick Reply, Mark as read, Mute 1h, and Unmute actions on an incoming chat message notification.
+    var handleChatAction: ((String, String?, [AnyHashable: Any]) async -> Void)?
+    /// Whether the Messaging list or the specific chat `chatRef` is already frontmost in the active window.
+    var isChatRefVisible: ((String?) -> Bool)?
+
+    private static let unreadChatCategory = UNNotificationCategory(
+        identifier: ChatMessageNotification.unreadCategory,
+        actions: [], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+    private static let chatCategory = UNNotificationCategory(
+        identifier: ChatMessageNotification.category,
+        actions: [
+            ChatMessageNotification.replyAction, ChatMessageNotification.markReadAction,
+            ChatMessageNotification.muteAction,
+        ], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+    private static let readonlyChatCategory = UNNotificationCategory(
+        identifier: ChatMessageNotification.readonlyCategory,
+        actions: [ChatMessageNotification.markReadAction, ChatMessageNotification.muteAction],
+        intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+    private static let readChatCategory = UNNotificationCategory(
+        identifier: ChatMessageNotification.readCategory,
+        actions: [ChatMessageNotification.replyAction, ChatMessageNotification.muteAction],
+        intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+    private static let readReadonlyChatCategory = UNNotificationCategory(
+        identifier: ChatMessageNotification.readReadonlyCategory,
+        actions: [ChatMessageNotification.muteAction],
+        intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
+    private static let mutedChatResultCategory = UNNotificationCategory(
+        identifier: mutedChatResultCategoryID,
+        actions: [ChatMessageNotification.unmuteAction],
+        intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
 
     private static let threadReply = ThreadNotification.replyAction(titled: "Reply")
     private static let threadStop = UNNotificationAction(
@@ -159,7 +190,8 @@ final class IncidentNotifier: NSObject {
         center.setNotificationCategories([
             Self.cardCategory, Self.sendCategory, Self.whoCategory, Self.signInCategory, Self.fixCategory,
             Self.calendarCategory, Self.threadCategory, Self.endedThreadCategory,
-            Self.reminderCategory,
+            Self.reminderCategory, Self.unreadChatCategory, Self.chatCategory, Self.readonlyChatCategory,
+            Self.readChatCategory, Self.readReadonlyChatCategory, Self.mutedChatResultCategory,
         ])
     }
 
@@ -392,11 +424,16 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                     } else {
                         cardArrived?()
                     }
+                case .chatMessage(_, let chatRef, _, _):
+                    isChatVisible = isChatRefVisible?(chatRef) == true
+                    if !isChatVisible {
+                        cardArrived?()
+                    }
                 case .appointment, .exactAlert:
                     cardArrived?()
                 case .hostMove:
                     hostMoveArrived?()
-                case nil, .hostUpdate, .pendant, .removed:
+                case nil, .hostUpdate, .pendant, .removed, .chatMessagesRemoved:
                     break
                 }
             }
@@ -409,6 +446,14 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let isHidden = isHiddenSubject?(route, info) == true
         if isHidden {
             center.removeDeliveredNotifications(withIdentifiers: [request.identifier])
+            return []
+        }
+        let isPassiveChat = info[ChatMessageNotification.isPassiveKey] as? Bool == true
+        // On Mac Catalyst, macOS invokes `willPresent` even while the app is unfocused/backgrounded: deliver native
+        // banners instead of routing to an unseen in-window toast (UI spec §4).
+        if PhoneServices.usesLocalChatNotifications, UIApplication.shared.applicationState != .active {
+            let isQuiet = isPassiveChat || content.interruptionLevel == .passive
+            return isQuiet ? [.banner, .list] : [.banner, .list, .sound]
         }
         let event = ForegroundNotificationRouter.Event(
             identifier: request.identifier,
@@ -418,7 +463,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             route: route,
             kind: info["kind"] as? String,
             cardRef: OwnerRequestNotification.shownRef(in: info),
-            cardVersion: OwnerRequestNotification.shownVersion(in: info),
+            cardVersion: (info[ChatMessageNotification.newestIDKey] as? String)
+                ?? OwnerRequestNotification.shownVersion(in: info),
             reminderID: ring?.id,
             isLocalRing: isLocalRing,
             isHeyLifeLocal: request.identifier == HeyLifeLocalFeedback.id,
@@ -438,7 +484,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             didShowInlineRing: didShowInlineRing
         )
         let decision = foregroundRouter.decide(event, context: context, now: .now)
-        if let toast = decision.toast {
+        if let toast = decision.toast, !isPassiveChat {
             presentForegroundToast?(toast)
         }
         return decision.shouldPlaySystemSound ? [.sound] : []
@@ -465,6 +511,13 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         case UNNotificationDismissActionIdentifier: break
         case CalendarNotification.remove, CalendarNotification.openInCalendar:
             await calendar(response, userInfo: userInfo)
+        case ChatMessageNotification.replyActionID, ChatMessageNotification.markReadActionID,
+            ChatMessageNotification.muteActionID, ChatMessageNotification.unmuteActionID:
+            let awake = Awake()
+            awake.id = UIApplication.shared.beginBackgroundTask(withName: "chat notification action") { awake.end() }
+            defer { awake.end() }
+            let typed = (response as? UNTextInputNotificationResponse)?.userText
+            await handleChatAction?(response.actionIdentifier, typed, userInfo)
         case let chosen where Self.isThreadAction(chosen):
             let awake = Awake()
             awake.id = UIApplication.shared.beginBackgroundTask(withName: "thread action") { awake.end() }
@@ -675,7 +728,7 @@ enum HeyLifeCue {
     private static var router = HeyLifeCueRouter()
     private static var soundIDs: [Kind: SystemSoundID] = [:]
     private static var isNotificationSoundAllowed = true
-    /// Live check for quiet ranges or active dictation (`LibraryStore.isQuietOrDictatingNow`).
+    /// Live check for quiet ranges or active dictation (`SyncStore.isDictatingNow` / `LibraryStore.isQuietNow`).
     static var isQuietRange: (() -> Bool)?
 
     static func markPlayed(askID: UUID, kind: Kind) {

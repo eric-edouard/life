@@ -190,6 +190,13 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Every agent request uses the current preference or the corresponding default once (`lifeVoice`, `readInForce`).",
   },
+  "live-voice": {
+    frame: "brief",
+    input:
+      "Input: `instructions` (`LIVE_VOICE_PROMPT`, `readCurrentSituation` Now and Coming up, the last 6 exchanges from `readLifeConversation`) and `names` (`readPeople`).",
+    subgroup: "Briefs",
+    when: "When a live voice conversation opens (`createLiveVoiceManager`, `host/http/live-voice-conversation.ts`).",
+  },
   "main-session": {
     frame: "brief",
     subgroup: "Briefs",
