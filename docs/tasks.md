@@ -272,7 +272,8 @@ permission. Each tool's description says what it is for, within 600 characters (
   in his own sessions). Either paired owner app (`phone` or `macApp`, `isOwnersApp`) can use `act_in_chat`
   (his chat acts, `actInChatByHisWord`, `host/messaging/chat-acts.ts`: unreact, unsend, read, typing), `reconnect_messaging_network`
   (signing in to a network that needs it via `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`, its bridge added first
-  where it isn't yet; never takes app keys, never swaps a working login), `mint_pairing_code` (`mintPairingCode`,
+  where it isn't yet; never takes app keys, never swaps a working login), `remove_messaging_network`
+  (removing a bridged network's bridge files with `confirmed: true` via `removeMessagingNetworkFromApp`, keeping archived messages), `mint_pairing_code` (`mintPairingCode`,
   `host/connector/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
   `sleep_host` (`sleepHostNow`, `host/platform/never-sleep.ts`: with his "Are you sure?", never sleep lifted and his computer put to
   sleep; his yes of 21 Dec 2026), `change_ai_account` (`host/http/tools/ai-account-tools.ts`: with his "Are you sure?", one

@@ -502,6 +502,8 @@ export const Settings = z
          * follows it before it takes any recording. Absent: he never chose, and everything is kept.
          */
         recordingChoice: RecordingChoice.optional(),
+        /** Owner consented to downloading local speech models from Hugging Face and GitHub on this Mac (`voice.speechModelsConsent`). */
+        speechModelsConsent: z.boolean().optional(),
         pressInstruction: z.string().trim().min(1).max(8000).optional(),
         speakers: z.boolean().optional(),
         /**
