@@ -30,7 +30,8 @@ import XCTest
         let key = app.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier == ''")).firstMatch
         land("settings", in: words, by: key, is: before + " " + pastThePage)
         poll("the end of the words, above Save") {
-            words.frame.maxY <= self.app.buttons[AID.wordsSave].frame.minY && words.frame.minY < 0
+            key.frame.maxY <= self.app.buttons[AID.wordsSave].frame.minY
+                && self.app.staticTexts["Life follows this"].frame.minY < 0
         }
     }
 
