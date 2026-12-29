@@ -598,7 +598,7 @@ internal fun PageAgentsMenu(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 if (compact) RunningAgentsRow(work, work.running.size.toString(), ringLimit = 1)
-                else RunningAgentsRow(work, label)
+                else RunningAgentsRow(work, label, ringLimit = 2)
             }
         }
         if (state.isOpen(page)) {

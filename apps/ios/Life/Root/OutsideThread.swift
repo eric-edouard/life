@@ -622,9 +622,15 @@ struct PageAgentsPill: View {
             Button {
                 isOpen = true
             } label: {
-                RunningAgentsRow(
-                    work: work, label: compact ? String(work.running.count) : label, ringLimit: compact ? 1 : 3
-                )
+                ViewThatFits(in: .horizontal) {
+                    if !compact {
+                        RunningAgentsRow(work: work, label: label)
+                        RunningAgentsRow(work: work, label: label, ringLimit: 1)
+                    }
+                    RunningAgentsRow(
+                        work: work, label: !compact && work.running.count == 1 ? label : String(work.running.count),
+                        ringLimit: 1)
+                }
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(maxWidth: compact ? Metrics.tapTarget - 2 * Metrics.Spacing.s : 88)
                 .clipped()

@@ -76,6 +76,10 @@ import XCTest
         pageAgents.tap()
         appears(step, "the same agents list over Settings")
         shot("settings-agents")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        poll("a tap outside dismisses the agents") { !self.step.exists }
+        pageAgents.tap()
+        appears(step, "the list opens again")
         step.tap()
         poll("the list closes on the way to the matter") { !self.step.exists }
         appears(pageAgents, "running agents on the matter")
