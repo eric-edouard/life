@@ -152,6 +152,10 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
   - Found on the first live day (29 Dec): asked to pass work to a coordinating thread in his own T3, the main session messaged it directly and said the report would land in T3. Nothing came back to Life, so he followed the work there himself, and Life's own picture went stale. Before v45's official run: check whether a worker can own such a handoff, follow that thread and bring its result here; if so say it in the brief, with a case; if not, name what is missing.
   - Added 29 Dec, on his words: "we should not hard code oh this is something that requires a chief of staff and then multiple sessions and oh this is just something that requires one session". Two lines in v45: one agent answers for each outcome and decides how to organise the work; something to look after gets a goal that lasts. No project type, session count or role in the brief or in code. Why the second line: a Matter's end closes its worker's assignment and clears its waits (`endAgentsOnOverMatters`), so a daily round put on an invoice's Matter dies with the invoice. The worker brief needs nothing: it already says "Advance the assigned outcome your own way". Four cases, not yet run (quota): the agent already there, one big goal, two unrelated outcomes, a lasting goal. Work in his own T3 threads falls under the first line once the check above says a worker can follow it.
 - [x] Hold while it answers · B03 (#6445)
+- [ ] `ask-pages` v13, on the same quota, with its two live cases (`--stage ask-pages`), `versions.json`, the prompts doc and the
+  tests that name v12. Its "visual" part says what #6513 made true: Life's shell stacks whatever the drawing's rules say; run
+  `life visual <file>` first and look at both pictures; keep the CSS under one class of its own; stack or switch comparisons
+  when narrow; real screenshots as `data:` images when safe. Guidance, never a ban on a layout. · B02
 - [ ] Read after a week · L01
 
 ## Review of 29 Dec
