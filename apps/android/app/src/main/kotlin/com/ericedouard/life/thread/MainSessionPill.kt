@@ -8,6 +8,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.settings.SettingsView
@@ -291,6 +293,24 @@ internal fun MainSessionDetails(
     modifier: Modifier = Modifier,
 ) {
     val brand = Brand.current
+    PillDetailsPanel(isExpanded, modifier) {
+        BasicText(presentation.detailsHeader, style = small(brand.ink))
+        PillMeterRow("Context: ${presentation.contextText}", fraction = presentation.context?.fraction)
+        BasicText("Cache: ${presentation.cacheText}", style = small(brand.muted))
+        presentation.pendingSwitchText?.let { BasicText(it, style = small(brand.ai)) }
+        if (onChangeModel != null) {
+            PillActionRow("Change model", onChangeModel)
+        }
+        if (!pluginChatName.isNullOrBlank() && onOpenPluginChat != null) {
+            PillActionRow(pluginChatName, onOpenPluginChat)
+        }
+    }
+}
+
+/** What a top pill opens to, under the bar (used by `MainSessionDetails` and the side chat's budget). */
+@Composable
+internal fun PillDetailsPanel(isExpanded: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val brand = Brand.current
     val panelColor = if (isSystemInDarkTheme()) brand.wash.compositeOver(brand.card) else brand.page
     AnimatedVisibility(visible = isExpanded, modifier = modifier) {
         Surface(
@@ -307,29 +327,36 @@ internal fun MainSessionDetails(
                     .fillMaxWidth()
                     .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                BasicText(presentation.detailsHeader, style = small(brand.ink))
-                BasicText("Context: ${presentation.contextText}", style = small(brand.muted))
-                presentation.context?.fraction?.let { fraction ->
-                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(brand.tint)) {
-                        Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(brand.ai))
-                    }
-                }
-                BasicText("Cache: ${presentation.cacheText}", style = small(brand.muted))
-                presentation.pendingSwitchText?.let { BasicText(it, style = small(brand.ai)) }
-                if (onChangeModel != null) {
-                    PillActionRow("Change model", onChangeModel)
-                }
-                if (!pluginChatName.isNullOrBlank() && onOpenPluginChat != null) {
-                    PillActionRow(pluginChatName, onOpenPluginChat)
-                }
+                content = content,
+            )
+        }
+    }
+}
+
+/** One line over its bar: `value` stands at the right and is read with its label as one. No `fraction`, no bar. */
+@Composable
+internal fun PillMeterRow(label: String, value: String? = null, fraction: Float?) {
+    val brand = Brand.current
+    Column(
+        if (value == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = "$label, $value" },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText(label, style = small(brand.muted))
+            if (value != null) {
+                BasicText(value, Modifier.weight(1f), style = small(brand.ink).copy(textAlign = TextAlign.End))
+            }
+        }
+        if (fraction != null) {
+            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(brand.tint)) {
+                Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(brand.ai))
             }
         }
     }
 }
 
 @Composable
-private fun PillActionRow(label: String, onClick: () -> Unit) {
+internal fun PillActionRow(label: String, onClick: () -> Unit) {
     val brand = Brand.current
     Box(
         Modifier

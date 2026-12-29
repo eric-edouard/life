@@ -61,5 +61,9 @@
     "verb": "Checking",
     "what": "your list"
   },
+  "budget": {
+    "fraction": 0.75,
+    "text": "$7.50 left"
+  },
   "unavailable": null
 }
