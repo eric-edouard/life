@@ -10,6 +10,7 @@ import {
   feedEntryOf,
   feedStep,
   feedStepOf,
+  isStarved,
   promotedVersionOf,
   SIGNING_TITLE,
 } from "./mac-feed";
@@ -24,6 +25,7 @@ const facts = (over: Partial<FeedFacts> = {}): FeedFacts => ({
   offered: "1.6.0",
   published: "1.6.0",
   runs: [],
+  starved: [],
   tried: { askedAt: 0, failedAt: 0, failures: 0 },
   version: "1.6.1",
   ...over,
@@ -35,8 +37,9 @@ const tried = (over: Partial<FeedFacts["tried"]>) => ({
   ...over,
 });
 const signing = (over: Partial<SigningRun> = {}): SigningRun => ({
+  attempt: 1,
   conclusion: "success",
-  createdAt: new Date(NOW - HOUR).toISOString(),
+  startedAt: new Date(NOW - HOUR).toISOString(),
   databaseId: 7,
   displayTitle: SIGNING_TITLE,
   headSha: COMMIT,
@@ -90,7 +93,7 @@ describe("mac-feed", () => {
     for (const other of [
       signing({ headSha: "b".repeat(40) }),
       signing({ displayTitle: "Rehearse macOS and Windows packages" }),
-      signing({ createdAt: new Date(NOW - 24 * HOUR).toISOString() }),
+      signing({ startedAt: new Date(NOW - 24 * HOUR).toISOString() }),
     ]) {
       expect(feedStepOf(facts({ runs: [other] }))).toEqual({ do: "ask" });
     }
@@ -107,7 +110,7 @@ describe("mac-feed", () => {
     const gaveUp = tried({ failedAt: NOW - 7 * HOUR, failures: 3 });
     const old = [1, 2, 3].map((id) => ({
       ...failed(id),
-      createdAt: new Date(NOW - 8 * HOUR).toISOString(),
+      startedAt: new Date(NOW - 8 * HOUR).toISOString(),
     }));
     expect(feedStepOf(facts({ runs: old, tried: gaveUp }))).toEqual({
       do: "ask",
@@ -115,6 +118,53 @@ describe("mac-feed", () => {
     expect(
       feedStepOf(facts({ runs: [failed(4), ...old], tried: gaveUp }))
     ).toEqual({ do: "ask" });
+  });
+
+  it("mac-feed-no-mac-is-no-failure: a build GitHub had no Mac for runs again and never counts", () => {
+    // regression case: mac-feed-no-mac-is-no-failure
+    const job = (conclusion: string, steps: number) => ({
+      conclusion,
+      steps: Array.from({ length: steps }, () => ({})),
+    });
+    const answer = (...jobs: ReturnType<typeof job>[]) =>
+      JSON.stringify({ jobs });
+    expect(
+      isStarved(
+        answer(job("success", 9), job("skipped", 0), job("cancelled", 0))
+      )
+    ).toBe(true);
+    for (const real of [
+      answer(job("success", 9), job("failure", 7)),
+      answer(job("cancelled", 0), job("failure", 7)),
+      answer(job("cancelled", 12)),
+      answer(job("success", 9)),
+    ]) {
+      expect(isStarved(real)).toBe(false);
+    }
+    const runs = [failed(3), failed(2), failed(1)];
+    expect(feedStepOf(facts({ runs, starved: [3] }))).toEqual({
+      do: "rerun",
+      run: 3,
+    });
+    // One left behind counts for nothing either: two real failures are two.
+    expect(feedStepOf(facts({ runs, starved: [1] }))).toEqual({ do: "ask" });
+    expect(feedStepOf(facts({ runs }))).toEqual({ do: "give-up" });
+    // GitHub reruns one run 50 times at most: then a new one.
+    const worn = { ...failed(3), attempt: 50 };
+    expect(feedStepOf(facts({ runs: [worn], starved: [3] }))).toEqual({
+      do: "ask",
+    });
+    // Already running again, or built since: nothing more to ask.
+    expect(
+      feedStepOf(
+        facts({ runs: [signing({ conclusion: "", status: "queued" })] })
+      )
+    ).toEqual({ do: "wait" });
+    expect(
+      feedStepOf(facts({ installed: "1.6.1", runs, starved: [3] }))
+    ).toEqual({
+      do: "nothing",
+    });
   });
 
   it("changes where the archive comes from and never its signature", () => {
@@ -202,7 +252,9 @@ const madeUpFeed = async (root: string, faults: Faults) => {
   const state = {
     clock: NOW,
     installed: "1.6.0",
+    jobs: "",
     published: appcastOf("1.6.0", "old"),
+    runs: [signing()],
   };
   await Bun.write(join(dir, "appcast.xml"), appcastOf("1.6.0", "old"));
   await Bun.write(join(dir, "Life-1.6.0.zip"), "offered before");
@@ -226,7 +278,13 @@ const madeUpFeed = async (root: string, faults: Faults) => {
       return "v1.6.1\n";
     }
     if (line.startsWith("gh run list")) {
-      return JSON.stringify([signing()]);
+      return JSON.stringify(state.runs);
+    }
+    if (line.startsWith("gh run view 7 ")) {
+      return state.jobs;
+    }
+    if (line.startsWith("gh run view")) {
+      return JSON.stringify({ jobs: [{ conclusion: "failure", steps: [{}] }] });
     }
     if (line.startsWith("git log")) {
       return "Faster search (#12)\n";
@@ -329,6 +387,33 @@ describe("mac-feed from a build to an offer", () => {
         "appcast-1.8.0.xml",
         "appcast.xml",
       ]);
+    });
+  });
+
+  it("reruns the build GitHub had no Mac for, and offers it once built", async () => {
+    await withScratchDir("mac-feed-test-", async (root) => {
+      const { asked, feed, files, state } = await madeUpFeed(root, {});
+      const old = (id: number) => ({
+        ...failed(id),
+        startedAt: new Date(NOW - 5 * HOUR).toISOString(),
+      });
+      state.jobs = JSON.stringify({
+        jobs: [
+          { conclusion: "success", steps: [{}] },
+          { conclusion: "cancelled", steps: [] },
+        ],
+      });
+      // However long GitHub has none, and after real failures too: the same run again, and no failure counted.
+      for (const hours of [0, 22, 24, 48]) {
+        state.clock = NOW + hours * HOUR;
+        state.runs = hours === 0 ? [failed(7)] : [failed(7), old(6), old(5)];
+        expect((await feedStep(feed, COMMIT)).failures).toBeUndefined();
+        expect(asked.at(-1)).toBe("gh run rerun 7 --failed");
+        expect(await files()).not.toContain("tried.json");
+      }
+      state.clock = NOW;
+      state.runs = [signing()];
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.6.1" });
     });
   });
 
