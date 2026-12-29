@@ -122,6 +122,14 @@ private func failed(_ send: String) throws -> ActionFailure? {
     #expect(try line("settled", #""answer":{"options":["no"]},\#(options)"#) == "Discarded")
     #expect(try line("settled", #""answer":{"options":["yes"]},\#(options)"#) == "Answered")
     #expect(try line("settled", "") == "Done")
+    // He said he paid, and Life saw it: his answer stands, and it is done.
+    let cards = try JSONSerialization.jsonObject(with: Data(wireText("life/ask_request_parts.json").utf8))
+    var paid = try #require((cards as? [[String: Any]])?.first)
+    paid["answer"] = ["options": ["yes"]]
+    paid["doneSeen"] = ["state": "seen"]
+    let item = try JSONSerialization.data(
+        withJSONObject: ["ref": "a", "state": "settled", "isOpen": false, "requestForOwner": paid] as [String: Any])
+    #expect(try decoded(RequestThreadItem.self, String(decoding: item, as: UTF8.self)).replyLine == "Done")
 }
 
 @Test func hisNewestChangeToADraftComesFirst() throws {

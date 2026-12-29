@@ -89,6 +89,13 @@ class AnswerWordsTest {
         assertEquals("Discarded", line("settled", """"answer":{"options":["no"]},$options"""))
         assertEquals("Answered", line("settled", """"answer":{"options":["yes"]},$options"""))
         assertEquals("Done", line("settled", ""))
+        // He said he paid, and Life saw it: his answer stands, and it is done.
+        val card = askParts.first().copy(doneSeen = RequestForOwner.DoneSeen(RequestForOwner.DoneSeen.State.SEEN))
+        val paid = RequestThreadItem(
+            "a", state = RequestThreadItem.State.SETTLED, isOpen = false, asked = card,
+            closed = RequestThreadItem.Closed(answer = RequestThreadItem.Closed.Answer(options = listOf("yes"))),
+        )
+        assertEquals("Done", paid.replyLine)
     }
 
     @Test fun hisNewestChangeToADraftComesFirst() {

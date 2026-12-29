@@ -73,7 +73,13 @@ test("a reply names what it was about, by what it is and how it stands now", () 
     )?.line;
   expect(answered(["discard"])).toBe("Discarded");
   expect(answered(["no-reply"])).toBe("Answered");
-  expect(about(card({ state: "seen" }))?.line).toBe("Done");
+  const doneSeen = { state: "seen" };
+  expect(about(card({ doneSeen, state: "seen" }))?.line).toBe("Done");
+  // He said he paid, and Life saw it: his answer stands, and it is done.
+  expect(
+    about(card({ answer: { options: ["paid"] }, doneSeen, state: "answered" }))
+      ?.line
+  ).toBe("Done");
   expect(
     about(
       card({

@@ -84,7 +84,8 @@ const lineOf = (
   if (d?.state === "withdrawn" || d?.state === "lapsed") {
     return "No longer needed";
   }
-  if (d?.state === "seen") {
+  // Life saw it done, whether or not he had said so.
+  if (d?.doneSeen?.state === "seen") {
     return "Done";
   }
   if (d?.answer) {
