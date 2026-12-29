@@ -7,7 +7,9 @@ import { clock, DAY } from "@life/server/src/core/clock";
 
 import { deleteOldSymbols } from "./dsyms";
 
-it("dsyms-kept-one-day: a build archived over 24 hours ago goes, a newer or undated one stays", async () => {
+const uuid = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
+
+it("dsyms-kept-one-day: a build archived over 24 hours ago goes, a newer, undated or foreign one stays", async () => {
   const store = mkdtempSync(join(tmpdir(), "dsyms-"));
   const add = async (name: string, build: object, age = 0) =>
     await Promise.all([
@@ -21,15 +23,15 @@ it("dsyms-kept-one-day: a build archived over 24 hours ago goes, a newer or unda
       ),
     ]);
   try {
-    await add("OLD", {}, DAY + 60_000);
-    await add("NEW", {}, DAY - 60_000);
-    await add("UNDATED", { archivedAt: undefined });
-    await Bun.write(`${store}/NOTES/x`, "x");
+    await add(uuid(1), {}, DAY + 60_000);
+    await add(uuid(2), {}, DAY - 60_000);
+    await add(uuid(3), { archivedAt: undefined });
+    await add("NOTES", {}, DAY + 60_000);
     await deleteOldSymbols(store);
     expect(readdirSync(store).toSorted()).toStrictEqual([
-      "NEW",
+      uuid(2),
+      uuid(3),
       "NOTES",
-      "UNDATED",
     ]);
   } finally {
     rmSync(store, { force: true, recursive: true });

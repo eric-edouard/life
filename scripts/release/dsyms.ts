@@ -16,6 +16,7 @@ import { z } from "zod";
 
 const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;
 const KEPT_BUILD = z.object({ archivedAt: z.string().default("") });
+const BUILD_FILE = /^[0-9A-F-]{36}\/build\.json$/;
 const UUID_LINE = /^UUID: ([0-9A-F-]{36}) \((\w+)\) (.+)$/gm;
 
 interface Dwarf {
@@ -60,9 +61,11 @@ export const verifyAppSymbols = async (
   }
 };
 
-/** Deletes the binaries archived over a day ago. Anything without its own dated build.json stays. */
+/** Deletes the binaries archived over a day ago. Anything not named by a UUID, or undated, stays. */
 export async function deleteOldSymbols(store = STORE) {
-  const builds = [...new Glob("*/build.json").scanSync(store)];
+  const builds = [...new Glob("*/build.json").scanSync(store)].filter((file) =>
+    BUILD_FILE.test(file)
+  );
   await Promise.all(
     builds.map(async (file) => {
       const { archivedAt } = KEPT_BUILD.parse(
@@ -92,11 +95,12 @@ export async function archive(dir: string, pattern: string, commit: string) {
     [...found].map(async ([uuid, { bundle }]) => {
       const into = `${STORE}/${uuid}`;
       await mkdir(into, { recursive: true });
-      await cp(bundle, `${into}/${basename(bundle)}`, { recursive: true });
+      // Dated first: another build's cleanup must not take a framework both share while it is copied here.
       await Bun.write(
         `${into}/build.json`,
         `${JSON.stringify(build, null, 2)}\n`
       );
+      await cp(bundle, `${into}/${basename(bundle)}`, { recursive: true });
     })
   );
   // Housekeeping never fails a release.
