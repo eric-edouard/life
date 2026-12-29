@@ -476,7 +476,7 @@ struct SatelliteHelperView: View {
     private func allowScreen() async {
         busy = "Opening…"
         defer { busy = nil }
-        await SetupHost.askForScreenAgain()
+        await SetupHost.allowScreenOnSecondMac()
         await refreshStatus()
     }
 
