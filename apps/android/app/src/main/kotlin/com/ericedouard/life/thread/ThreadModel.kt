@@ -995,8 +995,11 @@ class ThreadModel(
 
     /** Lets go of an ask that waits for Life, which never got it. */
     fun drop(row: String) {
-        if (row in flying || asks.none { it.id == row && it.phase == Phase.Waiting }) return
-        endStopped(row)
+        if (row in flying || asks.none { it.id == row && it.phase == Phase.Waiting && !it.mayHaveGone }) return
+        streams.remove(row)
+        pausing -= row
+        change { it.copy(asks = it.asks.filterNot { ask -> ask.id == row }) }
+        save()
     }
 
     /** The ask in `row` is over by his Stop, on this phone's word: it never left, or Life took the Stop and has no answer. */

@@ -130,6 +130,7 @@ class HeyLifeLiveCoordinator(
             requestEnd.reset()
             closedThroughMs = null
             continuationStartMs = null
+            stopping = null
             activeAskId = ask.id
             onAskHeard(ask.id)
             _isStopping.value = false
@@ -358,6 +359,7 @@ class HeyLifeLiveCoordinator(
         requestEnd.reset()
         cueRouter.clear()
         activeAskId = null
+        stopping = null
         closedThroughMs = null
         continuationStartMs = null
         _isStopping.value = false

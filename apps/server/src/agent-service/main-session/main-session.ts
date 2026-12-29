@@ -122,6 +122,7 @@ import { storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
   askEntryOf,
+  questionWrittenAt,
   cancelWakeEntry,
   dropWakeRest,
   endEntryWith,
@@ -1128,11 +1129,23 @@ export async function stopMainSession(
   stoppedAt = clock().toISOString()
 ): Promise<typeof ALREADY_ENDED | undefined> {
   const { db } = agentService;
+  if (isQuestionAskKey(key)) {
+    const written = questionWrittenAt(db, key);
+    if (written !== null && Date.parse(written) > Date.parse(stoppedAt)) {
+      return ALREADY_ENDED;
+    }
+  }
   const h = asksOf.get(db)?.get(key);
   if (!h || h.phase === "settled") {
     const e = askEntryOf(db, key);
     if (!e) {
-      spendAskKey(db, key, stoppedAt);
+      const previous = askKeySpentAt(db, key);
+      if (
+        previous === undefined ||
+        Date.parse(previous) < Date.parse(stoppedAt)
+      ) {
+        spendAskKey(db, key, stoppedAt);
+      }
       return undefined;
     }
     if (e.deleted_at !== null || e.answered_at !== null) {

@@ -1,3 +1,5 @@
+import { readCursor } from "../../agent-service-reads/agent-service-read";
+import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import {
   OWNER_DAY_CURSOR,
   ownerDayAt,
@@ -47,6 +49,12 @@ import {
 // and unclaim (`agent-turns/run-agent-turn.ts`) and by a steer (`main-session.ts`), in their own transactions; his
 // deletions have their own writer (`thread-deletions.ts`).
 
+const questionTimeOf = (key: string) => `question_written_at:${key}`;
+
+/** The phone's clock, even after a restart. Arrival time cannot order taps from two phones. */
+export const questionWrittenAt = (db: AgentService["db"], key: string) =>
+  readCursor(db, questionTimeOf(key));
+
 /** His ask as a new thread entry, with its files in his order: its id. A tap's ask keeps its wake and when he tapped. */
 export const openEntry = (
   db: AgentService["db"],
@@ -78,6 +86,13 @@ export const openEntry = (
       }),
       words: ask.words ?? "",
     });
+    if (
+      ask.key !== undefined &&
+      ask.wroteAt !== undefined &&
+      isQuestionAskKey(ask.key)
+    ) {
+      saveCursor(db, questionTimeOf(ask.key), ask.wroteAt);
+    }
     const day = ownerDayAt(db, now);
     if (day !== undefined) {
       saveCursor(db, OWNER_DAY_CURSOR, JSON.stringify(day));

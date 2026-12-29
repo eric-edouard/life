@@ -283,7 +283,7 @@ struct ThreadView: View, Equatable {
                         isStopping: isAcceptedVoice && thread.isStopping(entry.id),
                         stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
                             ? { Task { await thread.stop(entry.id) } } : nil,
-                        dropWaiting: { thread.drop(waiting: entry.id) }
+                        dropWaiting: { withAnimation(Motion.standard) { thread.drop(waiting: entry.id) } }
                     ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                     .modifier(SentBubbleArrival(isNew: isNew))
                     if isLastOwnerBubble {
