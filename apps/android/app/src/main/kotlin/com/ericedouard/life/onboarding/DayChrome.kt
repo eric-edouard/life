@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
@@ -36,6 +37,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -50,6 +54,7 @@ import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.canInviteReporting
 import com.ericedouard.life.settings.setReporting
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.headline
@@ -371,11 +376,16 @@ private fun CommunityInvitation(api: () -> LifeAPI?, pairing: String?, finish: (
                 SwitchRow("Share feature usage", "Which features you use, and how setup and sync go", usage, !saving, isInset = false) { usage = it }
                 SwitchRow("Share error reports", "What kind of crash or error happened", errors, !saving, isInset = false) { errors = it }
                 BasicText("Reports go to Life’s developer through PostHog EU, which sees your IP address. They never include your words, messages or recordings.", style = small(brand.muted))
-                BasicText(
-                    if (expanded) "What’s in a report  ⌃" else "What’s in a report  ⌄",
-                    Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 12.dp),
-                    style = small(brand.ai),
-                )
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                        .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                        .clickable(role = Role.Button) { expanded = !expanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BasicText("What’s in a report", style = small(brand.ai))
+                    BasicText(if (expanded) "⌃" else "⌄", Modifier.clearAndSetSemantics {}, style = small(brand.ai))
+                }
                 if (expanded) {
                     BasicText("Feature usage, like “Asked a question”. Counts and time spent. How setup, pairing, voice training, sync and updates went. Network, permission and settings changes, and the pendant’s version. Once a day, the computer’s type, memory size and system, and whether a phone, pendant, backup, agents and voice are on.", style = small(brand.muted))
                     BasicText("Error reports, like “An update failed”. The kind of failure, any error number, which part of Life and how often. For AI, which provider and whether it was a limit, sign-in or update.", style = small(brand.muted))

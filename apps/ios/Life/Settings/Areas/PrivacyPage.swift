@@ -97,6 +97,7 @@ struct PrivacyPage: View {
 private struct RecentAIActivity: View {
     let activity: AIAccountsOverview.Activity?
     let retry: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
     @State private var expanded = false
     @State private var all = false
 
@@ -163,7 +164,7 @@ private struct RecentAIActivity: View {
                     ProductTile(product: .openRouter, name: "OpenRouter", size: Metrics.Settings.rowTile, isRound: true)
                 }
                 SettingsFactRow(title: known ? "OpenRouter" : "Unknown recipient", detail: event.materials) {
-                    VStack(alignment: .trailing) {
+                    VStack(alignment: size.isAccessibilitySize ? .leading : .trailing) {
                         Text(outcome).foregroundStyle(event.outcome == "blocked" ? Palette.flag : Palette.fg)
                         Text(event.at, style: .time).foregroundStyle(Palette.muted)
                     }.font(.line)
