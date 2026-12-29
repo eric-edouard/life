@@ -72,7 +72,7 @@ export async function keepVoiceExchange(
     signal: AbortSignal.timeout(5000),
   });
   if (!res.ok) {
-    throw new Error(`the agent service refused: ${res.status}`);
+    throw notDone(`the agent service refused: ${res.status}`);
   }
 }
 
