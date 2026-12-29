@@ -319,7 +319,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   bubble. Words sent from the page of a request, a matter or a person go to the thread, their bubble headed by what they
   are about (its title and state), which opens that page. One he deleted or hid is not named. What Life had said when a
   follow-up came stays above it, and what it says next comes under it, including on reload; the one activity line is under
-  his newest message still open. Longer work can
+  his newest message still open. New words fade in from left to right, and that line comes in after them the same way. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
 - When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while

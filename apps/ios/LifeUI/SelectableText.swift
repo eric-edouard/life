@@ -39,10 +39,37 @@ extension View {
 
 private let textWidthEpsilon: CGFloat = 0.001
 
-private final class WidthSyncedTextView: UITextView {
+/// The view Life's words are drawn in.
+final class WidthSyncedTextView: UITextView {
+    /// Words added to these fade in (`NewWordsMask`).
+    var revealsNewWords = false
+    private var newWords = NewWordsMask()
+    private var unmasking: Task<Void, Never>?
+
+    /// The one way it takes words.
+    func take(_ words: NSAttributedString) {
+        if revealsNewWords {
+            newWords.grew(from: textStorage.length, to: words.length, at: CACurrentMediaTime())
+        }
+        attributedText = words
+    }
+
     override func layoutSubviews() {
         if bounds.width > 0 { wrap(at: bounds.width) }
         super.layoutSubviews()
+        if newWords.ends != nil { maskNewWords() }
+    }
+
+    /// In the same pass as the words' own layout, so none shows before its turn.
+    private func maskNewWords() {
+        let now = CACurrentMediaTime()
+        layer.mask = newWords.layer(for: self, at: now)
+        unmasking?.cancel()
+        guard let ends = newWords.ends else { return }
+        unmasking = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(ends - now)) } catch { return }
+            self?.maskNewWords()
+        }
     }
 }
 
@@ -61,11 +88,14 @@ extension UITextView {
 /// Copy. The one way Life's prose is drawn (`MarkdownView`), so every screen's words select alike.
 struct SelectableText: UIViewRepresentable {
     let text: NSAttributedString
+    /// An answer being written: the words added to it fade in from left to right.
+    var revealsNewWords = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @Environment(\.selectionMenu) private var selectionMenu
 
     /// Creates the TextKit 2 `UITextView` shared by `makeUIView` and height tests.
-    internal static func makeTextView() -> UITextView {
+    internal static func makeTextView() -> WidthSyncedTextView {
         let view = WidthSyncedTextView(usingTextLayoutManager: true)
         view.isEditable = false
         view.isSelectable = true
@@ -86,13 +116,14 @@ struct SelectableText: UIViewRepresentable {
         return view
     }
 
-    func makeUIView(context: Context) -> UITextView {
+    func makeUIView(context: Context) -> WidthSyncedTextView {
         let view = Self.makeTextView()
         view.delegate = context.coordinator
         return view
     }
 
-    func updateUIView(_ view: UITextView, context: Context) {
+    func updateUIView(_ view: WidthSyncedTextView, context: Context) {
+        view.revealsNewWords = revealsNewWords && !reduceMotion
         context.coordinator.openURL = openURL
         context.coordinator.selectionMenu = selectionMenu
         // Compare against the last string we handed UIKit, not `view.attributedText`: reading it copies
@@ -100,7 +131,7 @@ struct SelectableText: UIViewRepresentable {
         if let assigned = context.coordinator.assigned, assigned === text || assigned.isEqual(to: text) {
             return
         }
-        view.attributedText = text
+        view.take(text)
         context.coordinator.assigned = text
     }
 
@@ -135,7 +166,7 @@ struct SelectableText: UIViewRepresentable {
     internal static func measureHeight(
         of text: NSAttributedString,
         width: CGFloat,
-        in view: UITextView,
+        in view: WidthSyncedTextView,
         assigned: inout NSAttributedString?
     ) -> CGFloat {
         guard text.length > 0, width > 0, width.isFinite else { return 0 }
@@ -145,7 +176,7 @@ struct SelectableText: UIViewRepresentable {
             return hit
         }
         if !(assigned === text || assigned?.isEqual(to: text) == true) {
-            view.attributedText = text
+            view.take(text)
             assigned = text
         }
         let rawHeight: CGFloat
@@ -161,7 +192,7 @@ struct SelectableText: UIViewRepresentable {
         return height
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WidthSyncedTextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0, width.isFinite else { return nil }
         if let last = context.coordinator.measured, abs(last.width - width) <= textWidthEpsilon,
             last.text === text || last.text.isEqual(to: text)

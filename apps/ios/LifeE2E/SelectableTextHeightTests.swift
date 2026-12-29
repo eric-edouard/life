@@ -442,4 +442,42 @@ import XCTest
             XCTAssertLessThanOrEqual(measured, expected + 1)
         }
     }
+
+    /// New words of a live answer fade in under a mask alone: the same heights, and no layout or measure more than
+    /// without the fade.
+    internal func testNewWordsFadeInWithoutAnotherLayout() async throws {
+        let words = Self.longMultiParagraph[3].split(separator: " ").map(String.init)
+        func write(revealing: Bool) -> (heights: [CGFloat], layouts: Int, view: WidthSyncedTextView) {
+            let view = SelectableText.makeTextView()
+            view.revealsNewWords = revealing
+            var (assigned, heights): (NSAttributedString?, [CGFloat]) = (nil, [])
+            var layouts = 0
+            for count in stride(from: 4, through: words.count, by: 4) {
+                let text = makeAttributed(
+                    paragraphs: [words.prefix(count).joined(separator: " ")], fontSize: 17, lineSpacing: 9,
+                    paragraphGap: 0)
+                let height = SelectableText.measureHeight(of: text, width: 340, in: view, assigned: &assigned)
+                heights.append(height)
+                view.frame = CGRect(x: 0, y: 0, width: 340, height: height)
+                view.layoutIfNeeded()
+                layouts += view.layer.needsLayout() ? 1 : 0
+            }
+            return (heights, layouts, view)
+        }
+        let (still, fading) = (write(revealing: false), write(revealing: true))
+        XCTAssertEqual(still.heights, fading.heights)
+        XCTAssertEqual(still.layouts, 0)
+        XCTAssertEqual(fading.layouts, 0, "the mask asks for no layout")
+        XCTAssertNil(still.view.layer.mask)
+        XCTAssertNotNil(fading.view.layer.mask)
+        try await Task.sleep(for: .seconds(HeardWords.revealDuration + 0.3))
+        XCTAssertNil(fading.view.layer.mask, "nothing stays over words that are in")
+
+        // An answer that comes whole, or that he comes back to, stands at once.
+        let whole = SelectableText.makeTextView()
+        (whole.revealsNewWords, whole.frame) = (true, CGRect(x: 0, y: 0, width: 340, height: 900))
+        whole.take(makeAttributed(paragraphs: Self.longMultiParagraph, fontSize: 17, lineSpacing: 9, paragraphGap: 9))
+        whole.layoutIfNeeded()
+        XCTAssertNil(whole.layer.mask)
+    }
 }
