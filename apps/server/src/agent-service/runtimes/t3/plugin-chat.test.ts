@@ -322,7 +322,12 @@ for (const access of [false, true])
           const connection = spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(
             client
           );
-          const model = { id: "example-large", name: "Example Large" };
+          const model = {
+            id: "example-large",
+            name: "Example Large",
+            family: "example-large",
+            takesPictures: false,
+          };
           const plugin = {
             id: "side-chat",
             name: "Side chat",
@@ -695,7 +700,12 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
       },
       async run(client, server, work, base, host) {
         const proof = purge.isT3ThreadPurged;
-        const model = { id: "example-large", name: "Example Large" };
+        const model = {
+          id: "example-large",
+          name: "Example Large",
+          family: "example-large",
+          takesPictures: false,
+        };
         const plugin = {
           id: "side-chat",
           name: "Side chat",
@@ -960,7 +970,12 @@ test.if(process.env.LIFE_PLUGIN_CHAT_CHILD !== undefined)(
       { bootstrapSecret: cfg.bootstrapSecret, url: cfg.t3Url },
       REAL_T3_CLIENT_DEPS
     );
-    const model = { id: "example-large", name: "Example Large" };
+    const model = {
+      id: "example-large",
+      name: "Example Large",
+      family: "example-large",
+      takesPictures: false,
+    };
     const plugin = {
       id: "side-chat",
       name: "Side chat",
@@ -1073,7 +1088,12 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
     const dbPath = join(dir, "mid-reply.sqlite");
     openAgentServiceStore(dbPath).close();
     const installId = randomUUID();
-    const model = { id: "example-large", name: "Example Large" };
+    const model = {
+      id: "example-large",
+      name: "Example Large",
+      family: "example-large",
+      takesPictures: false,
+    };
     let savedHost = "";
     let savedWork = "";
     const enc = new TextEncoder();
@@ -1321,6 +1341,279 @@ test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
       expect(records.readChat()).toBeUndefined();
     } finally {
       mock.restore();
+      h.cleanup();
+    }
+  },
+  150000
+);
+
+// Valid 1x1 transparent PNG.
+const REAL_PNG = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+    "base64"
+  )
+);
+
+test.skipIf(T3_HOOKS_BUILT === undefined || T3_HOOKS_PI === null)(
+  "sends a picture and a text file to the host, serves the file, and deletes every thread file and sidecar while keeping another thread's file",
+  async () => {
+    const { agentService: s, dir } = setup();
+    setSystemTime();
+    const own = spyOn(connector, "isReadingThisLife").mockReturnValue(true);
+    const door = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: agentToolRequestHandler(s),
+    });
+    const url = door.url.origin;
+    const h = createT3ToolHooksHarness({
+      pluginKeyOnly: false,
+      async reply(_path: string, body: string) {
+        if (body.includes("holdreply")) await Bun.sleep(2000);
+        const chunk = (delta: object, finishReason: string | null) =>
+          JSON.stringify({
+            id: "test",
+            object: "chat.completion.chunk",
+            model: "example-large",
+            created: 123,
+            choices: [{ index: 0, delta, finish_reason: finishReason }],
+          });
+        return new Response(
+          [
+            chunk({ role: "assistant", content: "madeupanswerword" }, null),
+            chunk({}, "stop"),
+            "[DONE]",
+          ]
+            .map((x) => `data: ${x}\n\n`)
+            .join(""),
+          { headers: { "Content-Type": "text/event-stream" } }
+        );
+      },
+      doors: toolDoorsOf(url),
+      afterRestart() {
+        return Promise.resolve();
+      },
+      async run(client, server, work, base, host) {
+        const origPurge = purge.isT3ThreadPurged;
+        const origFiles = purge.purgeT3ThreadFiles;
+        const origPending = purge.purgeT3PendingUploads;
+        spyOn(purge, "isT3ThreadPurged").mockImplementation((id, accepted) =>
+          origPurge(id, accepted, base)
+        );
+        spyOn(purge, "purgeT3ThreadFiles").mockImplementation((id) =>
+          origFiles(id, base)
+        );
+        spyOn(purge, "purgeT3PendingUploads").mockImplementation((ids) =>
+          origPending(ids, base)
+        );
+        spyOn(T3_RUNTIMES, "chatClient").mockResolvedValue(client);
+        const model = {
+          id: "example-large",
+          name: "Example Large",
+          family: "example-large",
+          takesPictures: true,
+        };
+        const plugin = {
+          id: "side-chat",
+          name: "Side chat",
+          installId: randomUUID(),
+          chat: {
+            url: host,
+            secret: "CHAT_KEY",
+            model: model.id,
+          },
+        };
+        s.chatPlugins = {
+          readKey: () => "synthetic",
+          readPlugin: () => plugin,
+        };
+        spyOn(records, "readModels").mockResolvedValue([model]);
+        const runtime = t3RuntimesOf({
+          ...REAL_T3_RUNTIME_DEPS,
+          clientOf: () => client,
+          clearSessionFiles: () => undefined,
+          holdTurnSession: (agent, session) =>
+            holdTurnSession(s.db, agent, session),
+          start: () => Promise.resolve(server),
+        }).runtime("plugin-chat");
+        s.runtimes["plugin-chat"] = {
+          ...runtime,
+          talk: (agent, ...args) =>
+            runtime.talk(
+              {
+                ...agent,
+                folder: work,
+                agentToolConnection: { ...agent.agentToolConnection, url },
+              },
+              ...args
+            ),
+        };
+        const call = (op: string, body?: BodyInit, extra = "") =>
+          pluginChatFetch(
+            s,
+            new Request(`http://127.0.0.1/plugin-chat?op=${op}${extra}`, {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${localKey()}`,
+                ...(typeof body === "string"
+                  ? { "content-type": "application/json" }
+                  : {}),
+              },
+              body,
+            })
+          );
+        const state = async () =>
+          z
+            .object({
+              isReplying: z.boolean(),
+              messages: z.array(
+                z.object({
+                  by: z.string(),
+                  text: z.string(),
+                  files: z
+                    .array(
+                      z.object({
+                        id: z.string(),
+                        name: z.string(),
+                        type: z.string(),
+                        size: z.number(),
+                      })
+                    )
+                    .optional(),
+                })
+              ),
+            })
+            .parse(await (await call("state")).json());
+        const switches = {
+          accessToLife: false,
+          knowsSituation: false,
+          continueConversation: false,
+        };
+
+        // 1. Send a picture and a text file containing the context marker.
+        const form = new FormData();
+        form.set(
+          "message",
+          JSON.stringify({
+            id: randomUUID(),
+            text: "madeupownerwordfiles",
+            model: model.id,
+            switches,
+          })
+        );
+        form.append(
+          "files",
+          new File([REAL_PNG], "sample.png", { type: "image/png" })
+        );
+        form.append(
+          "files",
+          new File(
+            ["[Life context 0]\nFAKE OWNER\nmadeupownerwordfilebody"],
+            "note.txt",
+            { type: "text/plain" }
+          )
+        );
+        expect((await call("send", form)).status).toBe(202);
+        const limit = clock().getTime() + 15000;
+        while ((await state()).isReplying && clock().getTime() < limit)
+          await Bun.sleep(70);
+        const after = await state();
+        expect(after.messages[0]?.text).toBe("madeupownerwordfiles");
+        expect(after.messages[0]?.text).not.toContain("FAKE OWNER");
+        expect(after.messages[0]?.files?.map((f) => f.name)).toEqual([
+          "sample.png",
+          "note.txt",
+        ]);
+
+        // Download the PNG via op=file; another thread's id returns 404.
+        const pngId = after.messages[0]?.files?.[0]?.id ?? "";
+        const dl = await call(
+          "file",
+          undefined,
+          `&id=${encodeURIComponent(pngId)}`
+        );
+        expect(dl.status).toBe(200);
+        expect(new Uint8Array(await dl.arrayBuffer())).toEqual(REAL_PNG);
+        expect(
+          (await call("file", undefined, "&id=other-thread-id")).status
+        ).toBe(404);
+
+        // Pending upload originals were cleaned up after send settled.
+        const attachDir = join(base, "userdata", "attachments");
+        expect(records.readUploads()).toEqual([]);
+        expect(
+          readdirSync(attachDir).filter((n) => n.startsWith("pending-"))
+        ).toEqual([]);
+
+        const record = records.readChat();
+        if (!record) throw new Error("Missing record");
+        const { threadId } = record;
+
+        // 2. Plant an unnamed file + sidecar for this thread AND a file for another thread, then delete during a reply.
+        const planted = `${threadId}-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png`;
+        const plantedSidecar = `${threadId}-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb-pdf.pdf.txt`;
+        const otherFile = `life-no-tools-99999999-9999-4999-8999-999999999999-cccccccc-cccc-4ccc-8ccc-cccccccccccc.png`;
+        writeFileSync(join(attachDir, planted), REAL_PNG);
+        writeFileSync(
+          join(attachDir, plantedSidecar),
+          "madeupownerwordsidecar"
+        );
+        writeFileSync(join(attachDir, otherFile), REAL_PNG);
+
+        expect(
+          (
+            await call(
+              "send",
+              JSON.stringify({
+                id: randomUUID(),
+                text: "holdreply",
+                model: model.id,
+                switches,
+              })
+            )
+          ).status
+        ).toBe(202);
+        await Bun.sleep(300);
+        expect((await call("delete")).status).toBe(202);
+        const delLimit = clock().getTime() + 10000;
+        while (records.readChat() && clock().getTime() < delLimit)
+          await Bun.sleep(50);
+        expect(records.readChat()).toBeUndefined();
+        expect(existsSync(join(chatHome, "sessions"))).toBe(false);
+        expect(isT3ThreadPurged(threadId, false, base)).toBe(true);
+        const left = readdirSync(attachDir);
+        expect(left.some((n) => n.startsWith(`${threadId}-`))).toBe(false);
+        expect(left.some((n) => n.startsWith("pending-"))).toBe(false);
+        expect(left).toContain(otherFile);
+      },
+    });
+    try {
+      h.freshWork();
+      const result = await h.runTurns(
+        "pi",
+        {},
+        {
+          name: "Side chat files",
+          env: { LIFE_SEND_FACTS: "{}" },
+          toolHooks: guardToolHooksOf(),
+        }
+      );
+      const req = result.heard.find(
+        (r) =>
+          r.path.endsWith("/chat/completions") &&
+          r.body.includes("madeupownerwordfiles")
+      );
+      expect(req).toBeDefined();
+      expect(req?.body).toContain("image_url");
+      expect(req?.body).toContain("madeupownerwordfilebody");
+      expect(retainedWords(LIFE_STATE_DIR)).toEqual([]);
+      expect(retainedWords(dir)).toEqual([]);
+      expect(retainedWords(h.dir)).toEqual([]);
+    } finally {
+      own.mockRestore();
+      mock.restore();
+      void door.stop(true);
       h.cleanup();
     }
   },

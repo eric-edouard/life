@@ -918,4 +918,4 @@ Next: the [architecture](architecture.md) and [every record](SCHEMA.md).
 
 ## Plugin chat
 
-One conversation kept separately from Ask Life, bound to one installation of a chat plugin and served by its own model. Deletion includes any provider error quoting its words (embedded T3 patch 0019).
+One conversation kept separately from Ask Life, bound to one installation of a chat plugin and served by its own model. Accepts text, pictures (on models that accept them), UTF-8 text files and readable PDFs. Deletion includes any provider error quoting its words (embedded T3 patch 0019), pending upload originals, and every attachment file and sidecar stored for that thread.

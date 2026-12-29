@@ -164,4 +164,36 @@ describe("agent tool port admission", () => {
       ).toBe(403);
     });
   }
+
+  it("only /plugin-chat?op=send accepts bodies over 256 KiB; every other route refuses with 413", async () => {
+    const handler = agentToolPortHandler(agentService);
+    const big = new Uint8Array(300 * 1024);
+    for (const path of [
+      `${PLUGIN_CHAT_PATH}?op=model`,
+      MAIN_SESSION_PATH,
+      PROVIDER_SETUP_PATH,
+      "/mcp/agent_1",
+    ]) {
+      const res = await handler(
+        new Request(`http://127.0.0.1:${LOCAL_PORT}${path}`, {
+          body: big,
+          headers: { authorization: key() },
+          method: "POST",
+        })
+      );
+      expect(res.status).toBe(413);
+    }
+    const sendRes = await handler(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}${PLUGIN_CHAT_PATH}?op=send`, {
+        body: big,
+        headers: {
+          authorization: key(),
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    // Past the body cap (reaches pluginChatFetch validation, never 413).
+    expect(sendRes.status).not.toBe(413);
+  });
 });

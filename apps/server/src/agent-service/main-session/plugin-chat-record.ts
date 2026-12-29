@@ -5,7 +5,12 @@ import { z } from "zod";
 
 import { writePrivate } from "../../core/secret";
 import type { ChatPlugin } from "../contracts/contract";
-import { chatHome, ChatModel } from "../runtimes/plugin-chat-home";
+import {
+  chatHome,
+  ChatModel,
+  displayModelOf,
+} from "../runtimes/plugin-chat-home";
+import type { ChatModelDisplay } from "../runtimes/plugin-chat-home";
 import { NO_TOOLS_THREAD, PLUGIN_READS_THREAD } from "../runtimes/tool-guard";
 import { ToldSituation } from "./main-session-situation";
 
@@ -38,8 +43,10 @@ const RecordSchema = Preferences.extend({
   .strict()
   .refine((c) => c.threadId.startsWith(chatPrefix(c.switches.accessToLife)));
 export type ChatRecord = z.infer<typeof RecordSchema>;
+const UploadsSchema = z.array(z.string().min(1));
 const file = join(chatHome, "chat.json");
 const prefs = join(chatHome, "preferences.json");
+const uploadsFile = join(chatHome, "uploads.json");
 export const readChat = () =>
   existsSync(file)
     ? RecordSchema.parse(JSON.parse(readFileSync(file, "utf8")))
@@ -52,21 +59,50 @@ export const savePreferences = (value: z.infer<typeof Preferences>) =>
   writePrivate(prefs, JSON.stringify(Preferences.parse(value)));
 export const saveChat = (value: ChatRecord) =>
   writePrivate(file, JSON.stringify(RecordSchema.parse(value)));
+export function readUploads(): string[] {
+  if (!existsSync(uploadsFile)) return [];
+  try {
+    return UploadsSchema.parse(JSON.parse(readFileSync(uploadsFile, "utf8")));
+  } catch {
+    return [];
+  }
+}
+export function writeUploads(ids: readonly string[]) {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) {
+    rmSync(uploadsFile, { force: true });
+    return;
+  }
+  writePrivate(uploadsFile, JSON.stringify(unique));
+}
+export function addUpload(id: string) {
+  writeUploads([...readUploads(), id]);
+}
 export function finishDelete() {
   rmSync(join(chatHome, "sessions"), { recursive: true, force: true });
   rmSync(file, { force: true });
+  rmSync(uploadsFile, { force: true });
 }
 
 const Models = z.object({
   data: z
-    .array(z.object({ id: z.string().min(1), name: z.string().nullish() }))
+    .array(
+      z.object({
+        architecture: z
+          .object({ input_modalities: z.array(z.string()).nullish() })
+          .nullish(),
+        id: z.string().min(1),
+        input_modalities: z.array(z.string()).nullish(),
+        name: z.string().nullish(),
+      })
+    )
     .min(1),
 });
 export async function readModels(
   plugin: ChatPlugin,
   signal?: AbortSignal,
   timeoutMs = 8000
-) {
+): Promise<ChatModelDisplay[]> {
   // Privacy: the enabled plugin's chosen host receives a public model-list request. Disable the plugin to stop it.
   const timeout = AbortSignal.timeout(timeoutMs);
   const response = await fetch(
@@ -77,8 +113,13 @@ export async function readModels(
     }
   );
   if (!response.ok) throw new Error("Chat models unavailable.");
-  return Models.parse(await response.json()).data.map((m) => ({
-    id: m.id,
-    name: m.name ?? m.id,
-  }));
+  return Models.parse(await response.json()).data.map((m) => {
+    const modalities =
+      m.architecture?.input_modalities ?? m.input_modalities ?? [];
+    return displayModelOf({
+      id: m.id,
+      name: m.name,
+      takesPictures: modalities.includes("image"),
+    });
+  });
 }

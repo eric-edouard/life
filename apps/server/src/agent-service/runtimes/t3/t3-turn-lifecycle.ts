@@ -13,7 +13,12 @@ import {
   PROJECT_WORK_FOLDERS,
 } from "../../../core/paths";
 import { exec } from "../../../core/proc";
-import type { Agent, RunEnd, Usage } from "../../contracts/contract";
+import type {
+  Agent,
+  ChatAttachment,
+  RunEnd,
+  Usage,
+} from "../../contracts/contract";
 import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import { isReadingThisLife } from "../connector-reads";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
@@ -327,6 +332,7 @@ export async function dispatchT3TurnMessage(
   params: {
     stillAllowed?: () => boolean;
     agentFolder: string;
+    attachments?: readonly ChatAttachment[];
     messageId: string;
     modelSelection: ModelSelection;
     ref: string | null;
@@ -336,13 +342,14 @@ export async function dispatchT3TurnMessage(
 ): Promise<void> {
   const { agentFolder, messageId, modelSelection, ref, text, threadId } =
     params;
+  const attachments = params.attachments ?? [];
   ensureAgentFolder(agentFolder);
   if (threadId === ref) {
     if (params.stillAllowed && !params.stillAllowed())
       throw new PrePromptCancelled("Chat unavailable.");
     ctx.retitle(ctx.client, threadId, ctx.title);
     await ctx.client.dispatch({
-      attachments: [],
+      attachments,
       createdBy: "user",
       creationSource: "server",
       dispatchMode: { type: "start_immediately" },
@@ -367,7 +374,7 @@ export async function dispatchT3TurnMessage(
     throw new PrePromptCancelled("Chat unavailable.");
   await ctx.client.launch({
     generateTitle: false,
-    initialMessage: { attachments: [], messageId, text },
+    initialMessage: { attachments, messageId, text },
     interactionMode: "default",
     modelSelection,
     projectId: ctx.projectId,

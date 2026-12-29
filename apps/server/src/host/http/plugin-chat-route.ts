@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 
 import { clock } from "../../core/clock";
 import {
   AGENT_TOOL_PORT,
   PLUGIN_CHAT_PATH,
+  PLUGIN_CHAT_SEND_BODY,
   text,
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
@@ -12,21 +14,24 @@ import { isPairedToken } from "../connector/oauth-store";
 import type { Admitted } from "./auth";
 import { isOwnersApp } from "./sign-in-routes";
 
+const OTHER_BODY = 256 * 1024;
+
 // The connector authenticates the device. Only the agent service holds the running turn.
 export function pluginChatRoutes() {
-  const forward = async (c: Context<Admitted>, op: string) => {
+  const forward = async (c: Context<Admitted>, op: string, extraQuery = "") => {
     if (!isOwnersApp(c))
       return text("Only your own Life apps can open this chat.", 403);
     try {
+      const contentType = c.req.header("content-type") ?? "application/json";
       const response = await fetch(
-        `http://127.0.0.1:${AGENT_TOOL_PORT}${PLUGIN_CHAT_PATH}?op=${op}`,
+        `http://127.0.0.1:${AGENT_TOOL_PORT}${PLUGIN_CHAT_PATH}?op=${op}${extraQuery}`,
         {
           method: "POST",
           headers: {
             authorization: `Bearer ${localKey()}`,
-            "content-type": "application/json",
+            "content-type": contentType,
           },
-          body: c.req.method === "POST" ? await c.req.text() : undefined,
+          body: c.req.method === "POST" ? await c.req.arrayBuffer() : undefined,
           redirect: "error",
           signal: c.req.raw.signal,
         }
@@ -59,8 +64,18 @@ export function pluginChatRoutes() {
   };
   const app = new Hono<Admitted>()
     .get(PLUGIN_CHAT_PATH, (c) => forward(c, "state"))
-    .get("/plugin-chat/stream", (c) => forward(c, "stream"));
-  for (const op of ["send", "model", "stop", "delete"])
-    app.post(`/plugin-chat/${op}`, (c) => forward(c, op));
+    .get("/plugin-chat/stream", (c) => forward(c, "stream"))
+    .get("/plugin-chat/files/:id", (c) =>
+      forward(c, "file", `&id=${encodeURIComponent(c.req.param("id"))}`)
+    )
+    .post(
+      "/plugin-chat/send",
+      bodyLimit({ maxSize: PLUGIN_CHAT_SEND_BODY }),
+      (c) => forward(c, "send")
+    );
+  for (const op of ["model", "stop", "delete"])
+    app.post(`/plugin-chat/${op}`, bodyLimit({ maxSize: OTHER_BODY }), (c) =>
+      forward(c, op)
+    );
   return app;
 }
