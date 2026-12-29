@@ -251,35 +251,82 @@ struct MainSessionPill: View {
                     .padding(.leading, Spinner.Size.workPage.rawValue + Metrics.Spacing.m)
                     .padding(.bottom, Metrics.Spacing.s)
             }
+            let blocks = work?.pillBlocks ?? []
             AgentWorkList(work: work, isOutOfReach: isOutOfReach, now: now) { matter in
                 leave { door.open(.matter(matter), zoom: .system) }
-            }
-            // The other rows take their height first.
-            .layoutPriority(-1)
-            if let plugin {
-                Button {
-                    leave {
-                        self.plugin = nil
-                        door.open(.pluginChat(plugin), zoom: .system, closed: { plugin.clearLocal() })
-                    }
-                } label: {
-                    HStack(spacing: Metrics.Spacing.m) {
-                        disc { Glyph(.chat, size: 16).foregroundStyle(Palette.fg) }
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                            Text(plugin.chat.name).font(.lineStrong).foregroundStyle(Palette.fg)
-                            if plugin.chat.switches.isApart {
-                                Text("Kept apart from Life").font(.meta).foregroundStyle(Palette.muted)
+            } footer: {
+                if !blocks.isEmpty {
+                    if let plugin { chatRow(plugin) }
+                    ForEach(blocks) { block in
+                        if let plugin, block.opensChat(plugin.chat.pluginId) {
+                            Button {
+                                openChat(plugin)
+                            } label: {
+                                blockView(block)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens chat")
+                        } else {
+                            blockView(block)
                         }
-                        Spacer(minLength: 0)
                     }
-                    .frame(minHeight: Metrics.tapTarget + Metrics.Spacing.s)
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, Metrics.Spacing.m)
+            }
+            .layoutPriority(-1)
+            if blocks.isEmpty, let plugin { chatRow(plugin) }
+        }
+    }
+
+    private func openChat(_ plugin: PluginChatSession) {
+        leave {
+            self.plugin = nil
+            door.open(.pluginChat(plugin), zoom: .system, closed: { plugin.clearLocal() })
+        }
+    }
+
+    private func chatRow(_ plugin: PluginChatSession) -> some View {
+        Button {
+            openChat(plugin)
+        } label: {
+            HStack(spacing: Metrics.Spacing.m) {
+                disc { Glyph(.chat, size: 16).foregroundStyle(Palette.fg) }
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text(plugin.chat.name).font(.lineStrong).foregroundStyle(Palette.fg)
+                    if plugin.chat.switches.isApart {
+                        Text("Kept apart from Life").font(.meta).foregroundStyle(Palette.muted)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: Metrics.tapTarget + Metrics.Spacing.s)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, Metrics.Spacing.m)
+    }
+
+    private func blockView(_ block: PluginPillBlock) -> some View {
+        let color =
+            switch block.accent {
+            case "ok": Palette.ok
+            case "ai": Palette.ai
+            case "flag": Palette.flag
+            default: Palette.fg
+            }
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            Text(verbatim: block.headline).font(.settingsFigure).foregroundStyle(color)
+            if let detail = block.detail {
+                Text(verbatim: detail).font(.meta).foregroundStyle(Palette.muted)
+            }
+            if let progress = block.progress {
+                ProgressView(value: progress).progressViewStyle(.linear).tint(color)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Metrics.Spacing.m)
+        .background(Palette.wash, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
+        .padding(.top, Metrics.Spacing.s)
     }
 
     private func lifeRow(_ model: MainSessionPillPresentation) -> some View {

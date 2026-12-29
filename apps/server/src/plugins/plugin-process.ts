@@ -32,6 +32,7 @@ import type {
   LifePlugin,
   PluginAction,
   PluginCapability,
+  PluginPillBlock,
   PluginManifest,
   PluginPermissions,
   PluginSource,
@@ -45,7 +46,11 @@ import {
   PluginToolMetaSchema,
   parsePluginToolAnswer,
 } from "./contract";
-import { dispatchPluginHostCall, PluginHostRpcError } from "./host-rpc";
+import {
+  dispatchPluginHostCall,
+  parsePillUpdate,
+  PluginHostRpcError,
+} from "./host-rpc";
 import { assertPluginAuthority } from "./plugin-authority";
 import { readPluginSecrets } from "./plugin-secrets";
 
@@ -103,6 +108,7 @@ interface SubprocessHandle {
   isClosed: () => boolean;
   checkAuthority: () => void;
   close: () => void;
+  wakePill: () => Promise<void>;
 }
 
 const InitSourceSchema = z.object({
@@ -245,6 +251,7 @@ class PluginProcess implements SubprocessHandle {
   private readonly id: string;
   private readonly installId?: string;
   private inFlightAskLife = 0;
+  pillBlock: PluginPillBlock | null = null;
   private inFlightHostCalls = 0;
   private readonly initParams: unknown;
   private initPromise: Promise<unknown> | null = null;
@@ -303,6 +310,22 @@ class PluginProcess implements SubprocessHandle {
 
   isClosed() {
     return this.closed;
+  }
+
+  async wakePill(): Promise<void> {
+    if (
+      this.closed ||
+      this.capabilities?.includes("pill") !== true ||
+      (this.proc !== null && this.proc.exitCode === null) ||
+      clock().getTime() < this.backoffUntilMs
+    ) {
+      return;
+    }
+    try {
+      await this.initialize();
+    } catch {
+      // Backoff is already recorded on crash; the next refresh retries once it expires.
+    }
   }
 
   checkAuthority(): void {
@@ -439,6 +462,11 @@ class PluginProcess implements SubprocessHandle {
     }
     this.inFlightHostCalls += 1;
     try {
+      if (method === "host.setPillBlock") {
+        this.pillBlock = parsePillUpdate(this.capabilities, params);
+        reply({ result: { ok: true } });
+        return;
+      }
       const result = await dispatchPluginHostCall(
         this.id,
         this.permissions,
@@ -578,6 +606,7 @@ class PluginProcess implements SubprocessHandle {
   private killCurrent(reason: string): void {
     const proc = this.proc;
     this.proc = null;
+    this.pillBlock = null;
     this.initPromise = null;
     if (!this.closed) {
       this.recordCrash();
@@ -959,7 +988,10 @@ export async function createSubprocessPlugin(
   settings: Record<string, unknown> = {},
   installId?: string,
   secrets = readPluginSecrets(manifest.id)
-): Promise<{ handle: SubprocessHandle; plugin: LifePlugin }> {
+): Promise<{
+  handle: SubprocessHandle & { readonly pillBlock: PluginPillBlock | null };
+  plugin: LifePlugin;
+}> {
   if (!manifest.command) throw new Error("This plugin has no command.");
   const resolvedCmd = resolveCommand(manifest.command, realPluginDir);
   // Run from an isolated temp copy so replacing or removing state/plugins/<id> never hits EBUSY on Windows.

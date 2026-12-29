@@ -5,7 +5,7 @@
     import LifeWire
     import SwiftUI
 
-    /// The session pill over made-up work, one state per launch: `-sessionPillStates open,agents=7,finished,plugin` (also
+    /// The session pill over made-up work, one state per launch: `-sessionPillStates open,agents=7,finished,plugin,block` (also
     /// `compacting`, `switching`, `offline`, `bare`: no model, no context). Without `open` it is closed.
     struct SessionPillStates: View {
         static var selected: String? {
@@ -59,7 +59,13 @@
                 turn: 99, title: "Find a plumber for the boiler",
                 runsOn: .init(driver: "claudeAgent", label: "Claude", model: nil), since: .now.addingTimeInterval(-900),
                 matter: "m99", endedAt: .now.addingTimeInterval(-240), outcome: "finished")
-            return AgentWorkNow(running: running, finished: words.contains("finished") ? [finished] : [])
+            let blocks: [PluginPillBlock]? =
+                words.contains("block")
+                ? Self.decoded(
+                    #"[{"pluginId":"timer","headline":"18:24","detail":"Focus timer, second round","progress":0.5,"accent":"ok","action":"openChat"}]"#
+                ) : nil
+            return AgentWorkNow(
+                running: running, finished: words.contains("finished") ? [finished] : [], pillBlocks: blocks)
         }
 
         private var model: MainSessionPillPresentation {
@@ -78,7 +84,7 @@
 
         private var plugin: PluginChatSession? {
             let json = """
-                {"name":"Side chat","model":{"id":"m","name":"M"},"models":[],"messages":[],"isReplying":false,
+                {"pluginId":"timer","name":"Side chat","model":{"id":"m","name":"M"},"models":[],"messages":[],"isReplying":false,
                 "switches":{"continueConversation":false,"knowsSituation":false,"accessToLife":false}}
                 """
             guard words.contains("plugin"), let origin = URL(string: "https://example.invalid") else { return nil }

@@ -7,12 +7,13 @@ import SwiftUI
 /// The agents in the open session pill (glossary, "agent work overview"): each worker's turn under way, then "Just
 /// finished" for ten minutes. One list keyed by turn, so a turn that ends glides to the top of "Just finished", its ring
 /// closing in `ok`; nothing jumps. Past the room it is given it scrolls. Nothing to say: it takes no place at all.
-struct AgentWorkList: View {
+struct AgentWorkList<Footer: View>: View {
     /// None while his computer is out of reach, or before its first read.
     let work: AgentWorkNow?
     let isOutOfReach: Bool
     let now: Date
     let open: (MatterPresentation) -> Void
+    @ViewBuilder let footer: () -> Footer
 
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
@@ -52,7 +53,7 @@ struct AgentWorkList: View {
                     notice(failure).frame(maxWidth: .infinity, alignment: .leading)
                     Button(PhoneCopy.tryAgain, action: retry).buttonStyle(.pill(.quiet))
                 }
-            } else if !lines.isEmpty {
+            } else if !lines.isEmpty || work?.pillBlocks?.isEmpty == false {
                 ViewThatFits(in: .vertical) {
                     rows
                     scrollingRows
@@ -89,6 +90,7 @@ struct AgentWorkList: View {
                     AgentWorkRow(work: work, now: now, open: open).appears()
                 }
             }
+            footer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

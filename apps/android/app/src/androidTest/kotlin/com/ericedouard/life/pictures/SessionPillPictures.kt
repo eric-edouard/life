@@ -29,6 +29,15 @@ class SessionPillPictures : Pictures() {
         see("Just finished")
     }
 
+    @Test fun pluginBlock() = picture(
+        "session-pill-block", "Life", "A plugin shows a timer below the work list.", Light, Dark, LargeText, Wide,
+        life = { working(1, hasBlock = true) },
+    ) {
+        tapSpoken("Claude, $MODEL")
+        see("18:24")
+        see("Focus timer, second round")
+    }
+
     @Test fun many() = picture(
         "session-pill-many", "Life", "The open pill with seven agents: they scroll, Life stays on top.", Light, Dark, life = { working(7) },
     ) {
@@ -40,7 +49,7 @@ class SessionPillPictures : Pictures() {
         "session-pill-link", "Life", "The widget's link to his agents: the thread, its pill open.", life = { working(3) }, link = "life://open?screen=agent-work",
     ) { see("Compare broadband quotes") }
 
-    private fun working(count: Int, isFinished: Boolean = false): MadeUpLife {
+    private fun working(count: Int, isFinished: Boolean = false, hasBlock: Boolean = false): MadeUpLife {
         val now = Instant.now()
         val thread = JsonObject(
             Json.parseToJsonElement(MadeUpDay.thread).jsonObject + ("mainSession" to Json.parseToJsonElement(
@@ -53,8 +62,10 @@ class SessionPillPictures : Pictures() {
         }
         val finished = """{"turn":99,"title":"Find a plumber for the boiler","since":"${now.minusSeconds(900)}","matter":"matter_bbbbbbbbbbbb",
             "runsOn":{"driver":"claudeAgent","label":"Claude"},"endedAt":"${now.minusSeconds(240)}","outcome":"finished"}""".takeIf { isFinished }.orEmpty()
+        val block = """{"pluginId":"timer","headline":"18:24","detail":"Focus timer, second round","accent":"ok","progress":0.5}"""
+            .takeIf { hasBlock }.orEmpty()
         return MadeUpLife(
-            mapOf("read_life_conversation" to thread, "read_agent_work" to """{"version":"p","running":[${running.joinToString()}],"finished":[$finished]}"""),
+            mapOf("read_life_conversation" to thread, "read_agent_work" to """{"version":"p","running":[${running.joinToString()}],"finished":[$finished],"pillBlocks":[$block]}"""),
         )
     }
 

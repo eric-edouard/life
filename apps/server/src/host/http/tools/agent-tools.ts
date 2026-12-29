@@ -10,6 +10,7 @@ import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
+import { readPluginPillBlocks } from "../../../plugins/loader";
 import { BLOCKS } from "../../../wire/answer-blocks";
 import type { LiveVoiceExchange } from "../../../wire/live-voice";
 import type {
@@ -260,17 +261,17 @@ export const AGENT_TOOLS = [
     isHisOnly: true,
     name: "read_agent_work",
     run: async ({ includeHidden }) => {
-      if (includeHidden === true) {
-        return { ...readAgentWork() };
-      }
-      const visibility = await readHiddenSubjectsNow();
+      const visibility =
+        includeHidden === true ? undefined : await readHiddenSubjectsNow();
+      const pillBlocks = readPluginPillBlocks();
       return {
         ...readAgentWork(
           clock(),
-          hasAnyHidden(visibility.hidden)
+          visibility && hasAnyHidden(visibility.hidden)
             ? visibility.isMatterIdHidden
             : undefined
         ),
+        ...(pillBlocks.length ? { pillBlocks } : {}),
       };
     },
     says: [

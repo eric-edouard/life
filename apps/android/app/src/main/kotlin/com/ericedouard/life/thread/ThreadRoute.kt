@@ -159,6 +159,7 @@ fun ThreadRoute(app: App) {
     }
     BackHandler(isPillOpen && app.pages.isThreadOnTop) { app.isSessionPillOpen = false }
     val hasAgents by remember { derivedStateOf { agents.work?.label != null } }
+    val blocks by remember(agents) { derivedStateOf { agents.work?.pillBlocks.orEmpty() } }
     val pluginChatName = app.pluginChat.entryName
     val mainSessionPill = remember(app.thread.page?.mainSession, app.store.settingsModel.view, app.thread.isCompacting, app.thread.isWorking, app.thread.outOfReachSince != null, now) {
         MainSessionPillPresentation.of(
@@ -170,7 +171,7 @@ fun ThreadRoute(app: App) {
             now = now,
         )
     }
-    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null || pluginChatName != null || hasAgents || isPillOpen)
+    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null || pluginChatName != null || hasAgents || blocks.isNotEmpty() || isPillOpen)
     var fieldRoom by remember { mutableStateOf(0.dp) }
     Box(Modifier.fillMaxSize()) {
         PageFrame(
@@ -233,6 +234,8 @@ fun ThreadRoute(app: App) {
                     app.openSettings(SettingsOpening(listOf(SettingsPath.Ai(AiPage.Agents))))
                 },
                 pluginChatName = pluginChatName,
+                pluginChatId = app.pluginChat.state?.pluginId.takeIf { pluginChatName != null },
+                blocks = if (app.thread.outOfReachSince == null) blocks else emptyList(),
                 pluginChatNote = app.pluginChat.entryNote,
                 onOpenPluginChat = {
                     app.isSessionPillOpen = false

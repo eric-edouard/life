@@ -15,6 +15,7 @@ import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readPlacesVisited } from "../../memory/people/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
+import * as plugins from "../../plugins/loader";
 import { CONNECTOR_TOOL_SIGNATURES } from "../../test-data/connector/connector-tool-signatures";
 import {
   mcpConnector as connector,
@@ -1219,6 +1220,25 @@ test("read_agent_work returns the versioned agent-work overview for his token an
     unchanged: true,
     version: parsed.version,
   });
+  const pillBlocks = [{ pluginId: "timer", headline: "18:24", progress: 0.5 }];
+  const published = spyOn(plugins, "readPluginPillBlocks").mockReturnValue(
+    pillBlocks
+  );
+  try {
+    const changed = ToolCallAnswer.parse(
+      (
+        await rpc(await token({ agent: undefined }), "tools/call", {
+          arguments: { ifNot: parsed.version },
+          name: "read_agent_work",
+        })
+      ).json
+    ).result;
+    const updated: unknown = JSON.parse(changed.content[0]?.text ?? "null");
+    expect(updated).toMatchObject({ pillBlocks });
+    expect(AgentWorkWire.parse(updated).version).not.toBe(parsed.version);
+  } finally {
+    published.mockRestore();
+  }
 });
 
 test("acceptsGzip honors tokens, wildcards, and q=0", () => {
