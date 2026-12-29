@@ -124,6 +124,7 @@ struct MainSessionPill: View {
     private static let ringsShown = 3
 
     @Binding var isExpanded: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
     let collapsedMaxWidth: CGFloat
     let expandedWidth: CGFloat
     let listRoom: CGFloat
@@ -299,15 +300,24 @@ struct MainSessionPill: View {
     }
 
     private func lifeRow(_ model: MainSessionPillPresentation) -> some View {
-        HStack(spacing: Metrics.Spacing.s) {
+        // In the largest text Change stands under Life's words, which then wrap whole.
+        let row =
+            textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
+            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.s))
+        let name =
+            textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.zero))
+            : AnyLayout(HStackLayout(spacing: Metrics.Spacing.xs))
+        return row {
             Button(action: toggle) {
                 HStack(spacing: Metrics.Spacing.m) {
                     disc { ProviderMark(driver: model.driver, size: 15) }
                     VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                        HStack(spacing: Metrics.Spacing.xs) {
+                        name {
                             modelName(model, font: .rowTitle, effortFont: .body15)
                         }
-                        .lineLimit(1)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
                         if model.isCompacting {
                             HStack(spacing: Metrics.Spacing.xs) {
                                 Spinner(size: .small)
@@ -335,6 +345,8 @@ struct MainSessionPill: View {
             } label: {
                 Text("Change")
                     .font(.lineStrong)
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundStyle(Palette.fg)
                     .padding(.horizontal, Metrics.Spacing.m)
                     .frame(minHeight: Metrics.chip)

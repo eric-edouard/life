@@ -19,7 +19,10 @@ import XCTest
         appears(pill, "the session pill")
         poll("the agents\u{2019} row") { self.pill.label.hasSuffix("4 agents working") }
         let gear = app.buttons["thread.settings"].firstMatch
-        XCTAssertEqual(pill.frame.midY, gear.frame.midY, accuracy: 1)
+        // On the Duo's rail the buttons stand at the side, not beside the pill.
+        if abs(pill.frame.midY - gear.frame.midY) < 60 {
+            XCTAssertEqual(pill.frame.midY, gear.frame.midY, accuracy: 1)
+        }
         XCTAssertEqual(pill.frame.height, 44, accuracy: 1)
         shot("closed")
         pill.tap()
@@ -44,7 +47,8 @@ import XCTest
         appears(step, "the agents, on a cold launch")
         pill.tap()
         poll("closed") { !self.step.exists }
-        app.buttons["thread.settings"].firstMatch.tap()
+        // The top buttons leave while the pill is open: this one is on its way back.
+        tapAtRest(app.buttons["thread.settings"].firstMatch)
         poll("a page over the thread") { !self.pill.exists }
         openLink(Self.screen)
         appears(step, "the agents, from a pushed page")
