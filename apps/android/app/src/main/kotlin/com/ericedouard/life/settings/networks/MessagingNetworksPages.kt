@@ -1,11 +1,15 @@
 package com.ericedouard.life.settings.networks
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.signInPINRef
+import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Pill
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.ChoiceSelector
@@ -121,6 +125,16 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
                 NotificationsGroup(app, view, it)
                 Signals(app, view, it)
             }
+            if (network.integration?.canRemove == true) {
+                val isEnabled = app.isLifeReached != false
+                Pill(
+                    "Remove ${network.label}",
+                    primary = false,
+                    Modifier.fillMaxWidth().inset.padding(top = 12.dp).alpha(if (isEnabled) 1f else 0.45f),
+                ) {
+                    if (isEnabled) app.pages.open(RemoveNetworkPage(source, network.label))
+                }
+            }
         }
     }
 }
@@ -176,5 +190,30 @@ private fun Signals(app: App, view: SettingsView, reach: NetworkReach) {
             model.changePart(setting) { it.with(reach.source, JsonPrimitive(isOn)) }
         }
         Standing(app, view, setting)
+    }
+}
+
+internal data class RemoveNetworkPage(val source: String, val label: String) : SettingsPlace {
+    @Composable
+    override fun Content(app: App) {
+        PageFrame(app, label) { padding ->
+            RemoveNetworkContent(
+                padding = padding,
+                label = label,
+                isOffline = app.isLifeReached == false,
+                remove = {
+                    val api = app.store.api() ?: throw IllegalStateException("Not connected")
+                    val reply = api.removeMessagingNetwork(source)
+                    app.store.networks.readAgain()
+                    app.store.settingsModel.refresh()
+                    reply
+                },
+                onCancel = { app.pages.back() },
+                onDone = {
+                    app.pages.back()
+                    app.pages.back()
+                },
+            )
+        }
     }
 }

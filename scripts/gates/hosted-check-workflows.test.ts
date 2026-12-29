@@ -358,8 +358,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
     audit.nonPromoteMacGroups.delete(windowsStageGroup);
     audit.nonPromoteMacGroups.delete(releaseGroup);
-    expect(audit.staticLiteralGroups).toHaveLength(8);
-    expect(literalGroups).toHaveLength(6);
+    expect(audit.staticLiteralGroups).toHaveLength(9);
+    expect(literalGroups).toHaveLength(7);
     for (const group of literalGroups) {
       expect(group).not.toContain("${{");
     }
@@ -374,6 +374,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "release-cache.yml:warm-mac",
       "release.yml:rehearse-recovery",
       "release.yml:release",
+      "release.yml:window",
       "windows-t3-isolation.yml:mac",
     ]);
     // Regression case: windows-t3-staged-on-linux (28 Dec 2026: 1.6.0's checks and its release both waited for a hosted
@@ -411,6 +412,8 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       // Update rehearsals, by hand: one Mac at most.
       "mac-slot-recovery",
       "mac-slot-upgrade",
+      // The Mac app's window: never behind a build that signs.
+      "mac-slot-window",
     ]);
   });
 

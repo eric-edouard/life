@@ -75,6 +75,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
     "read_message_versions",
     "read_voice_note_transcript",
     "reconnect_messaging_network",
+    "remove_messaging_network",
     "search_chat_messages",
     "adapt_message_to_chat_language",
   ],
@@ -85,6 +86,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
   "peer-connector-tools.ts": ["manage_connected_life", "read_connected_lives"],
   "setting-tools.ts": [
     "change_setting",
+    "estimate_history",
     "open_mac_setup_step",
     "read_settings",
   ],

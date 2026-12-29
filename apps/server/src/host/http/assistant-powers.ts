@@ -43,6 +43,7 @@ export const EXTERNAL_TOOL_GROUPS: Readonly<
   read_design_catalog: "read",
   read_events_since_cursor: "read",
   read_hey_life_readiness: "read",
+  estimate_history: "read",
   read_instructions: "read",
   read_integrations: "read",
   read_life_calendar_appointment: "read",
@@ -108,6 +109,7 @@ export const OWNER_APP_ONLY_LIMITS: Readonly<Record<string, string>> = {
   read_chat_notification: "Read raw push notification payloads",
   read_hey_life_request_end: "Read Hey Life voice handoff state",
   reconnect_messaging_network: "Reconnect messaging networks",
+  remove_messaging_network: "Remove messaging networks",
   sleep_host: "Put your computer to sleep",
 };
 

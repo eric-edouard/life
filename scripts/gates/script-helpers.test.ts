@@ -236,7 +236,7 @@ const workflow = z
         env: z.record(z.string(), z.string()),
         environment: z.string(),
         if: z.string(),
-        needs: z.string(),
+        needs: z.array(z.string()),
       }),
       windows: jobSchema.extend({
         if: z.string(),
@@ -288,7 +288,7 @@ describe("hosted Mac runner capacity", () => {
   });
   it("switches the protected release job to the fallback image on rerun", () => {
     expect(release["runs-on"]).toBe(
-      "$" + "{{ github.run_attempt == '1' && 'macos-15' || 'macos-26' }}"
+      "$" + "{{ github.run_attempt == '1' && 'macos-26' || 'macos-15' }}"
     );
   });
 });
@@ -748,7 +748,7 @@ describe("release-ref-boundary", () => {
     );
     expect(prepare.environment).toBe(release.environment);
     expect(windows.environment).toBe(release.environment);
-    expect(release.needs).toBe("prepare");
+    expect(release.needs).toStrictEqual(["prepare", "window"]);
     expect(t3Lookup.needs).toBe("prepare");
     expect(stage.needs).toStrictEqual(["prepare", "t3-lookup"]);
     expect(windows.needs).toStrictEqual(["prepare", "t3-lookup", "stage"]);
@@ -794,6 +794,8 @@ describe("release-ref-boundary", () => {
       `${t3Lookup.if} && needs.t3-lookup.outputs.hit != 'true'`
     );
     expect(release.if).toBe("needs.prepare.outputs.mac_source == 'fresh'");
+    // Without a status function in `if`, a window that failed or never ran skips `release`, so nothing is published.
+    expect(release.needs).toStrictEqual(["prepare", "window"]);
     expect(speculativeSeal.if).toContain(
       "needs.prepare.outputs.is_speculative == 'true'"
     );
