@@ -102,6 +102,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-voice: 2/2 passed (live OpenRouter, fabricated inputs)",
     "sha256": "ef0d3cdc4e5d3c4704b35483604dd9f9016bdc7d1ae054f8fd160f3c5f69d26d"
   },
+  "live-voice.v1.md": {
+    "rechecked": "none: plugin voice instructions sent to external live voice provider; verified via live Gemini run in plan/2026-12-29-live-voice.md",
+    "sha256": "4df3c033ae4db3c0e850d0e2b6efc12179c7d1d1526b28ddc51693587f79ff22"
+  },
   "main-session-carried.v2.md": {
     "receipt": "prompts/rechecks/main-session-carried.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026)",

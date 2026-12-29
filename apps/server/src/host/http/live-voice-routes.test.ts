@@ -1,0 +1,534 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { AuthInfo } from "@modelcontextprotocol/server";
+import { Hono } from "hono";
+
+import { dispatchPluginHostCall } from "../../plugins/host-rpc";
+import { writePluginSetting } from "../../plugins/plugin-settings";
+import {
+  installPluginFromDir,
+  setPluginEnabled,
+} from "../../plugins/plugin-state";
+import {
+  LiveVoiceEvent,
+  type LiveVoiceEvent as LiveVoiceEventType,
+} from "../../wire/live-voice";
+import * as macLink from "../connector/mac-link";
+import type { Admitted } from "./auth";
+import {
+  createLiveVoiceManager,
+  type LiveVoiceDeps,
+} from "./live-voice-conversation";
+import { liveVoiceRoutes } from "./live-voice-routes";
+
+const PHONE = { phone: true };
+const MAC_APP = { macApp: true };
+const PCM_ONE_SAMPLE = Buffer.from([1, 0, 2, 0]).toString("base64");
+
+const FAKE_PLUGIN_SCRIPT = `
+const readline = require("node:readline");
+const rl = readline.createInterface({ input: process.stdin });
+let mode = "normal";
+let settings = {};
+let nextReqId = 1;
+const pending = new Map();
+
+function send(msg) {
+  process.stdout.write(JSON.stringify(msg) + "\\n");
+}
+
+function callHost(method, params) {
+  const id = "p_" + (nextReqId++);
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    send({ jsonrpc: "2.0", id, method, params });
+  });
+}
+
+rl.on("line", async (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.id !== undefined && msg.method === undefined) {
+    const p = pending.get(msg.id);
+    if (p) {
+      pending.delete(msg.id);
+      if (msg.error) p.reject(new Error(msg.error.message));
+      else p.resolve(msg.result);
+    }
+    return;
+  }
+  if (msg.method === "initialize") {
+    settings = msg.params?.settings ?? {};
+    mode = settings.mode ?? "normal";
+    send({ jsonrpc: "2.0", id: msg.id, result: { id: msg.params.id, name: "Fake Voice" } });
+    return;
+  }
+  if (msg.method === "liveVoice.voices") {
+    send({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: { voices: [{ id: "aoede", name: "Aoede", detail: "Light" }] },
+    });
+    return;
+  }
+  if (msg.method === "liveVoice.sample") {
+    send({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: { pcm: ${JSON.stringify(PCM_ONE_SAMPLE)}, sampleRate: 24000 },
+    });
+    return;
+  }
+  if (msg.method === "liveVoice.start") {
+    if (mode === "hang") return;
+    if (mode === "crash-on-start") process.exit(1);
+    const speed = typeof settings.speed === "number" ? settings.speed : 1.0;
+    send({ jsonrpc: "2.0", id: msg.id, result: { speed } });
+    if (msg.params?.greets) {
+      send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: msg.params.conversation, text: "Hello!" } });
+    }
+    return;
+  }
+  if (msg.method === "liveVoice.hear") {
+    if (mode === "crash-on-hear") process.exit(1);
+    send({ jsonrpc: "2.0", method: "liveVoice.heard", params: { conversation: msg.params.conversation, text: "Heard audio" } });
+    send({ jsonrpc: "2.0", method: "liveVoice.sound", params: { conversation: msg.params.conversation, pcm: ${JSON.stringify(PCM_ONE_SAMPLE)} } });
+    return;
+  }
+  if (msg.method === "liveVoice.read") {
+    const conv = msg.params.conversation;
+    const text = msg.params.text;
+    if (text === "ASK") {
+      try {
+        const res = await callHost("host.askLife", { conversation: conv, words: "Did Nora reply?" });
+        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: res.text ?? res.error ?? "" } });
+      } catch (err) {
+        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "ERR:" + err.message } });
+      }
+      return;
+    }
+    if (text === "BYE") {
+      send({ jsonrpc: "2.0", method: "liveVoice.ended", params: { conversation: conv, reason: "goodbye" } });
+      return;
+    }
+    if (text === "INTERRUPT") {
+      send({ jsonrpc: "2.0", method: "liveVoice.interrupted", params: { conversation: conv } });
+      return;
+    }
+    send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "Echo: " + text } });
+    return;
+  }
+  if (msg.method === "liveVoice.end") {
+    return;
+  }
+});
+`;
+
+const tempDirs: string[] = [];
+function makeTempDir(prefix = "life-lv-route-"): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function installFakeVoicePlugin(
+  pluginsDir: string,
+  enabled = true,
+  id = "fake-voice"
+) {
+  const src = makeTempDir("life-lv-src-");
+  writeFileSync(
+    join(src, "plugin.json"),
+    JSON.stringify({
+      appearance: { accent: "#8AB4F8", symbol: "wave" },
+      capabilities: ["live_voice"],
+      command: ["bun", "plugin.mjs"],
+      description: "Fake live voice plugin.",
+      id,
+      name: "Fake Voice",
+      settings: [
+        { default: "normal", key: "mode", label: "Mode", type: "string" },
+        { default: 1, key: "speed", label: "Speed", type: "number" },
+        { default: "aoede", key: "voice", label: "Voice", type: "voice" },
+      ],
+    })
+  );
+  writeFileSync(join(src, "plugin.mjs"), FAKE_PLUGIN_SCRIPT);
+  return installPluginFromDir(src, { dir: pluginsDir, enabled });
+}
+
+function makeApp(
+  deps: LiveVoiceDeps,
+  extra: Record<string, unknown> = PHONE,
+  clientId = "phone-1",
+  expiresAt?: number
+) {
+  const manager = createLiveVoiceManager({
+    isPaired: () => true,
+    readContext: () =>
+      Promise.resolve({ instructions: "Be helpful.", names: ["Nora"] }),
+    ...deps,
+  });
+  const app = new Hono<Admitted>()
+    .use((c, next) => {
+      c.set("auth", {
+        clientId,
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
+        extra,
+        scopes: [],
+        token: "t",
+      } as AuthInfo);
+      return next();
+    })
+    .route("/", liveVoiceRoutes(manager));
+  return { app, manager };
+}
+
+async function readNdjsonEvents(
+  res: Response,
+  until: (events: LiveVoiceEventType[]) => boolean,
+  timeoutMs = 5_000
+): Promise<LiveVoiceEventType[]> {
+  const events: LiveVoiceEventType[] = [];
+  const reader = res.body?.getReader();
+  if (reader === undefined) return events;
+  const decoder = new TextDecoder();
+  let buf = "";
+  const deadline = Date.now() + timeoutMs;
+  try {
+    while (Date.now() < deadline) {
+      const remaining = Math.max(10, deadline - Date.now());
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((resolve) => {
+          setTimeout(() => {
+            resolve({ done: true, value: undefined });
+          }, remaining);
+        }),
+      ]);
+      if (chunk.done) break;
+      buf += decoder.decode(chunk.value, { stream: true });
+      let nl = buf.indexOf("\n");
+      while (nl !== -1) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line.length > 0) {
+          events.push(LiveVoiceEvent.parse(JSON.parse(line)));
+          if (until(events)) return events;
+        }
+        nl = buf.indexOf("\n");
+      }
+    }
+    return events;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+const link = spyOn(macLink, "isOverMacLink");
+
+beforeEach(() => {
+  link.mockReturnValue(true);
+});
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir !== undefined) rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+describe("live-voice routes and conversation manager", () => {
+  test("refuses non-owner apps, agents, and calls outside the Mac link; allows phone and Mac app", async () => {
+    const pluginsDir = makeTempDir();
+    const dataRoot = makeTempDir();
+    installFakeVoicePlugin(pluginsDir, true);
+
+    const checkAll = async (extra: Record<string, unknown>) => {
+      const { app } = makeApp({ dataRoot, pluginsDir }, extra);
+      const responses = await Promise.all([
+        app.request("/live-voice"),
+        app.request("/live-voice/conversation"),
+        app.request("/live-voice/input", {
+          body: JSON.stringify({ conversation: "lv_1", n: 1 }),
+          method: "POST",
+        }),
+        app.request("/live-voice/end", {
+          body: JSON.stringify({ conversation: "lv_1" }),
+          method: "POST",
+        }),
+        app.request("/live-voice/voices"),
+        app.request("/live-voice/voices/aoede/sample"),
+      ]);
+      return responses.map((r) => r.status);
+    };
+
+    for (const extra of [
+      {},
+      { agent: "coder" },
+      { agent: "coder", ...PHONE },
+    ]) {
+      expect(await checkAll(extra)).toEqual([403, 403, 403, 403, 403, 403]);
+    }
+    link.mockReturnValue(false);
+    expect(await checkAll(PHONE)).toEqual([403, 403, 403, 403, 403, 403]);
+    expect(await checkAll(MAC_APP)).toEqual([403, 403, 403, 403, 403, 403]);
+
+    link.mockReturnValue(true);
+    const { app: macApp } = makeApp({ dataRoot, pluginsDir }, MAC_APP);
+    const infoRes = await macApp.request("/live-voice");
+    expect(infoRes.status).toBe(200);
+    expect(await infoRes.json()).toEqual({
+      appearance: { accent: "#8AB4F8", symbol: "wave" },
+      id: "fake-voice",
+      name: "Fake Voice",
+    });
+  });
+
+  test("returns 204/409/ended-off when no plugin is installed or enabled, and refuses host.askLife outside a conversation", async () => {
+    const pluginsDir = makeTempDir();
+    const dataRoot = makeTempDir();
+    const { app } = makeApp({ dataRoot, pluginsDir }, PHONE);
+
+    expect((await app.request("/live-voice")).status).toBe(204);
+    expect((await app.request("/live-voice/voices")).status).toBe(409);
+    expect((await app.request("/live-voice/voices/aoede/sample")).status).toBe(
+      409
+    );
+
+    const convRes = await app.request("/live-voice/conversation");
+    const events = await readNdjsonEvents(convRes, (all) =>
+      all.some((e) => e.kind === "ended")
+    );
+    expect(events).toEqual([
+      {
+        kind: "ended",
+        message: "Live voice plugin is not enabled.",
+        reason: "off",
+      },
+    ]);
+
+    // Another plugin calling host.askLife is refused.
+    await expect(
+      dispatchPluginHostCall("other-plugin", undefined, "host.askLife", {
+        words: "hi",
+      })
+    ).rejects.toThrow(/live voice conversation/);
+  });
+
+  test("streams conversation, handles input deduplication, host.askLife steps, voices, sample WAV, and end", async () => {
+    const pluginsDir = makeTempDir();
+    const dataRoot = makeTempDir();
+    installFakeVoicePlugin(pluginsDir, true);
+
+    const askedInputs: unknown[] = [];
+    const { app } = makeApp({
+      askLife: (ask, report) => {
+        askedInputs.push(ask);
+        report({ kind: "step", verb: "Reading", what: "your messages" });
+        return Promise.resolve({
+          acts: [],
+          entry: 1,
+          kind: "reply",
+          refs: [],
+          text: "Nora said yes to dinner.",
+        });
+      },
+      dataRoot,
+      pluginsDir,
+    });
+
+    // Voices and WAV sample.
+    const voicesRes = await app.request("/live-voice/voices");
+    expect(voicesRes.status).toBe(200);
+    expect(await voicesRes.json()).toEqual({
+      voices: [{ detail: "Light", id: "aoede", name: "Aoede" }],
+    });
+    const sampleRes = await app.request("/live-voice/voices/aoede/sample");
+    expect(sampleRes.status).toBe(200);
+    expect(sampleRes.headers.get("content-type")).toBe("audio/wav");
+    const wavBytes = new Uint8Array(await sampleRes.arrayBuffer());
+    expect(Buffer.from(wavBytes.slice(0, 4)).toString("ascii")).toBe("RIFF");
+    expect(Buffer.from(wavBytes.slice(8, 12)).toString("ascii")).toBe("WAVE");
+
+    // Start conversation with greets=1.
+    const convRes = await app.request("/live-voice/conversation?greets=1");
+    expect(convRes.status).toBe(200);
+    const body = convRes.body;
+    if (body === null) throw new Error("expected response body");
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    const nextEvent = async (): Promise<LiveVoiceEventType> => {
+      for (;;) {
+        const nl = buf.indexOf("\n");
+        if (nl !== -1) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (line.length > 0) return LiveVoiceEvent.parse(JSON.parse(line));
+        }
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error("stream ended early");
+        buf += decoder.decode(chunk.value, { stream: true });
+      }
+    };
+
+    const ready = await nextEvent();
+    expect(ready.kind).toBe("ready");
+    if (ready.kind !== "ready") throw new Error("expected ready");
+    const convId = ready.conversation;
+    expect(ready.speed).toBe(1);
+
+    expect(await nextEvent()).toEqual({ kind: "said", text: "Hello!" });
+
+    // Send audio input, then repeat same n.
+    const in1 = await app.request("/live-voice/input", {
+      body: JSON.stringify({
+        conversation: convId,
+        n: 1,
+        pcm: PCM_ONE_SAMPLE,
+      }),
+      method: "POST",
+    });
+    expect(in1.status).toBe(200);
+    expect(await in1.json()).toEqual({ taken: "taken" });
+    expect(await nextEvent()).toEqual({ kind: "heard", text: "Heard audio" });
+    expect(await nextEvent()).toEqual({ kind: "sound", pcm: PCM_ONE_SAMPLE });
+
+    const in1Dup = await app.request("/live-voice/input", {
+      body: JSON.stringify({
+        conversation: convId,
+        n: 1,
+        pcm: PCM_ONE_SAMPLE,
+      }),
+      method: "POST",
+    });
+    expect(await in1Dup.json()).toEqual({ taken: "repeated" });
+
+    // Invalid PCM rejected with 400.
+    const badPcm = await app.request("/live-voice/input", {
+      body: JSON.stringify({ conversation: convId, n: 2, pcm: "not-base64!" }),
+      method: "POST",
+    });
+    expect(badPcm.status).toBe(400);
+
+    // Trigger host.askLife via text input.
+    const inAsk = await app.request("/live-voice/input", {
+      body: JSON.stringify({ conversation: convId, n: 2, text: "ASK" }),
+      method: "POST",
+    });
+    expect(inAsk.status).toBe(200);
+    expect(await nextEvent()).toEqual({
+      ask: 1,
+      kind: "asked",
+      words: "Did Nora reply?",
+    });
+    expect(await nextEvent()).toEqual({
+      ask: 1,
+      kind: "step",
+      text: "Reading your messages",
+    });
+    expect(await nextEvent()).toEqual({ ask: 1, kind: "answered" });
+    expect(await nextEvent()).toEqual({
+      kind: "said",
+      text: "Nora said yes to dinner.",
+    });
+    expect(askedInputs).toEqual([
+      {
+        input: "live",
+        key: `live:${convId}:1`,
+        words: "Did Nora reply?",
+      },
+    ]);
+
+    // End by owner -> 204, stream closes with reason "owner", subsequent input -> 409.
+    const endRes = await app.request("/live-voice/end", {
+      body: JSON.stringify({ conversation: convId }),
+      method: "POST",
+    });
+    expect(endRes.status).toBe(204);
+    expect(await nextEvent()).toEqual({ kind: "ended", reason: "owner" });
+
+    const afterEnd = await app.request("/live-voice/input", {
+      body: JSON.stringify({ conversation: convId, n: 3 }),
+      method: "POST",
+    });
+    expect(afterEnd.status).toBe(409);
+  });
+
+  test("crash, hang, setting change during conversation, and plugin disable each behave as specified", async () => {
+    const pluginsDir = makeTempDir();
+    const dataRoot = makeTempDir();
+    const installed = installFakeVoicePlugin(pluginsDir, true);
+    const fields = installed.settings ?? [];
+
+    // 1. Hang on start times out and frees the slot.
+    writePluginSetting("fake-voice", fields, "mode", "hang", dataRoot);
+    const { app } = makeApp({
+      aliveMs: 100,
+      checkMs: 50,
+      dataRoot,
+      noInputMs: 500,
+      pluginsDir,
+      startTimeoutMs: 250,
+    });
+    const hangRes = await app.request("/live-voice/conversation");
+    const hangEvents = await readNdjsonEvents(hangRes, (e) =>
+      e.some((x) => x.kind === "ended")
+    );
+    expect(hangEvents.at(-1)?.kind).toBe("ended");
+
+    // 2. Crash on start frees the slot.
+    writePluginSetting(
+      "fake-voice",
+      fields,
+      "mode",
+      "crash-on-start",
+      dataRoot
+    );
+    const crashRes = await app.request("/live-voice/conversation");
+    const crashEvents = await readNdjsonEvents(crashRes, (e) =>
+      e.some((x) => x.kind === "ended")
+    );
+    expect(crashEvents.at(-1)?.kind).toBe("ended");
+
+    // 3. Normal start -> setting changed mid-conversation keeps it running, next conversation sees new speed.
+    writePluginSetting("fake-voice", fields, "mode", "normal", dataRoot);
+    writePluginSetting("fake-voice", fields, "speed", 1, dataRoot);
+    const res1 = await app.request("/live-voice/conversation");
+    const ev1 = await readNdjsonEvents(res1, (e) =>
+      e.some((x) => x.kind === "ready")
+    );
+    const ready1 = ev1.find((e) => e.kind === "ready");
+    expect(ready1?.kind === "ready" && ready1.speed).toBe(1);
+    if (ready1?.kind !== "ready") throw new Error("expected ready");
+
+    // Change speed mid-conversation: still accepts input!
+    writePluginSetting("fake-voice", fields, "speed", 1.3, dataRoot);
+    const aliveInput = await app.request("/live-voice/input", {
+      body: JSON.stringify({ conversation: ready1.conversation, n: 1 }),
+      method: "POST",
+    });
+    expect(aliveInput.status).toBe(200);
+
+    // Opening a second conversation replaces the first and picks up speed 1.3.
+    const res2 = await app.request("/live-voice/conversation");
+    const ev2 = await readNdjsonEvents(res2, (e) =>
+      e.some((x) => x.kind === "ready")
+    );
+    const ready2 = ev2.find((e) => e.kind === "ready");
+    expect(ready2?.kind === "ready" && ready2.speed).toBe(1.3);
+
+    // Disabling the plugin ends the running conversation with reason "off".
+    await setPluginEnabled("fake-voice", false, pluginsDir);
+    const endEvents = await readNdjsonEvents(res2, (e) =>
+      e.some((x) => x.kind === "ended")
+    );
+    expect(
+      endEvents.some((e) => e.kind === "ended" && e.reason === "off")
+    ).toBe(true);
+  });
+});
