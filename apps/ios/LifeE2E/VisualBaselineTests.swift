@@ -7,6 +7,11 @@ import XCTest
     private static let catalogRoutes = [
         "values", "blocks", "items", "thread", "asks", "messaging", "settings", "settings-pictures",
     ]
+    /// The Settings pages that hold or lead to a named place or "Changed by you", by their link names.
+    private static let settingsPages =
+        ["pendant", "phone", "computer", "interruptions", "automation", "ai-usage", "privacy"]
+        .flatMap { [$0, "\($0)/more", "\($0)/defaults"] } + ["security", "security/defaults"]
+    private static let duoSettingsPages = ["computer", "computer/more", "privacy"]
     private static let benChatRef = "chat:whatsapp|33600000001@s.whatsapp.net"
 
     private var outDir: URL? {
@@ -27,7 +32,7 @@ import XCTest
 
     internal func testCaptureVisualBaseline() throws {
         guard let outDir else { throw XCTSkip("Set LIFE_VISUAL_OUT to capture visual baseline screenshots") }
-        executionTimeAllowance = 600
+        executionTimeAllowance = 1800
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 
         if mode == "duo" {
@@ -111,10 +116,29 @@ import XCTest
         appears(text("Memory stored here"), "privacy settings")
         try settleAndSave("flow-settings-privacy", into: outDir)
 
+        try captureSettingsPages(Self.settingsPages, prefix: "flow", into: outDir, extra: localeAndDark)
+
         // Onboarding pairing
         launch("S1", paired: nil, open: Self.link("a", code: "ABC234"), extraArguments: localeAndDark)
         appears(element(AID.pairConfirm), "onboarding pairing")
         try settleAndSave("flow-onboarding-pairing", into: outDir)
+    }
+
+    /// Each page at its top and at its foot, with developer mode on so Connection and setup draws every tile.
+    private func captureSettingsPages(_ pages: [String], prefix: String, into outDir: URL, extra: [String]) throws {
+        for page in pages {
+            let name = "\(prefix)-settings-page-\(page.replacingOccurrences(of: "/", with: "-"))"
+            launch(
+                "VB1SettingsPages", open: "life://open?screen=settings/\(page)",
+                extraArguments: extra + ["-settings.developer.shown", "YES"])
+            poll("settings read (\(page))") { self.calls().contains { $0["tool"] as? String == "read_settings" } }
+            appears(app.scrollViews.firstMatch, "settings page \(page)")
+            Thread.sleep(forTimeInterval: 1)
+            try settleAndSave("\(name)-top", into: outDir)
+            for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+            Thread.sleep(forTimeInterval: 1)
+            try settleAndSave("\(name)-foot", into: outDir)
+        }
     }
 
     private func captureSearch(into outDir: URL, extra: [String]) throws {
@@ -174,6 +198,7 @@ import XCTest
             launch("SE1", open: "life://open?screen=settings", extraArguments: localeAndDark)
             appears(element(AID.settingsArea("automation")), "settings (\(pose))")
             try settleAndSave("duo-\(pose)-settings-home", into: outDir)
+            try captureSettingsPages(Self.duoSettingsPages, prefix: "duo-\(pose)", into: outDir, extra: localeAndDark)
         }
     }
 

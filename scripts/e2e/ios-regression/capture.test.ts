@@ -256,12 +256,12 @@ describe("capture failure-path cleanup", () => {
       16
     );
     expect(expectedScreensFor({ duoPoses: [], only: "flows" })).toHaveLength(
-      11
+      57
     );
     expect(
       expectedScreensFor({
         duoPoses: ["folded", "open-sideways", "open-upright"],
       })
-    ).toHaveLength(36);
+    ).toHaveLength(100);
   });
 });

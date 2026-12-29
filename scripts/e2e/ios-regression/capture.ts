@@ -58,6 +58,17 @@ export const CATALOG_SCREENS: readonly string[] = [
   ...CATALOG_ROUTES.map((route) => `catalog-${route}-dark`),
 ];
 
+/** Each Settings page `VisualBaselineTests` shoots at its top and its foot. */
+function settingsPageScreens(
+  prefix: string,
+  pages: readonly string[]
+): string[] {
+  return pages.flatMap((page) => [
+    `${prefix}-settings-page-${page}-top`,
+    `${prefix}-settings-page-${page}-foot`,
+  ]);
+}
+
 export const FLOW_SCREENS: readonly string[] = [
   "flow-thread",
   "flow-request",
@@ -70,6 +81,19 @@ export const FLOW_SCREENS: readonly string[] = [
   "flow-settings-computer",
   "flow-settings-privacy",
   "flow-onboarding-pairing",
+  ...settingsPageScreens("flow", [
+    ...[
+      "pendant",
+      "phone",
+      "computer",
+      "interruptions",
+      "automation",
+      "ai-usage",
+      "privacy",
+    ].flatMap((area) => [area, `${area}-more`, `${area}-defaults`]),
+    "security",
+    "security-defaults",
+  ]),
 ];
 
 export const duoScreensFor = (poses: readonly string[]): string[] =>
@@ -77,6 +101,11 @@ export const duoScreensFor = (poses: readonly string[]): string[] =>
     `duo-${pose}-thread`,
     `duo-${pose}-chat-list`,
     `duo-${pose}-settings-home`,
+    ...settingsPageScreens(`duo-${pose}`, [
+      "computer",
+      "computer-more",
+      "privacy",
+    ]),
   ]);
 
 /** Exact screen names expected for a capture mode so incomplete captures always fail. */
