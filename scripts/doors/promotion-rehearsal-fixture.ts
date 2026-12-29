@@ -508,6 +508,7 @@ const coordinate = async (
     id: string;
     landed?: string[];
     paths?: string[];
+    replace?: boolean;
     status: "fixed" | "unfixed";
   }[]
 ): Promise<void> => {
