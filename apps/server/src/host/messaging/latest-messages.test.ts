@@ -14,6 +14,7 @@ import {
   LATEST_CHAT_MAX,
   LATEST_NAME_MAX,
   LATEST_TEXT_MAX,
+  latestCallsOf,
   latestMessagesOf,
 } from "./latest-messages";
 
@@ -811,4 +812,65 @@ test("uses single-chat rows so a merged person's archived chat stays out and act
     { hidden: [], now: NOW }
   );
   expect(out.chats.map((c) => c.ref)).toEqual(["chat:imessage|ana-live"]);
+});
+
+test("latest calls: the last day's from call-only sources, told once and again when one ends; hidden, chat and failing sources give none", () => {
+  const call = (id: string, minutesAgo: number, seconds?: number) => ({
+    at: T(minutesAgo),
+    chat: "+33500000001",
+    chatName: "+33500000001",
+    fromMe: true,
+    id: `phone:+33500000001/${id}`,
+    phoneCall: { ...(seconds === undefined ? {} : { seconds }), video: false },
+    sender: "me",
+    source: "phone",
+    text: "",
+  });
+  const source = (calls: ReturnType<typeof call>[]) => ({
+    callsWith: () => [],
+    label: "Phone & FaceTime",
+    name: "phone",
+    read: (since: Date) => calls.filter((c) => c.at >= since.toISOString()),
+  });
+  const chatApp = {
+    label: "WhatsApp",
+    name: "whatsapp",
+    read: () => {
+      throw new Error("a chat app's calls are in its chats");
+    },
+  };
+  const read = (
+    calls: ReturnType<typeof call>[],
+    known?: Record<string, string>,
+    hidden: string[] = []
+  ) =>
+    latestCallsOf(known, {
+      hidden,
+      now: NOW,
+      sources: [source(calls), chatApp],
+    });
+  const first = read([
+    call("old", 25 * 60, 60),
+    call("done", 13, 98),
+    call("ringing", 1),
+  ]);
+  expect(first.calls.map((c) => [c.who, c.fromMe, c.seconds])).toEqual([
+    ["+33500000001", true, undefined],
+    ["+33500000001", true, 98],
+  ]);
+  const later = read(
+    [call("done", 13, 98), call("ringing", 1, 40)],
+    first.seen
+  );
+  expect(later.calls.map((c) => c.seconds)).toEqual([40]);
+  expect(read([call("done", 13, 98)], undefined, ["phone"]).calls).toEqual([]);
+  const broken = {
+    ...source([]),
+    read: () => {
+      throw new Error("no archive yet");
+    },
+  };
+  expect(
+    latestCallsOf({}, { hidden: [], now: NOW, sources: [broken] })
+  ).toEqual({ calls: [], seen: {} });
 });

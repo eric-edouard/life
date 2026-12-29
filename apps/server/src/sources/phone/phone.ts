@@ -11,7 +11,7 @@ import {
   readContacts,
   writtenContactKeyOf,
 } from "../contacts/contacts";
-import type { Descriptor, Newest } from "../shared/contract";
+import type { Descriptor, MessageAt, Newest } from "../shared/contract";
 import { Call, copyPhone, hasCopiedPhone } from "./phone-copy";
 
 /** Explicit remote participant sets name groups; a group UUID alone says nothing about who joined. */
@@ -149,6 +149,25 @@ export function readPhoneCallsWith(
 export const newestPhone = (dir = ARCHIVE): Newest =>
   newestArchived("phone", "select max(at) as at from calls", dir);
 
+/** When the call `readPhone` gives as `id` was made, its versions' first and last instants; none when the archive has no such call. */
+export function readPhoneCallAt(
+  id: string,
+  dir = ARCHIVE
+): MessageAt | undefined {
+  const db = openArchiveReadOnly("phone", dir);
+  try {
+    // Grouped, so an absent call gives no row.
+    const at = db
+      .query<MessageAt, [string]>(
+        "select min(at) as first, max(at) as last from calls where id = ? group by id"
+      )
+      .get(id.slice(id.lastIndexOf("/") + 1));
+    return at ?? undefined;
+  } finally {
+    db.close();
+  }
+}
+
 export const phoneSource: Descriptor = {
   callsWith: (keys, since, before) => readPhoneCallsWith(keys, since, before),
   capturesOnItsOwn: true,
@@ -174,6 +193,7 @@ export const phoneSource: Descriptor = {
   },
   activity: { name: "your calls" },
   macOnly: true,
+  messageAt: (id) => readPhoneCallAt(id),
   name: "phone",
   newest: newestPhone,
   read: readPhone,

@@ -313,6 +313,8 @@ import SwiftUI
             var chunks: [Data] = []
             var failure: URLError.Code?
             var pace: Double?
+            /// What Life's state does as a paced answer's last line goes, as his computer does once the send went.
+            var beforeLast: (@Sendable () -> Void)?
         }
 
         struct Held {
@@ -417,7 +419,7 @@ import SwiftUI
             }
             // Never block URLProtocol's loading queue. A second ask can arrive mid-answer.
             let paced: Task<Void, Never> = Task { @Sendable [self, reply, pace] in
-                for chunk in reply.chunks {
+                for (index, chunk) in reply.chunks.enumerated() {
                     do {
                         try await Task.sleep(for: .seconds(pace))
                         while Self.isHeld() {
@@ -426,6 +428,7 @@ import SwiftUI
                             try await Task.sleep(for: .milliseconds(100))
                         }
                     } catch { return }
+                    if index == reply.chunks.count - 1 { reply.beforeLast?() }
                     client?.urlProtocol(self, didLoad: chunk)
                 }
                 // A long poll has a delay too, but is not an answer.
@@ -935,15 +938,19 @@ import SwiftUI
                     "cardVersion": arguments["cardVersion"] as? String ?? "",
                     "outcome": reply?.outcome ?? "unmatched",
                 ])
-                if reply?.advances == true {
-                    Self.advance(from: step, in: held.dir)
-                }
+                let isPaced: Bool = reply?.pace != nil && reply?.drop == false
+                if reply?.advances == true, !isPaced { Self.advance(from: step, in: held.dir) }
                 guard let reply else { return Self.stream([Self.message("No scripted answer.", isError: true)]) }
                 if reply.drop, let token {
                     return Self.stream(
                         reply.lines.map { Self.progress(token, $0) }, then: .networkConnectionLost, pace: reply.pace)
                 }
-                return ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
+                var answer: Reply = ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
+                if reply.advances, isPaced {
+                    let dir: URL = held.dir
+                    answer.beforeLast = { Self.advance(from: step, in: dir) }
+                }
+                return answer
             case "ask_life":
                 if arguments["stop"] as? Bool == true, let handed = arguments["handed"] as? [String: Any] {
                     log(["tool": tool, "handed": handed])
