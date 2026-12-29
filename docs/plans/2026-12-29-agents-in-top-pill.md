@@ -1,4 +1,4 @@
-# Agents in the top pill [IMPLEMENTING]
+# Agents in the top pill [DONE]
 
 Created: 2026-12-29
 Updated: 2026-12-29
@@ -72,4 +72,4 @@ The owner finds the agents' pill over the composer distracting. It moves into th
 - [x] Android · P3
 - [x] Docs: product, glossary, status-reads, surfaces, scroll acceptance, design catalog, docs site · P4
 - [x] Visual review and proof · P5
-- [ ] Landed · P6
+- [x] Landed with #6504 · P6
