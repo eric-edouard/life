@@ -7,6 +7,8 @@ public enum Metrics {
     /// Distance below the visible top where the last owner bubble's bottom edge rests while an answer fits:
     /// fits a one-line bubble (~48 pt) plus its top breathing gap (~20 pt). Scales with Dynamic Type.
     public static let sentEndInset: CGFloat = 68
+    /// Added to `sentEndInset` when "Pendant button pressed" stands above that bubble: its line and the gap under it.
+    public static let pressLineInset: CGFloat = 28
 
     /// The state dot beside a status word.
     public static let dot: CGFloat = 9

@@ -19,6 +19,11 @@ object ThreadAnswerRoom {
     /** Distance below the visible top where the last owner bubble's bottom edge rests (one-line bubble + top gap). */
     const val SENT_END_INSET_DP: Float = 68f
 
+    /** Added when "Pendant button pressed" stands above that bubble: its line and the gap under it. */
+    const val PRESS_LINE_INSET_DP: Float = 28f
+
+    fun sentEndInsetDp(hasPressLine: Boolean): Float = SENT_END_INSET_DP + if (hasPressLine) PRESS_LINE_INSET_DP else 0f
+
     /** Trailing-item form for `LazyColumn`: returns `naturalItemHeight` plus any remaining room needed below the last
      * owner bubble so its bottom sits [sentEndInset] below the visible top when scrolled to the bottom. */
     fun itemHeight(

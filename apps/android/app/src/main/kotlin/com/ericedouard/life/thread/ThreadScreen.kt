@@ -373,10 +373,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         model.hasRead(lifeLastSpokeAt)
     }
     val edgePx = with(density) { EDGE.roundToPx() }
-    val sentEndInsetPx = with(density) { (ThreadAnswerRoom.SENT_END_INSET_DP * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     val lastOwnerIndex = remember(lines) { lines.indexOfLast { it is Line.Turn && it.hasQuestion } }
+    val sentEndInsetPx = with(density) {
+        val hasPressLine = (lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.hasPressLine == true
+        (ThreadAnswerRoom.sentEndInsetDp(hasPressLine) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx()
+    }
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()

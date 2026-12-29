@@ -33,6 +33,7 @@ struct ThreadView: View, Equatable {
     }
     @State private var answerRoom = AnswerRoomViewport()
     @ScaledMetric(relativeTo: .body) private var sentEndInset = Metrics.sentEndInset
+    @ScaledMetric(relativeTo: .body) private var pressLineInset = Metrics.pressLineInset
     /// The thread's height with what lies under its bars, which the composer's size never changes.
     @State private var fullHeight: CGFloat = 0
     /// The oldest turn drawn. The thread opens on its newest turns and draws earlier ones as he scrolls up, all of them for
@@ -250,6 +251,10 @@ struct ThreadView: View, Equatable {
             && !onboarding.pendantPlace.isElsewhere
     }
 
+    private static func hasPressLine(_ turn: ThreadTimeline.Turn) -> Bool {
+        turn.entry.pressId != nil && turn.origin == nil
+    }
+
     private var pressHeader: some View {
         HStack(spacing: Metrics.Spacing.s) {
             Glyph(.pendant, size: 15)
@@ -270,7 +275,7 @@ struct ThreadView: View, Equatable {
     ) -> some View {
         let entry = turn.entry
         let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
-        let isPress = entry.pressId != nil && turn.origin == nil
+        let isPress = Self.hasPressLine(turn)
         let isPausedPress = entry.isPendantPaused == true && turn.origin == nil
         let showsPendingPausedSentence =
             isPausedPress && entry.answer == nil && entry.phase != .failed && entry.phase != .stopped
@@ -619,14 +624,19 @@ struct ThreadView: View, Equatable {
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let lines = timeline.lines
         let first = timeline.firstDrawn(from: firstDrawnTurn, count: Self.drawnTurns) { place.isDrawn($0) }
-        let lastOwnerBubbleID: UUID? = lines[first...].last {
+        let lastOwnerLine = lines[first...].last {
             if case .turn(let turn, _, _, _) = $0 { return turn.hasQuestion }
             return false
-        }?.turnID
+        }
+        let lastOwnerBubbleID: UUID? = lastOwnerLine?.turnID
+        let lastOwnerHasPressLine =
+            if case .turn(let turn, _, _, _)? = lastOwnerLine { Self.hasPressLine(turn) } else { false }
         let unread = thread.readThrough.flatMap(timeline.unread(after:))
         let lifeLastSpokeAt = timeline.lifeLastSpokeAt
         return ScrollView {
-            AnswerRoomContainer(viewport: answerRoom, sentEndInset: sentEndInset) {
+            AnswerRoomContainer(
+                viewport: answerRoom, sentEndInset: sentEndInset + (lastOwnerHasPressLine ? pressLineInset : 0)
+            ) {
                 VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                     if thread.hasEarlier {
                         ZStack {
