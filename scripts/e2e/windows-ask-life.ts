@@ -117,15 +117,32 @@ const pairLoopbackPhone = async () => {
   if (code !== 0 || !link.startsWith("life://pair?")) {
     throw new Error(`pair --link failed (${code}): ${stderr || stdout}`);
   }
+  const origin = new URL(link).searchParams.get("life");
+  if (origin === null || origin === "") {
+    throw new Error(`pair --link missing life origin: ${link}`);
+  }
+  const metadataUrl = new URL(
+    "/.well-known/oauth-protected-resource/mcp",
+    origin
+  ).toString();
   const until = clock().getTime() + UP_MS;
   while (clock().getTime() < until) {
     const gw = await readGateway(link);
-    if (gw) {
+    const promoted =
+      gw !== undefined &&
+      (await fetch(metadataUrl, {
+        signal: AbortSignal.timeout(5000),
+      })
+        .then((res) => res.ok)
+        .catch(() => false));
+    if (gw && promoted) {
       return await pairPhone(link, gw.addresses);
     }
     await Bun.sleep(1000);
   }
-  throw new Error("gateway never bound loopback UDP sockets for Ask Life");
+  throw new Error(
+    "gateway never promoted and bound loopback UDP sockets for Ask Life"
+  );
 };
 
 const MainSessionReply = z.object({

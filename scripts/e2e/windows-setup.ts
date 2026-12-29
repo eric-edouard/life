@@ -445,7 +445,8 @@ try {
   // 1. Welcome
   await heading(tab, "Welcome to Life");
   await tab
-    .locator(".kv b", { hasNotText: "Reading this PC" })
+    .locator(".kv", { hasText: "This PC" })
+    .locator("b", { hasNotText: "Reading this PC" })
     .waitFor({ timeout: STEP_MS });
   metrics.launchToFirstActionMs = Math.max(0, clock().getTime() - launchAt);
   await settle(tab, "1-computer");
