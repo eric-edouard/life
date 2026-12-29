@@ -11,6 +11,7 @@ import {
   preparePluginSettingChange,
   readPluginAllowedChats,
   readPluginSettings,
+  readPluginSummaries,
   writePluginSetting,
 } from "./plugin-settings";
 import { setPluginEnabled, setPluginPendingApproval } from "./plugin-state";
@@ -200,23 +201,24 @@ describe("plugin-settings read/write/reset & row projection", () => {
       })
     );
     writeFileSync(join(pluginDir, "index.mjs"), "export default {};\n");
+    await setPluginEnabled("acme", true, pluginsDir);
 
     const rows = listPluginSettingRows(pluginsDir, dataRoot);
     expect(rows).toEqual([
       {
         caption: "Installed plugin.",
         control: { kind: "switch" },
-        default: true,
+        default: false,
         info: {
-          default: "true",
+          default: "false",
           effect: "Enables or disables this plugin.",
           title: "Acme",
           what: "Installed plugin.",
         },
-        isChanged: false,
+        isChanged: true,
         key: "plugin.acme._enabled",
         label: "Acme",
-        rules: ["typed"],
+        rules: ["typed", "confirm"],
         section: "plugins",
         value: true,
       },
@@ -356,6 +358,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
       })
     );
     writeFileSync(join(bareDir, "index.mjs"), "export default {};\n");
+    await setPluginEnabled("bare", true, pluginsDir);
     await setPluginEnabled("bare", false, pluginsDir);
 
     // Plugin pending approval.
@@ -381,7 +384,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     const rows = listPluginSettingRows(pluginsDir, dataRoot);
     const bareEnabled = rows.find((r) => r.key === "plugin.bare._enabled");
     expect(bareEnabled?.value).toBe(false);
-    expect(bareEnabled?.isChanged).toBe(true);
+    expect(bareEnabled?.isChanged).toBe(false);
     expect(bareEnabled?.caption).toBe("events, annotations · disabled");
 
     const pendingEnabled = rows.find(
@@ -427,18 +430,18 @@ describe("plugin-settings read/write/reset & row projection", () => {
     });
     expect(readPluginAllowedChats("bare", dataRoot)).toBeNull();
 
-    // Enabling a normal disabled plugin succeeds.
-    expect(
-      await preparePluginSettingChange(
-        "plugin.bare._enabled",
-        true,
-        pluginsDir,
-        dataRoot
-      ).commit()
-    ).toEqual({
+    // Enabling a normal disabled plugin requires confirmation and succeeds when committed.
+    const enableChange = preparePluginSettingChange(
+      "plugin.bare._enabled",
+      true,
+      pluginsDir,
+      dataRoot
+    );
+    expect(enableChange.requiresConfirm).toBe(true);
+    expect(await enableChange.commit()).toEqual({
       after: true,
       before: false,
-      default: true,
+      default: false,
       label: "Bare Plugin",
     });
     expect(
@@ -488,5 +491,82 @@ describe("plugin-settings read/write/reset & row projection", () => {
     expect(() =>
       preparePluginSettingChange("plugin.bare._chats", 42, pluginsDir, dataRoot)
     ).toThrow(/expects a string/);
+  });
+
+  test("readPluginSummaries reports needs_approval, invalid, pending_approval, disabled, enabled, and chat-only running accurately", async () => {
+    const pluginsDir = makeTempDir();
+    const secretsDir = makeTempDir();
+
+    // 1. Folder dropped directly without approval -> needs_approval, not enabled, not running.
+    const droppedDir = join(pluginsDir, "dropped-one");
+    mkdirSync(droppedDir, { recursive: true });
+    writeFileSync(
+      join(droppedDir, "plugin.json"),
+      JSON.stringify({
+        capabilities: ["tools"],
+        command: ["bun", "index.mjs"],
+        id: "dropped-one",
+        name: "Dropped One",
+        permissions: { memoryRead: ["day"], secrets: ["API_KEY"] },
+      })
+    );
+
+    // 2. Chat-only plugin, enabled -> running: true, hasCommand: false, chatHost set.
+    const chatDir = join(pluginsDir, "side-chat");
+    mkdirSync(chatDir, { recursive: true });
+    writeFileSync(
+      join(chatDir, "plugin.json"),
+      JSON.stringify({
+        capabilities: ["chat"],
+        chat: {
+          model: "demo-1",
+          secret: "CHAT_KEY",
+          url: "https://chat.example.com/v1/chat/completions",
+        },
+        id: "side-chat",
+        name: "Side Chat",
+        permissions: { secrets: ["CHAT_KEY"] },
+      })
+    );
+    await setPluginEnabled("side-chat", true, pluginsDir);
+
+    // 3. Invalid manifest folder -> invalid, enabled: false, running: false.
+    const brokenDir = join(pluginsDir, "broken-one");
+    mkdirSync(brokenDir, { recursive: true });
+    writeFileSync(join(brokenDir, "plugin.json"), "{bad-json");
+
+    const summaries = readPluginSummaries([], pluginsDir, secretsDir);
+    const byId = new Map(summaries.map((s) => [s.id, s]));
+
+    expect(byId.get("dropped-one")).toMatchObject({
+      capabilities: ["tools"],
+      enabled: false,
+      hasCommand: true,
+      name: "Dropped One",
+      permissions: {
+        dataDir: false,
+        memoryRead: ["day"],
+        network: [],
+        secrets: [{ isSet: false, name: "API_KEY" }],
+      },
+      running: false,
+      state: "needs_approval",
+    });
+
+    expect(byId.get("side-chat")).toMatchObject({
+      capabilities: ["chat"],
+      chatHost: "chat.example.com",
+      enabled: true,
+      hasCommand: false,
+      running: true,
+      state: "enabled",
+    });
+
+    expect(byId.get("broken-one")).toMatchObject({
+      enabled: false,
+      running: false,
+      state: "invalid",
+    });
+    expect(byId.get("broken-one")?.error).toBeString();
   });
 });

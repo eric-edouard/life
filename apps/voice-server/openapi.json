@@ -3156,6 +3156,13 @@
           "titleSource": {
             "type": "string",
             "enum": ["owner", "generated", "none"]
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversationTurn"
+            },
+            "description": "Visible turns in chronological order with speaker names, prepared audio spans, and per-word read-along timings"
           }
         },
         "required": [
@@ -3167,7 +3174,8 @@
           "ownerTitleAt",
           "parts",
           "title",
-          "titleSource"
+          "titleSource",
+          "turns"
         ]
       },
       "IntelligenceRun": {
@@ -3583,6 +3591,77 @@
           }
         },
         "required": ["jobId", "segments", "separatorMs"]
+      },
+      "ConversationTurn": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "audio": {
+            "type": ["object", "null"],
+            "properties": {
+              "end": {
+                "type": "number"
+              },
+              "jobId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "start": {
+                "type": "number"
+              }
+            },
+            "required": ["end", "jobId", "start"]
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personId": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "turnIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "at",
+          "audio",
+          "jobId",
+          "personId",
+          "speaker",
+          "text",
+          "turnIndex",
+          "words"
+        ]
       },
       "LocationFix": {
         "type": "object",

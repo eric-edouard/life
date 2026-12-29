@@ -166,6 +166,13 @@ process.stdin.on("data", (chunk) => {
 });
 `;
     writeFileSync(
+      join(root, "state.json"),
+      JSON.stringify({
+        disabled: [],
+        installs: { [pluginId]: `test-${pluginId}` },
+      })
+    );
+    writeFileSync(
       join(pluginDir, "plugin.json"),
       JSON.stringify({
         capabilities: ["tools"],

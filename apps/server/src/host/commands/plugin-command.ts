@@ -149,9 +149,11 @@ function printPluginList(): number {
     const state =
       plugin.pendingApproval === true
         ? `pending-approval${plugin.requestId === undefined ? "" : ` (${plugin.requestId})`}`
-        : plugin.enabled
-          ? "enabled"
-          : "disabled";
+        : plugin.needsApproval === true
+          ? "needs-approval"
+          : plugin.enabled
+            ? "enabled"
+            : "disabled";
     if (plugin.error !== undefined) {
       writeLine(
         `${plugin.dir}  invalid  ${state}  error: ${plugin.error ?? "unknown"}`

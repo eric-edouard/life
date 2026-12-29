@@ -54,12 +54,63 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
   test("exposes plugin settings under plugins section, queries by key, writes via typed/tap, and refuses spoken/agent and pendingApproval enable", async () => {
     installFixturePlugin();
 
+    // A folder dropped directly in plugins/ starts disabled and needs approval.
+    const beforeApproval = await readSettingsView({ section: "plugins" });
+    const droppedRow = beforeApproval.settings.find(
+      (s) => s.key === `plugin.${TEST_PLUGIN_ID}._enabled`
+    );
+    expect(droppedRow?.control).toEqual({ kind: "switch" });
+    expect(droppedRow?.value).toBe(false);
+    expect(droppedRow?.rules).toEqual(["typed", "confirm"]);
+    expect(
+      beforeApproval.plugins?.find((p) => p.id === TEST_PLUGIN_ID)?.state
+    ).toBe("needs_approval");
+
+    // Unconfirmed typed (e.g. external assistant) cannot turn a plugin on, even with acceptsRetention.
+    await expect(
+      changeSetting(
+        [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: true }],
+        "turn on wire test",
+        "typed"
+      )
+    ).rejects.toThrow(/needs your confirmation/);
+    // Unconfirmed tap cannot turn a plugin on either (with or without acceptsRetention).
+    await expect(
+      changeSetting(
+        [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: true }],
+        "tap in Settings",
+        "tap"
+      )
+    ).rejects.toThrow(/needs your confirmation/);
+    await expect(
+      changeSetting(
+        [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: true }],
+        "tap in Settings",
+        "tap",
+        undefined,
+        undefined,
+        "2026-12-29",
+        true
+      )
+    ).rejects.toThrow(/Not done/);
+
+    // Confirmed tap in Settings turns the plugin on.
+    await changeSetting(
+      [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: true }],
+      "tap in Settings",
+      "tap",
+      { by: "tap" }
+    );
+
     const bySection = await readSettingsView({ section: "plugins" });
     const enabledRow = bySection.settings.find(
       (s) => s.key === `plugin.${TEST_PLUGIN_ID}._enabled`
     );
     expect(enabledRow?.control).toEqual({ kind: "switch" });
     expect(enabledRow?.value).toBe(true);
+    expect(bySection.plugins?.find((p) => p.id === TEST_PLUGIN_ID)?.state).toBe(
+      "enabled"
+    );
     const chatsRow = bySection.settings.find(
       (s) => s.key === `plugin.${TEST_PLUGIN_ID}._chats`
     );
@@ -139,7 +190,7 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
       },
     ]);
 
-    // Disable and re-enable via tap works.
+    // Disable via tap works without confirmation, and resetting _enabled to null stays disabled (false).
     await changeSetting(
       [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: false }],
       "tap in Settings",
@@ -149,8 +200,20 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
       key: `plugin.${TEST_PLUGIN_ID}._enabled`,
     });
     expect(whileDisabled.settings[0]?.value).toBe(false);
+    await changeSetting(
+      [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: null }],
+      "reset in Settings",
+      "tap"
+    );
+    expect(
+      (
+        await readSettingsView({
+          key: `plugin.${TEST_PLUGIN_ID}._enabled`,
+        })
+      ).settings[0]?.value
+    ).toBe(false);
 
-    // Enabling while pendingApproval is strictly refused.
+    // Enabling while pendingApproval is strictly refused even when confirmed.
     setPluginPendingApproval(
       TEST_PLUGIN_ID,
       "req_wire_1",
@@ -162,7 +225,8 @@ describe("declarative plugin settings via readSettingsView & changeSetting", () 
       changeSetting(
         [{ key: `plugin.${TEST_PLUGIN_ID}._enabled`, value: true }],
         "tap in Settings",
-        "tap"
+        "tap",
+        { by: "tap" }
       )
     ).rejects.toThrow(/pending approval/);
 

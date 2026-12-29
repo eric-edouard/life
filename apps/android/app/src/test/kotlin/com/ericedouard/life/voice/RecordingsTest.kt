@@ -295,6 +295,16 @@ class RecordingsTest {
             assertEquals("Remember the plumber.", clip.text)
             val conv = api.recordedConversation(convId.uppercase())
             assertEquals(1, conv.spans.size)
+            assertEquals(2, conv.turns.size)
+            assertEquals("Speaker 1", conv.turns[0].speaker)
+            assertEquals("Remember the plumber.", conv.turns[0].text)
+            assertEquals(3, conv.turns[0].words.size)
+            val turnSource = conv.turns[0].toReadAlongSource()
+            assertEquals("Remember the plumber.", turnSource.text)
+            assertEquals(3, turnSource.words?.size)
+            assertEquals(0.0, turnSource.start, 0.001)
+            assertEquals("Speaker 2", conv.turns[1].speaker)
+            assertTrue(conv.turns[1].words.isEmpty())
             assertArrayEquals(audioBytes, api.jobAudio(job.uppercase()))
 
             try {
@@ -748,6 +758,46 @@ class RecordingsTest {
             controller.toggle()
             controller.playFrom(0)
             assertEquals("must not retry after 404", beforeConv + 1, fetches)
+        } finally {
+            rig.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun conversationControllerSeekAndPlayFromJobCancelInFlightFetch() = runBlocking {
+        val dir = tempDir("clips-seek-cancel")
+        val rig = TestPlayerRig(pairingA)
+        try {
+            val secondJob = "00000000-0000-4000-8000-000000000099"
+            val clips = ClipAudio(dir, pairingIdOf, { rig.activePairing }) { _, id ->
+                if (id == job) delay(300)
+                byteArrayOf(0x4F, 0x67, 0x67, 0x53, 1, 2, 3)
+            }
+            val controller = ConversationPlaybackController(
+                conversationId = convId,
+                spans = listOf(
+                    RecordingSpan(job, 0.0, 10.0),
+                    RecordingSpan(secondJob, 5.0, 20.0),
+                ),
+                playback = rig.playback,
+                clips = clips,
+                pairingId = { rig.activePairing?.let(pairingIdOf) },
+                scope = rig.scope,
+            )
+            // Start loading first span (slow), then immediately jump to a word in secondJob while isFetching is true.
+            controller.toggle()
+            assertTrue(controller.isFetching)
+            controller.playFromJob(secondJob, 8.5)
+            withTimeout(2_000) { while (controller.isFetching) delay(5) }
+            assertEquals(1, controller.currentSpanIndex)
+            assertTrue(controller.isCurrent)
+            assertEquals(8.5, rig.playback.position, 0.01)
+
+            // Seeking inside the active span seeks directly without refetching.
+            controller.seek(14.0)
+            assertEquals(1, controller.currentSpanIndex)
+            assertEquals(9.0, rig.playback.position, 0.01)
+            controller.dispose()
         } finally {
             rig.close()
             dir.deleteRecursively()

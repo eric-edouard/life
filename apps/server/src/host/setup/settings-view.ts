@@ -29,7 +29,11 @@ import {
   retentionLabel,
 } from "../../models/runtime-auth";
 import type { OpenRouterCatalogModel } from "../../models/runtime-auth";
-import { listPluginSettingRows } from "../../plugins/plugin-settings";
+import { readLoadedPluginIds } from "../../plugins/loader";
+import {
+  listPluginSettingRows,
+  readPluginSummaries,
+} from "../../plugins/plugin-settings";
 import { goalPartsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
 import {
@@ -566,6 +570,10 @@ async function readSettingsViewBody(
       (q.key === undefined || r.key === q.key) &&
       (q.section === undefined || r.section === q.section)
   );
+  const pluginSummaries =
+    q.key === undefined && (q.section === undefined || q.section === "plugins")
+      ? readPluginSummaries(readLoadedPluginIds())
+      : [];
   if (q.key !== undefined && defs.length === 0 && pluginRows.length === 0) {
     throw new Error(
       `Not done: no setting \`${q.key}\`. Settings: ${keysNear(q.key)}.`
@@ -734,10 +742,13 @@ async function readSettingsViewBody(
     // What never sleep is doing now (Your Mac / Your PC's live line); unlock stays uncached.
     ...(includes("host") &&
       (readHost ? await readHost() : await readDefaultHost(windows, scopeKey))),
+    ...(includes("plugins") &&
+      pluginSummaries.length > 0 && { plugins: pluginSummaries }),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||
         pluginRows.some((r) => r.section === s.id) ||
+        (s.id === "plugins" && pluginSummaries.length > 0) ||
         steps.some((m) => m.section === s.id)
     ).map((section) => ({
       ...section,

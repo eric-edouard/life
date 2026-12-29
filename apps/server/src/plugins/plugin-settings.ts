@@ -6,7 +6,13 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
 import { notDone } from "../core/refused";
 import { isObject } from "../core/settings-schema";
-import type { PluginSettingField } from "./contract";
+import type {
+  PluginCapability,
+  PluginDomainEventType,
+  PluginMemoryScope,
+  PluginSettingField,
+} from "./contract";
+import { listPluginSecretNames } from "./plugin-secrets";
 import { listInstalledPlugins, setPluginEnabled } from "./plugin-state";
 import type { InstalledPluginInfo } from "./plugin-state";
 
@@ -158,9 +164,37 @@ export interface PluginSettingRow {
   isChanged: boolean;
   key: string;
   label: string;
-  rules: readonly ["typed"];
+  rules: readonly ("confirm" | "typed")[];
   section: "plugins";
   value: boolean | number | string | null;
+}
+
+export type PluginSummaryState =
+  | "disabled"
+  | "enabled"
+  | "invalid"
+  | "needs_approval"
+  | "pending_approval";
+
+export interface PluginSummary {
+  capabilities: readonly PluginCapability[];
+  chatHost?: string;
+  enabled: boolean;
+  error?: string;
+  events: readonly PluginDomainEventType[];
+  hasCommand: boolean;
+  id: string;
+  name: string;
+  permissions: {
+    dataDir: boolean;
+    memoryRead: readonly PluginMemoryScope[];
+    network: readonly string[];
+    secrets: readonly { isSet: boolean; name: string }[];
+  };
+  requestId?: string;
+  running: boolean;
+  settingKeys: readonly string[];
+  state: PluginSummaryState;
 }
 
 function controlForField(
@@ -179,6 +213,8 @@ function enabledCaptionOf(plugin: InstalledPluginInfo): string {
   }
   if (plugin.pendingApproval === true) {
     parts.push("pending approval");
+  } else if (plugin.needsApproval === true) {
+    parts.push("not turned on yet");
   } else if (!plugin.enabled) {
     parts.push("disabled");
   }
@@ -241,17 +277,17 @@ export function listPluginSettingRows(
     rows.push({
       caption: enabledCaption,
       control: { kind: "switch" },
-      default: true,
+      default: false,
       info: {
-        default: "true",
+        default: "false",
         effect: "Enables or disables this plugin.",
         title: pluginLabel,
         what: enabledCaption,
       },
-      isChanged: !plugin.enabled,
+      isChanged: plugin.enabled,
       key: `plugin.${plugin.id}._enabled`,
       label: pluginLabel,
-      rules: ["typed"],
+      rules: ["typed", "confirm"],
       section: "plugins",
       value: plugin.enabled,
     });
@@ -313,6 +349,70 @@ export function listPluginSettingRows(
   return rows;
 }
 
+/** Returns truthful, UI-ready summaries for every folder in Life's plugins directory (including invalid and unapproved). */
+export function readPluginSummaries(
+  loadedPluginIds: readonly string[] = [],
+  pluginsDir?: string,
+  secretsDir?: string
+): PluginSummary[] {
+  const loaded = new Set(loadedPluginIds);
+  return listInstalledPlugins(pluginsDir).map((plugin) => {
+    const id = plugin.id ?? plugin.dir;
+    const state: PluginSummaryState =
+      plugin.error !== undefined
+        ? "invalid"
+        : plugin.pendingApproval === true
+          ? "pending_approval"
+          : plugin.needsApproval === true
+            ? "needs_approval"
+            : plugin.enabled
+              ? "enabled"
+              : "disabled";
+    const hasCommand = plugin.hasCommand === true;
+    const running = state === "enabled" && (hasCommand ? loaded.has(id) : true);
+    const setSecrets =
+      plugin.error === undefined && plugin.id !== undefined
+        ? new Set(listPluginSecretNames(plugin.id, secretsDir))
+        : new Set<string>();
+    const declaredSecrets = plugin.permissions?.secrets ?? [];
+    const settingKeys =
+      plugin.error === undefined && plugin.id !== undefined
+        ? [
+            `plugin.${plugin.id}._enabled`,
+            `plugin.${plugin.id}._chats`,
+            ...(plugin.settings ?? []).map(
+              (f) => `plugin.${plugin.id}.${f.key}`
+            ),
+          ]
+        : [];
+    return {
+      capabilities: plugin.capabilities ?? [],
+      ...(plugin.chat ? { chatHost: new URL(plugin.chat.url).host } : {}),
+      enabled: plugin.enabled,
+      ...(plugin.error !== undefined ? { error: plugin.error } : {}),
+      events: plugin.events ?? [],
+      hasCommand,
+      id,
+      name: plugin.name ?? id,
+      permissions: {
+        dataDir: plugin.permissions?.dataDir === true,
+        memoryRead: plugin.permissions?.memoryRead ?? [],
+        network: plugin.permissions?.network ?? [],
+        secrets: declaredSecrets.map((name) => ({
+          isSet: setSecrets.has(name),
+          name,
+        })),
+      },
+      ...(plugin.requestId !== undefined
+        ? { requestId: plugin.requestId }
+        : {}),
+      running,
+      settingKeys,
+      state,
+    };
+  });
+}
+
 export interface PreparedPluginSettingChange {
   commit: () => Promise<{
     after: unknown;
@@ -320,6 +420,7 @@ export interface PreparedPluginSettingChange {
     default: unknown;
     label: string;
   }>;
+  requiresConfirm?: boolean;
 }
 
 /** Validates one `plugin.<id>.<fieldKey>` change without writing to disk. */
@@ -355,7 +456,7 @@ export function preparePluginSettingChange(
     if (value !== null && typeof value !== "boolean") {
       throw notDone(`\`plugin.${pluginId}._enabled\` expects a boolean.`);
     }
-    const nextEnabled = value ?? true;
+    const nextEnabled = value ?? false;
     if (plugin.pendingApproval === true) {
       throw notDone(
         `plugin "${pluginId}" is pending approval; approve it via the approval card on your phone or run \`bun life plugin enable ${pluginId} --yes\`.`
@@ -368,10 +469,11 @@ export function preparePluginSettingChange(
         return {
           after: nextEnabled,
           before: wasEnabled,
-          default: true,
+          default: false,
           label: pluginLabel,
         };
       },
+      requiresConfirm: nextEnabled === true,
     };
   }
 

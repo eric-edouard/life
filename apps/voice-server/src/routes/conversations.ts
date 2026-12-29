@@ -2,14 +2,20 @@
 
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Db } from "@voice/db";
-import type { conversations } from "@voice/db/schema";
+import type { conversations, JobMap } from "@voice/db/schema";
 import { intelligenceProviders, intelligenceStates } from "@voice/db/schema";
 
 import { latestSummary, Result, setOwnerTitle } from "../intelligence/index";
 import type { Services } from "../services";
 import { Instant } from "../shared/index";
 import type { Run } from "../store/index";
-import { latestRun, readConversation, readJobsIn } from "../store/index";
+import {
+  jobAudioMap,
+  latestRun,
+  readConversation,
+  readJobsIn,
+} from "../store/index";
+import { conversationTurnAudio, loadTurns } from "../transcribe/index";
 import { IdParam, json, notFound, router } from "./common";
 
 const EpochMs = z.int().nonnegative();
@@ -88,6 +94,25 @@ const IntelligenceRun = z
   })
   .openapi("IntelligenceRun");
 
+const ConversationTurn = z
+  .object({
+    at: Instant,
+    audio: z
+      .object({
+        end: z.number(),
+        jobId: z.uuid(),
+        start: z.number(),
+      })
+      .nullable(),
+    jobId: z.uuid(),
+    personId: z.uuid().nullable(),
+    speaker: z.string(),
+    text: z.string(),
+    turnIndex: z.int().nonnegative(),
+    words: z.array(z.tuple([z.number(), z.number(), z.int().positive()])),
+  })
+  .openapi("ConversationTurn");
+
 const Conversation = z
   .object({
     captureEndedAt: Instant,
@@ -103,6 +128,11 @@ const Conversation = z
       ),
     title: z.string().nullable(),
     titleSource: z.enum(["owner", "generated", "none"]),
+    turns: z
+      .array(ConversationTurn)
+      .describe(
+        "Visible turns in chronological order with speaker names, prepared audio spans, and per-word read-along timings"
+      ),
   })
   .openapi("Conversation");
 
@@ -121,6 +151,31 @@ function conversationView(
   const latest = latestRun(db, c.id);
   const output = latestSummary(db, c.id)?.result;
   const jobs = readJobsIn(db, c.id);
+  const loaded = loadTurns(db, c.id)?.turns ?? [];
+  const audioMaps = new Map<string, JobMap | null>();
+  const storedAudioMap = (jobId: string): JobMap | null => {
+    if (audioMaps.has(jobId)) {
+      return audioMaps.get(jobId) ?? null;
+    }
+    const row = jobAudioMap(db, jobId);
+    const map = row?.key ? row.map : null;
+    audioMaps.set(jobId, map);
+    return map;
+  };
+  const turns = loaded.map((turn) => {
+    const timed = conversationTurnAudio(turn, storedAudioMap(turn.ref.jobId));
+    return {
+      at:
+        turn.ref.capturedAt ?? new Date(turn.startSeconds * 1000).toISOString(),
+      audio: timed.audio,
+      jobId: turn.ref.jobId,
+      personId: turn.person?.id ?? null,
+      speaker: turn.speaker,
+      text: turn.text,
+      turnIndex: turn.ref.turnIndex,
+      words: timed.words,
+    };
+  });
   const generated = output?.title?.text ?? null;
   let titleSource: "owner" | "generated" | "none" = "none";
   if (c.ownerTitle) {
@@ -138,6 +193,7 @@ function conversationView(
     parts: jobs.map((j) => ({ jobId: j.jobId, ...j.map })),
     title: c.ownerTitle ?? generated,
     titleSource,
+    turns,
   };
 }
 

@@ -324,14 +324,17 @@ test("failed start is reported once per change and corrupt state closes the chil
   expect(await tool()?.run({})).toMatchObject({ version: "one" });
 });
 
-test("a folder placed by hand waits for startup and removal revokes its cached handles", async () => {
+test("a folder placed by hand never runs until enabled, and removal revokes its cached handles", async () => {
   await loadPlugins();
   cpSync(fixture(), join(dir, "probe"), { recursive: true });
   expect((await reconcilePlugins()).loaded).toEqual([]);
   closePlugins();
-  expect((await loadPlugins()).loaded).toEqual(["probe"]);
+  // Even after a fresh startup, an unapproved folder stays off until explicitly enabled.
+  expect((await loadPlugins()).loaded).toEqual([]);
+  await setPluginEnabled("probe", true);
+  expect((await reconcilePlugins()).loaded).toEqual(["probe"]);
   const old = tool();
-  expect(registeredPluginActions()).toHaveLength(0);
+  expect(registeredPluginActions()).toHaveLength(1);
   expect(await old?.run({})).toMatchObject({ version: "one" });
   removeInstalledPlugin("probe");
   await expect(old?.run({})).rejects.toThrow();

@@ -39,9 +39,12 @@ export interface InstalledPluginInfo {
   dir: string;
   enabled: boolean;
   error?: string;
+  events?: PluginManifest["events"];
+  hasCommand?: boolean;
   id?: string;
   installId?: string;
   name?: string;
+  needsApproval?: boolean;
   pendingApproval?: boolean;
   permissions?: PluginManifest["permissions"];
   requestId?: string;
@@ -234,7 +237,7 @@ function inspectPluginEntry(
   if (isSymlink) {
     return {
       dir: entryName,
-      enabled: !disabled.has(entryName) && pendingByDir === undefined,
+      enabled: false,
       error: "symlinked plugin folder is not allowed",
       ...pendingFields,
     };
@@ -250,13 +253,20 @@ function inspectPluginEntry(
       );
     }
     const pending = pendingApproval[manifest.id];
+    const needsApproval = installId === undefined && pending === undefined;
     return {
       ...(manifest.capabilities ? { capabilities: manifest.capabilities } : {}),
       dir: entryName,
-      enabled: !disabled.has(manifest.id) && pending === undefined,
+      enabled:
+        installId !== undefined &&
+        !disabled.has(manifest.id) &&
+        pending === undefined,
+      ...(manifest.events ? { events: manifest.events } : {}),
+      hasCommand: manifest.command !== undefined,
       id: manifest.id,
       installId,
       name: manifest.name,
+      ...(needsApproval ? { needsApproval: true } : {}),
       ...(manifest.chat ? { chat: manifest.chat } : {}),
       ...(pending
         ? { pendingApproval: true, requestId: pending.requestId }
@@ -267,7 +277,7 @@ function inspectPluginEntry(
   } catch (error) {
     return {
       dir: entryName,
-      enabled: !disabled.has(entryName) && pendingByDir === undefined,
+      enabled: false,
       error: reasonOf(error),
       ...pendingFields,
     };
@@ -390,6 +400,8 @@ export function installPluginFromDir(
           : {}),
         dir: manifest.id,
         enabled,
+        ...(manifest.events ? { events: manifest.events } : {}),
+        hasCommand: manifest.command !== undefined,
         id: manifest.id,
         installId,
         name: manifest.name,
