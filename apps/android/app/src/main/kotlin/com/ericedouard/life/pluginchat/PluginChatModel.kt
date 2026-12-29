@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -68,6 +69,7 @@ class PluginChatModel(
         val text: String,
         val fileIds: List<String>,
         val again: String?,
+        val stoppedByOwner: Boolean = false,
     )
 
     private data class ActiveSend(
@@ -181,6 +183,10 @@ class PluginChatModel(
     /** Takes ownership of files copied by [com.ericedouard.life.files.FileIntake] into the side chat's ephemeral cache. */
     fun addFiles(items: List<FileItem>): Boolean {
         if (items.isEmpty()) return true
+        if (!isPageOpen) {
+            for (item in items) item.folder.deleteRecursively()
+            return true
+        }
         val dir = pendingDir ?: return false
         dir.mkdirs()
         val added = mutableListOf<PendingFile>()
@@ -324,7 +330,29 @@ class PluginChatModel(
         }
         unconfirmed?.takeIf { sent -> next.messages.any { it.id == sent.id } }?.let { sent ->
             unconfirmed = null
-            if (draftText.trim() == sent.text && pendingFiles.map { it.id } == sent.fileIds) {
+            if (sent.stoppedByOwner) {
+                // Owner stopped this send while acceptance was unknown, and it turned out the computer had taken it:
+                // clear the composer even if the owner edited a word meanwhile, and stop any reply still running.
+                draftText = ""
+                clearPendingFiles()
+                error = null
+                if (next.isReplying && !isStopping) {
+                    val currentApi = api()
+                    if (currentApi != null) {
+                        isStopping = true
+                        scope.launch {
+                            try {
+                                currentApi.stopPluginChat()
+                            } catch (e: LifeError) {
+                                withContext(mainDispatcher) {
+                                    isStopping = false
+                                    error = e.reason
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (draftText.trim() == sent.text && pendingFiles.map { it.id } == sent.fileIds) {
                 draftText = ""
                 clearPendingFiles()
                 error = null
@@ -488,14 +516,14 @@ class PluginChatModel(
                                 error = "Couldn't confirm the message. Try again."
                             } else {
                                 deleteFiles(filesToSend)
-                                if (activeSend?.id == id) activeSend = null
+                                clearPendingSend(id)
                             }
                         }
                     }
                 } else {
                     withContext(mainDispatcher) {
                         deleteFiles(filesToSend)
-                        if (activeSend?.id == id) activeSend = null
+                        clearPendingSend(id)
                     }
                 }
             } catch (e: CancellationException) {
@@ -511,8 +539,7 @@ class PluginChatModel(
                     } else {
                         deleteFiles(filesToSend)
                     }
-                    if (activeSend?.id == id) activeSend = null
-                    if (pendingSend?.id == id) pendingSend = null
+                    clearPendingSend(id)
                     error = e.reason
                 }
             } finally {
@@ -538,35 +565,54 @@ class PluginChatModel(
         if (inFlight != null && state?.isReplying != true) {
             isStopping = true
             error = null
-            sendJob?.cancel()
+            val jobToCancel = sendJob
             sendJob = null
             scope.launch {
+                jobToCancel?.cancelAndJoin()
                 val reread = runCatching { currentApi.readPluginChat() }
                 withContext(mainDispatcher) {
+                    // A delete or a newer send started while stopping: do not overwrite it.
+                    if (isDeleting || activeSend?.id != inFlight.id) return@withContext
                     isStopping = false
                     val confirmed = reread.getOrNull()
                     when {
                         reread.isSuccess && confirmed == null -> clearForGone(markGone = true)
                         confirmed != null && (confirmed.messages.any { it.id == inFlight.id } || confirmed.isReplying) -> {
-                            // Computer already accepted the send: apply its state and stop any running reply.
+                            // Computer already accepted the send: apply its state, clear any composer copy, and stop any reply.
+                            unconfirmed = null
+                            draftText = ""
+                            clearPendingFiles()
                             applyState(confirmed)
                             deleteFiles(inFlight.files)
-                            if (activeSend?.id == inFlight.id) activeSend = null
+                            clearPendingSend(inFlight.id)
                             if (confirmed.isReplying) {
-                                scope.launch { runCatching { currentApi.stopPluginChat() } }
+                                isStopping = true
+                                scope.launch {
+                                    try {
+                                        currentApi.stopPluginChat()
+                                    } catch (e: LifeError) {
+                                        withContext(mainDispatcher) {
+                                            isStopping = false
+                                            error = e.reason
+                                        }
+                                    }
+                                }
                             }
                         }
                         else -> {
                             // Not accepted (or acceptance unknown on network failure): give words & files back;
                             // `unconfirmed` keeps the same id so a later state read or retry never duplicates.
-                            if (confirmed != null) applyState(confirmed)
+                            if (confirmed != null) {
+                                applyState(confirmed)
+                            } else if (unconfirmed?.id == inFlight.id) {
+                                unconfirmed = unconfirmed?.copy(stoppedByOwner = true)
+                            }
                             if (inFlight.isFromDraft && isPageOpen) {
                                 restoreDraft(inFlight.text, inFlight.files)
                             } else {
                                 deleteFiles(inFlight.files)
                             }
-                            if (activeSend?.id == inFlight.id) activeSend = null
-                            if (pendingSend?.id == inFlight.id) pendingSend = null
+                            clearPendingSend(inFlight.id)
                         }
                     }
                 }
@@ -594,6 +640,7 @@ class PluginChatModel(
         sendJob?.cancel()
         sendJob = null
         activeSend = null
+        isStopping = false
         isRequestingDelete = true
         draftText = ""
         deleteInFlightFiles()
@@ -640,6 +687,11 @@ class PluginChatModel(
         draftSwitches = PluginChatSwitches()
         draftModel = null
         isGone = false
+    }
+
+    private fun clearPendingSend(id: String) {
+        if (pendingSend?.id == id) pendingSend = null
+        if (activeSend?.id == id) activeSend = null
     }
 
     private fun restoreDraft(text: String, files: List<PendingFile>) {

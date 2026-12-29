@@ -1029,6 +1029,7 @@ private fun ModelPickerSheet(
             chosenFamily.choices.forEach { choice ->
                 val label = choice.cleanVariant ?: "Standard"
                 val isSelected = choice.id == selectedId
+                val spokenVariant = if (!choice.takesPictures) "$label, No pictures" else label
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1043,17 +1044,21 @@ private fun ModelPickerSheet(
                         .clearAndSetSemantics {
                             role = Role.RadioButton
                             selected = isSelected
-                            contentDescription = label
+                            contentDescription = spokenVariant
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BasicText(
-                        label,
+                    Column(
                         modifier = Modifier.weight(1f).padding(end = 12.dp),
-                        style = body(brand.ink),
-                    )
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        BasicText(label, style = body(brand.ink))
+                        if (!choice.takesPictures) {
+                            BasicText("No pictures", style = small(brand.muted))
+                        }
+                    }
                     if (isSelected) {
                         Icon(
                             painterResource(R.drawable.ic_tick),

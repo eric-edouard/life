@@ -3,17 +3,27 @@ package com.ericedouard.life.pluginchat
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.LifeTokens
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.dictation.ComposerOwner
 import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.dictation.DictationRun
+import com.ericedouard.life.files.FileAbout
+import com.ericedouard.life.files.FileItem
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.ComposerFieldRules
 import com.ericedouard.life.thread.PluginChatPage
 import com.ericedouard.life.thread.stepLineText
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1134,7 +1144,7 @@ class PluginChatTest {
         assertEquals("Side chat", state.name)
         assertEquals("acme/example-70b-preview:nitro", state.model.id)
         assertEquals("Example 70B", state.model.displayName)
-        assertEquals("preview", state.model.cleanDetail)
+        assertEquals("Preview", state.model.cleanDetail)
         assertEquals("Fastest", state.model.cleanVariant)
         assertTrue(state.model.takesPictures)
         assertEquals(2, state.models.size)
@@ -1332,6 +1342,259 @@ class PluginChatTest {
         } finally {
             scope.cancel()
             cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stopDuringSlowUploadCutsHttpRequestAndRestoresOnce() = runBlocking {
+        val cacheDir = Files.createTempDirectory("plugin-chat-slow-upload").toFile()
+        val server = MockWebServer()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val firstSendSeen = CountDownLatch(1)
+        val stateReads = Collections.synchronizedList(mutableListOf<String>())
+        val sendRequests = Collections.synchronizedList(mutableListOf<String>())
+        var allowSecondSend = false
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath
+                return when {
+                    path == "/plugin-chat/send" && !allowSecondSend -> {
+                        sendRequests += "first"
+                        firstSendSeen.countDown()
+                        // Hold the response indefinitely so only OkHttp call.cancel() ends the HTTP request.
+                        MockResponse.Builder()
+                            .onResponseStart(SocketEffect.Stall)
+                            .build()
+                    }
+                    path == "/plugin-chat/send" && allowSecondSend -> {
+                        sendRequests += request.body?.utf8().orEmpty()
+                        MockResponse(code = 202)
+                    }
+                    path == "/plugin-chat" -> {
+                        stateReads += path
+                        val body = if (!allowSecondSend) {
+                            emptyStateJson()
+                        } else {
+                            """
+                            {
+                              "name": "Side chat",
+                              "model": {"id": "example/flash", "name": "Example 4 Flash"},
+                              "models": [],
+                              "switches": {"continueConversation": false, "knowsSituation": false, "accessToLife": false},
+                              "messages": [{"id": "slow-1", "by": "owner", "text": "Slow upload", "at": "2026-12-29T10:00:00Z", "ended": "done"}],
+                              "isReplying": false
+                            }
+                            """.trimIndent()
+                        }
+                        MockResponse.Builder()
+                            .code(200)
+                            .addHeader("content-type", "application/json")
+                            .body(body)
+                            .build()
+                    }
+                    else -> MockResponse(code = 404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val origin = server.url("").toString().removeSuffix("/")
+            val creds = LifeCredentials(
+                endpoint = LifeEndpoint(
+                    origin = origin,
+                    clientId = "c1",
+                    tokenEndpoint = "$origin/token",
+                    resource = "$origin/mcp",
+                ),
+                tokens = LifeTokens(
+                    access = "tok-1",
+                    refresh = "ref-1",
+                    expiresAt = System.currentTimeMillis() + 3_600_000L,
+                ),
+                pairingId = "pair-slow",
+            )
+            val api = LifeAPI(MCPClient(FakeLife.Memory(creds)), creds.pairingId)
+            var made = 0
+            val model = PluginChatModel({ api }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined, newId = { "slow-${++made}" })
+            model.applyState(PluginChatState(name = "Side chat", model = PluginChatModelChoice("example/flash", "Example 4 Flash")))
+
+            val dir = File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val pdf = File(dir, "f-slow").apply { writeBytes(ByteArray(32 * 1024) { 0x41 }) }
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("f-slow", "Big.pdf", "application/pdf", pdf.length(), pdf)))
+            model.draftText = "Slow upload"
+
+            assertTrue(model.send())
+            assertTrue(firstSendSeen.await(5, TimeUnit.SECONDS))
+
+            // Stop cancels the OkHttp call (unblocking the stalled response), joins the send job, then reads state.
+            model.stop()
+            withTimeout(5_000L) { while (model.pendingSend != null || model.isStopping) yield() }
+
+            assertEquals(1, stateReads.size)
+            assertEquals("Slow upload", model.draftText)
+            assertEquals(1, model.pendingFiles.size)
+            assertTrue(pdf.exists())
+
+            // Re-sending sends once under the same id `slow-1`.
+            allowSecondSend = true
+            assertTrue(model.send())
+            withTimeout(5_000L) { while (model.pendingSend != null) yield() }
+            assertEquals(1, made)
+            assertTrue(sendRequests.last().contains("\"id\":\"slow-1\""))
+            assertFalse(pdf.exists())
+        } finally {
+            scope.cancel()
+            server.close()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stopWhenServerAlreadyAcceptedStopsReplyAndClearsEditedDraft() = runBlocking {
+        val cacheDir = Files.createTempDirectory("plugin-chat-stop-accepted").toFile()
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined, newId = { "acc-1" })
+            val base = PluginChatState(name = "Side chat", model = PluginChatModelChoice("example/flash", "Example 4 Flash"))
+            model.applyState(base)
+
+            val dir = File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val pdf = File(dir, "f-acc").apply { writeText("pdf") }
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("f-acc", "Quote.pdf", "application/pdf", pdf.length(), pdf)))
+            model.draftText = "Original words"
+
+            val postStarted = CountDownLatch(1)
+            val stopCalled = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                when (exchange.requestURI.path) {
+                    "/plugin-chat/send" -> {
+                        postStarted.countDown()
+                        Thread.sleep(2_000)
+                        exchange.answer(202)
+                    }
+                    "/plugin-chat" -> exchange.answer(502, "gateway")
+                    "/plugin-chat/stop" -> {
+                        stopCalled.countDown()
+                        exchange.answer(202)
+                    }
+                    else -> exchange.answer(404)
+                }
+            }
+
+            assertTrue(model.send())
+            assertTrue(postStarted.await(5, TimeUnit.SECONDS))
+
+            // Stop while acceptance is unknown (GET /plugin-chat fails 502) -> draft restored.
+            model.stop()
+            withTimeout(5_000L) { while (model.pendingSend != null || model.isStopping) yield() }
+            assertEquals("Original words", model.draftText)
+            assertEquals(1, model.pendingFiles.size)
+
+            // Owner edits a word meanwhile, then a state update arrives showing the server DID accept `acc-1` and is replying.
+            model.draftText = "Original words edited"
+            model.applyState(
+                base.copy(
+                    messages = listOf(PluginChatMessage("acc-1", "owner", "Original words", "2026-12-29T10:00:00Z", "done")),
+                    isReplying = true,
+                ),
+            )
+            assertEquals("", model.draftText)
+            assertTrue(model.pendingFiles.isEmpty())
+            assertFalse(pdf.exists())
+            assertTrue(stopCalled.await(5, TimeUnit.SECONDS))
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun addFilesAfterPageClosedDeletesCopyWithoutAttaching() {
+        val cacheDir = Files.createTempDirectory("plugin-chat-add-closed").toFile()
+        val intakeDir = Files.createTempDirectory("plugin-chat-intake").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ null }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined)
+            val itemFolder = File(intakeDir, "0000000000000-0000").apply { mkdirs() }
+            val item = FileItem(itemFolder).apply {
+                bytes.writeText("copied-bytes")
+                write(FileAbout(name = "Late.pdf", type = "application/pdf"))
+            }
+
+            model.onPageClosed()
+            assertTrue(model.addFiles(listOf(item)))
+            assertTrue(model.pendingFiles.isEmpty())
+            assertFalse(itemFolder.exists())
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+            intakeDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stopStateReadDoesNotOverwriteDeleteInProgress() = runBlocking {
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, mainDispatcher = Dispatchers.Unconfined, newId = { "del-race-1" })
+            val base = PluginChatState(
+                name = "Side chat",
+                model = PluginChatModelChoice("example/flash", "Example 4 Flash"),
+                messages = listOf(PluginChatMessage("m0", "owner", "Earlier", "2026-12-29T10:00:00Z", "done")),
+            )
+            model.applyState(base)
+
+            val postStarted = CountDownLatch(1)
+            val rereadStarted = CountDownLatch(1)
+            val releaseReread = CountDownLatch(1)
+            val deletePosted = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                when (exchange.requestURI.path) {
+                    "/plugin-chat/send" -> {
+                        postStarted.countDown()
+                        Thread.sleep(2_000)
+                        exchange.answer(202)
+                    }
+                    "/plugin-chat" -> {
+                        if (rereadStarted.count > 0) {
+                            rereadStarted.countDown()
+                            releaseReread.await(5, TimeUnit.SECONDS)
+                            exchange.answer(200, emptyStateJson())
+                        } else {
+                            exchange.answer(200, emptyStateJson(deletion = "deleting"))
+                        }
+                    }
+                    "/plugin-chat/delete" -> {
+                        deletePosted.countDown()
+                        exchange.answer(202)
+                    }
+                    else -> exchange.answer(404)
+                }
+            }
+
+            model.draftText = "Hello"
+            assertTrue(model.send())
+            assertTrue(postStarted.await(5, TimeUnit.SECONDS))
+
+            model.stop()
+            assertTrue(rereadStarted.await(5, TimeUnit.SECONDS))
+
+            // Delete starts while stop()'s state read is still in flight.
+            model.delete()
+            assertTrue(deletePosted.await(5, TimeUnit.SECONDS))
+            assertTrue(model.isDeleting)
+
+            // Release stop()'s stale read: must NOT overwrite the delete in progress or restore the draft.
+            releaseReread.countDown()
+            Thread.sleep(100)
+            assertTrue(model.isDeleting)
+            assertEquals("", model.draftText)
+            assertNull(model.pendingSend)
+        } finally {
+            scope.cancel()
         }
     }
 }

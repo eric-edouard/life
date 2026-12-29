@@ -272,6 +272,7 @@ suspend fun LifeAPI.sendPluginChat(
     exchange(
         path = "/plugin-chat/send",
         ask = { post(body) },
+        cancelCallOnCancel = true,
     ) {}
 }
 
