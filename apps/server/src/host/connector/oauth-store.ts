@@ -582,7 +582,13 @@ export function revokePairedApp(
     }
     return { next, result: { name: appNameOf(s, client), removed } };
   });
-  for (const id of removed) forgetRingingPhone(id);
+  const forgottenTokens: string[] = [];
+  for (const id of removed) {
+    const token = forgetRingingPhone(id);
+    if (token !== undefined && token !== "") {
+      forgottenTokens.push(token);
+    }
+  }
   recordOwnerChange({
     act: "paired-app",
     allowedBy,
@@ -590,7 +596,13 @@ export function revokePairedApp(
     ref: client,
     what: `revoked ${name}`,
   });
-  return { client, name, revoked: true };
+  return {
+    client,
+    forgottenTokens,
+    name,
+    removed: [...removed],
+    revoked: true,
+  };
 }
 
 const endpointsOf = (

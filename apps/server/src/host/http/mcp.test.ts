@@ -893,6 +893,170 @@ test("delete_from_memory is his: an agent's token is refused, and `said` is requ
   expect(firstText(missing)).toContain("said");
 });
 
+test("Gap 4 caller matrix: connected assistant cannot approve plugins or confirm deletions directly; owner app can", async () => {
+  const { setPluginEnabled, setPluginPendingApproval, readPluginState } =
+    await import("../../plugins/plugin-state");
+  const { registerPendingPluginAction, isPendingPluginAction } =
+    await import("../../plugins/plugin-actions");
+  const { submitOwnerRequest } =
+    await import("../../memory/needs-owner/submit-owner-request");
+  const { OWNER_ASKER } = await import("../../core/life-names");
+  const { LIFE_STATE_DIR } = await import("../../core/paths");
+  const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+
+  const callTool = async (
+    over: Record<string, unknown>,
+    name: string,
+    args: object
+  ) =>
+    ToolCallAnswer.parse(
+      (
+        await rpc(await token(over), "tools/call", {
+          arguments: args,
+          name,
+        })
+      ).json
+    ).result;
+
+  const cardVersionFor = async (ref: string) => {
+    const listed = PendingRequestsReply.parse(
+      JSON.parse(
+        firstText(
+          await callTool(
+            { agent: undefined, client_id: "phone", phone: true },
+            "read_pending_owner_requests",
+            {}
+          )
+        )
+      )
+    ).requestsForOwner.find((r) => r.ref === ref);
+    return listed?.cardVersion;
+  };
+
+  // Set up a synthetic plugin in pendingApproval and a pending plugin action.
+  const pluginsDir = join(LIFE_STATE_DIR, "plugins");
+  const pluginDir = join(pluginsDir, "gap4-plugin");
+  mkdirSync(pluginDir, { recursive: true });
+  writeFileSync(
+    join(pluginDir, "manifest.json"),
+    JSON.stringify({
+      capabilities: ["actions"],
+      id: "gap4-plugin",
+      name: "Gap 4 Plugin",
+      version: "1.0.0",
+    })
+  );
+  try {
+    const installId = await setPluginEnabled(
+      "gap4-plugin",
+      false,
+      pluginsDir,
+      undefined,
+      true
+    );
+    const approvalCard = await submitOwnerRequest(OWNER_ASKER, {
+      ask: "Approve plugin gap4-plugin",
+      context: "Synthetic plugin approval test.",
+      deadline: new Date(Date.now() + 600_000).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "allow", label: "Allow" },
+        { icon: "no", id: "deny", label: "Deny" },
+      ],
+      push: "now",
+      question: "Allow plugin Gap 4 Plugin?",
+      title: "Allow plugin Gap 4 Plugin",
+    });
+    setPluginPendingApproval(
+      "gap4-plugin",
+      approvalCard.id,
+      new Date().toISOString(),
+      pluginsDir,
+      installId
+    );
+
+    // Connected assistant (ordinary OAuth app, no phone/macApp claim) is refused from answering plugin approval.
+    const assistantApprove = await callTool(
+      { agent: undefined },
+      "answer_request_for_owner",
+      { options: ["allow"], ref: approvalCard.id }
+    );
+    expect(assistantApprove).toMatchObject({ isError: true });
+    expect(firstText(assistantApprove)).toContain(
+      "Approve or deny this plugin in Life on your phone or Mac."
+    );
+    expect(
+      readPluginState(pluginsDir).pendingApproval?.["gap4-plugin"]
+    ).toBeDefined();
+
+    // Owner phone app is allowed to approve it.
+    const phoneApprove = await callTool(
+      { agent: undefined, client_id: "phone", phone: true },
+      "answer_request_for_owner",
+      {
+        cardVersion: await cardVersionFor(approvalCard.id),
+        options: ["allow"],
+        ref: approvalCard.id,
+      }
+    );
+    expect(phoneApprove.isError, firstText(phoneApprove)).not.toBe(true);
+    expect(
+      readPluginState(pluginsDir).pendingApproval?.["gap4-plugin"]
+    ).toBeUndefined();
+
+    // Pending plugin action card: connected assistant refused, owner Mac app allowed to deny.
+    const actionCard = await submitOwnerRequest(OWNER_ASKER, {
+      ask: "Run plugin action",
+      context: "Synthetic plugin action test.",
+      deadline: new Date(Date.now() + 600_000).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "allow", label: "Allow" },
+        { icon: "no", id: "deny", label: "Deny" },
+      ],
+      push: "now",
+      question: "Run action?",
+      title: "Run action",
+    });
+    await registerPendingPluginAction(
+      actionCard.id,
+      {
+        actionName: "do_thing",
+        installId,
+        payload: {},
+        pluginId: "gap4-plugin",
+        requestedAt: new Date().toISOString(),
+      },
+      pluginsDir
+    );
+    const assistantAction = await callTool(
+      { agent: undefined },
+      "answer_request_for_owner",
+      { options: ["allow"], ref: actionCard.id }
+    );
+    expect(assistantAction).toMatchObject({ isError: true });
+    expect(firstText(assistantAction)).toContain(
+      "Approve or deny this plugin in Life on your phone or Mac."
+    );
+    expect(isPendingPluginAction(actionCard.id, pluginsDir)).toBe(true);
+
+    const macDeny = await callTool(
+      { agent: undefined, client_id: "mac-app", macApp: true },
+      "answer_request_for_owner",
+      {
+        cardVersion: await cardVersionFor(actionCard.id),
+        options: ["deny"],
+        ref: actionCard.id,
+      }
+    );
+    expect(macDeny.isError, firstText(macDeny)).not.toBe(true);
+    expect(isPendingPluginAction(actionCard.id, pluginsDir)).toBe(false);
+  } finally {
+    rmSync(pluginDir, { force: true, recursive: true });
+  }
+});
+
 /** Whether a call to `server` by `agent` is his own read (`capabilitiesAtConnector`). */
 const isHisRead = (...a: Parameters<typeof capabilitiesAtConnector>): boolean =>
   capabilitiesAtConnector(...a).isHisRead;

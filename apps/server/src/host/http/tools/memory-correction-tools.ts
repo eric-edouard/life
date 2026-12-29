@@ -8,6 +8,8 @@ import {
   forward,
 } from "../../../voice-server/voice-server-corrections";
 import { deleteFromMemoryAndTodoItems } from "../../acts/deletion-door";
+import { submitPendingDeletion } from "../../acts/pending-deletions";
+import { isOwnersApp } from "../../connector/tool-call";
 import { deletionThreadReads } from "../../life-thread/life-thread";
 import { correctByHisWord, isHisOnly } from "../../matters/correct-matter";
 import { notHis } from "../mcp-tool";
@@ -132,18 +134,41 @@ export const DELETE_FROM_MEMORY = sharedWrite({
   input: DeletionRequest,
   isHisOnly: true,
   name: "delete_from_memory",
-  run: async (request, caller) =>
+  run: async (request, caller) => {
+    const said = caller.hisWords(request.said, "consent");
+    // A connected assistant (non-owner OAuth app) may preview, but confirmation must happen on his own phone or Mac app.
+    if (
+      caller.askedVia.via === "connector" &&
+      !isOwnersApp(caller) &&
+      request.confirm !== undefined
+    ) {
+      const preview = await deleteFromMemoryAndTodoItems(
+        { ...request, confirm: undefined, said },
+        deletionThreadReads,
+        { mayRemoveSavedLine: false }
+      );
+      if (!("confirm" in preview) || preview.confirm !== request.confirm) {
+        throw notDone(
+          "confirmation digest did not match the current preview; preview again."
+        );
+      }
+      return await submitPendingDeletion(
+        { ...request, said },
+        preview as Record<string, unknown>
+      );
+    }
     // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
     // even when his list app then refuses removing its to-do items (`todoError`).
-    await deleteFromMemoryAndTodoItems(
-      { ...request, said: caller.hisWords(request.said, "consent") },
+    return await deleteFromMemoryAndTodoItems(
+      { ...request, said },
       deletionThreadReads,
       {
         mayRemoveSavedLine: caller.isHisPhone === true,
         onDeleted: () =>
           caller.acted({ kind: "done", what: "Deleted from your memory" }),
       }
-    ),
+    );
+  },
   says: [
     "Only on {{owner}}'s explicit request. Search first if needed. Preview whole refs or cuts inside a message or turn, then repeat the exact request with its confirm. Originals and backups stay. For a person, project or area use change_directory_entry.",
     "Use refs for whole records (including ins_… or thread:<id>) and cuts for phrases. Check what the preview reaches. Retained matches stay visible. Add only intended copies by ID to refs and preview again. A matter opening hides that matter. Never claim unresolved copies or originals were erased.",

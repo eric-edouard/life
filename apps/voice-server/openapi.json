@@ -4322,6 +4322,68 @@
         "x-scope": "device"
       }
     },
+    "/notifications/push-tokens": {
+      "delete": {
+        "description": "Deletes stored alert push tokens (Apple APNs or Android FCM) for a revoked paired phone, or all tokens except `keep` when `all` is true. LIFE token only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "all": {
+                    "type": "boolean"
+                  },
+                  "keep": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 600
+                    },
+                    "maxItems": 50
+                  },
+                  "tokens": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 600
+                    },
+                    "maxItems": 50
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cleared": {
+                      "type": "boolean"
+                    },
+                    "deleted": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": ["cleared", "deleted"]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "life"
+      }
+    },
     "/notifications/live-activity-token": {
       "put": {
         "description": "A Live Activity push token registered by Life on behalf of a verified paired phone OAuth `clientId`: with no `askId`, its push-to-start token (one per phone); with one, the token of the activity showing that ask (the id the phone named it by on its wake), which gets the ask's owed state at once. LIFE token only.",

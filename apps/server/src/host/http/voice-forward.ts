@@ -2,6 +2,8 @@ import type { Context } from "hono";
 import { z } from "zod";
 
 import { isOwnLife } from "../../core/platform";
+import { recordPairedPhonePushToken } from "../../phone-push/phone-push-tokens";
+import { flushPendingPushClears } from "../../phone-push/voice-server-push";
 import {
   VOICE_URL,
   readVoiceSecrets,
@@ -153,7 +155,22 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
           },
         });
       }
-      const request = new Request(target.href, c.req.raw);
+      const isPushTokenPut =
+        c.req.method === "PUT" &&
+        normalizedPathOf(decoded) === "/notifications/push-token" &&
+        clientId !== "";
+      let pushTokenBody: string | undefined;
+      if (isPushTokenPut) {
+        await flushPendingPushClears();
+        pushTokenBody = await c.req.text();
+      }
+      const request = isPushTokenPut
+        ? new Request(target.href, {
+            body: pushTokenBody,
+            headers: c.req.raw.headers,
+            method: "PUT",
+          })
+        : new Request(target.href, c.req.raw);
       request.headers.set("authorization", `Bearer ${token}`);
       if (clientId) {
         request.headers.set(VOICE_CLIENT_ID_HEADER, clientId);
@@ -164,6 +181,20 @@ export function forwardToVoice(server: string, credential = voiceProxyToken) {
         decompress: false,
         redirect: "manual",
       });
+      if (
+        isPushTokenPut &&
+        reply.status === 200 &&
+        pushTokenBody !== undefined
+      ) {
+        try {
+          const parsed = JSON.parse(pushTokenBody) as { token?: unknown };
+          if (typeof parsed.token === "string" && parsed.token.length > 0) {
+            recordPairedPhonePushToken(clientId, parsed.token);
+          }
+        } catch {
+          // Malformed JSON would already have been rejected by the voice server.
+        }
+      }
       if (
         [401, 403].includes(reply.status) ||
         (reply.status >= 300 && reply.status < 400 && reply.status !== 304)
