@@ -1,4 +1,4 @@
-# The main session is a chief of staff: it answers, hands on, and is free again [DRAFTING]
+# The main session is a chief of staff: it answers, hands on, and is free again [READY]
 
 Created: 2026-12-29
 Updated: 2026-12-29
@@ -125,7 +125,7 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
 
 ## Milestones
 
-- [ ] Plan reviewed · P01 (first review: reshape; four of five blockers taken; second: reshape, both taken, below)
+- [x] Plan reviewed · P01 (passes at 5a96e853b, third round; history below)
 - [ ] Truthful handoff, right worker · B01
 - [ ] Brief v44 with its cases · B02
 - [ ] Hold while it answers · B03
@@ -136,3 +136,5 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
 An independent review of 409163fed found five blockers. Checked in the code, four were right and are folded in above: a silent first-turn failure, a refusal that could lock a worker out, input classes and readers the hold had not named, and a contradiction left in the brief. One was not: that a result held during a turn is never told to the main session once he adds words. `steeredOf` calls `messageOf`, which tells the running session of everything posted since the ask before. It is a check now.
 
 A second review, of 3f1b6562e, confirmed those answers and that last point, and found two more, both right and folded in: the failure report would still have found nothing owed (and would have reported a worker he stopped himself), and urgent news would have left the thread once its push was sent.
+
+A third, on those two fixes only, passed at 5a96e853b. For the builder: in `tellNow` the wait comes after its other checks and leaves the prepared news untouched; `threadPageSql` must also select `kind`.
