@@ -16,7 +16,7 @@ struct HostBackupCustodyTests {
         let life = FakeLife()
         let savedKeyIds = Mutex<[String]>([])
         let stored = Mutex<[(String, String)]>([])
-        let generation = UUID()
+        let generation = 1
         life.hostBackupStart = { _ in Self.secretKey }
         life.hostBackupKeySaved = { keyId in savedKeyIds.withLock { $0.append(keyId) } }
 
@@ -50,7 +50,7 @@ struct HostBackupCustodyTests {
             in: Self.folder,
             deviceName: "Mac",
             canKeepOnDevice: false,
-            currentGeneration: { UUID() },
+            currentGeneration: { 1 },
             api: life,
             keepKey: { _, _ in
                 calledKeep.withLock { $0 = true }
@@ -69,7 +69,7 @@ struct HostBackupCustodyTests {
     @Test func emptyKeyAndBadReadBackFailClosedWithoutAck() async {
         let life = FakeLife()
         let acked = Mutex(false)
-        let generation = UUID()
+        let generation = 1
         life.hostBackupKeySaved = { _ in acked.withLock { $0 = true } }
 
         life.hostBackupStart = { _ in "" }
@@ -94,7 +94,7 @@ struct HostBackupCustodyTests {
     @MainActor
     @Test func stalePairingBeforeStorageRefusesStorageAndAck() async {
         let life = FakeLife()
-        var currentGen = UUID()
+        var currentGen = 1
         let stored = Mutex(false)
         let acked = Mutex(false)
         life.hostBackupStart = { _ in Self.secretKey }
@@ -107,7 +107,7 @@ struct HostBackupCustodyTests {
             canKeepOnDevice: true,
             currentGeneration: {
                 reads += 1
-                if reads == 2 { currentGen = UUID() }
+                if reads == 2 { currentGen = 2 }
                 return currentGen
             },
             api: life,
@@ -127,7 +127,7 @@ struct HostBackupCustodyTests {
     @MainActor
     @Test func stalePairingBeforeAckKeepsLocalSaveWithoutAcknowledgingWrongHost() async {
         let life = FakeLife()
-        var currentGen = UUID()
+        var currentGen = 1
         let acked = Mutex(false)
         life.hostBackupStart = { _ in Self.secretKey }
         life.hostBackupKeySaved = { _ in acked.withLock { $0 = true } }
@@ -139,7 +139,7 @@ struct HostBackupCustodyTests {
             canKeepOnDevice: true,
             currentGeneration: {
                 reads += 1
-                if reads == 3 { currentGen = UUID() }
+                if reads == 3 { currentGen = 2 }
                 return currentGen
             },
             api: life,
@@ -157,7 +157,7 @@ struct HostBackupCustodyTests {
     @MainActor
     @Test func mismatch409FailsClosedAndDistinguishesLocalSave() async {
         let life = FakeLife()
-        let generation = UUID()
+        let generation = 1
         life.hostBackupStart = { _ in Self.secretKey }
         life.hostBackupKeySaved = { _ in throw MCPError.failed("Backup key ID does not match the pending key.") }
 
@@ -180,7 +180,7 @@ struct HostBackupCustodyTests {
     @MainActor
     @Test func lostResponseReReadsStatusAndRetriesConfirmationWhenStillPending() async {
         let life = FakeLife()
-        let generation = UUID()
+        let generation = 1
         let ackAttempts = Mutex<[String]>([])
         let readCount = Mutex(0)
         life.hostBackupStart = { _ in Self.secretKey }
@@ -212,7 +212,7 @@ struct HostBackupCustodyTests {
     @MainActor
     @Test func lostResponseAlreadyClearedOnHostConfirmsWithoutDuplicateRetry() async {
         let life = FakeLife()
-        let generation = UUID()
+        let generation = 1
         let ackAttempts = Mutex(0)
         life.hostBackupStart = { _ in Self.secretKey }
         life.hostBackupRead = { HostBackup(folders: [], isKeyUnsaved: false) }
@@ -236,7 +236,7 @@ struct HostBackupCustodyTests {
     @MainActor
     @Test func retryConfirmationForLocallySavedKeySucceedsWhenHostRecovers() async {
         let life = FakeLife()
-        let generation = UUID()
+        let generation = 1
         let acked = Mutex<[String]>([])
         life.hostBackupKeySaved = { keyId in acked.withLock { $0.append(keyId) } }
 

@@ -97,7 +97,7 @@ if (import.meta.main) {
       "Usage: LIFE_VERSION=x.y.z bun scripts/packaging/app-window.ts <window.tar.gz>",
   });
   const version = process.env.LIFE_VERSION;
-  if (!(archive && version)) {
+  if (archive === undefined || version === undefined || version === "") {
     throw new Error("an archive to write and LIFE_VERSION");
   }
   await inHeavyLane("mac");
