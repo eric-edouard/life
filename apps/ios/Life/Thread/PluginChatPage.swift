@@ -263,6 +263,12 @@ struct PluginChatPage: View {
             title: chat.model.name, detail: chat.model.pillDetail, hidesDetailAtAccessibilitySizes: true)
     }
 
+    private var closedPill: some View {
+        modelRow
+            .padding(.horizontal, Metrics.Spacing.m)
+            .frame(minHeight: OpeningPillMetrics.height)
+    }
+
     @ViewBuilder private var modelChoices: some View {
         let variants = chat.selectedFamilyVariants
         Section {
@@ -301,25 +307,25 @@ struct PluginChatPage: View {
 
     private var header: some View {
         ZStack {
-            Menu {
-                modelChoices
-            } label: {
-                modelRow
-                    .padding(.horizontal, Metrics.Spacing.m)
-                    .frame(minHeight: OpeningPillMetrics.height)
-                    .glassEffect(.bar.interactive(), in: .capsule)
-                    .frame(minHeight: Metrics.tapTarget)
+            Group {
+                if budget == nil {
+                    Menu {
+                        modelChoices
+                    } label: {
+                        closedPill.glassEffect(.bar.interactive(), in: .capsule)
+                            .frame(minHeight: Metrics.tapTarget)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Change model")
+                    .accessibilityValue(chat.model.voiceOverLabel)
+                    .accessibilityIdentifier("plugin-chat-model-pill")
+                    .disabled(!canChangeModel)
+                } else {
+                    // `budgetPill` lies here; this keeps its room in the bar.
+                    closedPill.hidden()
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Change model")
-            .accessibilityValue(chat.model.voiceOverLabel)
-            .accessibilityIdentifier("plugin-chat-model-pill")
-            .disabled(!canChangeModel)
             .padding(.horizontal, Metrics.tapTarget + Metrics.Spacing.s)
-            // With a budget `budgetPill` stands here instead; this one keeps the header's room.
-            .opacity(budget == nil ? 1 : 0)
-            .allowsHitTesting(budget == nil)
-            .accessibilityHidden(budget != nil)
             HStack {
                 Button(action: back) {
                     Glyph(.back).foregroundStyle(Palette.fg)

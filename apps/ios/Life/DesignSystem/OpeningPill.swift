@@ -81,7 +81,8 @@ struct OpeningPillDismissal: View {
     }
 }
 
-/// A name, what it stands at and its bar. With no `fraction` the bar keeps its room, unseen.
+/// A name, what it stands at and its bar. With no `fraction` the bar keeps its room, unseen. Its caller says how it is
+/// spoken.
 struct PillMeterRow: View {
     let label: String
     let value: String
@@ -104,7 +105,6 @@ struct PillMeterRow: View {
                 .opacity(fraction == nil ? 0 : 1)
                 .accessibilityHidden(fraction == nil)
         }
-        .accessibilityElement(children: .combine)
     }
 }
 

@@ -176,6 +176,7 @@ struct MainSessionPill: View {
 
             // Keep the row height stable while T3 refreshes its measurements.
             PillMeterRow(label: "Context", value: model.contextText, fraction: model.context?.fraction)
+                .accessibilityElement(children: .combine)
 
             HStack(spacing: Metrics.Spacing.s) {
                 Text("Cache")
