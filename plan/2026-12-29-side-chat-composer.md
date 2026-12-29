@@ -30,28 +30,29 @@ Done when, on iPhone, the Mac app and Android:
 
 ### Server
 
-1. **Upload.** `POST /plugin-chat/files` (the owner's paired apps only, like the other routes) streams the body to the agent service, which hands it to T3 and answers `{id, name, type, size}`. Life keeps no copy. Refused before the send, each in one sentence: over T3's size, a kind this chat can't read, a file with no text in it, too much text for one message.
-2. **What is readable.** Pictures (jpeg, png, webp, gif) on models that accept them. Text files, and PDFs through the existing `readPdfText`. Nothing else in this version.
-3. **Send** takes optional `files: [id]`, and words may be empty when there is a file. The file's text goes in the prefix `chatText` already separates from the owner's words, wrapped by `asDataOf`, so the transcript never shows it. The file itself is a T3 attachment, so T3 is the only list of what was sent. Changing to a model that can't take a waiting picture blocks that send with the reason.
-4. **Reading back.** `messagesOf` adds `files` from T3's rows. `GET /plugin-chat/files/:id` serves bytes only for an attachment the current chat's messages hold.
-5. **Delete.** Life records upload ids in the chat record, or in `plugin-chat/uploads.json` before a first message. After a send is accepted it removes the originals (`attachments.delete`). Delete removes waiting uploads, and is finished only when T3's purge is done and no file of the thread or of those ids is left on disk. A failure keeps the existing retry.
-6. **Steps.** `runChatTurn` stops dropping `thinking`, `compacting` and `working` updates. The stream sends `{step: {verb, what}}` lines made by `stepOf`, the main chat's own words. Nothing is stored.
-7. **Names.** `ChatModel` becomes `{id, name, detail, variant, takesPictures}`, made in one pure function. The provider's name wins when it gives one. Otherwise: drop the maker before "/", split on "-", capitalise, keep version numbers. A new optional `chat.words` in the plugin's manifest maps a word of an id to how it reads (`{"examplelm": "ExampleLM", "turbo": {"variant": "Fastest"}, "tuned": {"detail": "Tuned"}}`), because only the plugin knows its provider's vocabulary; no provider's words are in Life's code. A trailing build number is detail. The part after ":" is the variant. An id the rules can't split shows whole. Records kept from version 1 hold `{id, name}`: `state` always rebuilds the display from the id, so nothing stored needs converting.
+1. **Files go with the send, never before it.** `POST /plugin-chat/send` also takes a multipart body: the JSON it takes today, then the files. Nothing waits on the computer, so there is no upload route, no unsent file to sweep and no tray removal to report. The body is read whole and measured first: at most 10 files, 10 MB each and 40 MB together, within T3's own caps.
+2. **What is readable.** Pictures (jpeg, png, webp, gif, told by their bytes, never their name) on models that accept them. UTF-8 text and PDFs through the existing `readPdfText`. Each other class is refused with its own sentence and the draft and files stay in the composer: empty file, too big, too many, picture on a model that takes none, a kind this chat can't read (svg, heic, binary named .txt), a PDF with no text, a computer with no PDF reader (Windows without `pdftotext`).
+3. **The message.** A file's text goes in the prefix `chatText` already separates from the owner's words, wrapped by `asDataOf`. The 120,000 limit is checked on the whole message (context, file text, words) before dispatch. Words may be empty when there is a file.
+4. **T3 holds the files.** For each file: `attachments.createUploadUrl`, its id saved in the chat record's `uploads`, then the bytes, then `attachments` on `launch` or `message.dispatch`. Once the send is settled either way, and at the next start after a crash, the originals named in `uploads` are deleted and the list emptied. A first message therefore writes its record before its files.
+5. **Reading back.** `messagesOf` adds `files` from T3's rows. `GET /plugin-chat/files/:id` serves bytes only for a file the current chat's messages hold.
+6. **Try again** on a message with files sends `again: <message id>`: the server reuses that message's stored text and T3 attachments. No file leaves the phone twice.
+7. **Delete.** After the existing purge check, Life deletes the originals in `uploads` and any file still named for this thread in T3's attachments folder, sidecars included (a crash in T3 between claim and commit leaves one no row names). The record goes only when none is left; a failure keeps the existing retry.
+8. **Steps.** `runChatTurn` stops dropping `thinking`, `compacting` and `working` updates. `state` gains an optional `step: {verb, what}` made by `stepOf`, the main chat's own words, sent as the `{chat}` line installed apps already read. No new line kind: the installed iPhone and Mac apps stop on one. Nothing is stored.
+9. **Names.** The display is built from the id each time by one pure function: `{id, name, detail, variant, takesPictures}`. The provider's name wins when it gives one. Otherwise: drop the maker before "/", split on "-", capitalise with a short table of well-known model families, move a build number and common build words (preview, instruct and the like) to a quiet detail, and take the part after ":" as the variant (usual router suffixes read Fastest and Cheapest, any other is capitalised). An id the rules can't split shows whole. Nothing stored changes, and the manifest doesn't either: changing it would need a new approval and end the open chat.
 
 ### iPhone and Mac
 
-- `ComposerOwner.pluginChat(id)`: it can send, never continues into another owner, and has its own dictation recovery key.
-- `PluginChatPage` places `AskField` in its footer as `ChatComposer` does: `canAttach`, `isWorking`, `stop`, no live voice, sparkle or queue. The hand-made text field, Send, Stop and spinner go. Draft words stay in `PluginChatSession`.
-- `AskField` gets one `upload` seam chosen by owner, not a second picker or tray. The side chat's uploads keep no copy on the phone.
-- The wait is `StepsLine`. Sent files are `SentFiles`, opened through `FilePage` with a side-chat source that keeps its bytes only while the page is open.
-- The pill draws name and quiet detail in the same row view `MainSessionPill` uses, extracted once. The picker is the system menu: models by name with detail, then the variants that exist for the chosen model.
+- `ComposerOwner.pluginChat(id)`: it can send and never continues into another owner. Its dictation is not kept on disk for recovery.
+- `PluginChatPage` places `AskField` in its footer as `ChatComposer` does: files, `isWorking`, `stop`; no screen capture, live voice, sparkle or queue. The hand-made text field, Send, Stop and spinner go. Words and files stay in `PluginChatSession`, in memory and the page's temporary files.
+- `AskAttachment` keeps one picker and tray. For this owner a picked file is ready at once instead of uploading.
+- The wait is `StepsLine`. Sent files are `SentFiles`, given where their bytes come from, so the side chat's never enter the phone's kept copies; `FilePage` holds them in `PageTempFiles`.
+- The pill draws name and quiet detail in the row view `MainSessionPill` uses, extracted once. The picker is the system menu: models by name with detail, then the variants that exist for the chosen model.
 - The placeholder is "Message or hold to talk".
 
 ### Android
 
 - Split today's `AskField` in two: `ComposerField` (words, tray, attach key, dictation, Send, Stop, status bars, passed values and callbacks) and `AskField`, which wires it to Life's thread. The side chat wires the same `ComposerField` to its own model. `ChatComposer` is left alone.
-- `ComposerOwner.PluginChat`. The step line, the owner's bubble with files and the answer come from `TurnView.kt`'s parts; the side chat's copies go.
-- `FileTray` takes where a subject's files go up, so side-chat files never pass through `POST /files`.
+- `ComposerOwner.PluginChat`, with no dictation kept on disk. Its files live in memory or the cache until the send or the page closes, never in `files.waiting` or `files.sent`. The step line, the owner's bubble with files and the answer come from `TurnView.kt`'s parts; the side chat's copies go.
 
 ### Docs
 
@@ -63,9 +64,12 @@ Life's own files, screen capture, voice conversation, message queue, Reply, Word
 
 ## Checks that would expose a wrong result
 
-- Real T3 (`plugin-chat.test.ts`, as in version 1): send a picture and a text file, see the image in the request a local fake host receives, delete, and find no file, no row and no session left. Repeat with a waiting upload that was never sent, and with a delete during a reply.
+- Real T3 (`plugin-chat.test.ts`, as in version 1): send a picture and a text file, see the image in the request a local fake host receives, delete, and find no file, row or session left. Repeat after a stop between upload and dispatch, with an unnamed file of this thread planted in T3's folder, and with a delete during a reply. A file of another thread stays.
+- Each refused class above, and an allowed one beside it. A message just under and just over the limit, with context.
 - Route: another agent, a Life connection and a file id from another thread are refused.
-- Names: made-up ids of each shape, with and without `chat.words`, plus an id with no "/" and one with an unknown suffix.
+- The installed apps' decoders read a `{chat}` line with `step`, `files` and the new model fields.
+- Names: made-up ids of each shape, one with no "/" and one with an unknown suffix.
+- After a send and after Delete, neither phone holds the file or the dictation.
 - Transcript: an attached file's text never shows as the owner's words, including when it contains the marker itself.
 - iPhone, Mac and Android pictures of: empty, typing, dictating, a file waiting, a refused file, thinking, a lookup, an answer, failed, light and dark, large text.
 - The Life chat's own composer tests pass unchanged on Android after the split.
@@ -74,7 +78,11 @@ Life's own files, screen capture, voice conversation, message queue, Reply, Word
 
 Server first with its wire fixtures, then iPhone/Mac and Android together against them. Open PRs #6490, #6491 and #6495 touch the same composer and thread files: builders rebase on them as they land and take their version of a shared line.
 
-One PR per part, landed in that order. Optional fields keep the installed apps working between them.
+One PR per part, landed in that order. Every server change is an added optional field or body kind, so the installed apps keep working between them.
+
+## Review
+
+Round 1 (29 Dec 2026): reshape. Taken: the new stream line, upload leaks, copies on the phones, the limit at send, the missing refused classes, and no manifest change. Uploading on pick was dropped for files that go with the send.
 
 ## Milestones
 
