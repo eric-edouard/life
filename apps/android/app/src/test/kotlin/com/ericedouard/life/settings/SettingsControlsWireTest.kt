@@ -5,6 +5,7 @@ import com.ericedouard.life.settings.networks.HistoryEstimate
 import com.ericedouard.life.settings.networks.NetworkRemoveReply
 import com.ericedouard.life.settings.phone.speechSizeLabel
 import com.ericedouard.life.settings.privacy.historyRangeWords
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,8 +40,10 @@ class SettingsControlsWireTest {
     }
 
     @Test fun speechModelsAndNetworkRemoveDecode() {
-        val view = SettingsView.read(
-            """{"sections":[],"settings":[],"speechModels":{"state":"needs_consent","mode":"full","downloadBytes":1783311295,"requiredFreeGb":6}}""",
+        val view = SettingsView.of(
+            LifeAPI.json.parseToJsonElement(
+                """{"sections":[],"settings":[],"speechModels":{"state":"needs_consent","mode":"full","downloadBytes":1783311295,"requiredFreeGb":6}}""",
+            ).jsonObject,
         )
         assertEquals("needs_consent", view.speechModels?.state)
         assertEquals("full", view.speechModels?.mode)
