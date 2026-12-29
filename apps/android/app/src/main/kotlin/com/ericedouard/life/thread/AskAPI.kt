@@ -321,6 +321,25 @@ sealed interface AskResult {
     }
 }
 
+/** What Life answered to a Stop: it is done, or its ask had already ended. */
+internal class StopReply(val isDone: Boolean, val hasEnded: Boolean)
+
+/** Asks Life for a Stop. Null: Life could not be asked, or its answer is none (its agent service is down), so the Stop is
+ * still owed. */
+internal suspend fun LifeAPI.askStop(request: AskRequest, key: String? = null): StopReply? {
+    val answer = try { askLife(request, key) } catch (_: LifeError) { return null }
+    val o = runCatching { wireJson.parseToJsonElement(answer).jsonObject }.getOrNull() ?: return null
+    // Only a question's key is asked with again, so only its Stop says when. A computer from before that field refuses it.
+    if (key != null && request.wroteAt != null && (o["what"] as? JsonPrimitive)?.contentOrNull?.endsWith("refused: 400") == true) {
+        return askStop(request.copy(wroteAt = null), key)
+    }
+    val done = (o["done"] as? JsonPrimitive)?.booleanOrNull ?: return null
+    return StopReply(done, (o["ended"] as? JsonPrimitive)?.booleanOrNull == true)
+}
+
+/** The line of an ask his Stop ended, as Life keeps it. */
+internal const val LIFE_STOPPED = "You stopped this."
+
 /** Why an ask failed, by the server's `code`. */
 object AskCode {
     const val SERVICE_OFF = "agent_service_off"

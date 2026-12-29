@@ -260,7 +260,7 @@
     "update"
   ],
   "signin": ["answers", "connector", "settings", "shell", "toasts", "ui"],
-  "spokenask": ["connector", "pendant", "thread", "ui"],
+  "spokenask": ["connector", "thread", "ui"],
   "thread": [
     "answers",
     "blocks",

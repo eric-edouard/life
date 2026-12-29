@@ -1,4 +1,5 @@
 import Foundation
+import LifeCache
 @testable import LifeThreadState
 import LifeWire
 import Synchronization
@@ -275,6 +276,30 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     )
 }
 
+@MainActor @Test internal func offlineNotificationStopSurvivesRelaunch() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let cache = ReadCache(directory: dir)
+    let api = FakeLife()
+    api.conversationPage = { _, _, _ in throw MCPError.offline }
+    let thread = LifeThread(api: api, cache: cache)
+    thread.canReconnect = false
+    let paired = PairedLife(origin: lifeA, clientID: "one", generation: 1)
+    let route = NotificationRoute.thread(
+        pushId: "0123456789abcdef", entryId: 50, life: lifeA.absoluteString, client: "one")
+    #expect(await thread.actOnNotification(.stop, route: route, paired: paired) == false)
+    await thread.savesWritten()
+    #expect(api.askedKeys.withLock { $0.isEmpty })
+    let online = FakeLife()
+    online.notifiedRead = try threadNotificationRead(key: #""entry_abcdef012345""#)
+    online.asked = { _ in #"{"done":true}"# }
+    let restored = LifeThread(api: online, cache: cache)
+    await restored.sendWaiting(screen: MainSessionScreen())
+    await restored.sendWaiting(screen: MainSessionScreen())
+    #expect(online.askedKeys.withLock { $0 } == ["entry_abcdef012345"])
+    await restored.savesWritten()
+}
+
 @MainActor @Test internal func notifiedExchangeBindsReplyAndStopToThePairedMatch() async throws {
     let api = FakeLife()
     let thread = LifeThread(api: api) { Date() }
@@ -286,10 +311,11 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     api.notifiedRead = try threadNotificationRead(key: key)
     #expect(await thread.actOnNotification(.stop, route: route(51), paired: paired) == false)
     #expect(await thread.actOnNotification(.reply("No"), route: route(50, "other"), paired: paired) == false)
+    api.asked = { _ in #"{"done":true}"# }
     #expect(await thread.actOnNotification(.stop, route: route(), paired: paired))
     api.notifiedRead = try threadNotificationRead(answer: #""Done""#, key: key)
     #expect(await thread.actOnNotification(.stop, route: route(), paired: paired) == false)
-    #expect(api.notifiedStops.withLock { $0 } == ["entry_abcdef012345"])
+    #expect(api.askedKeys.withLock { $0 } == ["entry_abcdef012345"])
     #expect(await thread.actOnNotification(.reply("   "), route: route(), paired: paired) == false)
     #expect(await thread.actOnNotification(.reply("And tomorrow?"), route: route(), paired: paired))
     #expect(thread.entries.last?.words == "And tomorrow?")

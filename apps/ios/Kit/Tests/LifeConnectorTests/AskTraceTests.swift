@@ -131,6 +131,7 @@ func anAskLifesRecordSettlesDuringABackoffIsToldOnce(
     let thread = told.thread(life)
     thread.ask("Hello", screen: MainSessionScreen())
     try await until { thread.live.values.first?.stage == .reconnecting }
+    life.asked = { _ in #"{"done":true}"# }
     await thread.stop()
     #expect(thread.entries.first?.phase == .stopped)
     #expect(told.events.map { $0["outcome"] } == ["stopped"])

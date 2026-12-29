@@ -18,11 +18,14 @@ extension VerticalAlignment {
 struct SentBubbleEndAnchor: View {
     var hasReplyHeader = false
     var hasPressLine = false
+    var isWaiting = false
     @ScaledMetric(relativeTo: .body) private var headerRoom = Metrics.replyHeaderRoom
     @ScaledMetric(relativeTo: .body) private var pressLineRoom = Metrics.pressLineRoom
+    @ScaledMetric(relativeTo: .body) private var waitingRoom = Metrics.waitingRoom
 
     var body: some View {
-        let room = (hasReplyHeader ? headerRoom : 0) + (hasPressLine ? pressLineRoom : 0)
+        let room =
+            (hasReplyHeader ? headerRoom : 0) + (hasPressLine ? pressLineRoom : 0) + (isWaiting ? waitingRoom : 0)
         ZeroHeight { EmptyView() }.alignmentGuide(.sentBubbleEnd) { $0[.bottom] - room }
     }
 }

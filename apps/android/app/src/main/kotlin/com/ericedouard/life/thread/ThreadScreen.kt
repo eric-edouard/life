@@ -377,11 +377,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     val lastOwnerIndex = remember(lines) { lines.indexOfLast { it is Line.Turn && it.hasQuestion } }
-    val aboveRoom = (lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.let {
+    val extraRoom = (lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.let {
         (if (it.entry.about != null) ThreadAnswerRoom.REPLY_HEADER_ROOM_DP else 0f) +
-            if (it.hasPressLine) ThreadAnswerRoom.PRESS_LINE_ROOM_DP else 0f
+            (if (it.hasPressLine) ThreadAnswerRoom.PRESS_LINE_ROOM_DP else 0f) +
+            if (it.entry.phase == ThreadEntry.Phase.Waiting) ThreadAnswerRoom.WAITING_ROOM_DP else 0f
     } ?: 0f
-    val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + aboveRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
+    val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + extraRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
@@ -646,7 +647,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         }
         AnswerNews(model, app.pages.isThreadInFront, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
         val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
-        val heyLifeStop by app.store.heyLife.stopState.collectAsStateWithLifecycle()
+        val isHeyLifeStopping by app.store.heyLife.isStopping.collectAsStateWithLifecycle()
         // One stack over the field, so the button never covers an ask on its way.
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
@@ -660,7 +661,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             heyLifeState?.takeIf { it.showsBanner }?.let { active ->
                 HeyLifeAskRow(
                     state = active,
-                    stopState = heyLifeStop,
+                    isStopping = isHeyLifeStopping,
                     onCancel = { app.store.heyLife.cancelAsk() },
                     onStop = { askId -> app.store.heyLife.stopAsk(askId) },
                     modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
