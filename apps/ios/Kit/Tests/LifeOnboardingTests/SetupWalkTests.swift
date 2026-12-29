@@ -187,7 +187,8 @@ struct SetupWalkTests {
             #expect(!hostCursor.isPhonePage)
             #expect(walk.next(after: hostCursor, later: []) == .health)
         }
-        #expect(walk.phoneDayPages.allSatisfy(\.isPhonePage))
+        let onlyPhonePages = walk.phoneDayPages.allSatisfy(\.isPhonePage)
+        #expect(onlyPhonePages)
         // Computer moments remain optional read-only entries in dayPages when known.
         #expect(walk.dayPages.contains(.backup))
     }
