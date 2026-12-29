@@ -406,41 +406,69 @@ export async function bringBackBridges({
   });
 }
 
-/** The networks double puppeting was on for when `healBridges` last restarted the bridges. */
+/** The networks double puppeting was on for when the bridges last started; `null` while unknown (`givingDoublePuppet`). */
 const DOUBLE_PUPPET_APPLIED = join(BRIDGES, "double-puppet-applied.json");
-/** How long a heal that failed waits before the next try: each restarts the bridges. */
+
+/** What the bridges were last given. Never recorded yet: unknown if the homeserver lists the registration, else nothing. */
+export const doublePuppetGiven = (
+  path = DOUBLE_PUPPET_APPLIED,
+  isListed = () =>
+    registrationsOf(readYaml(HOMESERVER_YAML)).includes(SECRETS.doublePuppet)
+): unknown => {
+  const given = readJson<unknown>(path);
+  return given === undefined && !isListed() ? [] : (given ?? null);
+};
+
+/** `give` with `networks` recorded only once it is done: one that stops partway leaves "unknown", so a later off is never missed. */
+export async function givingDoublePuppet(
+  networks: SourceName[],
+  give: () => Promise<void>,
+  path = DOUBLE_PUPPET_APPLIED
+): Promise<void> {
+  if (!Bun.deepEquals(readJson(path), networks)) {
+    writeJson(path, null);
+  }
+  await give();
+  writeJson(path, networks);
+}
+
+/** How long a heal that failed waits before the same is tried again: each restarts the bridges. */
 const APPLY_AGAIN_AFTER = 5 * MIN;
-let applyAgainAt = 0;
+let failedApply: { at: number; wanted: SourceName[] } | undefined;
 
 /**
  * Gives the bridges a portal joins gate changed by hand since they last started (`--fail`, `--pass`, `double-puppet`):
- * a checkout's command records it and may not restart them. No record yet counts as nothing on, so a first sign-in is
- * never cut by a restart. Returns whether it healed them.
+ * a checkout's command records it and may not restart them. Returns whether it healed them.
  */
 export async function applyPortalJoins({
-  applied = () => readJson(DOUBLE_PUPPET_APPLIED),
   gate = readPortalJoins,
+  given = doublePuppetGiven,
   heal = healBridges,
   isHost = isBridgeHost,
   isServed = () => existsSync(HOMESERVER_YAML),
   now = () => clock().getTime(),
 }: {
-  applied?: () => unknown;
   gate?: () => PortalJoins;
+  given?: () => unknown;
   heal?: (isWanted: () => boolean) => Promise<void>;
   isHost?: () => boolean;
   isServed?: () => boolean;
   now?: () => number;
 } = {}): Promise<boolean> {
+  const wanted = doublePuppetedOf(gate());
   const isOwed = () =>
-    isHost() && !Bun.deepEquals(applied() ?? [], doublePuppetedOf(gate()));
-  if (!isServed() || now() < applyAgainAt || !isOwed()) {
+    isHost() && !Bun.deepEquals(given(), doublePuppetedOf(gate()));
+  const isTooSoon =
+    failedApply !== undefined &&
+    now() < failedApply.at + APPLY_AGAIN_AFTER &&
+    Bun.deepEquals(failedApply.wanted, wanted);
+  if (!isServed() || isTooSoon || !isOwed()) {
     return false;
   }
-  applyAgainAt = now() + APPLY_AGAIN_AFTER;
+  failedApply = { at: now(), wanted };
   // Looked at again in turn: another heal may have given it to them meanwhile.
   await heal(isOwed);
-  applyAgainAt = 0;
+  failedApply = undefined;
   return true;
 }
 
@@ -490,20 +518,21 @@ export async function healBridges(isWanted = () => true): Promise<void> {
     }
     liftUploadLimit();
     const gate = readPortalJoins();
-    const asToken = doublePuppetTokenOf(gate);
-    for (const n of NETWORKS.filter(isAdded)) {
-      const built = bundledBridge(n.name);
-      if (built && existsSync(built)) {
-        placeBridge(built, bridgeProgram(n.name));
+    await givingDoublePuppet(doublePuppetedOf(gate), async () => {
+      const asToken = doublePuppetTokenOf(gate);
+      for (const n of NETWORKS.filter(isAdded)) {
+        const built = bundledBridge(n.name);
+        if (built && existsSync(built)) {
+          placeBridge(built, bridgeProgram(n.name));
+        }
+        const config = readYaml(configPath(n));
+        const kept = bridgeConfigOf(config, { asToken, gate, network: n.name });
+        if (!Bun.deepEquals(config, kept)) {
+          writeBridgeConfig(configPath(n), kept);
+        }
       }
-      const config = readYaml(configPath(n));
-      const kept = bridgeConfigOf(config, { asToken, gate, network: n.name });
-      if (!Bun.deepEquals(config, kept)) {
-        writeBridgeConfig(configPath(n), kept);
-      }
-    }
-    await restartBridges();
-    writeJson(DOUBLE_PUPPET_APPLIED, doublePuppetedOf(gate));
+      await restartBridges();
+    });
     await Promise.all(
       NETWORKS.filter(isAdded).map(
         async (n) =>
@@ -709,10 +738,13 @@ export function liftUploadLimit(): void {
   }
 }
 
+const registrationsOf = (homeserver: { app_service_config_files?: unknown }) =>
+  (homeserver.app_service_config_files ?? []) as string[];
+
 /** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */
 export function setRegistration(path: string, on: boolean): void {
   const c = readYaml(HOMESERVER_YAML);
-  const listed = (c.app_service_config_files ?? []) as string[];
+  const listed = registrationsOf(c);
   const files = listed.filter((f) => f !== path);
   if (listed.includes(path) === on) {
     return;

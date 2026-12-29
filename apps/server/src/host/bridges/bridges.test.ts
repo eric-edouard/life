@@ -31,9 +31,11 @@ import {
   BRIDGES_JOB,
   bridgeConfigOf,
   bringBackBridges,
+  doublePuppetGiven,
   doublePuppetTokenOf,
   ensureBridgeAdded,
   generateHardenedHomeserverConfig,
+  givingDoublePuppet,
   HOMESERVER_YAML,
   liftUploadLimit,
   homeserverInstallStepsOf,
@@ -948,14 +950,14 @@ describe("double-puppet-stays-on-after-fail: the app gives the bridges a gate ch
     passedAt: null,
   };
   const pass = async (
-    applied: unknown,
+    given: unknown,
     gate: PortalJoins,
     { isHost = true, isWorking = true, now = 0 } = {}
   ) => {
     const heals: boolean[] = [];
     const isHealed = await applyPortalJoins({
-      applied: () => applied,
       gate: () => gate,
+      given: () => given,
       heal: (isWanted) => {
         heals.push(isWanted());
         return isWorking
@@ -978,7 +980,7 @@ describe("double-puppet-stays-on-after-fail: the app gives the bridges a gate ch
 
   it("nothing new, a first set up or a Mac that is not the host restarts nothing", async () => {
     expect(await pass(["linkedin", "whatsapp"], OPEN)).toEqual(left);
-    expect(await pass(undefined, FAILED)).toEqual(left);
+    expect(await pass([], FAILED)).toEqual(left);
     expect(await pass(["linkedin"], FAILED, { isHost: false })).toEqual(left);
   });
 
@@ -990,6 +992,30 @@ describe("double-puppet-stays-on-after-fail: the app gives the bridges a gate ch
       isHealed: "failed",
     });
     expect(await at(11_000, true)).toEqual(left);
-    expect(await at(301_000, true)).toEqual(healed);
+    // Another change by hand never waits for it.
+    expect(await pass(["linkedin"], OPEN, { now: 12_000 })).toEqual(healed);
+    expect(await at(13_000, false)).toEqual({
+      heals: [true],
+      isHealed: "failed",
+    });
+    expect(await at(313_000, true)).toEqual(healed);
+  });
+
+  it("a --fail after a turn-on that stopped partway still turns it off", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "life-given-")), "given.json");
+    const given = (isListed = false) => doublePuppetGiven(path, () => isListed);
+    expect(given()).toEqual([]);
+    // An install from before the record, its registration listed: unknown, so it is given again.
+    expect(await pass(given(true), FAILED)).toEqual(healed);
+    await expect(
+      givingDoublePuppet(
+        ["linkedin"],
+        () => Promise.reject(new Error("made-up slow homeserver")),
+        path
+      )
+    ).rejects.toThrow("made-up slow homeserver");
+    expect(await pass(given(), FAILED)).toEqual(healed);
+    await givingDoublePuppet([], () => Promise.resolve(), path);
+    expect(await pass(given(), FAILED)).toEqual(left);
   });
 });
