@@ -188,7 +188,7 @@ class SyncService : Service() {
             stayAwake = { awake.acquire(AWAKE_MILLIS) },
             rest = awake::release,
             upload = { UploadWorker.start(this, now = it) },
-            onPress = { press -> pressed(store, press, PressMode.Recording, isLimitless = false) },
+            onPress = { press -> pressed(store, press, PressMode.Recording) },
             onLiveAudio = { batch -> if (store.pendant.recorder == address) store.onLiveOmiAudio(batch) },
             afterDrain = {
                 readOutcome()
@@ -206,7 +206,7 @@ class SyncService : Service() {
         LimitlessCopies(
             address, store.pendant, store.outbox, store.pendantAlerts,
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, rest = awake::release, upload = { UploadWorker.start(this, now = it) },
-            pressed = { press, mode -> pressed(store, press, mode, isLimitless = true) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
+            pressed = { press, mode -> pressed(store, press, mode) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
             onLivePage = { page -> if (store.pendant.recorder == address) store.onLivePendantPage(page) },
             wantedLight = { store.settings.phone.value.wantedLight },
         ).serve(limitless, settled)
@@ -220,14 +220,12 @@ class SyncService : Service() {
     }
 
     /** Said at once, sent at once, then what he said before it is copied as it lands on the pendant. Never waits: Android's own
-     * thread may call it. On Limitless, skip the 0 ms copy look so the numbered status probe at the press is undisturbed,
-     * while keeping all later follow-ups. */
-    private fun pressed(store: Store, press: ButtonReport, mode: PressMode, isLimitless: Boolean) {
+     * thread may call it. */
+    private fun pressed(store: Store, press: ButtonReport, mode: PressMode) {
         store.onButton(press.copy(elapsedMs = android.os.SystemClock.elapsedRealtime()), mode) {
-            val looks = if (isLimitless) LIMITLESS_PRESS_LOOKS else PRESS_LOOKS
-            wakeLock().acquire(looks.sum() + PRESS_REST_MILLIS)
+            wakeLock().acquire(PRESS_LOOKS.sum() + PRESS_REST_MILLIS)
             if (mode != PressMode.Paused) scope.launch {
-                for (wait in looks) {
+                for (wait in PRESS_LOOKS) {
                     delay(wait)
                     store.pendant.nextCopy.ask()
                 }
@@ -303,7 +301,6 @@ class SyncService : Service() {
         /** The iPhone's looks after a press, and one more: the server hears a recording up to 3 s before its newest
          * audio (`MARGIN_MS` in `apps/voice-server/src/thin-phone/page-processing.ts`). */
         private val PRESS_LOOKS = listOf(0L, 1_800L, 1_600L, 2_600L)
-        private val LIMITLESS_PRESS_LOOKS = listOf(1_800L, 1_600L, 2_600L)
 
         /** For the last look's copy to begin: it keeps the phone awake itself. */
         private const val PRESS_REST_MILLIS = 4_000L

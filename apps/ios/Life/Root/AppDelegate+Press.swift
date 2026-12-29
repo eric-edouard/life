@@ -34,6 +34,8 @@ extension AppDelegate {
                 heyLifeRun.finishListening(at: press.at.date)
             }
             life.thread.reconcilePresses()
+            // Its mode may have become known while the press was on its way here.
+            if press.mode == .unknown, let known = capture.knownRecordingMode { applyRecordingMode(known) }
         } catch { _ = report(error) }
     }
 
@@ -43,7 +45,7 @@ extension AppDelegate {
             for press in try capture.wakePresses.applyMode(mode, pairing: pairing) {
                 capture.notifier.receivedPress(paused: true)
                 life.thread.markPressPaused(id: press.id)
-                sendPausedPress(press, isLive: false)
+                sendPausedPress(press, isFirst: true)
             }
         } catch { _ = report(error) }
     }
@@ -64,7 +66,7 @@ extension AppDelegate {
                         capture.notifier.receivedPress(paused: true)
                         life.thread.showPress(id: press.id, at: press.at.date, isPaused: true)
                     }
-                    sendPausedPress(press, isLive: isLive)
+                    sendPausedPress(press, isFirst: isLive)
                 } else if isLive {
                     beginPress(press)
                 } else {
@@ -98,7 +100,7 @@ extension AppDelegate {
         } catch { _ = report(error) }
     }
 
-    private func sendPausedPress(_ press: ShortPress, isLive: Bool) {
+    private func sendPausedPress(_ press: ShortPress, isFirst: Bool) {
         let screen = life.readScreenInFront()
         guard let request = MainSessionRequest.Press(id: press.id, at: press.at.date, isPaused: true) else {
             capture.wakePresses.acknowledged(press.id, success: false)
@@ -109,7 +111,7 @@ extension AppDelegate {
             let ok = await life.thread.sendPress(request, at: press.at.date, screen: screen)
             let sendMs = Self.elapsedMs(since: started)
             capture.wakePresses.acknowledged(press.id, success: ok)
-            if isLive {
+            if isFirst {
                 Self.logPressFast(
                     id: press.id, outcome: ok ? "paused" : "send_failed", soundMs: 0, checkMs: 0, sendMs: sendMs)
             }
@@ -190,7 +192,7 @@ extension AppDelegate {
         return max(0, Int(seconds) * 1_000 + Int(attoseconds / 1_000_000_000_000_000))
     }
 
-    private static func logPressFast(id: String, outcome: String, soundMs: Int, checkMs: Int, sendMs: Int) {
+    static func logPressFast(id: String, outcome: String, soundMs: Int, checkMs: Int, sendMs: Int) {
         appEvent(
             "press.fast",
             [

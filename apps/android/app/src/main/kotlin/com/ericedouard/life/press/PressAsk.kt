@@ -45,9 +45,9 @@ internal data class PressFastMetrics(
         put("outcome", outcome)
         reason?.let { put("reason", it) }
         via?.let { put("via", it) }
-        put("soundMs", soundMs.coerceAtLeast(0L).toString())
-        put("checkMs", checkMs.coerceAtLeast(0L).toString())
-        put("sendMs", sendMs.coerceAtLeast(0L).toString())
+        put("sound_ms", soundMs.coerceAtLeast(0L).toString())
+        put("check_ms", checkMs.coerceAtLeast(0L).toString())
+        put("send_ms", sendMs.coerceAtLeast(0L).toString())
     }
 }
 
@@ -61,14 +61,14 @@ internal suspend fun SpokenAskLiveAudio.pressWindow(
     at: Long,
     previousAt: Long?,
     pairing: String,
-    probeStatus: (suspend () -> LimitlessStatus?)? = null,
-): HeyLifeAudioWindow? = pressWindowWithOutcome(at, previousAt, pairing, probeStatus).window
+    pressStatus: (suspend () -> LimitlessStatus?)? = null,
+): HeyLifeAudioWindow? = pressWindowWithOutcome(at, previousAt, pairing, pressStatus).window
 
 internal suspend fun SpokenAskLiveAudio.pressWindowWithOutcome(
     at: Long,
     previousAt: Long?,
     pairing: String,
-    probeStatus: (suspend () -> LimitlessStatus?)? = null,
+    pressStatus: (suspend () -> LimitlessStatus?)? = null,
 ): PressWindowResult {
     val cutoff = maxOf(at - 30_000, previousAt ?: Long.MIN_VALUE)
     if (hasCoverage(at)) {
@@ -81,9 +81,9 @@ internal suspend fun SpokenAskLiveAudio.pressWindowWithOutcome(
                 awaitCoverage(at)
                 null as LivePageEnd?
             }
-            val silence = if (probeStatus != null) {
+            val silence = if (pressStatus != null) {
                 async {
-                    val status = probeStatus()
+                    val status = pressStatus()
                     if (status == null || status.recording != RecordingReport.NotRecording) {
                         awaitCancellation()
                     }
@@ -121,7 +121,7 @@ internal suspend fun AcceptedPress.ask(
     stillRecording: () -> Boolean,
     hear: suspend (HeyLifeAudioWindow) -> List<PressTurn>,
     send: suspend (AskRequest, String) -> Unit,
-    probeStatus: (suspend () -> LimitlessStatus?)? = null,
+    pressStatus: (suspend () -> LimitlessStatus?)? = null,
     clockMs: () -> Long = System::currentTimeMillis,
 ): PressFastMetrics {
     var soundMs = 0L
@@ -131,7 +131,7 @@ internal suspend fun AcceptedPress.ask(
         val epoch = audio.epoch
         if (!stillRecording()) return PressFastMetrics("fallback", reason = "recording_off")
         val soundStart = clockMs()
-        val windowResult = audio.pressWindowWithOutcome(press.at, previousAt, pairing, probeStatus)
+        val windowResult = audio.pressWindowWithOutcome(press.at, previousAt, pairing, pressStatus)
         soundMs = (clockMs() - soundStart).coerceAtLeast(0L)
         val clip = windowResult.window
             ?: return PressFastMetrics("fallback", reason = windowResult.reason ?: "no_sound", soundMs = soundMs)

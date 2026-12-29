@@ -60,6 +60,12 @@ export const markPendantPaused = (db: Database, id: number) =>
     "1",
   ]);
 
+/** The press's own words arrived after all, so it is no longer one made while paused. */
+const unmarkPendantPaused = (db: Database, id: number) =>
+  runWrite(db, "delete from cursor where name = ?", [
+    `thread_press_paused:${id}`,
+  ]);
+
 const FROM_NOTIFICATION = "thread_from_notification:";
 
 /** Marks his ask in `thread_entry` `id` as tapped in a notification: every ending of it owes his phone a push. */
@@ -111,6 +117,7 @@ export function replaceUnclaimedPress(
     }
     if (marks.isHeld) markPartlyUnconfirmed(db, id);
     if (marks.isPendantPaused) markPendantPaused(db, id);
+    else unmarkPendantPaused(db, id);
   })();
 }
 

@@ -632,6 +632,14 @@ final class CaptureStore {
     @ObservationIgnored var onShortPress: ((PressEvent) -> Void)?
     /// Called when fresh recording-mode evidence arrives (`.paused` or `.recording`), resolving pending unknown presses.
     @ObservationIgnored var onRecordingModeEvidence: ((PressMode) -> Void)?
+    /// Whether the pendant records, once it is known.
+    var knownRecordingMode: PressMode? {
+        switch status.recording {
+        case .paused: .paused
+        case .recording: .recording
+        default: nil
+        }
+    }
     /// Asks the connected Limitless pendant a numbered status query right at a press to prove silence.
     func checkPressSilence() async -> UInt64? { await coordinator?.checkPressSilence() }
     /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
@@ -680,11 +688,7 @@ final class CaptureStore {
         // ponytail: the change is stored just after the status that confirms it, so this read can miss it; the next
         // report (every few seconds on screen) reads it again.
         if new.recording != old.recording {
-            switch new.recording {
-            case .paused: onRecordingModeEvidence?(.paused)
-            case .recording: onRecordingModeEvidence?(.recording)
-            default: break
-            }
+            if let known = knownRecordingMode { onRecordingModeEvidence?(known) }
             if let sourceStore {
                 Task {
                     do {

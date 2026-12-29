@@ -788,6 +788,8 @@ public final class LifeThread {
         }
     }
     @ObservationIgnored public var onPressReset: (() -> Void)?
+    /// Nothing came of this press within the limit.
+    @ObservationIgnored public var onPressUnanswered: ((String) -> Void)?
     @ObservationIgnored public var onPressHistory: (([ThreadWireEntry]) -> Void)? {
         didSet { onPressHistory?(wire) }
     }
@@ -1756,6 +1758,7 @@ public final class LifeThread {
             item.phase = .answered
             item.answer = PressCopy.heardNothing
         }
+        onPressUnanswered?(id)
     }
 
     @discardableResult

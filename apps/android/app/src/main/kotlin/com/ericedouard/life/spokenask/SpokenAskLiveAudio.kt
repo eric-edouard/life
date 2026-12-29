@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 
 /** Newest live Limitless page metadata for silence-before-press proof. */
-data class LivePageEnd(val boot: Long, val pageIndex: Long, val endsWithStopSession: Boolean)
+data class LivePageEnd(val boot: Long, val pageIndex: Long, val endsWithStopSession: Boolean, val hasAudio: Boolean)
 
 /** Ogg Opus window handed to live preview and verified auto-send. */
 class HeyLifeAudioWindow(
@@ -112,10 +112,12 @@ class SpokenAskLiveAudio(
 
     internal fun hasCoverage(at: Long): Boolean = covered.value >= at
 
-    /** Records the newest live Limitless page's index, boot, and stop-session marker, even when the page carries no audio. */
-    fun recordPageEnd(boot: Long, pageIndex: Long, endsWithStopSession: Boolean) {
+    /** The newest live Limitless page and how it ends, sound or not. Call it once the page's packets are appended. */
+    fun recordPageEnd(boot: Long, pageIndex: Long, endsWithStopSession: Boolean, hasAudio: Boolean) {
         synchronized(liveOpusPackets) {
-            _latestPageEnd.value = LivePageEnd(boot, pageIndex, endsWithStopSession)
+            val newest = _latestPageEnd.value
+            if (newest != null && newest.boot == boot && pageIndex < newest.pageIndex) return
+            _latestPageEnd.value = LivePageEnd(boot, pageIndex, endsWithStopSession, hasAudio)
         }
     }
 
@@ -164,7 +166,9 @@ class SpokenAskLiveAudio(
         if (last.startMs < from) return null
         if (allowSilenceEnd) {
             val page = provedPage ?: return null
-            if (!page.endsWithStopSession || last.boot != page.boot || last.pageIndex > page.pageIndex) return null
+            // Its sound must be on that page, or on the one before when that page only closes. Anything else is a page lost.
+            val holdsLastSound = last.pageIndex == page.pageIndex || !page.hasAudio && last.pageIndex == page.pageIndex - 1
+            if (!page.endsWithStopSession || last.boot != page.boot || !holdsLastSound) return null
         } else if (at - last.startMs >= 2 * LIVE_PACKET_MS) {
             return null
         }

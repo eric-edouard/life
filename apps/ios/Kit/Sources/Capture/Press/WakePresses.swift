@@ -143,7 +143,7 @@ import Timeline
     }
 
     /// Applies fresh recording-mode evidence (`.paused` or `.recording`) to any pending `.unknown` presses.
-    /// Returns presses that became `.paused` and are ready to send (not held under a wake, not already in flight).
+    /// Returns presses that became `.paused` and are ready to send (not held under a wake).
     public func applyMode(_ mode: PressMode, pairing: String, now: Date = .now) throws -> [ShortPress] {
         guard mode == .paused || mode == .recording else { return [] }
         var next = try read(pairing)
@@ -166,7 +166,9 @@ import Timeline
             var updated = item
             updated.press = ShortPress(
                 id: item.press.id, at: item.press.at, mode: .paused, previous: item.press.previous)
-            if updated.wake == nil, inFlight.insert(updated.press.id).inserted {
+            // Even while its upload is being queued: a press becomes paused only once, so this sends it only once.
+            if updated.wake == nil {
+                inFlight.insert(updated.press.id)
                 becamePaused.append(updated.press)
             }
             return updated
@@ -203,8 +205,11 @@ import Timeline
     public func takeLive(_ id: String) -> Bool { live.remove(id) != nil }
 
     public func queued(_ id: String, success: Bool) {
+        let index = state?.items.firstIndex { $0.press.id == id }
+        // It turned out paused meanwhile: the paused send owns it now, until it is acknowledged.
+        if let index, state?.items[index].press.mode == .paused { return }
         inFlight.remove(id)
-        guard success, var next = state, let index = next.items.firstIndex(where: { $0.press.id == id }) else { return }
+        guard success, var next = state, let index else { return }
         if next.items[index].press.mode == .unknown {
             next.items[index].uploadQueued = true
         } else {

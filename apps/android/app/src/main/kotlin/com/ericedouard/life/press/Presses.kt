@@ -111,17 +111,23 @@ class Presses(private val prefs: SharedPreferences, private val now: () -> Long 
     @Synchronized fun unknownFor(pairing: String?): List<Press> =
         if (pairing != null && prefs.getString(PAIRING, null) == pairing) unknown else emptyList()
 
-    /** Removes a paused press once the host acknowledged it (or its entry is seen in history). */
-    @Synchronized fun acknowledgedPaused(pairing: String?, id: String) {
+    /** Life has these: none is owed to it as paused any more, nor can a later pause claim one. */
+    @Synchronized fun landed(pairing: String?, ids: Set<String>) {
         if (pairing == null || prefs.getString(PAIRING, null) != pairing) return
-        val current = paused
-        val next = current.filterNot { it.id == id }
-        if (next.size != current.size) save(prefs.edit().putString(PAUSED, Json.encodeToString(next)))
+        for ((key, current) in listOf(PAUSED to paused, UNKNOWN to unknown)) {
+            val next = current.filterNot { it.id in ids }
+            if (next.size != current.size) save(prefs.edit().putString(key, Json.encodeToString(next)))
+        }
     }
 
-    /** First fresh mode evidence resolves pending unknown presses. Paused moves them to `PAUSED` under the same id. */
+    /** First fresh mode evidence resolves unknown presses. Paused moves them to `PAUSED` under the same id; one held under a
+     * wake keeps the mode for its release. */
     @Synchronized fun resolveUnknown(pairing: String?, mode: PressMode): List<Press> {
         if (pairing == null || prefs.getString(PAIRING, null) != pairing || mode == PressMode.Unknown) return emptyList()
+        val holds = held
+        if (holds.any { it.mode == PressMode.Unknown }) {
+            save(prefs.edit().putString(HELD, Json.encodeToString(holds.map { if (it.mode == PressMode.Unknown) it.copy(mode = mode) else it })))
+        }
         val current = unknown
         if (current.isEmpty()) return emptyList()
         val edit = prefs.edit().putString(UNKNOWN, Json.encodeToString(emptyList<Press>()))

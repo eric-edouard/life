@@ -28,13 +28,14 @@ class LimitlessCopiesTest {
     private var settled = 0
     private val state get() = store.status.value.recording
     private val uploads = mutableListOf<Boolean>()
+    private var onPress: () -> Unit = {}
     private val presses = mutableListOf<Pair<com.ericedouard.life.press.ButtonReport, PressMode>>()
 
     /** One link, until `whileUp` is through; without it, until the link fails by itself. */
     private fun link(pendant: FakeLimitless, address: String = "A", whileUp: (suspend () -> Unit)?): Throwable = runBlocking {
         pendant.connect()
         val copies = LimitlessCopies(
-            address, store, outbox, alerts, stayAwake = {}, rest = {}, upload = { uploads += it }, pressed = { press, mode -> presses += press to mode }, phoneFree = { 8L shl 30 },
+            address, store, outbox, alerts, stayAwake = {}, rest = {}, upload = { uploads += it }, pressed = { press, mode -> presses += press to mode; onPress() }, phoneFree = { 8L shl 30 },
             watchedMillis = { 10_000 }, waits = LimitlessCopies.Waits(reply = 300, idle = 80, flush = 10, confirm = 20),
         )
         val serving = async { runCatching { copies.serve(pendant) { settled++ } }.exceptionOrNull()!! }
@@ -273,40 +274,40 @@ class LimitlessCopiesTest {
         assertEquals("each its own", 3, presses.map { it.first.at }.toSet().size)
     }
 
-    @Test fun pressStatusProbeAcceptsOnlyMatchingRequestNumberAndNeverOverlapsConfirming() {
+    @Test fun aPressAsksItsStatusBeforeTheCopyItHurriesAndOnlyItsOwnAnswerCounts() {
         val pendant = FakeLimitless().apply { seal(3); recording = 0 }
+        var at = System.currentTimeMillis()
+        suspend fun press(): LimitlessStatus? {
+            val before = presses.size
+            at += 1_000
+            pendant.pressShort(at)
+            until { presses.size == before + 1 }
+            return store.pressStatus!!.await()
+        }
+        // As the app does: the copy is asked for in the press itself.
+        onPress = { store.nextCopy.ask() }
         link(pendant) {
+            suspend fun pressAndCopy() = settled.let { before -> press().also { until { settled == before + 1 }; delay(20) } }
             until { settled == 1 && store.status.value.omi.storageFree != null }
             delay(20)
-            // Matching numbered reply succeeds.
-            val ok = PendantStore.PressStatusProbe()
-            store.pressStatusAsked.send(ok)
-            val status = ok.result.await()
+            val status = pressAndCopy()
             assertEquals(RecordingReport.NotRecording, status?.recording)
             assertEquals(4L, status?.storage?.newest)
 
-            // Wrong request number is ignored (times out to null).
             pendant.statusReplyRequestOverride = 999L
-            val wrong = PendantStore.PressStatusProbe()
-            store.pressStatusAsked.send(wrong)
-            assertEquals(null, wrong.result.await())
+            assertEquals("another question's answer", null, pressAndCopy())
 
-            // Unnumbered reply is ignored (times out to null).
             pendant.statusReplyRequestOverride = null
             pendant.numberStatusReplies = false
-            val unnumbered = PendantStore.PressStatusProbe()
-            store.pressStatusAsked.send(unnumbered)
-            assertEquals(null, unnumbered.result.await())
+            assertEquals("an answer that doesn't say to what", null, pressAndCopy())
 
-            // While confirming a recording command, probe returns null immediately without overlapping.
             pendant.numberStatusReplies = true
+            onPress = {}
             pendant.recording = 1
             pendant.isDeaf = true
             store.recordingAsked.send(false)
             until { state is RecordingState.Asked }
-            val overlapping = PendantStore.PressStatusProbe()
-            store.pressStatusAsked.send(overlapping)
-            assertEquals(null, overlapping.result.await())
+            assertEquals("never beside his own request", null, press())
         }
     }
 

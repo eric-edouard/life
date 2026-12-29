@@ -7,7 +7,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import androidx.core.content.edit
 import com.ericedouard.life.pendant.BatteryLife.seeing
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
@@ -262,10 +262,8 @@ class PendantStore(private val prefs: SharedPreferences) {
     /** His Recording switch, true to record: taken by the link that is up, never kept for a later one. */
     val recordingAsked = Channel<Boolean>(Channel.CONFLATED)
 
-    /** Numbered DeviceStatus probe asked at a button press while live, never overlapping another query or copy. */
-    class PressStatusProbe(val result: CompletableDeferred<LimitlessStatus?> = CompletableDeferred())
-
-    val pressStatusAsked = Channel<PressStatusProbe>(Channel.CONFLATED)
+    /** The status the pendant gave when asked at its last press (`LimitlessCopies`). Null inside: it proves nothing. */
+    @Volatile var pressStatus: Deferred<LimitlessStatus?>? = null
 
     /** Last LED brightness (0..100) successfully sent to the current pendant; null until sent or after switching pendants. */
     var lastLightBrightnessSent: Int?

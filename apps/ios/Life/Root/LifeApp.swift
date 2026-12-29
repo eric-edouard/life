@@ -339,6 +339,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             capture.transcribesPresses = false
             capture.wakePresses.disconnect()
         }
+        life.thread.onPressUnanswered = {
+            Self.logPressFast(id: $0, outcome: "no_entry", soundMs: 0, checkMs: 0, sendMs: 0)
+        }
         life.thread.onPressHistory = { [weak self] entries in
             let pressIDs = Set(entries.compactMap(\.pressId))
             self?.resolveButtons(historyPressIDs: pressIDs) { entries.releasesPress(heldUnder: $0, now: .now) }

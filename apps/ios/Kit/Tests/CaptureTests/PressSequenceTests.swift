@@ -159,6 +159,21 @@ func pressRetriesRecordingUntilAcknowledged(mode: PressMode) throws {
     try restarted.clear()
 }
 
+@MainActor @Test(arguments: [false, true]) func pressFoundPausedWhileItsUploadIsQueuedIsKept(uploaded: Bool) throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let store = WakePresses(file: file)
+    let press = try #require(try store.accept(button(mode: .unknown), wake: nil, pairing: "one"))
+    #expect(try store.resolve(pairing: "one") { _ in nil } == [press])
+    #expect(try store.applyMode(.paused, pairing: "one").map(\.id) == [press.id])
+    // The upload answers only now: the press is still owed to Life as paused, once.
+    store.queued(press.id, success: uploaded)
+    #expect(try store.resolve(pairing: "one") { _ in nil }.isEmpty)
+    #expect(try WakePresses(file: file).resolve(pairing: "one") { _ in nil }.map(\.mode) == [.paused])
+    store.acknowledged(press.id, success: true)
+    #expect(try WakePresses(file: file).resolve(pairing: "one") { _ in nil }.isEmpty)
+    try store.clear()
+}
+
 @MainActor @Test func pressWriteFailureKeepsTheOriginalEventInMemory() throws {
     let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
     var errors = 0

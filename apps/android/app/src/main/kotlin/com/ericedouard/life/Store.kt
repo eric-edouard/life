@@ -542,11 +542,7 @@ class Store(private val context: Context) {
                 val nowPaused = status.recording is RecordingState.Paused
                 if (nowPaused && !paused) liveAudio.liveAudio.clear()
                 paused = nowPaused
-                when (status.recording) {
-                    is RecordingState.Paused -> presses.onModeEvidence(PressMode.Paused)
-                    is RecordingState.Recording -> presses.onModeEvidence(PressMode.Recording)
-                    else -> Unit
-                }
+                presses.onModeEvidence(PressMode.of(status.recording))
                 liveAudio.onPendantLinkChanged(status.link.isUp)
             }
         }
@@ -816,14 +812,8 @@ class Store(private val context: Context) {
             hurry = { UploadWorker.start(context, now = true) },
             clearReceipt = { SystemPendantNotices(context).clearPress() },
             onLiveVoiceAct = ::startLiveVoiceFromAct,
-            probeStatus = {
-                if (pendant.kind != com.ericedouard.life.pendant.PendantKind.Limitless || !pendant.status.value.link.isUp) {
-                    null
-                } else {
-                    val probe = PendantStore.PressStatusProbe()
-                    if (!pendant.pressStatusAsked.trySend(probe).isSuccess) null
-                    else kotlinx.coroutines.withTimeoutOrNull(1_500L) { probe.result.await() }
-                }
+            pressStatus = {
+                if (pendant.kind == com.ericedouard.life.pendant.PendantKind.Limitless) pendant.pressStatus?.await() else null
             },
             onFastEvent = { fields ->
                 val event = com.ericedouard.life.settings.phone.DiagnosticSanitizer.event("press.fast", fields, System.currentTimeMillis())
@@ -845,6 +835,8 @@ class Store(private val context: Context) {
                 if (wake != null) heyLife.finishAtButton(wake.id, report.at)
                 hurryCopy()
             }
+            // Its mode may have become known while the press was on its way here.
+            if (mode == PressMode.Unknown) presses.onModeEvidence(PressMode.of(pendant.status.value.recording))
         }
     }
 
@@ -973,8 +965,13 @@ class Store(private val context: Context) {
     /** Non-blocking hook for live Limitless pages: caches recent Opus packets, runs wake detection, and drives speech end. */
     internal fun onLivePendantPage(page: LimitlessPage) {
         if (currentVoicePairingId() == null) return
-        liveAudio.liveAudio.recordPageEnd(page.boot, page.index, page.endsWithStopSession)
         val chunks = page.audioChunks()
+        cacheLivePage(page, chunks)
+        // After its sound: whoever waits for this page's end finds its words already there.
+        liveAudio.liveAudio.recordPageEnd(page.boot, page.index, page.endsWithStopSession, hasAudio = chunks.isNotEmpty())
+    }
+
+    private fun cacheLivePage(page: LimitlessPage, chunks: List<LimitlessPage.AudioChunk>) {
         if (chunks.isEmpty()) return
         val now = System.currentTimeMillis()
         val pageOpenedAt = page.openedAt

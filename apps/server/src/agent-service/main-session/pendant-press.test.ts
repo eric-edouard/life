@@ -304,6 +304,21 @@ for (const [end, said, answered, kept] of [
   });
 }
 
+test("words that arrive for an unclaimed paused press leave it no longer paused", async () => {
+  const { s, send, finish, fake, path } = session();
+  const press = pressOf([owner]);
+  const key = keyOf(press);
+  openEntry(s.db, { key, press: { ...press, isPaused: true, turns: [] } });
+  s.db = openAgentServiceStore(path);
+  const pending = send({ press, key: "retry" });
+  await waitFor(() => fake.said.length === 1);
+  finish();
+  await pending;
+  expect(threadEntriesAskedIn(s.db, "", "9999")).toMatchObject([
+    { isPendantPaused: 0, words: owner.text },
+  ]);
+});
+
 test("a silent turn he also typed into still says it has no answer", async () => {
   const { s, fake, send } = session();
   const typed = send({ words: "Check the tide" });

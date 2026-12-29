@@ -282,7 +282,7 @@ struct ThreadView: View, Equatable {
                     VStack(alignment: .trailing, spacing: 0) {
                         ThreadTurnQuestion(
                             words: entry.words, spoken: entry.spoken,
-                            isFromPendant: entry.spoken != nil || entry.wakeStart != nil,
+                            isFromPendant: !isPress && (entry.spoken != nil || entry.wakeStart != nil),
                             files: entry.files ?? [],
                             answers: thread.questionAnswered(by: entry).map {
                                 AnswerPart.plainText(of: [.markdown($0)])

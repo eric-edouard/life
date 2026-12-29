@@ -51,7 +51,7 @@ class PressCoordinator(
     private val hurry: () -> Unit,
     private val clearReceipt: () -> Unit = {},
     private val onLiveVoiceAct: () -> Unit = {},
-    private val probeStatus: (suspend () -> LimitlessStatus?)? = null,
+    private val pressStatus: (suspend () -> LimitlessStatus?)? = null,
     private val onFastEvent: (Map<String, String>) -> Unit = {},
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val pendingMs: Long = 180_000,
@@ -64,9 +64,11 @@ class PressCoordinator(
     private val reported = ConcurrentHashMap.newKeySet<String>()
 
     private fun emitOnce(pressId: String, metrics: PressFastMetrics) {
-        if (reported.add(pressId)) {
-            runCatching { onFastEvent(metrics.toFields()) }
-        }
+        if (reported.add(pressId)) emit(pressId, metrics)
+    }
+
+    private fun emit(pressId: String, metrics: PressFastMetrics) {
+        runCatching { onFastEvent(metrics.toFields() + ("id" to pressId)) }
     }
 
     internal fun trackReply(id: String, result: AskResult) {
@@ -135,11 +137,7 @@ class PressCoordinator(
     fun follow(entries: List<WireEntry>) {
         val pairing = pairingId() ?: return
         for (item in queue.follow(pairing, entries)) start(item, pairing, null)
-        // Acknowledge any paused press whose entry already landed on the host (e.g. crash before ack).
-        val entryPressIds = entries.mapNotNullTo(mutableSetOf()) { it.pressId }
-        for (press in queue.pausedFor(pairing)) {
-            if (press.id in entryPressIds) queue.acknowledgedPaused(pairing, press.id)
-        }
+        queue.landed(pairing, entries.mapNotNullTo(mutableSetOf()) { it.pressId })
         flushPaused()
         val seen = mutableSetOf<String>()
         for (item in pending.value) {
@@ -183,7 +181,8 @@ class PressCoordinator(
             }
             if (becameTimedOut) {
                 if (pending.value.lastOrNull()?.id == press.id) clearReceipt()
-                emitOnce(press.id, PressFastMetrics("no_entry", reason = "timeout"))
+                // Beside the press's own event: how it went first, then that nothing came of it.
+                emit(press.id, PressFastMetrics("no_entry", reason = "timeout"))
             }
         })?.cancel()
     }
@@ -220,7 +219,7 @@ class PressCoordinator(
                     val result = AskResult.parse(life.askLife(request, key))
                     if (current()) trackReply(key, result)
                 },
-                probeStatus = probeStatus,
+                pressStatus = pressStatus,
                 clockMs = clockMs,
             )
             emitOnce(press.id, metrics)
@@ -242,7 +241,7 @@ class PressCoordinator(
                 val result = AskResult.parse(life.askLife(AskRequest(press = input, screen = from), press.id))
                 val sendMs = (clockMs() - started).coerceAtLeast(0L)
                 if (result is AskResult.Reply || result is AskResult.Working) {
-                    queue.acknowledgedPaused(pairing, press.id)
+                    queue.landed(pairing, setOf(press.id))
                     if (pairingId() == pairing) trackReply(press.id, result)
                     emitOnce(press.id, PressFastMetrics("paused", via = "paused", sendMs = sendMs))
                 }

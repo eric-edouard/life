@@ -252,7 +252,8 @@ class PressTest {
             coordinator.pending.first { it.singleOrNull()?.timedOut == true }
         }
         assertEquals(1, queue.waiting.size)
-        assertEquals(1, events.size)
+        assertEquals(listOf("fallback", "no_entry"), events.map { it["outcome"] })
+        assertEquals(setOf(queue.waiting.single().id), events.map { it["id"] }.toSet())
     }
 
     @Test fun markedHoldExpiresOnlyAfterOneDayEvenIfHistoryLaterSaysNoRequest() {
@@ -387,14 +388,14 @@ class PressTest {
         append(1_000, 2_000, page = 4, boot = 1)
         append(28_000, 30_000, page = 5, boot = 1)
         // Without stop marker or status probe, 10 s silence cannot take the fast path.
-        audio.recordPageEnd(boot = 1, pageIndex = 5, endsWithStopSession = false)
+        audio.recordPageEnd(boot = 1, pageIndex = 5, endsWithStopSession = false, hasAudio = true)
         assertNull(
             audio.pressWindow(40_000, null, "p") {
                 LimitlessStatus(LimitlessStatus.Storage(1, 6, 90, 100), isCharging = false, recording = RecordingReport.NotRecording)
             },
         )
         // With stop marker AND numbered NOT_RECORDING status with newest == 6 (page 5 + 1): cuts cleanly at last sound!
-        audio.recordPageEnd(boot = 1, pageIndex = 5, endsWithStopSession = true)
+        audio.recordPageEnd(boot = 1, pageIndex = 5, endsWithStopSession = true, hasAudio = true)
         val proved = audio.pressWindowWithOutcome(40_000, null, "p") {
             LimitlessStatus(LimitlessStatus.Storage(1, 6, 90, 100), isCharging = false, recording = RecordingReport.NotRecording)
         }
@@ -460,7 +461,7 @@ class PressTest {
         assertTrue("released paused press never enters recording queue", queue.waiting.isEmpty())
         assertEquals(listOf(paused.press, heldPaused.press), queue.pausedFor("p"))
         // Acknowledgement removes only that id.
-        queue.acknowledgedPaused("p", paused.press.id)
+        queue.landed("p", setOf(paused.press.id))
         assertEquals(listOf(heldPaused.press), queue.pausedFor("p"))
         // Dropped after 24 h.
         now += 86_420_000L
@@ -507,8 +508,50 @@ class PressTest {
         val fields = metrics.toFields()
         assertEquals("sent", fields["outcome"])
         assertEquals("live", fields["via"])
-        assertEquals("250", fields["checkMs"])
-        assertEquals("120", fields["sendMs"])
+        assertEquals("250", fields["check_ms"])
+        assertEquals("120", fields["send_ms"])
         assertFalse(fields.toString().contains("secret"))
+    }
+
+    private val silent: suspend () -> LimitlessStatus? = {
+        LimitlessStatus(LimitlessStatus.Storage(1, 7, 90, 100), isCharging = false, recording = RecordingReport.NotRecording)
+    }
+
+    @Test fun aLostPageBeforeTheSilenceNeverCutsItsWordsOff() = runBlocking {
+        append(1_000, 2_000, page = 4)
+        append(28_000, 30_000, page = 5)
+        // Page 6 held sound that never reached the buffer.
+        audio.recordPageEnd(boot = 1, pageIndex = 6, endsWithStopSession = true, hasAudio = true)
+        assertNull(audio.pressWindow(40_000, null, "p", silent))
+        // Page 6 only closes page 5's sound: nothing is missing.
+        audio.recordPageEnd(boot = 1, pageIndex = 6, endsWithStopSession = true, hasAudio = false)
+        assertEquals(30_000L, audio.pressWindow(40_000, null, "p", silent)!!.toMs)
+        // An older page that comes again changes nothing.
+        audio.recordPageEnd(boot = 1, pageIndex = 5, endsWithStopSession = false, hasAudio = true)
+        assertEquals(30_000L, audio.pressWindow(40_000, null, "p", silent)!!.toMs)
+    }
+
+    @Test fun anAnsweredUnknownPressIsNeverSaidPausedLater() = runBlocking {
+        val queue = Presses(FakePreferences(), now = { 50_000L })
+        val receipts = mutableListOf<Boolean>()
+        val coordinator = PressCoordinator(this, queue, audio, { "p" }, { null }, { error("offline") },
+            { null }, { null }, { false }, { receipts += it }, {})
+        coordinator.receive(report, PressMode.Unknown, null, null) {}
+        val id = coordinator.pending.value.single().id
+        coordinator.follow(listOf(WireEntry(1, Instant.EPOCH, pressId = id, words = "Tea", answer = "Done")))
+        coordinator.onModeEvidence(PressMode.Paused)
+        assertTrue(queue.unknownFor("p").isEmpty() && queue.pausedFor("p").isEmpty())
+        assertTrue(coordinator.pending.value.isEmpty())
+        assertEquals(listOf(false), receipts)
+        coordinator.forget()
+    }
+
+    @Test fun aPressHeldUnderAWakeLearnsItWasPausedBeforeItsRelease() {
+        val queue = Presses(FakePreferences(), now = { 50_000L })
+        val item = queue.receive(report, "p", wakeStart = 35_000, wakeEnd = 36_500, mode = PressMode.Unknown)!!
+        assertTrue(queue.resolveUnknown("p", PressMode.Paused).isEmpty())
+        assertEquals(PressMode.Paused, queue.resolve("p", 35_000, isFalseWake = true).single().mode)
+        assertEquals(listOf(item.press), queue.pausedFor("p"))
+        assertTrue(queue.waiting.isEmpty() && queue.unknownFor("p").isEmpty())
     }
 }
