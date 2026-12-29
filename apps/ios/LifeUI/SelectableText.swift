@@ -41,11 +41,18 @@ private let textWidthEpsilon: CGFloat = 0.001
 
 private final class WidthSyncedTextView: UITextView {
     override func layoutSubviews() {
-        let width = bounds.width
-        if width > 0, abs(textContainer.size.width - width) > textWidthEpsilon {
-            textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        }
+        if bounds.width > 0 { wrap(at: bounds.width) }
         super.layoutSubviews()
+    }
+}
+
+extension UITextView {
+    /// Wraps the words at `width`. SwiftUI may ask a height for a width it never gives the view, whose bounds then don't
+    /// change: the layout asked for here wraps them at the view's own width again before they draw.
+    fileprivate func wrap(at width: CGFloat) {
+        guard abs(textContainer.size.width - width) > textWidthEpsilon else { return }
+        textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        if width != bounds.width { setNeedsLayout() }
     }
 }
 
@@ -132,9 +139,7 @@ struct SelectableText: UIViewRepresentable {
         assigned: inout NSAttributedString?
     ) -> CGFloat {
         guard text.length > 0, width > 0, width.isFinite else { return 0 }
-        if abs(view.textContainer.size.width - width) > textWidthEpsilon {
-            view.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-        }
+        view.wrap(at: width)
         let heights = heightCache.object(forKey: text) ?? Heights()
         if let hit = heights.height(for: width) {
             return hit
@@ -161,9 +166,7 @@ struct SelectableText: UIViewRepresentable {
         if let last = context.coordinator.measured, abs(last.width - width) <= textWidthEpsilon,
             last.text === text || last.text.isEqual(to: text)
         {
-            if abs(uiView.textContainer.size.width - width) > textWidthEpsilon {
-                uiView.textContainer.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-            }
+            uiView.wrap(at: width)
             return CGSize(width: width, height: last.height)
         }
         let height = Self.measureHeight(of: text, width: width, in: uiView, assigned: &context.coordinator.assigned)

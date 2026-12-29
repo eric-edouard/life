@@ -305,6 +305,12 @@ public enum SettingsMap {
         }
     }
 
+    /// The plugin a setting belongs to, from its key (`plugin.<id>.<field>`).
+    public static func pluginID(of key: String) -> String? {
+        let parts = key.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3 && parts[0] == "plugin" ? String(parts[1]) : nil
+    }
+
     /// Whether a setting is one of the two on the "Recording privacy" page.
     public static func isRecordingPrivacy(_ key: String) -> Bool { RecordingPrivacy.keys.contains(key) }
 
@@ -354,7 +360,10 @@ public enum SettingsMap {
             case .privacy(let part):
                 return Place(path: [.area(.privacy), .privacy(part)], setting: isInPlace(raw) ? nil : raw)
             case .developer: return Place(path: [.developer], setting: raw)
-            case .section(let id): return Place(path: [.section(id)])
+            case .section(let id):
+                // A plugin's setting opens over that plugin's page.
+                if let plugin = pluginID(of: raw) { return Place(path: [.plugins, .plugin(plugin)], setting: raw) }
+                return Place(path: [.section(id)])
             }
         }
         guard view.sections.contains(where: { $0.id == raw }) else { return nil }

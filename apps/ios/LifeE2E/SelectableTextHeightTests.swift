@@ -155,6 +155,27 @@ import XCTest
         XCTAssertEqual(view.selectedRange, picked, "selection must survive resize")
     }
 
+    /// A height asked for a width the view never gets (its bounds don't change) must not leave its words wrapped there:
+    /// on the iPhone Duo an answer drew one word wide, over the next bubble (the owner, 29 Dec 2026).
+    internal func testMeasuringAnotherWidthNeverLeavesTheWordsWrappedThere() {
+        let attr = makeAttributed(paragraphs: Self.longMultiParagraph, fontSize: 17, lineSpacing: 9, paragraphGap: 16)
+        let view = SelectableText.makeTextView()
+        view.attributedText = attr
+        var assigned: NSAttributedString? = attr
+        let height = SelectableText.measureHeight(of: attr, width: 370, in: view, assigned: &assigned)
+        view.bounds = CGRect(x: 0, y: 0, width: 370, height: height)
+        view.layoutIfNeeded()
+        for pass in ["measured", "cached"] {
+            _ = SelectableText.measureHeight(of: attr, width: 60, in: view, assigned: &assigned)
+            view.layoutIfNeeded()
+            XCTAssertEqual(
+                view.textContainer.size.width, 370, accuracy: 0.001, "\(pass): words wrap at the view's width")
+        }
+        // Streaming measures at the view's own width again and again: that asks for no layout of its own.
+        _ = SelectableText.measureHeight(of: attr, width: 370, in: view, assigned: &assigned)
+        XCTAssertFalse(view.layer.needsLayout(), "measuring at the view's own width asks for no layout")
+    }
+
     /// Measuring the same view at width A -> B -> A (cache hit) -> B (cache hit) must sync `textContainer.size.width`
     /// on every hit so the drawing view never stays stuck wrapping at an older width.
     internal func testCacheHitSyncsContainerWidthAcrossABABTransitions() {

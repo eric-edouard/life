@@ -145,17 +145,17 @@ private func ask(id: UUID = UUID(), _ phase: SpokenAskState.Phase, level: Double
     let cut = t0.addingTimeInterval(4)
     asks.heard(wake, joinGap: 15)
     asks.speechEnded(wakeStart: t0, at: cut)
-    asks.checking(ask: id, .missedWake, cut)
+    asks.checking(ask: id, .recording, cut)
     asks.uploaded(through: cut)
     asks.computerTranscribing(ask: id)
-    #expect(asks.shown.map { HeyLifePresentation($0).title } == "Missed “Hey Life”. Checking the recording…")
+    #expect(asks.shown.map { HeyLifePresentation($0).title } == "Waiting for the recording…")
     asks.heard(level: 1, at: t0.addingTimeInterval(6), joinGap: 15)
     asks.speechEnded(wakeStart: t0, at: t0.addingTimeInterval(8))
-    asks.checking(ask: id, .missedWake, cut)
+    asks.checking(ask: id, .recording, cut)
     #expect(asks.shown?.waitingOn == .sending)
 }
 
-@Test(arguments: [HeyLifeWait.confirming, .missedWake, .recording])
+@Test(arguments: [HeyLifeWait.confirming, .recording])
 func aPushArrivingMidCheckKeepsTheCheckSaid(wait: HeyLifeWait) {
     var outside = HeyLifeOutside()
     var checking = ask(.transcribing)

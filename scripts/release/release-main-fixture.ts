@@ -401,6 +401,14 @@ fi
   await git(repo, "push", "-q", "origin", "HEAD:main");
   if (macFeed !== undefined) {
     await git(repo, "push", "-q", "origin", "HEAD:production");
+    // As on the live Mac: GitHub alone makes the version's tag, and the checkout's plain fetch leaves tags out.
+    await git(repo, "config", "remote.origin.tagOpt", "--no-tags");
+    await git(origin, "tag", "v1.6.1", "production");
+    // A release being cut here: its own tag differs from origin's, and another is not pushed yet.
+    await git(origin, "tag", "v1.5.0", "production");
+    await git(repo, "tag", "v1.5.0", "HEAD^{tree}");
+    await git(repo, "tag", "v1.7.0", "HEAD^{tree}");
+    await git(repo, "config", "fetch.prune", "true");
   }
   await git(repo, "checkout", "-q", "-B", "main", "--track", "origin/main");
   const first = await git(repo, "rev-parse", "HEAD");

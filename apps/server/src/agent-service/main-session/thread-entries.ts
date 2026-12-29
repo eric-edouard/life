@@ -4,7 +4,7 @@ import {
 } from "../../agent-service-reads/owner-day";
 import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
-import { WAKE_TOLERANCE_MS } from "../../core/quiet";
+import { WAKE_MARK_MS, WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/life-thread/life-thread";
 import {
@@ -126,6 +126,13 @@ const tapSentAtOf = (e: { askedAt: string; sentAt: string | null }) =>
   Math.min(Date.parse(e.sentAt ?? e.askedAt), Date.parse(e.askedAt));
 
 /**
+ * Whether the "Hey Life" that started at `wakeStart` was still being said at his × (`cancelledAt`, ms): his phone did not
+ * know of it yet, so the × dropped only the ask before it (29 Dec 2026: closing a false alarm swallowed the real ask).
+ */
+export const isWakeAfterCancel = (wakeStart: string, cancelledAt: number) =>
+  Date.parse(wakeStart) + WAKE_MARK_MS > cancelledAt;
+
+/**
  * The entry his tap (or his phone at his speech end) sent from the "Hey Life" bubble that holds pendant speech `said`
  * (its first turn's instant and matched wake's start, `saidAtOf`), if any, and when it went (ms): its own wake, else
  * its span. A follow-up holds only its own span, never its wake's speech. A deleted one counts: what he deleted never
@@ -159,6 +166,13 @@ export function tappedEntryHolding(
       isSameWake(Date.parse(said.wakeStart), start)
     ) {
       return true;
+    }
+    if (
+      e.isCancelled === 1 &&
+      said.wakeStart !== undefined &&
+      isWakeAfterCancel(said.wakeStart, sentAt)
+    ) {
+      return false;
     }
     if (isInTappedSpan(saidAt, followUpStart ?? start, sentAt)) {
       return true;
