@@ -72,7 +72,8 @@ It already draws the sender's picture in front (`MessagingStyle`, conversation s
 
 ## Signing
 
-The app id `com.ericedouard.life` needs the capability before a build with the entitlement can be signed. Adding one is additive, through `asc`.
+The app id `com.ericedouard.life` needs the capability before a build with the entitlement can be signed. Added on 29 Dec 2026: the public API refuses this one, so Xcode's
+export registered it (`-allowProvisioningUpdates` with the App Store Connect key, on a throwaway app of the same id and entitlements).
 - TestFlight and USB renew their profiles by themselves (`-allowProvisioningUpdates`).
 - The over-the-air install keeps its ad hoc profiles cached: `--refresh-profile` runs once after the capability is added. No new cache rule.
 - Order: capability, refreshed profile, the signed build on his phone, then landing.

@@ -225,10 +225,11 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return
         }
         if card == nil {
+            let kind = held.original.userInfo["kind"] as? String ?? "card"
             AppEvents.record(
                 "notification.fallback",
                 [
-                    "push": held.original.userInfo["kind"] as? String ?? "card",
+                    "push": kind == "chat.message" ? "chat" : kind,
                     "reason": timedOut ? "timedOut" : "unread",
                     "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
                 ])
