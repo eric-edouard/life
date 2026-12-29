@@ -1,38 +1,37 @@
 # The owner's Mac follows production
 
-Status: awaiting independent plan review. The signing choice (step 2) also awaits the owner's yes. Exposure: Strict (release signing, the live host's app).
+Status: revision 2, awaiting independent recheck. Exposure: Strict (signed builds, the live host's app).
 
 ## Outcome
 
-The owner, 29 Dec 2026: "anything that gets promoted to production should do a bundle swap like it used to do from main". Every promotion reaches his Mac by itself, with no public release and no click. Main swapped too often; public releases come too slowly for the work that waits on the server.
+The owner, 29 Dec 2026: "anything that gets promoted to production should do a bundle swap like it used to do from main". Every promoted version reaches his own Mac without a public release. Public releases stay his word alone.
 
-## What is true today
+## What revision 1 got wrong
 
-- `tools/release-main.sh` swaps the Mac from main. It has been held (`mac.hold`) since 26 Dec 2026, when the Mac moved to public releases installed through Sparkle.
-- The installed app is signed with the Developer ID. macOS ties permissions to that signature: a build signed with a development certificate would lose Screen Recording and the rest again.
-- The job refuses the Developer ID by rule ("for published releases only", 9 Dec 2026), and this Mac holds neither that certificate nor a development one. Lifting the hold alone would fail.
-- `swap-life.sh` already waits for open agent turns and the night, keeps the previous app and rolls back on a bad start.
-- A helper Mac installs exactly its host's version from that version's public feed. A promoted version (`vX.Y.Z`, Z > 0) has none, so the helper would end at "Needs a click there".
+It built and signed on his Mac, then swapped with `swap-life.sh`. That needed the release key on an always-on Mac, could roll an older app back over migrated data, and raced Sparkle. The review blocked it. Two things that already exist avoid all three:
+
+- `release.yml`, run by hand from `production` with a version, signs and notarizes that commit and publishes nothing (`release-manual`, no approval). The Mac job took 26 to 53 minutes in the last five published releases, once it had a Mac.
+- Life's own updater installs with the write boundary, the team check and one owner of the installation. Sparkle reads `SUFeedURL` from the app's user defaults before its Info.plist, so the installed app can follow another feed without a new build.
 
 ## Change
 
-1. **The mac target follows `origin/production`.** The phone and the relays keep following main. The Mac's due check, diff, released and failed marks, repair brief and log name production's commit. No 10-minute rest: a promotion is already a batch. Main's release checks do not run for it: the promoter proved that commit in full. `now mac` asks for production's tip.
-2. **Signed as a release is.** The build uses the Developer ID, from its own keychain created from the vault item, unlocked for the build alone and never made the default. The rule that refuses it narrows: allowed only for a commit `origin/production` contains, refused for anything else. No notarization: the app is built on the Mac that runs it and never distributed.
-3. **Same app as the release.** `LIFE_VERSION` is the promoted tag, with the release's update feed and key, Google client, Telegram registration and Catalyst profile. A missing one stops the build. No `LIFE_MAIN_UPDATER`: the menu keeps Sparkle, so a later public release is still offered and installed by his own click.
-4. **Never backwards, never over Sparkle.** No swap unless production's commit contains the installed version's commit, and none while an update from the app is under way.
-5. **A helper follows public versions only.** The host names a version to its helpers only when it is a minor release (`vX.Y.0`). Captures refused meanwhile wait in the helper's queue, as today.
-6. Docs: `docs/releasing.md`, `docs/workflow.md`.
+1. **A signed build for each promotion.** The computer lane of `tools/release-main.sh` handles production before any of main's gates, with its own pinned commit and marks. When production's tip carries a version tag above what the feed offers, it starts one manual run for that version, Mac only (a new input), and remembers the run. A missing tag waits. Only the newest promotion is built: a superseded one is skipped.
+2. **A private feed.** When the run succeeds and its `headSha` is the tagged commit, the job downloads the ZIP, checks version, signature, team and notarization, embeds the rollback shape, signs the feed entry with the Sparkle key as `release.ts` does, and publishes feed and ZIP together on the tailnet server that already serves phone builds. A public release newer than that takes its place in the feed.
+3. **His Mac reads that feed** through the user default, set once. Life then offers the version on the Mac and the paired phone as any update. A tap on the phone installs under recovery. Nobody else's app changes. Removing the default restores the public feed.
+4. **Helpers follow public versions only.** The host names the latest published version it has reached to its helpers, separately from the version it runs, and keeps its real version in refusals.
+5. **The old swap goes.** Once step 3 is proved live: delete `build-and-swap.sh`, `swap-life.sh`, `MainUpdate.swift` and the mac target's code, tests and docs.
 
-Not doing: a second update feed, a prerelease channel, or a signed build on GitHub for each promotion. Each adds a wait for a hosted Mac to what a local build does.
+Open, the owner's: a tap for each update, or installed by itself once no agent works and the night is done. The second needs app code and comes after the first is proved.
 
 ## Proof
 
-- Fixture tests: a main landing alone never swaps; a promotion does, once; a commit outside production is refused the Developer ID; an older or unrelated commit never replaces the installed one; the held, parked, busy and night waits still hold; a helper is not offered a patch version.
-- Before the first swap: the built app satisfies the installed app's designated requirement and the reverse, with equal entitlements.
-- Live: after the first promotion, the installed version is the promoted tag, helpers are up, and every permission still reads granted.
+- Tests: a main landing starts nothing; a promotion starts one run; a missing tag waits; a run of another commit, a wrong team or a wrong version is never published to the feed; a failed run is retried once, then repaired; a public release replaces an equal or older entry; a helper is never offered a private version.
+- Before the first use: the default is really read by the installed app, and the feed is reachable over HTTPS from it.
+- Live: the installed version is the promoted tag, helpers are up, every permission still reads granted, and the phone reads and speaks against it.
 
 ## Milestones
 
-- [ ] M1 Plan review clear, owner's yes on signing
+- [ ] M1 Recheck clear
 - [ ] M2 Built, strict review clear, merged
-- [ ] M3 First promotion swapped live, permissions intact, hold lifted
+- [ ] M3 First promoted version installed live, permissions intact
+- [ ] M4 Old swap deleted
