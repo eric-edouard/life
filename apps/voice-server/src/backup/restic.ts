@@ -70,7 +70,7 @@ const reportMissingAudio = (db: Db, missingAudio: number): void => {
 };
 
 /** Read-only check for local park marker or active-host lease owned by another host (keeps voice-server free of core/paths). */
-function isVoiceHostTakenOver(repository: string): boolean {
+function isVoiceHostTakenOver(repository: string | undefined): boolean {
   const machineDir =
     process.env.LIFE_MACHINE_DIR !== undefined &&
     process.env.LIFE_MACHINE_DIR !== ""
@@ -79,7 +79,11 @@ function isVoiceHostTakenOver(repository: string): boolean {
   if (existsSync(join(machineDir, "move-parked.json"))) {
     return true;
   }
-  if (!isLocalRepository(repository)) {
+  if (
+    repository === undefined ||
+    repository === "" ||
+    !isLocalRepository(repository)
+  ) {
     return false;
   }
   try {
