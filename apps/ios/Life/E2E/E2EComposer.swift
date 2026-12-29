@@ -3,7 +3,7 @@
     import Foundation
 
     internal enum E2EComposer {
-        /// Lands made-up words in the real composer without opening the microphone; `E2E_COMPOSER_UNSURE` marks them.
+        /// Lands made-up words in any real field without opening the microphone; `E2E_COMPOSER_UNSURE` marks them.
         @MainActor internal static var replay: (begin: Dictation.Begin, words: Dictation.Words)? {
             let words: String
             let isUnsure: Bool

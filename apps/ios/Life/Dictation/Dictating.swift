@@ -123,7 +123,7 @@ struct Dictating: ViewModifier {
 
     private func configure(suspending: Bool = true) {
         #if DEBUG && targetEnvironment(simulator)
-            if target == .composer, let replay = E2EComposer.replay {
+            if let replay = E2EComposer.replay {
                 run.dictation.configure(for: target, begin: replay.begin, words: replay.words, suspending: suspending)
                 return
             }

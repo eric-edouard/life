@@ -6,7 +6,7 @@ import XCTest
     /// A long dictation, then another after it, on a film to look at: each ends on its last words, and the first stays put
     /// while the second comes in.
     internal func testLongDictationsEndOnTheirLastWords() {
-        film((1...30).map { "Sentence \($0) goes on a little." }.joined(separator: " "), rounds: 2)
+        film(Self.long, rounds: 2)
     }
 
     /// Short ones, one after another: the words already there stay as they are.
@@ -14,23 +14,42 @@ import XCTest
         film("Tell her the table is booked for eight, and that we are bringing the cake.", rounds: 3)
     }
 
+    /// The same in a Settings field, which grows with its words on a page that scrolls.
+    internal func testASettingsFieldKeepsItsWordsAndEndsOnTheNewOnes() {
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = Self.long
+        launch("SE3", open: "life://open?screen=settings", extraArguments: ["-e2eKeepAnimations", "YES"])
+        tap(AID.settingsArea("automation"))
+        tap(AID.settingsWords("ins_000000000022"))
+        let words = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ AND value CONTAINS %@", "Life follows this", "Keep answers brief")
+        ).firstMatch
+        appears(words, "the instruction as it stands")
+        let before = words.value as? String ?? ""
+        land("settings", in: words, is: before + " " + Self.long)
+    }
+
+    private static let long = (1...30).map { "Sentence \($0) goes on a little." }.joined(separator: " ")
+
     private func film(_ final: String, rounds: Int) {
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = final
         launch("Steer", extraArguments: ["-e2eKeepAnimations", "YES"])
         appears(field, "composer")
         for round in 1...rounds {
-            tapAtRest(dictate)
-            let stop = app.buttons["Stop dictating"]
-            appears(stop, "stop key")
-            Thread.sleep(forTimeInterval: 0.6)
-            tapAtRest(stop)
-            let whole = Array(repeating: final, count: round).joined(separator: " ")
-            poll("round \(round) lands") { self.field.value as? String == whole }
-            for frame in 0..<6 {
-                let shot = XCTAttachment(screenshot: app.screenshot())
-                (shot.name, shot.lifetime) = ("landed-\(round)-\(frame)", .keepAlways)
-                add(shot)
-            }
+            land("\(round)", in: field, is: Array(repeating: final, count: round).joined(separator: " "))
+        }
+    }
+
+    private func land(_ name: String, in field: XCUIElement, is whole: String) {
+        tapAtRest(dictate)
+        let stop = app.buttons["Stop dictating"]
+        appears(stop, "stop key")
+        Thread.sleep(forTimeInterval: 0.6)
+        tapAtRest(stop)
+        poll("\(name) lands") { field.value as? String == whole }
+        for frame in 0..<6 {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            (shot.name, shot.lifetime) = ("landed-\(name)-\(frame)", .keepAlways)
+            add(shot)
         }
     }
 }

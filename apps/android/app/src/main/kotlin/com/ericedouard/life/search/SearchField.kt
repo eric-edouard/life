@@ -31,6 +31,9 @@ import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.composerInsets
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
+import com.ericedouard.life.ui.shows
 
 @Composable
 internal fun SearchField(search: SearchStore, host: DictationHost, pages: TabbedPages, tab: Tab) {
@@ -48,8 +51,15 @@ internal fun SearchField(search: SearchStore, host: DictationHost, pages: Tabbed
         onDispose { if (active) host.leave(owner) }
     }
     val state by host.dictation.state.collectAsState()
+    val landedWords = rememberLandedWords(field.text.toString(), isOneLine = true)
+    val fadesWords = !isReducedMotion
     LaunchedEffect(state.landed?.id, active) {
-        if (active) state.landed?.let { consumeDictationLanded(host.dictation, it, field, target) }
+        if (active) state.landed?.let { landed ->
+            consumeDictationLanded(
+                host.dictation, landed, field, target,
+                onInserted = { landedWords.land(it, field.text.toString(), fadesWords) },
+            )
+        }
     }
     LaunchedEffect(search.wantsFocus, active) {
         if (active && isLife && search.wantsFocus) {
@@ -68,7 +78,8 @@ internal fun SearchField(search: SearchStore, host: DictationHost, pages: Tabbed
             Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
                 if (field.text.isEmpty()) BasicText(prompt, style = body(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 BasicTextField(
-                    field, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = prompt },
+                    field, Modifier.fillMaxWidth().shows(landedWords).focusRequester(focus).semantics { contentDescription = prompt },
+                    onTextLayout = { landedWords.layout = it }, scrollState = landedWords.scroll,
                     lineLimits = TextFieldLineLimits.SingleLine, textStyle = body(brand.ink), cursorBrush = SolidColor(brand.ink),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     onKeyboardAction = {

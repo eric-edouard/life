@@ -86,6 +86,8 @@ struct DictationField: View {
     @ViewBuilder private var field: some View {
         let field = TextField(prompt, text: $text, selection: run.selectionBinding, axis: axis).tint(Palette.fg)
             .accessibilityLabel(label ?? prompt)
+            // As tall as its words: the page it stands on scrolls.
+            .shows(landed: run.landedWords, in: text, lines: .max)
         if let focused { field.focused(focused) } else { field }
     }
 }

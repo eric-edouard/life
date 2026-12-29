@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.translate
@@ -34,7 +35,7 @@ import kotlin.math.abs
 /** Words a dictation just put in a field (the iPhone's `LandedWords`): they fade in where they stand, every other word is left alone,
  * and the field scrolls to their end. */
 @Stable
-internal class LandedWords {
+internal class LandedWords(private val isOneLine: Boolean = false) {
     val scroll = ScrollState(0)
     val words = NewWords()
     var layout: () -> TextLayoutResult? = { null }
@@ -51,6 +52,23 @@ internal class LandedWords {
         landed = Landing(range, text)
     }
 
+    /** Where the field rests with `end` in sight: down its lines, or along its one line. */
+    fun rest(layout: TextLayoutResult, end: Int): Int {
+        val (from, to) = if (isOneLine) {
+            layout.getCursorRect(end).let { it.left to it.right }
+        } else {
+            layout.getLineForOffset(end).let { layout.getLineTop(it) to layout.getLineBottom(it) }
+        }
+        return rest(scroll.value, scroll.viewportSize, from.toInt(), to.toInt() + 1)
+    }
+
+    /** The first word that shows once the field stands at `rest`. */
+    fun firstShown(layout: TextLayoutResult, rest: Int) =
+        if (isOneLine) layout.getOffsetForPosition(Offset(rest.toFloat(), 0f)) else layout.getLineStart(layout.getLineForVerticalPosition(rest + 1f))
+
+    /** How far its text is moved by its scroll. */
+    val moved get() = scroll.value.toFloat().let { if (isOneLine) Offset(-it, 0f) else Offset(0f, -it) }
+
     val isFading get() = landed != null && words.isMoving(now)
 
     /** Every word shows. */
@@ -66,8 +84,8 @@ internal class LandedWords {
 
 /** For the field that now holds `text`. */
 @Composable
-internal fun rememberLandedWords(text: String): LandedWords {
-    val landed = remember { LandedWords() }
+internal fun rememberLandedWords(text: String, isOneLine: Boolean = false): LandedWords {
+    val landed = remember(isOneLine) { LandedWords(isOneLine) }
     val still = isReducedMotion
     // He wrote since: nothing of his waits for a fade or is scrolled away.
     val stands = landed.landed?.text == text
@@ -79,14 +97,10 @@ internal fun rememberLandedWords(text: String): LandedWords {
         val at = withFrameNanos { it }
         val layout = landed.layout() ?: return@LaunchedEffect landed.end()
         val end = here.range.max.coerceAtMost(layout.layoutInput.text.length)
-        val line = layout.getLineForOffset(end)
-        val rest = LandedWords.rest(
-            landed.scroll.value, landed.scroll.viewportSize, layout.getLineTop(line).toInt(), layout.getLineBottom(line).toInt() + 1,
-        )
+        val rest = landed.rest(layout, end)
         if (!still) {
             // The fade never spends its time on words out of sight.
-            val shown = layout.getLineStart(layout.getLineForVerticalPosition(rest + 1f))
-            landed.words.landed(maxOf(here.range.min, shown), end, at)
+            landed.words.landed(maxOf(here.range.min, landed.firstShown(layout, rest)), end, at)
             landed.now = at
         }
         // A short way glides; a longer one is a jump, for gliding would rush words past him.
@@ -106,7 +120,7 @@ internal fun Modifier.shows(landed: LandedWords): Modifier = this
         drawContent()
         if (!landed.isFading) return@drawWithContent
         val layout = landed.layout() ?: return@drawWithContent
-        translate(top = -landed.scroll.value.toFloat()) { for (fresh in landed.words.fresh) ink(layout, fresh, landed.now) }
+        translate(landed.moved.x, landed.moved.y) { for (fresh in landed.words.fresh) ink(layout, fresh, landed.now) }
     }
 
 /**
