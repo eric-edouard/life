@@ -18,8 +18,6 @@ struct OpeningPill<Header: View, Details: View>: View {
     @ViewBuilder let header: Header
     @ViewBuilder let details: Details
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     /// Room for a round button and its gap on each side.
     private var collapsedMaxWidth: CGFloat { max(140, roomWidth - 136) }
 
@@ -50,8 +48,7 @@ struct OpeningPill<Header: View, Details: View>: View {
                 details
                     .padding(.horizontal, Metrics.Spacing.l)
                     .padding(.bottom, Metrics.Spacing.l)
-                    .appears(
-                        reduceMotion ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                    .appears(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }
         }
         .padding(.top, isExpanded ? Metrics.Spacing.s : Metrics.Spacing.zero)
@@ -110,6 +107,8 @@ struct PillMeterRow: View {
 
 /// "Change model" as an open pill draws it, for a button or a menu.
 struct ChangeModelLabel: View {
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
         HStack(spacing: Metrics.Spacing.s) {
             Glyph(.switchModel, size: 15)
@@ -122,5 +121,6 @@ struct ChangeModelLabel: View {
         .frame(minHeight: Metrics.tapTarget)
         .pillFill(Palette.tint)
         .contentShape(.capsule)
+        .opacity(isEnabled ? 1 : Metrics.Opacity.faded)
     }
 }

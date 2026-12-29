@@ -143,7 +143,7 @@
             let missing =
                 state == "unavailable" || state == "unavailableEmpty"
                 ? #""This plugin is no longer available.""# : "null"
-            let isReplying = state == "stream" || state == "thinking" || state == "lookup"
+            let isReplying = ["stream", "thinking", "lookup", "budgetThinkingOpen"].contains(state)
             let stepJSON: String =
                 switch state {
                 case "lookup": #"{"verb":"Looking up","what":"Thursday calendar"}"#
@@ -188,6 +188,7 @@
     #Preview("Pill") { PluginChatPreview(state: "pill") }
     #Preview("Budget") { PluginChatPreview(state: "budget") }
     #Preview("Budget Open") { PluginChatPreview(state: "budgetOpen") }
+    #Preview("Budget While Replying") { PluginChatPreview(state: "budgetThinkingOpen") }
     #Preview("Budget Nearly Empty") { PluginChatPreview(state: "budgetLowOpen") }
     #Preview("Empty") { PluginChatPreview(state: "empty") }
     #Preview("Typing") { PluginChatPreview(state: "typing") }

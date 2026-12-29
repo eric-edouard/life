@@ -170,10 +170,15 @@ struct PluginChatPage: View {
         .onChange(of: session.gone) { _, gone in
             if gone, case .pluginChat(let top) = door.lifePath.last?.what, top === session { back() }
         }
-        .accessibilityAction(.escape, back)
+        .accessibilityAction(.escape) { isPillExpanded ? closePill() : back() }
+    }
+
+    private func closePill() {
+        Motion.animate(Motion.toast) { isPillExpanded = false }
     }
 
     private func back() {
+        if isPillExpanded { closePill() }
         focused = false
         door.keepPages(max(0, door.lifePath.count - 1), in: .life)
     }
