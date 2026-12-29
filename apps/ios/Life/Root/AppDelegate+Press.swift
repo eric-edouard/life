@@ -80,6 +80,7 @@ extension AppDelegate {
         life.thread.showPress(id: press.id, at: press.at.date)
         sync.pressTriggered(press) { [capture] in capture.wakePresses.queued(press.id, success: $0) }
         guard !press.isPausedAtPress, let pairing = pressPairing, let client = sync.client, let library else { return }
+        let sync = self.sync
         let audio = capture.pressAudio
         Task {
             do {

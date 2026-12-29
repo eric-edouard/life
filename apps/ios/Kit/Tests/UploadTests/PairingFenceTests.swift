@@ -198,7 +198,6 @@ private final class NoRequestProtocol: URLProtocol, @unchecked Sendable {
     #expect(PairingStubProtocol.records.withLock { $0.count } == beforeCount)
 
     // Mac B's pinned driver pulls cleanly from cursor nil with Mac B's token.
-    let clientB = try #require(fence.client(macB, session: session))
     let driverB = Driver(library: library, client: clientB, capture: nil)
     #expect(try await driverB.pull(wait: 0))
     #expect(try await library.feedCursor() == "1")

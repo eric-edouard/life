@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,7 +19,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * Pure JVM unit tests for Order V1b: RFC 3533 Ogg Opus framing & CRC-32, `QuietRangeOutbox` with `source = "dictation"`,
+ * Pure JVM unit tests for Order V1b: RFC 3533 Ogg Opus framing & CRC-32, `QuietRangeOutbox` legacy dictation drop,
  * `DictationCapture.rmsOf`, and `DictationHost` (`ComposerOwner` continuity `#5342` + pairing reset isolation).
  */
 class DictationV1bTest {
@@ -144,7 +143,6 @@ class DictationV1bTest {
             assertEquals(ComposerOwner.Thread, host.owner)
             assertEquals(1, uploadResets)
             assertEquals("m-rec", recovery.pending(nowMs = 1_000L).single().id)
-            assertTrue(Json.encodeToString(QuietRangeEntry("x", "p", 0, 1, true, "s")).contains("playback"))
         } finally {
             scope.cancel()
         }

@@ -333,6 +333,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             capture.heyLifeLiveWords.setEnabled(false)
         }
         if let library {
+            let sync = self.sync
             capture.heyLifeDetector.setIsQuiet(
                 now: { range, _ in sync.isDictatingNow || library.isQuietNow(overlapping: range) },
                 full: { range, _ in
