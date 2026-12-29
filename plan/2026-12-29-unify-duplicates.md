@@ -1,4 +1,4 @@
-# The Mac app says only what a Mac can do [IMPLEMENTING]
+# The Mac app says only what a Mac can do [REVIEWING]
 
 Created: 2026-12-29 · Updated: 2026-12-29 · Branch: `t3/unify-duplicates` · PRs: one
 
@@ -34,4 +34,4 @@ untouched card; Swift and lint gates; hosted static group.
 ## Milestones
 
 - [x] Plan review · R00
-- [ ] Mac says only what a Mac can do · P01
+- [x] Mac says only what a Mac can do · P01
