@@ -248,6 +248,7 @@ struct MessageRow: View {
                         text: displayText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
                         isLastOfRun: closesRun, quote: quote,
                         isHighlighted: isHighlighted, formatting: chat.takes(in: message.chat)?.formatting,
+                        addresses: message.addresses ?? [],
                         translation: translation
                     ) {
                         file(captioned, isCaptioned: true)
@@ -261,6 +262,7 @@ struct MessageRow: View {
                         text: displayText, look: look, isMine: isMine, isFirstOfRun: opensRunWithWords,
                         isLastOfRun: closesRun, quote: quote,
                         isHighlighted: isHighlighted, formatting: chat.takes(in: message.chat)?.formatting,
+                        addresses: message.addresses ?? [],
                         translation: translation,
                         media: { EmptyView() }
                     )
