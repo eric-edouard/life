@@ -56,7 +56,8 @@ const MAX_CHANGES = 40;
 const SigningRuns = z.array(
   z.object({
     conclusion: z.string(),
-    createdAt: z.string(),
+    /** Its latest attempt: a rerun keeps its first `createdAt`. */
+    startedAt: z.string(),
     databaseId: z.number(),
     displayTitle: z.string(),
     headSha: z.string(),
@@ -104,7 +105,7 @@ const buildsOf = (runs: SigningRun[], commit: string) =>
     .filter(
       (run) => run.displayTitle === SIGNING_TITLE && run.headSha === commit
     )
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 
 const Jobs = z.object({
   jobs: z.array(
@@ -154,7 +155,7 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   }
   const built = runs.find(
     (run) =>
-      run.conclusion === "success" && now - Date.parse(run.createdAt) < KEPT
+      run.conclusion === "success" && now - Date.parse(run.startedAt) < KEPT
   );
   if (built) {
     return { do: "take", run: built.databaseId };
@@ -166,7 +167,7 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   // Builds that failed before the last time it gave up no longer count: it asks for new ones.
   const failed = runs.filter(
     (run) =>
-      run.conclusion !== "success" && Date.parse(run.createdAt) > tried.failedAt
+      run.conclusion !== "success" && Date.parse(run.startedAt) > tried.failedAt
   );
   if (failed.length >= MAX_FAILURES) {
     return { do: "give-up" };
@@ -278,7 +279,7 @@ const readFacts = async (
     run([
       ...["gh", "run", "list", "--workflow", "release.yml", "--limit", "50"],
       ...["--event", "workflow_dispatch", "--json"],
-      "conclusion,createdAt,databaseId,displayTitle,headSha,status",
+      "conclusion,startedAt,databaseId,displayTitle,headSha,status",
     ]),
     readFile(join(dir, "appcast.xml"), "utf-8"),
     readInfo(installed, "CFBundleVersion", run),
@@ -289,7 +290,6 @@ const readFacts = async (
   const isStarvedRun =
     newest?.status === "completed" &&
     newest.conclusion !== "success" &&
-    now() - Date.parse(newest.createdAt) < KEPT &&
     isStarved(
       await run([
         ...["gh", "run", "view", String(newest.databaseId)],

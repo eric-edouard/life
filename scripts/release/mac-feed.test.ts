@@ -37,7 +37,7 @@ const tried = (over: Partial<FeedFacts["tried"]>) => ({
 });
 const signing = (over: Partial<SigningRun> = {}): SigningRun => ({
   conclusion: "success",
-  createdAt: new Date(NOW - HOUR).toISOString(),
+  startedAt: new Date(NOW - HOUR).toISOString(),
   databaseId: 7,
   displayTitle: SIGNING_TITLE,
   headSha: COMMIT,
@@ -91,7 +91,7 @@ describe("mac-feed", () => {
     for (const other of [
       signing({ headSha: "b".repeat(40) }),
       signing({ displayTitle: "Rehearse macOS and Windows packages" }),
-      signing({ createdAt: new Date(NOW - 24 * HOUR).toISOString() }),
+      signing({ startedAt: new Date(NOW - 24 * HOUR).toISOString() }),
     ]) {
       expect(feedStepOf(facts({ runs: [other] }))).toEqual({ do: "ask" });
     }
@@ -108,7 +108,7 @@ describe("mac-feed", () => {
     const gaveUp = tried({ failedAt: NOW - 7 * HOUR, failures: 3 });
     const old = [1, 2, 3].map((id) => ({
       ...failed(id),
-      createdAt: new Date(NOW - 8 * HOUR).toISOString(),
+      startedAt: new Date(NOW - 8 * HOUR).toISOString(),
     }));
     expect(feedStepOf(facts({ runs: old, tried: gaveUp }))).toEqual({
       do: "ask",
@@ -380,16 +380,25 @@ describe("mac-feed from a build to an offer", () => {
   it("reruns the build GitHub had no Mac for, and offers it once built", async () => {
     await withScratchDir("mac-feed-test-", async (root) => {
       const { asked, feed, files, state } = await madeUpFeed(root, {});
-      state.runs = [failed(7)];
+      const old = (id: number) => ({
+        ...failed(id),
+        startedAt: new Date(NOW - 5 * HOUR).toISOString(),
+      });
       state.jobs = JSON.stringify({
         jobs: [
           { conclusion: "success", steps: [{}] },
           { conclusion: "cancelled", steps: [] },
         ],
       });
-      expect((await feedStep(feed, COMMIT)).failures).toBeUndefined();
-      expect(asked.at(-1)).toBe("gh run rerun 7 --failed");
-      expect(await files()).not.toContain("tried.json");
+      // However long GitHub has none, and after real failures too: the same run again, and no failure counted.
+      for (const hours of [0, 22, 24, 48]) {
+        state.clock = NOW + hours * HOUR;
+        state.runs = hours === 0 ? [failed(7)] : [failed(7), old(6), old(5)];
+        expect((await feedStep(feed, COMMIT)).failures).toBeUndefined();
+        expect(asked.at(-1)).toBe("gh run rerun 7 --failed");
+        expect(await files()).not.toContain("tried.json");
+      }
+      state.clock = NOW;
       state.runs = [signing()];
       expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.6.1" });
     });
