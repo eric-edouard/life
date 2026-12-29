@@ -308,7 +308,7 @@ it("an agent's open card and Life's own open question wait side by side, each th
   ).toEqual(["needs_you"]);
 });
 
-it("promptSuggestion is included only for the latest answered reply entry (steered turns included), bumps version, and hides on older pages or deletions", async () => {
+it("promptSuggestion is included only for the latest answered entry, bumps version, and hides on older pages or deletions", async () => {
   const now = clock().toISOString();
   db.run(
     "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (1, ?, 'Check flights', 'Found 2 flights.', ?, 10)",
@@ -333,14 +333,18 @@ it("promptSuggestion is included only for the latest answered reply entry (steer
   });
   expect(withSuggestion.version).not.toBe(before.version);
 
-  // A steered follow-up shares turn_id = 10 (replyEntry = 1) and still gets entry 1's suggestion.
+  // It is offered under his newest message of the turn, the one it was made for.
   db.run(
     "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (2, ?, 'Non-stop only', '', ?, 10)",
     [now, now]
   );
+  writePrivate(
+    AGENT_SERVICE_PROMPT_SUGGESTION,
+    JSON.stringify({ entry: 2, text: "Book the morning one" })
+  );
   const steered = await readLifeConversation({ isHisPhone: true });
   expect(steered).toMatchObject({
-    promptSuggestion: { entry: 1, text: "Book the morning one" },
+    promptSuggestion: { entry: 2, text: "Book the morning one" },
   });
 
   // Older page never carries promptSuggestion.

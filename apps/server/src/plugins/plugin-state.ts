@@ -42,6 +42,8 @@ export interface InstalledPluginInfo {
   enabled: boolean;
   error?: string;
   events?: PluginManifest["events"];
+  /** It runs a program of its own here (`command`), where a chat plugin may run none. */
+  hasCommand?: true;
   id?: string;
   installId?: string;
   name?: string;
@@ -307,6 +309,7 @@ function inspectPluginEntry(
       ...(pending
         ? { pendingApproval: true, requestId: pending.requestId }
         : {}),
+      ...(manifest.command ? { hasCommand: true as const } : {}),
       ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
       ...(manifest.settings ? { settings: manifest.settings } : {}),
     };
@@ -445,6 +448,7 @@ export function installPluginFromDir(
         id: manifest.id,
         installId,
         name: manifest.name,
+        ...(manifest.command ? { hasCommand: true as const } : {}),
         ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
         ...(manifest.settings ? { settings: manifest.settings } : {}),
       };

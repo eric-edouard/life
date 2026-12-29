@@ -328,7 +328,6 @@ class ThreadPolishT2cTest {
         val other = ThreadTimeline.Line.Turn(
             entry = ThreadEntry(id = "row-7", at = Instant.EPOCH, phase = ThreadEntry.Phase.Answered, entry = 7, words = "Hi", answer = "Hey"),
             origin = null,
-            response = null,
             day = null,
         )
         assertEquals(EntryLoadState.Loading, threadEntryLoadState(wanted, listOf(other), pagesRead = 0))
@@ -337,7 +336,6 @@ class ThreadPolishT2cTest {
         val target = ThreadTimeline.Line.Turn(
             entry = ThreadEntry(id = "row-42", at = Instant.EPOCH, phase = ThreadEntry.Phase.Answered, entry = 42, words = "Target", answer = "Here"),
             origin = null,
-            response = null,
             day = null,
         )
         assertEquals(EntryLoadState.Found("row-42"), threadEntryLoadState(wanted, listOf(other, target), pagesRead = 0))

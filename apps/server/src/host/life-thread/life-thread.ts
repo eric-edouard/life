@@ -618,7 +618,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
   });
 }
 
-/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`, or a reminder's: its ring standing now), including its shared `replyEntry` when steered. */
+/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`, or a reminder's: its ring standing now), including the one holding its answer (`replyEntry`). */
 function entryByPushIdOf(db: Database, pushId: string, now: Date) {
   const id =
     recentThreadEntryIds(db).find(
@@ -907,12 +907,12 @@ function promptSuggestionFor(
     (best, e) => (best === undefined || e.id > best.id ? e : best),
     undefined
   );
-  // Offer only when the latest undeleted thread entry is settled (not running/failed) and shares this reply entry.
+  // Offer only when the latest undeleted thread entry is settled (not running/failed) and is the one it was made for.
   return latestEntry !== undefined &&
     latestEntry.answered_at !== null &&
     latestEntry.error === null &&
     latestEntry.progress === null &&
-    (latestEntry.replyEntry ?? latestEntry.id) === storedSuggestion.entry
+    latestEntry.id === storedSuggestion.entry
     ? storedSuggestion
     : undefined;
 }
@@ -1298,10 +1298,19 @@ const savedLineRefsOf = (acts: string) =>
 /** Whether a deletion's `holds` finds its words in entry `e`: its words, what was open as he wrote them (its reply header shows the title), answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
 export const isEntryHolding = (
   holds: Parameters<DeletionThreadReads["holding"]>[0],
-  e: Pick<ThreadEntryRow, "acts" | "answer" | "heardByVoice" | "refs" | "screen" | "words">
+  e: Pick<
+    ThreadEntryRow,
+    "acts" | "answer" | "heardByVoice" | "refs" | "screen" | "words"
+  >
 ): boolean =>
   holds(
-    [e.words, e.heardByVoice, titleOnScreenOf(e.screen), e.answer, ...actTextsOf(e.acts)],
+    [
+      e.words,
+      e.heardByVoice,
+      titleOnScreenOf(e.screen),
+      e.answer,
+      ...actTextsOf(e.acts),
+    ],
     [...(JSON.parse(e.refs) as string[]), ...savedLineRefsOf(e.acts)]
   );
 

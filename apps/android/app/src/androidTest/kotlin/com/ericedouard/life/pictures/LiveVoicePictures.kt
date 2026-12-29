@@ -205,14 +205,14 @@ class LiveVoicePictures : Pictures() {
         life = { withPluginSettings() },
     ) {
         see("Gemini Live")
-        see("Talk with Life out loud using Google Gemini.")
+        see("Talk with Life out loud.")
         see("Speed")
     }
 
     @Test fun voiceList() = at(
         "live-voice-voice-list",
         "Settings voice list",
-        "Voice picker with hero wave, play buttons for Aoede, Charon, and Puck, and a tick on Aoede.",
+        "Voice picker with language button, filter chips, play buttons for Aoede, Charon, and Puck, and a tick on Aoede.",
         place = "plugins/gemini-live",
         Light,
         Dark,
@@ -221,6 +221,7 @@ class LiveVoicePictures : Pictures() {
     ) {
         scrollTo("Voice")
         tap("Voice")
+        see("Any language")
         see("Aoede")
         see("Light and relaxed")
         see("Charon")
@@ -317,7 +318,7 @@ class LiveVoicePictures : Pictures() {
               {
                 "id": "gemini-live",
                 "name": "Gemini Live",
-                "description": "Talk with Life out loud using Google Gemini.",
+                "description": "Talk with Life out loud.",
                 "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
                 "isEnabled": true,
                 "isPendingApproval": false

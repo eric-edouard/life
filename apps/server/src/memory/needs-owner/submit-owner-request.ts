@@ -9,6 +9,7 @@ import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks } from "../../core/settings";
+import type { PluginCard } from "../../wire/plugin-card";
 import type { AdminUse } from "../asks/admin-command";
 import { readAdminUses } from "../asks/admin-command";
 import type { Cursor, StoredDraft } from "../asks/draft";
@@ -288,6 +289,8 @@ interface Held {
    * contests nothing, and every other asker's draft into its chat gives way (`contestOfMainSessionAsk`).
    */
   mainSession: { cards: Map<string, string> };
+  /** A plugin's approval alone (`requestPluginApproval`): what its card shows of it, written by Life from the manifest. */
+  plugin?: PluginCard;
   prefer?: string;
   /** Refuse agent withdrawals on cards with owner hand-edits or active revision requests, checked inside `inOwnerRequestsTurn`. */
   refuseOwnerSteered?: boolean;
@@ -497,6 +500,7 @@ async function submitRequestForOwner(
     checkAgent = async (): Promise<AgentChecks> => ({}),
     faceIdHeldUntil,
     mainSession,
+    plugin,
     prefer,
     resolveReviewFiles,
     requestId,
@@ -691,6 +695,7 @@ async function submitRequestForOwner(
           ...(instructions.length > 0 ? { instructions } : {}),
           ...(contests !== undefined && contests !== "" ? { contests } : {}),
           ...(draft ? { draft } : {}),
+          ...(plugin ? { plugin } : {}),
           ...(reviewFiles !== undefined && reviewFiles.length > 0
             ? { reviewFiles }
             : {}),

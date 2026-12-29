@@ -6,11 +6,13 @@ import { z } from "zod";
 
 import {
   buildSoftTickPcm,
-  filterGeminiVoices,
   GeminiLiveSession,
+  languageOfVoice,
+  listGeminiVoices,
   synthesizeGeminiSample,
 } from "../../../../examples/plugins/gemini-live/server";
 import { LIFE_CODE_DIR } from "../core/paths";
+import { LiveVoiceVoicesResponse } from "../wire/live-voice";
 import { PluginManifest } from "./contract";
 
 const servers: ReturnType<typeof Bun.serve>[] = [];
@@ -22,7 +24,7 @@ afterEach(() => {
 });
 
 describe("gemini-live plugin", () => {
-  test("manifest parses cleanly, soft tick matches spec, and voice filter keeps all base + up to 12 balanced localized voices", () => {
+  test("manifest parses cleanly, soft tick matches spec, and every voice is listed", () => {
     const raw: unknown = JSON.parse(
       readFileSync(
         join(LIFE_CODE_DIR, "examples/plugins/gemini-live/plugin.json"),
@@ -44,40 +46,58 @@ describe("gemini-live plugin", () => {
     expect(peak).toBeGreaterThan(400);
     expect(peak).toBeLessThanOrEqual(600);
 
-    // Item 8: Base voices (no locale, no trailing digits) + up to 12 localized voices (even ending in digits) balanced across genders.
-    const rawVoices = [
-      { description: "Light", display_name: "Aoede", id: "aoede" },
-      { description: "Old", display_name: "Aoede 2", id: "aoede-2" },
-      ...Array.from({ length: 8 }, (_, i) => ({
-        display_name: `French F${i}`,
-        gender: "female",
-        id: `fr-fr-voice-${i + 1}`,
-        language_code: "fr-FR",
-      })),
-      ...Array.from({ length: 8 }, (_, i) => ({
-        display_name: `French M${i}`,
-        gender: "male",
-        id: `fr-fr-male-${i + 1}`,
-        language_code: "fr-FR",
-      })),
+    // Named voices speak any language; the numbered ones are named by how they sound, with what the filters need.
+    const listed = listGeminiVoices([
       {
-        display_name: "German",
-        gender: "male",
-        id: "de-de-hans-1",
-        language_code: "de-DE",
+        description:
+          "Soft, calm voice with a higher pitch. Recommended for quiet storytelling.",
+        display_name: "Aoede",
+        gender: "female",
+        id: "aoede",
+        language_code: "en-US",
+        pitch: "high",
       },
-    ];
-    const filtered = filterGeminiVoices(rawVoices, "French");
-    expect(filtered[0]).toEqual({
-      detail: "Light",
-      id: "aoede",
-      name: "Aoede",
-    });
-    const frenchOnes = filtered.filter((v) => v.id.startsWith("fr-fr-"));
-    expect(frenchOnes).toHaveLength(12);
-    expect(frenchOnes.filter((v) => v.id.includes("voice")).length).toBe(6);
-    expect(frenchOnes.filter((v) => v.id.includes("male")).length).toBe(6);
-    expect(filtered.some((v) => v.id.startsWith("de-de-"))).toBe(false);
+      { description: "Old", display_name: "Aoede 2", id: "aoede-2" },
+      {
+        description:
+          "53-year-old Advisor from Montreal, Canada. Speaks French. Voice is textured and soothing.",
+        display_name: "Authoritative Advisor 7",
+        gender: "female",
+        id: "fr-ca-advisor-7",
+        language_code: "fr-CA",
+        pitch: "medium",
+      },
+      { display_name: "Tutor 9", id: "voices/de-DE-tutor-9" },
+      ...Array.from({ length: 40 }, (_, i) => ({
+        id: `ja-jp-tutor-${i}`,
+        language_code: "ja-JP",
+      })),
+    ]);
+    expect(listed.slice(0, 3)).toEqual([
+      {
+        detail: "Soft, calm",
+        gender: "female",
+        id: "aoede",
+        name: "Aoede",
+        pitch: "high",
+      },
+      {
+        age: 53,
+        gender: "female",
+        id: "fr-ca-advisor-7",
+        language: "fr-CA",
+        name: "Textured and soothing",
+        pitch: "medium",
+        place: "Montreal",
+      },
+      { id: "de-de-tutor-9", language: "de-de", name: "Tutor 9" },
+    ]);
+    expect(listed).toHaveLength(43);
+    expect(() =>
+      LiveVoiceVoicesResponse.parse({ voices: listed })
+    ).not.toThrow();
+    expect(languageOfVoice("fr-ca-advisor-7")).toBe("French");
+    expect(languageOfVoice("aoede")).toBeUndefined();
   });
 
   test("handles split transcription around ask_life, scheduling on functionResponse, sync binary order, languageCode, quiet ticks, renewal and goodbye", async () => {

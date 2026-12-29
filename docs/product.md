@@ -317,7 +317,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   unfocused, up to 4 lines stacked); typing a leading space fills the input with it. While Life answers, an
   empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
   bubble. Words sent from the page of a request, a matter or a person go to the thread, their bubble headed by what they
-  are about (its title and state), which opens that page. One he deleted or hid is not named. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
+  are about (its title and state), which opens that page. One he deleted or hid is not named. What Life had said when a
+  follow-up came stays above it, and what it says next comes under it, including on reload; the one activity line is under
+  his newest message still open. New words fade in from left to right, and that line comes in after them the same way. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
 - When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
@@ -327,7 +329,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
   answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
   notification tap). Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
-  page (switch, voice picker with samples for `live_voice` plugins, and custom fields). With no `live_voice` plugin
+  page (switch, voice picker with samples for `live_voice` plugins, and custom fields). The picker holds every voice of the provider:
+  the language first ("Any language" for those that speak them all), then women or men, pitch and place, each row titled
+  by how the voice sounds. A plugin's approval card shows its own tile, "Add Gemini Live?", its one line and what it
+  receives, does and reaches in plain rows; in the chat it is one row, "New plugin". With no `live_voice` plugin
   enabled, none of the voice UI or tool appears.
 - While any of Life's workers runs a turn (never the main session's own), a glass pill floats just above the Life tab's
   field (on the thread and the pages pushed on it), with one progress ring per turn (three at most): its task list's
@@ -545,7 +550,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   While Life writes or changes one the row is Stop; one that didn't go
   says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
   waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the
-  card. On the card page its matter is a quiet row over the title; under the draft are only its buttons and what came of
+  card. On the card page its matter is "Part of <matter> ↗" directly under the title; under the draft are only its buttons and what came of
   them, and nothing there moves from Send until the page goes back. His edit anywhere is the draft everywhere, and takes back the
   notification that showed the old words.
 - When he opens the app, Life may say one thing first, once in his day. His day begins when he comes back after a rest

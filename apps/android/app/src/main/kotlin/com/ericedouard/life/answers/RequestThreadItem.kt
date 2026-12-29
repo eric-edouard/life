@@ -54,6 +54,7 @@ data class RequestThreadItem(
         val ran: Ran? = null,
         val matter: RequestForOwner.MatterRef? = null,
         val onMatters: List<RequestForOwner.MatterRef> = emptyList(),
+        val plugin: RequestForOwner.PluginCard? = null,
     ) {
         @Serializable data class Answer(val at: WireInstant? = null, val note: String? = null, val options: List<String> = emptyList())
         @Serializable data class Rate(val mark: RatingMark? = null)
@@ -89,6 +90,7 @@ data class RequestThreadItem(
     val question: String? get() = card?.question ?: closed?.question
     val context: String? get() = card?.context ?: closed?.context
     val draft: Draft? get() = (card ?: asked)?.draft
+    val pluginCard: RequestForOwner.PluginCard? get() = card?.plugin ?: asked?.plugin ?: closed?.plugin
 
     /** The matter this request belongs to, in any state (open, queued, settled, outdated, or draft). */
     val matterRef: RequestForOwner.MatterRef?
