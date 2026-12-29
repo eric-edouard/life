@@ -186,6 +186,14 @@ class CardPage(
         )
     }) { padding ->
             ScrollingColumn(padding) {
+                // Over the card, as on iOS: under a draft stand only its answers and what came of them.
+                if (phase is CardLoadPhase.Ask || phase == CardLoadPhase.AlreadyHandled || phase == CardLoadPhase.DraftDiscarded) {
+                    ask?.matterRef?.let { matter ->
+                        QuietLinkRow(matter.name, Modifier.padding(bottom = 12.dp)) {
+                            app.pages.open(MatterPage(matter.id, matter.name))
+                        }
+                    }
+                }
                 when (phase) {
                     CardLoadPhase.Loading -> QuietNote("Reading…")
                     CardLoadPhase.DraftDiscarded -> QuietNote("Draft discarded")
@@ -282,13 +290,6 @@ class CardPage(
                                 isRunning = states[activeRef]?.isRunning == true,
                                 onUndo = { app.store.answers.tell(AnswerRequest.undoing(activeRef)) },
                             )
-                        }
-                    }
-                }
-                if (phase is CardLoadPhase.Ask || phase == CardLoadPhase.AlreadyHandled || phase == CardLoadPhase.DraftDiscarded) {
-                    ask?.matterRef?.let { matter ->
-                        QuietLinkRow(matter.name, Modifier.padding(top = 12.dp)) {
-                            app.pages.open(MatterPage(matter.id, matter.name))
                         }
                     }
                 }

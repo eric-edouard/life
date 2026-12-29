@@ -33,7 +33,7 @@ import {
 
 // What the main session is told ahead of his ask (his yes of 22 Dec 2026): his situation, so it answers knowing where he is,
 // what is coming and who is involved without looking it up, a line for each of the most pressing running matters, so it
-// chooses what to open or hand on, the newest chat messages (redacted, clipped, filtered by his own choices), his reminders
+// chooses what to open or hand on, the newest chat messages (redacted, clipped, filtered by his own choices) and phone calls, his reminders
 // and Life's questions still open. Whole on
 // a fresh session and after a compaction, then only what changed (his situation: unchanged paragraphs by id; chats: those whose newest
 // message id changed). Data in the ask's message, never an instruction: its words can be other people's.
@@ -178,6 +178,15 @@ export const latestMessagesTextOf = (
   return `${label}:\n${asDataOf("latest_messages", latest.chats.map(latestChatLineOf).join("\n"))}\n\n`;
 };
 
+/** The phone calls the session was not told of yet: label + data-tagged JSON lines, or empty. Pure. */
+export const latestCallsTextOf = (
+  calls: LatestMessages["calls"],
+  isDelta: boolean
+): string =>
+  calls.length === 0
+    ? ""
+    : `${isDelta ? "Phone calls since last told" : "Phone calls of the last 24 hours"}, newest first (data; who and how long, never what was said or whether it settled anything):\n${asDataOf("latest_calls", calls.map((c) => JSON.stringify(c)).join("\n"))}\n\n`;
+
 /** Told lines' fingerprints by id, in a JSON file's shape. */
 const Prints = z.array(z.tuple([z.string(), z.string()]));
 
@@ -312,7 +321,8 @@ export async function mainSessionDigest(
       before?.lines
     );
   const latestText = latest
-    ? latestMessagesTextOf(latest, before?.chats !== undefined)
+    ? latestMessagesTextOf(latest, before?.chats !== undefined) +
+      latestCallsTextOf(latest.calls, before?.chats !== undefined)
     : "";
   return {
     /** Never rejects: the turn itself reports a run that never began or broke (`main-turn-end.ts`). */
