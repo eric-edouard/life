@@ -18,9 +18,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
-/** Dictated words landing in a real field. */
+/** Dictated words landing in a real field, its lines measured as on a phone. */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
 class LandedWordsFieldTest {
     @get:Rule val rule = createComposeRule()
@@ -56,7 +58,9 @@ class LandedWordsFieldTest {
         land(long)
         frames(8)
         assertTrue(landed.isFading)
-        assertTrue("no time goes to words out of sight", landed.words.fresh.single().from > long.length / 2)
+        val from = landed.words.fresh.single().from
+        val seen = "from $from of ${long.length}, ${landed.layout()?.lineCount} lines, at ${landed.scroll.value} of ${landed.scroll.maxValue}"
+        assertTrue("no time goes to words out of sight: $seen", from > long.length / 2)
         assertTrue(landed.scroll.maxValue > 0)
         frames(90)
         assertEquals(landed.scroll.maxValue.toDouble(), landed.scroll.value.toDouble(), 2.0)
