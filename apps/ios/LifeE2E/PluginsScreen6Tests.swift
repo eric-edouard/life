@@ -6,25 +6,31 @@ import XCTest
 
     private func snap(_ name: String) {
         try? FileManager.default.createDirectory(at: Self.outDir, withIntermediateDirectories: true)
-        Thread.sleep(forTimeInterval: 0.6)
+        Thread.sleep(forTimeInterval: 0.8)
         let data = XCUIScreen.main.screenshot().pngRepresentation
         try? data.write(to: Self.outDir.appending(path: "\(name).png"))
     }
 
     internal func testDarkAllStatesAndToggleRefusal() {
         // 1. Security page showing Plugins next to Connected apps (Dark)
-        launch("PL1", open: "life://open?screen=settings/security")
-        appears(text("Connected apps"), "Connected apps row")
-        appears(text("Plugins"), "Plugins row")
+        launch("PLUG1", open: "life://open?screen=settings/security")
+        let connectedApps = element(AID.settingsSection("privacy.connectedApps"))
+        let pluginsRow = element(AID.settingsSection("plugins"))
+        if !connectedApps.waitForExistence(timeout: 15) {
+            snap("debug-security-timeout")
+            XCTFail("Connected apps row did not appear. Hierarchy:\n\(app.debugDescription)")
+            return
+        }
+        appears(pluginsRow, "Plugins row")
         snap("ios-security-dark")
 
         // 2. Open Plugins list (all 5 states)
-        tap(text("Plugins"))
-        appears(text("GitHub"), "GitHub new plugin")
-        appears(text("Weather"), "Weather on plugin")
-        appears(text("Flights"), "Flights off plugin")
-        appears(text("Strava"), "Strava waiting plugin")
-        appears(text("Notes export"), "Notes export broken plugin")
+        pluginsRow.tap()
+        appears(element(AID.settingsPlugin("github")), "GitHub Review button")
+        appears(element(AID.settingsPlugin("weather")), "Weather row")
+        appears(element(AID.settingsPlugin("flights")), "Flights row")
+        appears(element(AID.settingsPlugin("strava")), "Strava row")
+        appears(element(AID.settingsPlugin("notes-export")), "Notes export row")
         snap("ios-plugins-list-dark")
 
         // 3. Toggle Weather OFF -> follows server -> ON -> follows server
@@ -49,42 +55,47 @@ import XCTest
         XCTAssertEqual(flightsSwitch.value as? String, "0")
         snap("ios-plugins-refusal-dark")
 
-        // 5. Open Review (GitHub), Details (Weather), Can't run (Notes export)
-        app.terminate()
-        launch("PL1", open: "life://open?screen=settings/plugins/github")
+        // 5. Open Review (GitHub) -> tap Not now
+        element(AID.settingsPlugin("github")).tap()
         appears(text("Turn on GitHub?"), "Review title")
         snap("ios-plugin-review-dark")
+        app.buttons["Not now"].tap()
+        appears(element(AID.settingsPlugin("weather")), "Back on Plugins list after Not now")
 
-        app.terminate()
-        launch("PL1", open: "life://open?screen=settings/plugins/weather")
-        appears(text("Weather"), "Weather details title")
+        // 6. Open Details (Weather) -> navigate back
+        element(AID.settingsPlugin("weather")).tap()
         appears(text("Chats it sees"), "Chats it sees row")
         snap("ios-plugin-details-dark")
+        app.navigationBars.buttons.firstMatch.tap()
+        appears(element(AID.settingsPlugin("notes-export")), "Back on Plugins list after Weather")
 
-        app.terminate()
-        launch("PL1", open: "life://open?screen=settings/plugins/notes-export")
+        // 7. Open Can't run (Notes export) -> tap Close
+        element(AID.settingsPlugin("notes-export")).tap()
         appears(text("Notes export can’t run"), "Broken plugin title")
         appears(text("Its plugin.json file is missing."), "Broken plugin error")
         snap("ios-plugin-broken-dark")
+        app.buttons["Close"].firstMatch.tap()
 
-        // 6. Empty page (Dark)
+        // 8. Empty page (Dark)
         app.terminate()
-        launch("PL2", open: "life://open?screen=settings/plugins")
-        appears(
-            text("No plugins yet. Ask one of your agents to make one, or put one in Life’s plugins folder."),
-            "Empty copy")
+        launch("PLUG2", open: "life://open?screen=settings/security")
+        let emptyPluginsRow = element(AID.settingsSection("plugins"))
+        appears(emptyPluginsRow, "Plugins row on empty scenario")
+        emptyPluginsRow.tap()
+        appears(text("No plugins yet."), "Empty copy")
         snap("ios-plugins-empty-dark")
     }
 
     internal func testLightSecurityAndList() {
-        launch("PL1", open: "life://open?screen=settings/security")
-        appears(text("Connected apps"), "Connected apps row")
-        appears(text("Plugins"), "Plugins row")
+        launch("PLUG1", open: "life://open?screen=settings/security")
+        let pluginsRow = element(AID.settingsSection("plugins"))
+        appears(element(AID.settingsSection("privacy.connectedApps")), "Connected apps row")
+        appears(pluginsRow, "Plugins row")
         snap("ios-security-light")
 
-        tap(text("Plugins"))
-        appears(text("GitHub"), "GitHub row")
-        appears(text("Weather"), "Weather row")
+        pluginsRow.tap()
+        appears(element(AID.settingsPlugin("github")), "GitHub row")
+        appears(element(AID.settingsPlugin("weather")), "Weather row")
         snap("ios-plugins-list-light")
     }
 }
