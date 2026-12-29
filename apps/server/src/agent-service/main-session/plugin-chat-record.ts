@@ -48,6 +48,7 @@ const UploadsSchema = z.array(z.string().min(1));
 const file = join(chatHome, "chat.json");
 const prefs = join(chatHome, "preferences.json");
 const uploadsFile = join(chatHome, "uploads.json");
+const budgetFile = join(chatHome, "budget.json");
 export const readChat = () =>
   existsSync(file)
     ? RecordSchema.parse(JSON.parse(readFileSync(file, "utf8")))
@@ -132,4 +133,70 @@ export async function readModels(
       takesPictures: modalities.includes("image"),
     });
   });
+}
+
+/** Prepaid dollars left with the plugin's host, and what counts as full: the balance after the last top-up. */
+const Budget = z.object({
+  full: z.number(),
+  installId: z.string(),
+  left: z.number(),
+});
+export type ChatBudget = z.infer<typeof Budget>;
+/** A rise this large is a top-up; a smaller one is a charge given back. */
+const TOP_UP_DOLLARS = 1;
+export function budgetAfter(
+  before: ChatBudget | undefined,
+  installId: string,
+  balance: number
+): ChatBudget {
+  const left = Math.max(0, balance);
+  const sameFull =
+    before?.installId === installId && left - before.left < TOP_UP_DOLLARS
+      ? before.full
+      : 0;
+  return { full: Math.max(sameFull, left), installId, left };
+}
+export const budgetViewOf = ({ full, left }: ChatBudget) => ({
+  fraction: full > 0 ? left / full : 0,
+  text:
+    left > 0 && left < 0.01
+      ? "Less than $0.01 left"
+      : `$${left.toFixed(2)} left`,
+});
+
+const Credits = z.object({
+  data: z.object({ total_credits: z.number(), total_usage: z.number() }),
+});
+/** The balance now. Undefined when the host doesn't tell this key. */
+export async function readBalance(
+  plugin: ChatPlugin,
+  key: string
+): Promise<number | undefined> {
+  // Privacy: the enabled plugin's chosen host receives its own key, to say what is left on it. Disable the plugin to stop it.
+  const response = await fetch(
+    `${plugin.chat.url.replace(/\/+$/u, "")}/credits`,
+    {
+      headers: { authorization: `Bearer ${key}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    }
+  );
+  if (!response.ok) return undefined;
+  const { data } = Credits.parse(await response.json());
+  const balance = data.total_credits - data.total_usage;
+  return Number.isFinite(balance) ? balance : undefined;
+}
+function readBudget(): ChatBudget | undefined {
+  try {
+    return Budget.parse(JSON.parse(readFileSync(budgetFile, "utf8")));
+  } catch {
+    // None yet, or unreadable: this balance is the new full.
+    return undefined;
+  }
+}
+/** Remembers a balance, so what counts as full outlives a restart. */
+export function saveBalance(installId: string, balance: number): ChatBudget {
+  const budget = budgetAfter(readBudget(), installId, balance);
+  writePrivate(budgetFile, JSON.stringify(budget));
+  return budget;
 }
