@@ -85,7 +85,23 @@ import XCTest
             XCTAssertEqual(bubble1.frame.maxY, bubble1End, accuracy: 1.0, "room persisted after leaving and returning")
         }
 
-        // 6. Send 10-line bubble and hold on thinking indicator: thinkingY and bubbleEnd must match 1-line within 1 pt.
+        // 6. Medium answer settles (no scroll), then open real keyboard: last line must stay visible above composer (#2/#7).
+        send("List the five errands for Friday.")
+        let mediumEnd = text("post office before four")
+        appears(mediumEnd, "medium answer settled")
+        Thread.sleep(forTimeInterval: 0.6)
+        field.tap()
+        appears(app.keyboards.firstMatch, "keyboard over medium answer")
+        comesToRest(mediumEnd)
+        XCTAssertLessThanOrEqual(
+            mediumEnd.frame.maxY, field.frame.minY + 2.0,
+            "medium settled answer end (\(mediumEnd.frame.maxY)) must stay visible above composer (\(field.frame.minY))"
+        )
+        keep("04b-medium-keyboard-open")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+        vanishes(app.keyboards.firstMatch, "keyboard closed after medium answer")
+
+        // 7. Send 10-line bubble and hold on thinking indicator: thinkingY and bubbleEnd must match 1-line within 1 pt.
         holdSlowAnswers()
         send(tenLines)
         appears(thinking, "thinking indicator for 10-line bubble")
