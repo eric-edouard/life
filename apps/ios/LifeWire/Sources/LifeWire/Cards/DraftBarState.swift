@@ -30,22 +30,34 @@ public enum DraftBarState: Sendable, Equatable {
     /// option, `action` the card's answer action as it stands.
     public static func of(
         action: ActionState<ActionProof>, tapped: String?, send: String?, isRedrafting: Bool,
-        laterUntil: Date? = nil, isAnswerable: Bool = true
+        laterUntil: Date? = nil, isAnswerable: Bool = true, priorConfirmed: Int = 0
     ) -> Self {
         let isSend = tapped != nil && tapped == send
         if let tapped {
+            let delivery = DraftDelivery(action).offset(by: priorConfirmed)
             switch action {
-            case .running: return isSend ? .sending : .busy(option: tapped)
+            case .running:
+                if isSend, delivery == .sent { return .done }
+                return isSend ? .sending : .busy(option: tapped)
             case .idle: return isSend ? .sending : .busy(option: tapped)
             case .succeeded:
-                if isSend { return DraftDelivery(action) == .sent ? .done : .mayHaveGone }
+                if isSend { return delivery == .sent ? .done : .mayHaveGone }
                 return tapped == OwnerRequestNotification.later ? .later(until: laterUntil) : .done
             case .failed(let failure, _):
                 if isSend {
-                    switch DraftDelivery(action) {
+                    switch delivery {
                     case .sent: return .done
                     case .mayHaveGone: return .mayHaveGone
-                    case .partlySent: return .partlySent(failure.reason)
+                    case .partlySent(let sent, let of):
+                        let why = failure.stopped?.why.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                        let reason: String
+                        if priorConfirmed > 0, !why.isEmpty {
+                            let end = why.last.map { ".!?".contains($0) } == true ? why : "\(why)."
+                            reason = "\(sent) of \(of) sent. \(end)"
+                        } else {
+                            reason = failure.reason
+                        }
+                        return .partlySent(reason)
                     case .handed, .notSent: break
                     }
                 }

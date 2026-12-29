@@ -19,7 +19,7 @@ class AfterTapPictures : Pictures() {
         life = {
             MadeUpLife(
                 mapOf("read_life_conversation" to plainThread()),
-                onAnswer = { sseHold(listOf("""{"plan":["recorded"],"limitSeconds":45}"""), holdSeconds = 12) },
+                onAnswer = { req -> sseHold(req, listOf("""{"plan":["recorded"],"limitSeconds":45}"""), holdSeconds = 12) },
             )
         },
     ) {
@@ -71,14 +71,15 @@ class AfterTapPictures : Pictures() {
         life = {
             MadeUpLife(
                 mapOf("read_life_conversation" to fourBubbleThread()),
-                onAnswer = {
+                onAnswer = { req ->
                     sseHold(
+                        req,
                         listOf(
                             """{"plan":["recorded","handed","confirmed"],"limitSeconds":45}""",
                             """{"step":"handed"}""",
-                            """{"step":"confirmed","part":"1","of":"4"}""",
+                            """{"step":"confirmed","part":1,"of":4}""",
                             """{"step":"handed"}""",
-                            """{"step":"confirmed","part":"2","of":"4"}""",
+                            """{"step":"confirmed","part":2,"of":4}""",
                             """{"step":"handed"}""",
                         ),
                         holdSeconds = 12,
@@ -136,11 +137,13 @@ class AfterTapPictures : Pictures() {
         return MadeUpDay.thread(listOf(card))
     }
 
-    private fun sseHold(messages: List<String>, holdSeconds: Long): MockResponse {
+    private fun sseHold(request: mockwebserver3.RecordedRequest, messages: List<String>, holdSeconds: Long): MockResponse {
+        val raw = request.body?.utf8().orEmpty()
+        val token = Regex(""""progressToken"\s*:\s*"([^"]+)"""").find(raw)?.groupValues?.get(1) ?: "p1"
         val first = buildString {
             for (msg in messages) {
                 val escaped = msg.replace("\\", "\\\\").replace("\"", "\\\"")
-                append("""data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"p1","progress":1,"message":"$escaped"}}""")
+                append("""data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"$token","progress":1,"message":"$escaped"}}""")
                 append("\n\n")
             }
         }

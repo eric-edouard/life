@@ -25,14 +25,29 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         }
     }
 
+    /// The one shared fact per root card: which answer is running or last ran, which card ref it executes (the root
+    /// card or a `stopped.remainder`), and how many bubbles were already confirmed before `activeRef` began.
+    public struct CardAnswer: Sendable, Equatable {
+        public let request: AnswerRequest
+        public let activeRef: String
+        public let priorConfirmed: Int
+
+        public init(request: AnswerRequest, activeRef: String? = nil, priorConfirmed: Int = 0) {
+            self.request = request
+            self.activeRef = activeRef ?? request.ref
+            self.priorConfirmed = priorConfirmed
+        }
+    }
+
     /// Every action by what it acts on: its steps as they stream, then its proof or why not.
     public private(set) var book = ActionBook<Key>()
     /// Per-attempt ownership token for each running key so a silenced or finished attempt never mutates a newer retry.
     @ObservationIgnored private var owners: [Key: UUID] = [:]
-    /// The exact `AnswerRequest` currently in flight per card ref, keyed by per-attempt `token` so a different
-    /// concurrent tap (e.g., Send while Later is running) never inherits the other request's `.running` state and a
-    /// late completion after a silence timeout never clears a newer attempt's entry.
-    @ObservationIgnored private var answers: [String: (token: UUID, request: AnswerRequest)] = [:]
+    /// Currently in-flight answer per execution ref (cleared when its call closes).
+    @ObservationIgnored private var inFlightAnswers: [String: (token: UUID, request: AnswerRequest)] = [:]
+    /// The one shared fact per root card ref, kept after the call ends until `forgetAnswer` or `startOver` so
+    /// reopened pages, notification/widget/Watch answers, and remainder sends all read the same state.
+    public private(set) var cardAnswers: [String: CardAnswer] = [:]
     private let now: @Sendable () -> Date
     private let trace: Trace
     /// One beat of the silence watch: a second; a test's is shorter.
@@ -50,8 +65,11 @@ public final class ActionRuns<Key: Hashable & Sendable> {
     /// The pairing its actions are of (`PairingGeneration.current`).
     public var pairing: Int { book.pairing }
 
-    /// The answer running on card `ref`, if one runs.
-    public func runningAnswer(on ref: String) -> AnswerRequest? { answers[ref]?.request }
+    /// The answer currently in flight on `ref`, if one is running.
+    public func runningAnswer(on ref: String) -> AnswerRequest? { inFlightAnswers[ref]?.request }
+
+    /// The running or last answer fact on root card `ref`, kept until `forgetAnswer` or `startOver`.
+    public func cardAnswer(on ref: String) -> CardAnswer? { cardAnswers[ref] }
 
     /// When the running action under `key` last heard from Life; nil once ended.
     public func heardAt(_ key: Key) -> Date? { book.heardAt(key) }
@@ -64,11 +82,19 @@ public final class ActionRuns<Key: Hashable & Sendable> {
     /// Forgets a result once the screen has shown it; one still running stays.
     public func forget(_ key: Key) { book.forget(key) }
 
+    /// Forgets the stored card answer fact for `ref` when no call is running on it.
+    public func forgetAnswer(on ref: String) {
+        let activeRef = cardAnswers[ref]?.activeRef ?? ref
+        guard inFlightAnswers[activeRef] == nil, inFlightAnswers[ref] == nil else { return }
+        cardAnswers[ref] = nil
+    }
+
     /// Another Life is paired, as pairing `pairing`: nothing of the last one's stays.
     public func startOver(pairing: Int) {
         book.startOver(pairing: pairing)
         owners.removeAll()
-        answers.removeAll()
+        inFlightAnswers.removeAll()
+        cardAnswers.removeAll()
     }
 
     /// Runs one action under `key`: its events are applied in the order they came, and a second tap while it runs is
@@ -124,20 +150,30 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         return Run(outcome: outcome, isSilenced: isSilenced)
     }
 
-    /// Runs `request`, his answer on its card, as `perform` does, held as the card's running answer until its call ends
-    /// (`runningAnswer`): returns this attempt's own `outcome` and whether it ended on silence/limit. A second answer
-    /// while one is still open under `key` is ignored and leaves the running one's entry.
+    /// Tracks a remainder send on `rootRef` with `priorConfirmed` bubbles already confirmed so every surface reading
+    /// `cardAnswer(on: rootRef)` follows `request.ref` with the cumulative offset.
+    public func trackRemainder(rootRef: String, request: AnswerRequest, priorConfirmed: Int) {
+        cardAnswers[rootRef] = CardAnswer(request: request, activeRef: request.ref, priorConfirmed: priorConfirmed)
+    }
+
+    /// Runs `request`, his answer on its card, as `perform` does. Held as the card's `runningAnswer` while in flight
+    /// and kept as `cardAnswer(on: rootRef)` after completion until `forgetAnswer` or `startOver`.
     @discardableResult public func performAnswer(
-        _ request: AnswerRequest, under key: Key, tap: String,
+        _ request: AnswerRequest, under key: Key, rootRef: String? = nil, priorConfirmed: Int = 0, tap: String,
         _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
     ) async -> Run {
         guard owners[key] == nil, book[key]?.isRunning != true else {
             return Run(outcome: book[key] ?? .idle, isSilenced: false)
         }
         let token = UUID()
-        answers[request.ref] = (token, request)
+        let existingRoot = cardAnswers.first { $0.value.activeRef == request.ref }?.key
+        let root = rootRef ?? existingRoot ?? request.ref
+        let prior =
+            priorConfirmed > 0 ? priorConfirmed : (existingRoot.flatMap { cardAnswers[$0]?.priorConfirmed } ?? 0)
+        inFlightAnswers[request.ref] = (token, request)
+        cardAnswers[root] = CardAnswer(request: request, activeRef: request.ref, priorConfirmed: prior)
         defer {
-            if answers[request.ref]?.token == token { answers[request.ref] = nil }
+            if inFlightAnswers[request.ref]?.token == token { inFlightAnswers[request.ref] = nil }
         }
         return await perform(key, tap: tap, body)
     }

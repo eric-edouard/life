@@ -9,8 +9,6 @@ public struct ActionBook<Key: Hashable & Sendable>: Sendable {
     public private(set) var pairing = 0
     /// When each action last heard from the Mac: its start, then Life's plan, steps and result (`isFromLife`).
     private var heard: [Key: Date] = [:]
-    /// Actions that have received a plan or step from Life: silence alone no longer ends them at 20 s.
-    private var hasPlan: Set<Key> = []
 
     public init() {}
 
@@ -20,7 +18,6 @@ public struct ActionBook<Key: Hashable & Sendable>: Sendable {
     public mutating func begin(_ key: Key, at: Date = Date()) -> Bool {
         guard states[key]?.isRunning != true else { return false }
         (states[key], heard[key]) = (.running(steps: [], limit: nil), at)
-        hasPlan.remove(key)
         return true
     }
 
@@ -30,10 +27,7 @@ public struct ActionBook<Key: Hashable & Sendable>: Sendable {
     ) -> Bool {
         guard begun == pairing else { return false }
         states[key, default: .idle].apply(event)
-        if event.isFromLife {
-            heard[key] = at
-            hasPlan.insert(key)
-        }
+        if event.isFromLife { heard[key] = at }
         return true
     }
 
@@ -55,16 +49,14 @@ public struct ActionBook<Key: Hashable & Sendable>: Sendable {
         return silence >= MacSilence.stillWorkingAfter
     }
 
-    /// Ends the action under `key` when the server's own limit passes, or when no plan arrived within
-    /// `MacSilence.noAnswerAfter` (20 s). Once a plan arrived, silence alone only shows "Still working".
+    /// Ends the action under `key` when the server's own limit passes (if one was given), or when no word arrived
+    /// within `MacSilence.noAnswerAfter` (20 s). Silence alone never ends an action that carries an explicit limit.
     public mutating func endIfSilent(_ key: Key, at now: Date) -> Bool {
         guard let state = states[key], state.isRunning else { return false }
-        if hasPlan.contains(key) {
-            if state.isLate(at: now) {
-                states[key]?.apply(.failed(.noAnswer))
-                return true
-            }
-            return false
+        if state.limit != nil {
+            guard state.isLate(at: now) else { return false }
+            states[key]?.apply(.failed(.noAnswer))
+            return true
         }
         guard let silence = silence(of: key, at: now), silence >= MacSilence.noAnswerAfter else {
             return false
@@ -77,13 +69,11 @@ public struct ActionBook<Key: Hashable & Sendable>: Sendable {
     public mutating func forget(_ key: Key) {
         if states[key]?.isRunning != true {
             (states[key], heard[key]) = (nil, nil)
-            hasPlan.remove(key)
         }
     }
 
     /// Another Life is paired, as pairing `pairing`: nothing of the last one's stays.
     public mutating func startOver(pairing: Int) {
         (states, heard, self.pairing) = ([:], [:], pairing)
-        hasPlan.removeAll()
     }
 }

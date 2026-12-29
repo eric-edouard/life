@@ -18,7 +18,16 @@
       "ref": "dec_000000000091",
       "options": ["decline"],
       "error": "Not done: could not reach the calendar."
+    },
+    {
+      "ref": "dec_000000000094",
+      "options": ["yes"],
+      "progressDetails": [
+        { "step": "recorded" }
+      ],
+      "pace": 0.05,
+      "then": "e2e/at1_plain_ok.json"
     }
   ],
-  "items": ["dec_000000000091", "dec_000000000092"]
+  "items": ["dec_000000000091", "dec_000000000092", "dec_000000000094"]
 }

@@ -50,8 +50,6 @@ struct DraftCard: View {
     @State private var stoppedVersion: String?
     /// 5 s with no news from Life while sending: shows "Still working" beside Send.
     @State private var isStillWorking = false
-    /// When a multi-message send stopped partway and he taps Send again, this follows the remainder card.
-    @State private var remainderRef: String?
     /// True when the page was opened with a send already under way from another device/before relaunch.
     var isBusyFromRelaunch = false
 
@@ -173,19 +171,23 @@ struct DraftCard: View {
     private var answers: DraftAnswers {
         DraftAnswers(options: card.options, askAgainAt: card.askAgainAt, isDebt: card.isDebt)
     }
-    private var actionRef: String { remainderRef ?? card.active?.activeRef ?? card.ref }
+    /// The one shared answer fact for this card (survives leaving/reopening and tracks remainder sends).
+    private var cardAnswer: ActionRuns<ActionKey>.CardAnswer? { life.runs.cardAnswer(on: card.ref) }
+    private var actionRef: String { cardAnswer?.activeRef ?? card.active?.activeRef ?? card.ref }
+    private var priorConfirmed: Int { cardAnswer?.priorConfirmed ?? 0 }
     private var action: ActionState<ActionProof> { life.state(of: .answer(ref: actionRef)) }
     private var confirmedCount: Int {
-        ChatPageSends.confirmedCount(of: action, total: shownDraft?.bubbleWords.count ?? 0)
+        let remaining = max(0, (shownDraft?.bubbleWords.count ?? 0) - priorConfirmed)
+        return priorConfirmed + ChatPageSends.confirmedCount(of: action, total: remaining)
     }
     private var sends: ChatSends? { card.chatTarget.map { messaging.sends($0) } }
     private var isDiscarded: Bool {
         card.active == nil && life.isDraftDiscarded(card.ref, cardVersion: card.cardVersion, options: card.options)
     }
-    /// The option running on this card (from any surface: notification, widget, Watch, or this tap), else the option
-    /// he last tapped on this version while its answer is under way or says how it ended.
+    /// The option running or last run on this card (from any surface: notification, widget, Watch, or this tap),
+    /// else the option he last tapped on this version while its answer is under way or says how it ended.
     private var tapped: String? {
-        if let running = life.runs.runningAnswer(on: actionRef)?.options.first { return running }
+        if let option = cardAnswer?.request.options.first { return option }
         guard let option = taps.tapped(card.ref, cardVersion: card.cardVersion) else { return nil }
         if case .idle = action, !isAnswering, sends?.answeringDrafts.contains(card.ref) != true { return nil }
         return option
@@ -241,11 +243,13 @@ struct DraftCard: View {
         }
         return DraftBarState.of(
             action: action, tapped: tapped, send: answers.send?.id, isRedrafting: isRedrafting,
-            laterUntil: card.laterUntil, isAnswerable: isAnswerable)
+            laterUntil: card.laterUntil, isAnswerable: isAnswerable, priorConfirmed: priorConfirmed)
     }
     private var delivery: DraftDelivery {
         if isSent { return .sent }
-        if card.active != nil || (tapped != nil && tapped == answers.send?.id) { return DraftDelivery(action) }
+        if card.active != nil || (tapped != nil && tapped == answers.send?.id) {
+            return DraftDelivery(action).offset(by: priorConfirmed)
+        }
         return .notSent
     }
     /// What waits for Life, in his words: Later, or the option he picked.
@@ -279,7 +283,7 @@ struct DraftCard: View {
         return DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
-            confirmed: ChatPageSends.confirmedCount(of: action, total: draft.bubbleWords.count), step: card.step,
+            confirmed: confirmedCount, step: card.step,
             suggestions: card.suggestions,
             pickSuggestion: life.isOutOfReach ? nil : { pickSuggestion($0) },
             reveal: reveal,
@@ -370,13 +374,15 @@ struct DraftCard: View {
         if option.outgoing == true, case .failed(let failure, _) = action,
             let stopped = failure.stopped, let remainder = stopped.remainder
         {
-            remainderRef = remainder
+            let nextPrior = priorConfirmed + stopped.sent
             request = AnswerRequest(
                 ref: remainder, options: [option.id], cardVersion: stopped.remainderCardVersion)
+            life.runs.forget(.answer(ref: remainder))
+            life.runs.trackRemainder(rootRef: card.ref, request: request, priorConfirmed: nextPrior)
         } else {
             request = DraftAnswers.answer(option, ref: card.ref, cardVersion: card.cardVersion)
+            life.forget(.answer(ref: request.ref))
         }
-        life.forget(.answer(ref: request.ref))
         if option.outgoing == true {
             var approval = request
             approval.approvedEdit = card.draft?.replacesMessage

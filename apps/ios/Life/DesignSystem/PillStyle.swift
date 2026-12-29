@@ -31,17 +31,6 @@ struct PillStyle: ButtonStyle {
             .accessibleLineLimit(size == .compact || size == .tile ? 1 : 3)
             // Not 0: VoiceOver skips what is fully clear, and the button would lose its name.
             .opacity(isBusy ? 0.001 : 1)
-            .overlay {
-                if isBusy {
-                    HStack(spacing: Metrics.Spacing.s) {
-                        Spinner(size: size == .compact ? .small : .regular)
-                        if let busyStatus, !busyStatus.isEmpty {
-                            Text(busyStatus).accessibleLineLimit(1)
-                        }
-                    }
-                    .transition(.opacity)
-                }
-            }
             .font(size == .tile ? .heading : .bodyStrong)
             .foregroundStyle(isOff ? Palette.muted : isFilled ? Palette.on : Palette.fg)
             // A compact pill sits beside others in a row: it keeps less to its sides.
@@ -51,6 +40,22 @@ struct PillStyle: ButtonStyle {
             )
             .padding(.vertical, Metrics.Spacing.s)
             .frame(maxWidth: isCompactWidth ? nil : .infinity, minHeight: size.rawValue)
+            .overlay {
+                if isBusy {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Spinner(size: size == .compact ? .small : .regular)
+                        if let busyStatus, !busyStatus.isEmpty {
+                            Text(busyStatus)
+                                .font(size == .tile ? .heading : .bodyStrong)
+                                .foregroundStyle(isOff ? Palette.muted : isFilled ? Palette.on : Palette.fg)
+                                .accessibleLineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                    .padding(.horizontal, Metrics.Spacing.m)
+                    .transition(.opacity)
+                }
+            }
             .background(isFilled && !isOff ? (kind == .done ? Palette.ok : Palette.fg) : Palette.tint, in: shape)
             .scaleEffect(configuration.isPressed && !isBusy ? 0.97 : 1)
             .motion(Motion.pillPress, value: configuration.isPressed)

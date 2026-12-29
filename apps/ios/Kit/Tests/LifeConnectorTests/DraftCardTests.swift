@@ -351,13 +351,34 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 /// A2: a draft that stopped partway with a remainder card offers Send in place for the remainder card
 /// (never re-sending the first card) with the reason under the row.
 @Test func partlySentDraftOffersSendForTheRemainder() {
-    var failure = ActionFailure(reason: "1 of 3 sent. Not sent: Mai wrote since", retry: .allowed)
+    var failure = ActionFailure(reason: "1 of 3 sent. Mai wrote since.", retry: .allowed)
     failure.stopped = AnswerResult.Stopped(
         sent: 1, of: 3, remainder: "dec_rem", remainderCardVersion: "v2", why: "Mai wrote since")
     let state = ActionState<ActionProof>.failed(failure, steps: [])
     let bar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
-    #expect(bar == .partlySent(failure.reason))
+    #expect(bar == .partlySent("1 of 3 sent. Mai wrote since."))
     #expect(bar.controls == [.send])
+}
+
+/// A2: as soon as every part is confirmed while the call is still open, the bar turns `.done` (green check) at once.
+@Test func allPartsConfirmedWhileRunningIsDone() {
+    var state = ActionState<ActionProof>.running(steps: [], limit: nil)
+    state.apply(.passed("confirmed", at: Date(timeIntervalSince1970: 1), detail: ["part": "4", "of": "4"]))
+    let bar = DraftBarState.of(action: state, tapped: "send", send: "send", isRedrafting: false)
+    #expect(bar == .done)
+}
+
+/// A2: `DraftDelivery.offset(by:)` keeps earlier bubbles solid, maps remainder confirmations and `mayHaveGone` to
+/// their true bubble indices, and accumulates counts across a second stop inside the remainder.
+@Test func draftDeliveryOffsetPreservesEarlierConfirmedBubbles() {
+    let start = DraftDelivery.notSent.offset(by: 2)
+    #expect(!start.isDrafted(bubble: 0) && !start.isDrafted(bubble: 1) && start.isDrafted(bubble: 2))
+    let thirdConfirmed = DraftDelivery.handed(bubbles: 1, confirmed: 1).offset(by: 2)
+    #expect(!thirdConfirmed.isDrafted(bubble: 2) && thirdConfirmed.isDrafted(bubble: 3))
+    let unsure = DraftDelivery.mayHaveGone(confirmed: 0).offset(by: 2)
+    #expect(unsure == .mayHaveGone(confirmed: 2))
+    let secondStop = DraftDelivery.partlySent(sent: 1, of: 2).offset(by: 2)
+    #expect(secondStop == .partlySent(sent: 3, of: 4))
 }
 
 /// Life's refusal of a tap on an older version names no card: it is his draft that changed.

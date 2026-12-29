@@ -247,7 +247,11 @@ fun RequestForOwner.offered(
     isOutOfReach: Boolean,
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
-): List<Option> = if (isSentInPart(state, given)) emptyList() else oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).filter { option ->
+): List<Option> = if (isSentInPart(state, given)) {
+    val hasRemainder = (state as? ActionState.Failed)?.failure?.stopped?.remainder != null
+    if (hasRemainder && !isOutOfReach) oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).filter { it.outgoing }
+    else emptyList()
+} else oneTapOptions(failedReviewFileIDs, loadedReviewFileIDs).filter { option ->
     !(isOutOfReach && SendTap.isOutwardAction(option, this)) &&
         answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } != true
 }
@@ -290,12 +294,17 @@ fun liveLine(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?,
 
 /** Where the draft on `ask` stands: Life's record, else this phone's own send of the very words drawn. That its last try
  * here sent nothing never covers a doubt since: he may have sent it from another device. */
-fun deliveryOf(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>, isTapMayBeLost: Boolean = false): DraftDelivery {
+fun deliveryOf(
+    ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>,
+    isTapMayBeLost: Boolean = false, priorConfirmed: Int = 0, isOutOfReach: Boolean = false,
+): DraftDelivery {
     if (ask.closed?.sent != null) return DraftDelivery.Sent
     val card = ask.card ?: ask.asked ?: return DraftDelivery.NotSent
-    val isOfThese = given != null && given.cardVersion == card.cardVersion && card.isSend(given)
+    val isOfThese = given != null && (given.cardVersion == card.cardVersion || priorConfirmed > 0) && card.isSend(given)
     val send = state.takeIf { isOfThese }
-    val own = send?.let { DraftDelivery.of(it, isTapMayBeLost = isTapMayBeLost) } ?: DraftDelivery.NotSent
+    val own = (send?.let { DraftDelivery.of(it, isTapMayBeLost = isTapMayBeLost) } ?: DraftDelivery.NotSent).offset(priorConfirmed)
+    val isRelaunchBusy = ask.state == RequestThreadItem.State.UNDER_WAY && send?.isRunning != true && given == null
+    if (isRelaunchBusy && isOutOfReach) return DraftDelivery.MayHaveGone(priorConfirmed)
     val isDoubted = ask.isSendUnconfirmed || unsureSends[ask.ref]?.cardVersion == card.cardVersion
     return if (own == DraftDelivery.NotSent && send?.isRunning != true && isDoubted) DraftDelivery.MayHaveGone() else own
 }

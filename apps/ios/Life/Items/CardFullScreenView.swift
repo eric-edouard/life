@@ -232,14 +232,17 @@ struct CardFullScreenView: View {
     }
 
     /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 1-second settle -> auto-return.
+    /// Reads the one shared `cardAnswer` fact so reopened pages and remainder sends auto-return cleanly.
     private var autoReturnToken: String? {
         guard let ask, !isConfirmingUndo, !isEditingThisDraft else { return nil }
-        let effectiveTapped = tapped ?? life.runs.runningAnswer(on: ask.ref)?.options.first
+        let answer = life.runs.cardAnswer(on: ask.ref)
+        let activeRef = answer?.activeRef ?? ask.ref
+        let effectiveTapped = tapped ?? answer?.request.options.first
         guard let effectiveTapped else { return nil }
         let ownerRequest = ask.requestForOwner ?? keptRequest
         let isSend = ownerRequest?.options.first { $0.id == effectiveTapped }?.outgoing == true
-        guard life.state(of: .answer(ref: ask.ref)).isConfirmed(isSend: isSend) else { return nil }
-        return "\(ask.ref):\(effectiveTapped)"
+        guard life.state(of: .answer(ref: activeRef)).isConfirmed(isSend: isSend) else { return nil }
+        return "\(activeRef):\(effectiveTapped)"
     }
 
     /// The ask is no longer his: already handled, with the way back.

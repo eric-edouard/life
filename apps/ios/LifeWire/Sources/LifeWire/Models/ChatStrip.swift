@@ -227,6 +227,21 @@ public enum DraftDelivery: Sendable, Equatable {
         }
     }
 
+    /// Shifts a remainder send's delivery by `priorConfirmed` bubbles already confirmed on earlier attempts, so
+    /// bubbles 0..<priorConfirmed stay solid, new confirmations advance from `priorConfirmed`, and a second stop or
+    /// uncertain end keeps the cumulative count.
+    public func offset(by priorConfirmed: Int) -> Self {
+        guard priorConfirmed > 0 else { return self }
+        return switch self {
+        case .notSent: .handed(bubbles: priorConfirmed, confirmed: priorConfirmed)
+        case .sent: .sent
+        case .mayHaveGone(let confirmed): .mayHaveGone(confirmed: priorConfirmed + confirmed)
+        case .handed(let bubbles, let confirmed):
+            .handed(bubbles: priorConfirmed + bubbles, confirmed: priorConfirmed + confirmed)
+        case .partlySent(let sent, let of): .partlySent(sent: priorConfirmed + sent, of: priorConfirmed + of)
+        }
+    }
+
     /// Whether bubble `i` (from 0) is still a draft, dashed: solid only when `i < confirmed` or the whole send is `sent`.
     public func isDrafted(bubble i: Int) -> Bool {
         switch self {

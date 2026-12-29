@@ -62,13 +62,13 @@ struct AskActionsSection: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isStillWorking = false
 
-    /// Which answer is running comes from `runs.runningAnswer(on:)` first (so answers started from a notification,
-    /// widget or Watch show the same sequence), falling back to the local tap during the 1 s settle or failure.
+    /// Which answer is running or last ran comes from `runs.cardAnswer(on:)` first (so answers started from a
+    /// notification, widget, Watch, or before leaving/reopening show the same sequence), falling back to `tapped`.
     private var activeTapped: String? {
-        if let running = life.runs.runningAnswer(on: ask.ref) {
-            if running.options == [AnswerPills.later] { return AnswerPills.later }
-            if requestForOwner?.isMultiSelect == true, running.options.count > 1 { return AppPillID.donePicks }
-            if let first = running.options.first { return first }
+        if let request = life.runs.cardAnswer(on: ask.ref)?.request {
+            if request.options == [AnswerPills.later] { return AnswerPills.later }
+            if requestForOwner?.isMultiSelect == true, request.options.count > 1 { return AppPillID.donePicks }
+            if let first = request.options.first { return first }
         }
         return tapped
     }

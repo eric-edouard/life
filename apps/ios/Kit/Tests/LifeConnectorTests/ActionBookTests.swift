@@ -67,3 +67,18 @@ import Testing
     #expect(at61)
     #expect(book[key]?.isRunning == false)
 }
+
+/// A plan without an explicit `limitSeconds` keeps the 20 s silence guard so a quiet stream can never hang forever.
+@Test func planWithoutLimitStillEndsAfterSilenceGuard() {
+    var book = ActionBook<String>()
+    let (key, start) = ("answer:obs_nolimit", Date(timeIntervalSince1970: 0))
+    _ = book.begin(key, at: start)
+    _ = book.apply(
+        .planned(["recorded", "confirmed"], limitSeconds: nil, at: start.addingTimeInterval(1)),
+        to: key, begunIn: 0, at: start.addingTimeInterval(1))
+    let at20 = book.endIfSilent(key, at: start.addingTimeInterval(20))
+    #expect(!at20)
+    let at21 = book.endIfSilent(key, at: start.addingTimeInterval(21))
+    #expect(at21)
+    #expect(book[key]?.isRunning == false)
+}

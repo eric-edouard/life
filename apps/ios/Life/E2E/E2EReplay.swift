@@ -41,8 +41,8 @@
             internal let error: String?
         }
 
-        internal struct AnswerExtra: Sendable {
-            internal let progressDetails: [[String: String]]
+        internal struct AnswerExtra: @unchecked Sendable {
+            internal let progressDetails: [[String: Any]]
             internal let pace: Double?
         }
 
@@ -102,7 +102,7 @@
             let rawAnswers: [[String: Any]] = root["answers"] as? [[String: Any]] ?? []
             let answers: [AnswerExtra] = rawAnswers.map { entry in
                 AnswerExtra(
-                    progressDetails: entry["progressDetails"] as? [[String: String]] ?? [],
+                    progressDetails: entry["progressDetails"] as? [[String: Any]] ?? [],
                     pace: entry["pace"] as? Double)
             }
             store.withLock { $0 = Store(steps: steps, submits: submits, answers: answers) }
@@ -170,7 +170,7 @@
                 return held.answers[index]
             }
             if let extra, !extra.progressDetails.isEmpty {
-                let plan: [String] = Array(Set(extra.progressDetails.compactMap { $0["step"] })).sorted()
+                let plan: [String] = Array(Set(extra.progressDetails.compactMap { $0["step"] as? String })).sorted()
                 let lines: [Any] = [["plan": plan, "limitSeconds": answerLimitSeconds]] + extra.progressDetails
                 return AnswerProgress(lines: lines, pace: extra.pace)
             }

@@ -184,7 +184,7 @@ struct AnswerPills: View {
                     Text(answer.label)
                     if answer.id == sends { Glyph(.send, size: 14).accessibilityHidden(true) }
                 }
-                .opacity(isBusy || isConfirmed ? 0 : 1)
+                .opacity(isBusy || isConfirmed ? 0.001 : 1)
                 if isConfirmed {
                     HStack(spacing: Metrics.Spacing.s) {
                         Glyph(.tick, size: 14).accessibilityHidden(true)

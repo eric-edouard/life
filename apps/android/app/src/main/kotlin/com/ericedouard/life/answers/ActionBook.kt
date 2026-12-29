@@ -15,8 +15,6 @@ class ActionBook<Key : Any>(pairing: String?) {
     val states: StateFlow<Map<Key, ActionState>> get() = held
     /** When each running action last heard from his computer: its start, then Life's plan, steps and result. */
     private val heard = mutableMapOf<Key, Instant>()
-    /** Actions that have received a plan or step from Life: silence alone no longer ends them at 20 s. */
-    private val hasPlan = mutableSetOf<Key>()
 
     operator fun get(key: Key): ActionState? = held.value[key]
 
@@ -25,7 +23,6 @@ class ActionBook<Key : Any>(pairing: String?) {
         if (this[key]?.isRunning == true) return false
         set(key, ActionState.Running())
         heard[key] = at
-        hasPlan -= key
         return true
     }
 
@@ -33,10 +30,7 @@ class ActionBook<Key : Any>(pairing: String?) {
     fun apply(event: ActionEvent, key: Key, begunIn: String?, at: Instant): Boolean {
         if (begunIn != pairing) return false
         set(key, (this[key] ?: ActionState.Idle).applying(event))
-        if (event.isFromLife) {
-            heard[key] = at
-            hasPlan += key
-        }
+        if (event.isFromLife) heard[key] = at
         return true
     }
 
@@ -50,17 +44,14 @@ class ActionBook<Key : Any>(pairing: String?) {
     fun isStillWorking(key: Key, now: Instant): Boolean =
         (silence(key, now) ?: return false) >= MacSilence.STILL_WORKING_AFTER
 
-    /** Ends the action when the server's own limit passes, or when no plan arrived within `MacSilence.NO_ANSWER_AFTER`
-     * (20 s). Once a plan arrived, silence alone only shows "Still working". */
+    /** Ends the action when the server's own limit passes (if one was given), or when no word arrived within
+     * `MacSilence.NO_ANSWER_AFTER` (20 s). */
     fun endIfSilent(key: Key, now: Instant): Boolean {
-        val state = this[key] ?: return false
-        if (!state.isRunning) return false
-        if (key in hasPlan) {
-            if (state.isLate(now)) {
-                set(key, state.applying(ActionEvent.Failed(ActionFailure.noAnswer)))
-                return true
-            }
-            return false
+        val state = this[key] as? ActionState.Running ?: return false
+        if (state.limit != null) {
+            if (!state.isLate(now)) return false
+            set(key, state.applying(ActionEvent.Failed(ActionFailure.noAnswer)))
+            return true
         }
         if ((silence(key, now) ?: return false) < MacSilence.NO_ANSWER_AFTER) return false
         set(key, state.applying(ActionEvent.Failed(ActionFailure.noAnswer)))
@@ -72,13 +63,11 @@ class ActionBook<Key : Any>(pairing: String?) {
         if (this[key]?.isRunning == true) return
         held.value -= key
         heard -= key
-        hasPlan -= key
     }
 
     fun startOver(pairing: String?) {
         held.value = emptyMap()
         heard.clear()
-        hasPlan.clear()
         this.pairing = pairing
     }
 

@@ -85,9 +85,40 @@ import XCTest
         appears(sentBubble(2), "bubble 3 confirmed", within: 15)
         XCTAssertFalse(sentBubble(3).exists, "bubble 4 must still be dashed when only 3 are confirmed")
 
-        // All 4 solid
+        // All 4 solid and green check shows before page auto-returns
         appears(sentBubble(3), "bubble 4 confirmed", within: 15)
+        XCTAssertTrue(send.exists, "Send pill stays in place as green check before auto-return")
         Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    /// Finding 1 E2E: stop after 2, tap Send for the remainder — bubbles 1 & 2 never go back to dashed,
+    /// bubbles 3 and 4 turn solid one by one, green check shows, and the page returns.
+    internal func testStopAfterTwoThenSendRemainder() throws {
+        executionTimeAllowance = 120
+        let extra = Self.localeArgs + ["-appearance", "Light", "-e2eKeepAnimations", "YES"]
+        launch("AT1Stopped", extraArguments: extra)
+        waitForThreadAndOpen(Self.draftRef, label: "stop2-rem")
+        let send = element(AID.askAnswer(Self.draftRef, "send"))
+        appears(send, "Send button on 4-message draft")
+        send.tap()
+
+        // Stopped after 2: bubbles 1 & 2 solid, 3 & 4 dashed, Send returns.
+        appears(element(AID.askFailure(Self.draftRef)), "Stopped after 2 reason", within: 10)
+        XCTAssertTrue(sentBubble(0).exists && sentBubble(1).exists, "bubbles 1 & 2 stay solid after stop")
+        XCTAssertFalse(sentBubble(2).exists || sentBubble(3).exists, "bubbles 3 & 4 stay dashed after stop")
+        appears(send, "Send returned for remainder")
+        Thread.sleep(forTimeInterval: 0.4)
+
+        // Tap Send for the remainder: bubbles 1 & 2 NEVER revert to dashed; 3 then 4 confirm one by one.
+        send.tap()
+        XCTAssertTrue(
+            sentBubble(0).exists && sentBubble(1).exists, "bubbles 1 & 2 never revert to dashed on remainder tap")
+        appears(sentBubble(2), "bubble 3 confirmed from remainder part 1 of 2", within: 15)
+        XCTAssertTrue(sentBubble(0).exists && sentBubble(1).exists, "bubbles 1 & 2 remain solid when 3 confirms")
+        XCTAssertFalse(sentBubble(3).exists, "bubble 4 still dashed while only 3 is confirmed")
+        appears(sentBubble(3), "bubble 4 confirmed from remainder part 2 of 2", within: 15)
+        // Page returns automatically after the 1 s green check.
+        vanishes(send, "page auto-returns after remainder finishes", within: 10)
     }
 
     /// Measures button frame and description-to-button gap across rest, "Still working", green, and failed,
@@ -221,6 +252,27 @@ import XCTest
             appears(element(AID.askFailure(Self.draftRef)), "May have gone line (\(prefix))", within: 10)
             Thread.sleep(forTimeInterval: 0.3)
             try saveShot("\(prefix)-draft-may-have-gone", into: outDir)
+        }
+        // Finding 5: short "Yes" button at normal and largest text showing "Still working" uncrushed.
+        if shotPrefix == "iphone" {
+            for (tag, extraSize) in [
+                ("normal", [String]()),
+                (
+                    "xxl",
+                    ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"]
+                ),
+            ] {
+                launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Light"] + extraSize)
+                waitForThreadAndOpen("dec_000000000094", label: "yes-\(tag)")
+                let yes = element(AID.askAnswer("dec_000000000094", "yes"))
+                appears(yes, "Yes button (\(tag))")
+                holdSlowAnswers()
+                yes.tap()
+                appears(saying("Still working"), "Still working on Yes (\(tag))", within: 10)
+                Thread.sleep(forTimeInterval: 0.2)
+                try saveShot("iphone-light-yes-still-working-\(tag)", into: outDir)
+                letSlowAnswersLand()
+            }
         }
     }
 

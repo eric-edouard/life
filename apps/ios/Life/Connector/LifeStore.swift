@@ -386,7 +386,10 @@ final class LifeStore {
     func state(of key: ActionKey) -> ActionState<ActionProof> { runs[key] ?? .idle }
 
     /// Forgets an action's result once the screen has shown it.
-    func forget(_ key: ActionKey) { runs.forget(key) }
+    func forget(_ key: ActionKey) {
+        runs.forget(key)
+        if case .answer(let ref) = key { runs.forgetAnswer(on: ref) }
+    }
 
     // MARK: Reads
 

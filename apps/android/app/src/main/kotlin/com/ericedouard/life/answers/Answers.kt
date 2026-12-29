@@ -67,10 +67,20 @@ class Answers(
     /** A card's answer ended: Life's read is due. */
     val settled: SharedFlow<String> get() = ended
 
-    fun answerGiven(ref: String): AnswerRequest? = given[ref]
+    val cardAnswers: StateFlow<Map<String, ActionRuns.CardAnswer>> get() = runs.cardAnswers
+
+    fun answerGiven(ref: String): AnswerRequest? = runs.cardAnswer(ref)?.request ?: given[ref]
+    fun cardAnswer(ref: String): ActionRuns.CardAnswer? = runs.cardAnswer(ref)
     fun runningAnswer(ref: String): AnswerRequest? = runs.runningAnswer(ref)
     fun heardAt(ref: String): Instant? = runs.heardAt(ref)
-    fun forget(ref: String) = runs.forget(ref)
+    fun forget(ref: String) {
+        runs.forget(ref)
+        runs.forgetAnswer(ref)
+    }
+    fun trackRemainder(rootRef: String, request: AnswerRequest, priorConfirmed: Int) {
+        runs.forget(request.ref)
+        runs.trackRemainder(rootRef, request, priorConfirmed)
+    }
 
     /** Whether an unresolved tap key for `request` under the current pairing had an attempt that may have reached Life. */
     fun isTapMayBeLost(request: AnswerRequest): Boolean = taps.isMayBeLost(request, pairing())

@@ -9,11 +9,24 @@
       "ref": "dec_000000000092",
       "options": ["send"],
       "progressDetails": [
-        { "step": "confirmed", "part": "1", "of": "4" },
-        { "step": "confirmed", "part": "2", "of": "4" }
+        { "step": "confirmed", "part": 1, "of": 4 },
+        { "step": "confirmed", "part": 2, "of": 4 }
       ],
       "pace": 0.1,
       "then": "e2e/at1_stopped2.json"
+    },
+    {
+      "ref": "dec_000000000093",
+      "options": ["send"],
+      "progressDetails": [
+        { "step": "recorded" },
+        { "step": "handed" },
+        { "step": "confirmed", "part": 1, "of": 2 },
+        { "step": "handed" },
+        { "step": "confirmed", "part": 2, "of": 2 }
+      ],
+      "pace": 1.1,
+      "then": "e2e/at1_draft_sent.json"
     }
   ],
   "items": ["dec_000000000091", "dec_000000000092"]

@@ -254,3 +254,62 @@ private final class Clock: Sendable {
     #expect(DraftDelivery(run.outcome) == .sent)
     #expect(DraftDelivery(book["answer:obs_late"] ?? .idle) == .sent)
 }
+
+/// Reopened page keeps the last answer fact after `mayHaveGone` or `succeeded` until `forgetAnswer` or `startOver`,
+/// and `trackRemainder` preserves cumulative `priorConfirmed` across a second stop inside the remainder.
+@MainActor @Test func cardAnswerPersistsAfterCompletionAndTracksRemainderOffset() async throws {
+    let (clock, traces) = (Clock(), Traces())
+    let book = runs(clock, traces)
+    let send = AnswerRequest(ref: "obs_reopen", options: ["send"])
+    let sentProof = ActionProof.answered(
+        try JSONDecoder.wire.decode(
+            AnswerResult.self, from: Data(#"{"ref":"obs_reopen","kind":"agent question","send":{"state":"sent"}}"#.utf8)
+        ))
+
+    // After mayHaveGone, cardAnswer stays so a reopened page sees MayHaveGone (never re-enabling Send).
+    _ = await book.performAnswer(send, under: "answer:obs_reopen", tap: "tap-1") { emit in
+        emit(.started)
+        emit(.failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true)))
+    }
+    #expect(book.runningAnswer(on: "obs_reopen") == nil)
+    #expect(book.cardAnswer(on: "obs_reopen")?.request == send)
+    let reopenedBar = DraftBarState.of(
+        action: book["answer:obs_reopen"] ?? .idle,
+        tapped: book.cardAnswer(on: "obs_reopen")?.request.options.first,
+        send: "send", isRedrafting: false)
+    #expect(reopenedBar == .mayHaveGone)
+
+    // Forget clears it; a fresh success also persists until startOver.
+    book.forget("answer:obs_reopen")
+    book.forgetAnswer(on: "obs_reopen")
+    #expect(book.cardAnswer(on: "obs_reopen") == nil)
+
+    _ = await book.performAnswer(send, under: "answer:obs_reopen", tap: "tap-2") { emit in
+        emit(.started)
+        emit(.succeeded(sentProof))
+    }
+    #expect(book.cardAnswer(on: "obs_reopen")?.request == send)
+    #expect(book["answer:obs_reopen"]?.isConfirmed(isSend: true) == true)
+
+    // Remainder send preserves priorConfirmed = 2, then second stop accumulates to 3.
+    let rem1 = AnswerRequest(ref: "obs_rem1", options: ["send"], cardVersion: "v2")
+    book.trackRemainder(rootRef: "obs_reopen", request: rem1, priorConfirmed: 2)
+    _ = await book.performAnswer(rem1, under: "answer:obs_rem1", tap: "tap-3") { emit in
+        emit(.started)
+        emit(.passed("confirmed", at: clock.now, detail: ["part": "1", "of": "2"]))
+        var fail = ActionFailure(reason: "1 of 2 sent. Offline.", retry: .allowed)
+        fail.stopped = AnswerResult.Stopped(
+            sent: 1, of: 2, remainder: "obs_rem2", remainderCardVersion: "v3", why: "Offline")
+        emit(.failed(fail))
+    }
+    let afterRem1 = book.cardAnswer(on: "obs_reopen")
+    #expect(afterRem1?.activeRef == "obs_rem1")
+    #expect(afterRem1?.priorConfirmed == 2)
+    let delivery1 = DraftDelivery(book["answer:obs_rem1"] ?? .idle).offset(by: afterRem1?.priorConfirmed ?? 0)
+    #expect(delivery1 == .partlySent(sent: 3, of: 4))
+    #expect(!delivery1.isDrafted(bubble: 0) && !delivery1.isDrafted(bubble: 1) && !delivery1.isDrafted(bubble: 2))
+    #expect(delivery1.isDrafted(bubble: 3))
+
+    book.startOver(pairing: 1)
+    #expect(book.cardAnswer(on: "obs_reopen") == nil)
+}

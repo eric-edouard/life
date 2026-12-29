@@ -241,7 +241,11 @@ struct ChatPageSends: View {
         _ one: ChatSends.Outgoing, words: [String], look: ChatLook, failure: ActionFailure
     ) -> some View {
         let delivery = DraftDelivery(.failed(failure, steps: []))
-        let went: Int = if case .partlySent(let sent, _) = delivery { sent } else { 0 }
+        let went: Int =
+            switch delivery {
+            case .partlySent(let sent, _), .mayHaveGone(let sent): sent
+            default: 0
+            }
         // Those the page shows are not drawn twice; the one that says what went wrong always stays.
         let first = min(sends.landed(one.ref), delivery.isMayHaveGone ? words.count - 1 : went)
         VStack(alignment: .trailing, spacing: Metrics.Spacing.optical) {

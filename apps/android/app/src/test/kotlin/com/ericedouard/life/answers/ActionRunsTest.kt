@@ -165,4 +165,64 @@ class ActionRunsTest {
         assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(book["obs_1"]!!))
         assertNull(book.runningAnswer("obs_1"))
     }
+
+    /** Finding 6: a plan without `limitSeconds` keeps the 20 s silence guard so a quiet stream never hangs forever. */
+    @Test fun planWithoutLimitStillEndsAfterSilenceGuard() {
+        val b = ActionBook<String>("a")
+        b.begin("obs_nolimit", t0)
+        b.apply(ActionEvent.Planned(listOf("recorded", "confirmed"), null, t0.plusSeconds(1)), "obs_nolimit", "a", t0.plusSeconds(1))
+        assertFalse(b.endIfSilent("obs_nolimit", t0.plusSeconds(20)))
+        assertTrue(b.endIfSilent("obs_nolimit", t0.plusSeconds(21)))
+        assertFalse(b["obs_nolimit"]!!.isRunning)
+    }
+
+    /** Finding 2: all parts confirmed while the call is still open turns the bar `Done` immediately. */
+    @Test fun allPartsConfirmedWhileRunningIsDone() {
+        val state = ActionState.Running().applying(ActionEvent.Passed("confirmed", t0, mapOf("part" to "4", "of" to "4")))
+        assertEquals(DraftBarState.Done, DraftBarState.of(state, tapped = "send", send = "send", isRedrafting = false))
+    }
+
+    /** Findings 1 & 3: `cardAnswer` persists after completion until `forgetAnswer`/`startOver`, and `trackRemainder`
+     * keeps earlier confirmed bubbles solid across a remainder send and a second stop inside the remainder. */
+    @Test fun cardAnswerPersistsAfterCompletionAndTracksRemainderOffset() = runBlocking {
+        book.performAnswer(send, "obs_1", "tap-1") { emit ->
+            emit(ActionEvent.Started)
+            emit(ActionEvent.Failed(ActionFailure("Lost", isRetryAllowed = false, mayHaveHappened = true)))
+        }
+        assertNull(book.runningAnswer("obs_1"))
+        assertEquals(send, book.cardAnswer("obs_1")?.request)
+        assertEquals(
+            DraftBarState.MayHaveGone,
+            DraftBarState.of(book["obs_1"]!!, tapped = book.cardAnswer("obs_1")?.request?.options?.firstOrNull(), send = "send", isRedrafting = false),
+        )
+
+        book.forget("obs_1")
+        book.forgetAnswer("obs_1")
+        assertNull(book.cardAnswer("obs_1"))
+
+        val rem1 = AnswerRequest("obs_rem1", listOf("send"), "v2")
+        book.trackRemainder("obs_1", rem1, priorConfirmed = 2)
+        book.performAnswer(rem1, "obs_rem1", "tap-2") { emit ->
+            emit(ActionEvent.Started)
+            emit(ActionEvent.Passed("confirmed", time, mapOf("part" to "1", "of" to "2")))
+            emit(
+                ActionEvent.Failed(
+                    ActionFailure(
+                        "1 of 2 sent. Offline.",
+                        isRetryAllowed = true,
+                        stopped = AnswerResult.Stopped(1, 2, "obs_rem2", "v3", "Offline"),
+                    ),
+                ),
+            )
+        }
+        val tracked = book.cardAnswer("obs_1")!!
+        assertEquals("obs_rem1", tracked.activeRef)
+        assertEquals(2, tracked.priorConfirmed)
+        val delivery = DraftDelivery.of(book["obs_rem1"]!!).offset(tracked.priorConfirmed)
+        assertEquals(DraftDelivery.PartlySent(3, 4), delivery)
+        assertTrue(!delivery.isDrafted(0) && !delivery.isDrafted(1) && !delivery.isDrafted(2) && delivery.isDrafted(3))
+
+        book.startOver("b")
+        assertNull(book.cardAnswer("obs_1"))
+    }
 }
