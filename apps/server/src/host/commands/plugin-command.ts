@@ -6,7 +6,7 @@ import { OWNER_ASKER } from "../../core/life-names";
 import { PluginId } from "../../core/plugin-id";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { PluginManifest } from "../../plugins/contract";
-import { pluginCardOf } from "../../plugins/plugin-card";
+import { pluginCardOf } from "../../plugins/plugin-card-facts";
 import {
   listPluginSecretNames,
   setPluginSecret,

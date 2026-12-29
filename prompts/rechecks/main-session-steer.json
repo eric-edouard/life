@@ -1,5 +1,5 @@
 {
-  "codeSha256": "4964c10f7d3cd59d74e7823e8928ca4ed1599b5945ff11c465962b08035478d6",
+  "codeSha256": "cec990f944b563d032a9bfde545c60f49b52d92f50ad59122b11b08679589e85",
   "engine": "openrouter",
   "file": "main-session-steer.v4.md",
   "mode": "live",
@@ -49,8 +49,8 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "55b6cae33301670b903860bbf15834c332984e036aee9e9a3d338841c8ac516e",
+  "outputsSha256": "74e67e1d0547bc085fd333da7c2bfd1c0a15bed25bd9832d32f12d5297389d17",
   "promptSha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667",
   "realCalls": 6,
-  "routes": ["openrouter:Ornn"]
+  "routes": ["openrouter:Pareto Inference"]
 }

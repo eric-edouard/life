@@ -17,12 +17,16 @@ public struct StoredAudioPage: Sendable {
     /// the clock between two pages moves their stamps apart, never their uptimes (`ClockModel`).
     public var boot: UInt64?
     public var uptimeMillis: Int64?
+    public var didStopSession: Bool = false
 
-    public init(pageIndex: UInt64, deviceTimeMillis: Int64, packets: [Data], receivedAt: Date) {
+    public init(
+        pageIndex: UInt64, deviceTimeMillis: Int64, packets: [Data], receivedAt: Date, didStopSession: Bool = false
+    ) {
         self.pageIndex = pageIndex
         self.deviceTimeMillis = deviceTimeMillis
         self.packets = packets
         self.receivedAt = receivedAt
+        self.didStopSession = didStopSession
     }
 
     /// A Pendant's page stamped `openedMillis` when it opened. Its audio starts at its first packet's offset, as in
@@ -31,7 +35,7 @@ public struct StoredAudioPage: Sendable {
         let offset = content.packets.first?.offsetMillis ?? 0
         self.init(
             pageIndex: pageIndex, deviceTimeMillis: openedMillis &+ offset, packets: content.packets.map(\.data),
-            receivedAt: receivedAt)
+            receivedAt: receivedAt, didStopSession: content.didStopSession)
         boot = content.boot
         uptimeMillis = content.uptimeMillis.map { Int64(clamping: $0) &+ offset }
     }
@@ -55,6 +59,13 @@ public actor DrainCoordinator: OmiUpdateDrain {
         case confirmRecording
         case refresh
         case resumeDownload
+        case pressCheck
+    }
+
+    enum PressCheck {
+        case sending
+        case resolved(UInt64?)
+        case suspended(requestID: Int64, continuation: CheckedContinuation<UInt64?, Never>)
     }
 
     struct Session {
@@ -100,12 +111,16 @@ public actor DrainCoordinator: OmiUpdateDrain {
         var isLetGoAwaitingBattery = false
         /// All an Omi link holds beside the drain (`DrainCoordinator+OmiLive`); untouched on a Limitless Pendant.
         var omi = OmiLive()
+        /// One in-flight numbered status query asked at a short press to prove silence.
+        var pressCheck: PressCheck?
     }
 
     let transport: any PendantTransport
     let sink: any PageSink
     let event: @Sendable (String, [String: String]) -> Void
     let onLiveAudioPage: (@Sendable (StoredAudioPage) -> Void)?
+    let onRecordingModeChange: (@Sendable (Observed<Bool>?) -> Void)?
+    private var lastPersistedRecordingMode: Observed<Bool>?
     private var scanMeter: BackgroundBudgetMeter?
     private var isWatchingLive = false
     private var restingSince: Date?
@@ -178,11 +193,16 @@ public actor DrainCoordinator: OmiUpdateDrain {
         configuration: CaptureConfiguration = CaptureConfiguration(), now: @escaping @Sendable () -> Date = Date.init,
         clock: any Clock<Duration> = ContinuousClock(),
         isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
+        savedRecordingMode: Observed<Bool>? = nil,
+        onRecordingModeChange: (@Sendable (Observed<Bool>?) -> Void)? = nil,
         event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in /* no-op */ },
         onLiveAudioPage: (@Sendable (StoredAudioPage) -> Void)? = nil
     ) {
         self.event = event
         self.onLiveAudioPage = onLiveAudioPage
+        self.onRecordingModeChange = onRecordingModeChange
+        self.lastPersistedRecordingMode = savedRecordingMode
+        self.recording = RecordingControl(before: savedRecordingMode)
         self.transport = transport
         self.sink = sink
         deviceIDResolver = deviceIDForPeripheral ?? { kind, _ in deviceID(kind) }
@@ -564,6 +584,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             }
             persistTasks = persistTasks.suffix(15) + [rescue]
         }
+        resolvePressCheck(nil)
         session = nil
         status.isOmiLive = false
         // Charge status holds only while the link that reported it is up; never retain a disconnected charger flag.
@@ -641,14 +662,19 @@ public actor DrainCoordinator: OmiUpdateDrain {
             session?.shortPresses = button.shortPressesSinceBoot
             // Short press submits the preceding spoken request and NEVER toggles recording, even while paused.
             // Long press alone toggles recording via firmware.
-            let isPaused: Bool = if case .paused = recording.state { true } else { false }
+            let mode: PressMode =
+                switch recording.state {
+                case .paused: .paused
+                case .recording: .recording
+                case .unknown, .pauseRequested, .resumeRequested, .failed: .unknown
+                }
             if let acceptedAt {
                 shortPressContinuation.yield(
                     PressEvent(
-                        at: acceptedAt, paused: isPaused, stamp: button.eventTimestampMillis,
+                        at: acceptedAt, mode: mode, stamp: button.eventTimestampMillis,
                         counter: button.shortPressesSinceBoot))
                 await catchUp(generation)
-                if !isPaused {
+                if mode != .paused {
                     schedulePressFollowUp(generation)
                 }
             }
@@ -805,9 +831,59 @@ public actor DrainCoordinator: OmiUpdateDrain {
         }
     }
 
+    /// Asks the Limitless Pendant one numbered status query right at a short press to prove silence,
+    /// returning the page currently being written (`life.base + storage.newestPage`) only when the numbered reply
+    /// says `NOT_RECORDING`. Never overlaps another open status query or disturbs an active drain.
+    public func checkPressSilence() async -> UInt64? {
+        guard !isHeldForFirmwareUpdate, let current = session,
+            current.kind == .limitless, current.hasReplied, current.queries.isEmpty,
+            current.drain == nil, current.life != nil, current.pressCheck == nil
+        else { return nil }
+        let generation = current.generation
+        session?.pressCheck = .sending
+        guard let requestID = await send(.getDeviceStatus, generation, purpose: .pressCheck) else {
+            if session?.generation == generation { resolvePressCheck(nil) }
+            return nil
+        }
+        guard session?.generation == generation else { return nil }
+        if case .resolved(let page) = session?.pressCheck {
+            session?.pressCheck = nil
+            return page
+        }
+        expireQuery(requestID, generation, after: min(configuration.replyTimeout, .seconds(2)))
+        return await withCheckedContinuation { continuation in
+            guard session?.generation == generation else {
+                continuation.resume(returning: nil)
+                return
+            }
+            if case .resolved(let page) = session?.pressCheck {
+                session?.pressCheck = nil
+                continuation.resume(returning: page)
+            } else {
+                session?.pressCheck = .suspended(requestID: requestID, continuation: continuation)
+            }
+        }
+    }
+
+    private func resolvePressCheck(_ writingPage: UInt64?) {
+        guard let current = session?.pressCheck else { return }
+        switch current {
+        case .sending:
+            session?.pressCheck = .resolved(writingPage)
+        case .resolved:
+            break
+        case .suspended(_, let continuation):
+            session?.pressCheck = nil
+            continuation.resume(returning: writingPage)
+        }
+    }
+
     func query(_ purpose: StatusPurpose, _ generation: UInt64) async {
         guard let requestID = await send(.getDeviceStatus, generation, purpose: purpose) else { return }
-        let timeout = configuration.replyTimeout
+        expireQuery(requestID, generation, after: configuration.replyTimeout)
+    }
+
+    private func expireQuery(_ requestID: Int64, _ generation: UInt64, after timeout: Duration) {
         Task {
             try? await clock.sleep(for: timeout)
             await self.queryTimedOut(requestID, generation)
@@ -837,19 +913,34 @@ public actor DrainCoordinator: OmiUpdateDrain {
             }
         case .confirmRecording, .refresh:
             break
+        case .pressCheck:
+            resolvePressCheck(nil)
         }
     }
 
     private func statusReceived(_ deviceStatus: DeviceStatus, requestID: Int64?, _ generation: UInt64) async {
         let at = now()
         if let battery = deviceStatus.battery { updateBattery(battery) }
-        // Match our query by request id; a reply without one answers the oldest open query (UNVERIFIED fallback).
+        // Match our query by request id; an unnumbered reply takes the oldest non-pressCheck open query.
+        // A press silence check requires a numbered reply so unsolicited pushes never satisfy it.
         var purpose: StatusPurpose?
         if let queries = session?.queries,
-            let index = requestID.map({ id in queries.firstIndex { $0.id == id } }) ?? (queries.isEmpty ? nil : 0)
+            let index = requestID.map({ id in queries.firstIndex { $0.id == id } })
+                ?? queries.firstIndex(where: { $0.purpose != .pressCheck })
         {
             purpose = queries[index].purpose
             session?.queries.remove(at: index)
+        }
+        if purpose == .pressCheck {
+            let writingPage: UInt64? =
+                if deviceStatus.recording?.state == .notRecording, let storage = deviceStatus.storage,
+                    storage.newestPage >= 0, let base = session?.life?.base
+                {
+                    base + UInt64(storage.newestPage)
+                } else {
+                    nil
+                }
+            resolvePressCheck(writingPage)
         }
         // Encode READ before any storage await: persistence may advance the ring while status is being read.
         if purpose == .resumeDownload, deviceStatus.storage != nil,
@@ -1050,6 +1141,11 @@ public actor DrainCoordinator: OmiUpdateDrain {
     private func applyRecordingState(_ effects: [RecordingEffect]) {
         status.recording = recording.state
         status.lastKnownRecording = recording.lastObserved
+        let persisted = recording.persistedMode
+        if persisted != lastPersistedRecordingMode {
+            lastPersistedRecordingMode = persisted
+            onRecordingModeChange?(persisted)
+        }
         if effects.contains(.alertUnexpectedStop) { status.incidents.insert(.recordingStoppedUnexpectedly) }
         // The alert is the failed request itself (`RecordingControl` keeps it until the owner is served or acts again).
         if case .failed(let failure, _) = recording.state {
