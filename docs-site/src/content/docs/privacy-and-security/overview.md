@@ -24,7 +24,7 @@ Life keeps your memory on your computer and encrypts traffic between your comput
 - A malicious text that reaches an agent with full access, through work you started or an assistant you connected.
 - An agent or plugin that misbehaves. Both run as your computer user. They can read your files and use other apps.
 - Your AI provider. It receives the text and files Life sends it.
-- An assistant you connect, such as ChatGPT or Claude. Life treats it as you: it can read your memory and chats, approve drafts and plugins, delete from memory and start agents with full access to your computer.
+- An assistant you connect, such as ChatGPT or Claude. Life treats it as you: it can read your memory and chats, approve drafts, change most settings and start agents with full access to your computer. Deleting from memory and approving or turning on a plugin need you in the Life app.
 
 ## If you lose your phone
 
