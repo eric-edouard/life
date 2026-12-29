@@ -168,7 +168,12 @@ test("only an open chat asks what is left: one read at a time, once a minute, to
     const reader = (await call("stream")).body?.getReader();
     if (!reader) throw new Error("Missing stream");
     const dec = new TextDecoder();
-    const next = async () => dec.decode((await reader.read()).value);
+    // Past the empty lines that keep the stream open.
+    const next = async () => {
+      let line = "\n";
+      while (line === "\n") line = dec.decode((await reader.read()).value);
+      return line;
+    };
     expect(await next()).not.toContain("budget");
     expect(ask).toHaveBeenCalledTimes(1);
 
