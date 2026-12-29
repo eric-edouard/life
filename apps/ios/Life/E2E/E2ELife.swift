@@ -115,7 +115,7 @@ import SwiftUI
             let isDark = defaults.bool(forKey: "e2eDark")
             Task { @MainActor in
                 func window() -> UIWindow? {
-                    UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+                    UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
                         .first { !$0.isHidden && $0.rootViewController != nil }
                 }
                 try? await Task.sleep(for: .seconds(1))
