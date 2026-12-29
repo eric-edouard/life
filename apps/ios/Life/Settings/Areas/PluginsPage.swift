@@ -73,7 +73,7 @@ struct PluginsPage: View {
             Button("Review") {
                 door.openSettings(.plugin(plugin.id), zoom: .system)
             }
-            .buttonStyle(.pill(.primary))
+            .buttonStyle(.pill(.filled, size: .compact, isCompactWidth: true))
             .accessibilityIdentifier(AID.settingsPlugin(plugin.id))
         }
         .frame(minHeight: Metrics.Settings.row)

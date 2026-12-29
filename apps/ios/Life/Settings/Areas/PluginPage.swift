@@ -93,7 +93,7 @@ struct PluginPage: View {
                             Button("Turn on") {
                                 save(enabledSetting, to: .bool(true), confirmed: true)
                             }
-                            .buttonStyle(.pill(.primary))
+                            .buttonStyle(.pill(.filled))
                         }
                     }
                 } else if plugin?.isPendingApproval == true {
@@ -157,7 +157,7 @@ struct PluginPage: View {
                             .foregroundStyle(fact.isFlagged ? Palette.flag : Palette.fg)
                             .multilineTextAlignment(.trailing)
                     }
-                    .padding(.vertical, Metrics.Spacing.xxs)
+                    .padding(.vertical, Metrics.Spacing.optical)
                 }
             }
         }
