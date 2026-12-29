@@ -81,19 +81,41 @@ describe("trayStepOf", () => {
     started: true,
   };
   it("Open Life shows the window, and setup while something there is his to do first", () => {
-    const urlOf = (state: Partial<typeof done>) =>
-      lifeUrlOf("http://127.0.0.1:1/#key", () => ({ ...done, ...state }));
+    const urlOf = (
+      state: Partial<typeof done> & {
+        setupCursor?:
+          | "computer"
+          | "ai"
+          | "sources"
+          | "messaging"
+          | "far"
+          | "backup"
+          | "pair"
+          | "done"
+          | null;
+      }
+    ) => lifeUrlOf("http://127.0.0.1:1/#key", () => ({ ...done, ...state }));
     expect(urlOf({})).toBe("http://127.0.0.1:1/overview#key");
-    // Pairing can wait: his window says so on Phone.
-    expect(urlOf({ phonePaired: false })).toBe(
+    // Previously started install with no cursor preserves prior behavior.
+    expect(urlOf({ phonePaired: false, setupCursor: null })).toBe(
       "http://127.0.0.1:1/overview#key"
     );
-    expect(urlOf({ isBackupKeyUnsaved: true })).toBe(
-      "http://127.0.0.1:1/#key&step=backup"
+    // Pair later ("done" cursor) opens Overview.
+    expect(urlOf({ phonePaired: false, setupCursor: "done" })).toBe(
+      "http://127.0.0.1:1/overview#key"
     );
-    expect(urlOf({ phonePaired: false, started: false })).toBe(
+    // Unfinished first-run cursor opens setup without an explicit step parameter.
+    expect(urlOf({ phonePaired: false, setupCursor: "sources" })).toBe(
       "http://127.0.0.1:1/#key"
     );
+    // Paired install ignores stale cursor except pending recovery.
+    expect(urlOf({ phonePaired: true, setupCursor: "sources" })).toBe(
+      "http://127.0.0.1:1/overview#key"
+    );
+    expect(urlOf({ isBackupKeyUnsaved: true })).toBe("http://127.0.0.1:1/#key");
+    expect(
+      urlOf({ phonePaired: false, setupCursor: "sources", started: false })
+    ).toBe("http://127.0.0.1:1/#key");
     expect(
       lifeUrlOf("http://127.0.0.1:1/#key", () => {
         throw new Error("settings");
@@ -101,14 +123,17 @@ describe("trayStepOf", () => {
     ).toBe("http://127.0.0.1:1/#key");
   });
 
-  it("Set up Life opens where a start would: the unsaved key, then Pair, then the closing screen", () => {
-    const stepOf = (state: Partial<typeof done>) =>
-      trayStepOf("set-up-life", () => ({ ...done, ...state }));
+  it("Set up Life opens automatic resume without a step parameter, and langs for speech recheck", () => {
+    const stepOf = (
+      state: Partial<typeof done> & {
+        setupCursor?: "sources" | "done" | null;
+      }
+    ) => trayStepOf("set-up-life", () => ({ ...done, ...state }));
     expect(stepOf({ phonePaired: false, started: false })).toBeUndefined();
-    expect(stepOf({ phonePaired: false })).toBe("pair");
-    expect(stepOf({ isBackupKeyUnsaved: true, phonePaired: false })).toBe(
-      "backup"
-    );
+    expect(stepOf({ phonePaired: false })).toBeUndefined();
+    expect(stepOf({ phonePaired: false, setupCursor: "sources" })).toBeUndefined();
+    expect(stepOf({ phonePaired: false, setupCursor: "done" })).toBeUndefined();
+    expect(stepOf({ isBackupKeyUnsaved: true, phonePaired: false })).toBeUndefined();
     expect(stepOf({ needsSpeechRecheck: true })).toBe("langs");
     expect(stepOf({})).toBeUndefined();
     expect(

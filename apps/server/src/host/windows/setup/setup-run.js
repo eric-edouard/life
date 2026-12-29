@@ -160,3 +160,29 @@ const sendReport = (step) =>
     () => undefined,
     () => undefined // A lost report changes nothing on the page.
   );
+
+/** Reads the durable machine-local first-run cursor from the authenticated setup server.
+ * @returns {Promise<string | null>} */
+export async function readSetupCursor() {
+  const reply = await readJson("/setup-cursor");
+  return typeof reply?.step === "string" ? reply.step : null;
+}
+
+/** Persists an allowlisted first-run cursor (or clears it with null), independent of telemetry.
+ * @param {string | null} step */
+export async function writeSetupCursor(step) {
+  try {
+    const reply = await fetch("/setup-cursor", {
+      body: JSON.stringify({ step }),
+      headers: {
+        authorization: `Bearer ${S.key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
+    return reply.ok;
+  } catch {
+    return false;
+  }
+}

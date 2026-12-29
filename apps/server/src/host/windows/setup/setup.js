@@ -21,9 +21,11 @@ import {
   json,
   READ_TIMEOUT_MS,
   readJson,
+  readSetupCursor,
   reportStep,
   runCommand,
   SLOW_READ_TIMEOUT_MS,
+  writeSetupCursor,
 } from "./setup-run.js";
 import {
   aiIntegration,
@@ -33,11 +35,14 @@ import {
   FAR,
   hasEnabledSources,
   hasPairedPendantIn,
+  hasUnfinishedFirstRun,
   integrationWithId,
   isAlone,
   isAnswerOff,
   isFinished,
+  isHistoryEligible,
   isInSourceFlow,
+  isMemoryAiReady,
   keepAfterSources,
   isYouConfirmed,
   invalidateYouConfirmation,
@@ -51,10 +56,12 @@ import {
   notePhoneOnPairStep,
   phoneOriginProblem,
   picked,
+  progressDotKeyOf,
   progressSteps,
   provider,
   S as setupState,
   savedStepOf,
+  skipAppsDestination,
   sources,
   STEPS,
   stepAt,
@@ -196,9 +203,66 @@ function abortStreamsOutside(page) {
 }
 addEventListener("pagehide", () => {
   S.unloading = true;
+  clearFarTimer();
   move.stop();
   abortStreamsOutside("");
 });
+
+/** Bounded 5-second loading timer for History ("How far back") counting. */
+const FAR_LOAD_LIMIT_MS = 5000;
+let farTimer = 0;
+function clearFarTimer() {
+  clearTimeout(farTimer);
+  farTimer = 0;
+}
+function startFarTimer() {
+  clearFarTimer();
+  S.farTimedOut = false;
+  S.farSince = pageNow();
+  farTimer = Number(
+    setTimeout(() => {
+      farTimer = 0;
+      const choices = aiIntegration()?.howFarBack?.choices ?? [];
+      if (stepNow() === "far" && choices.length === 0) {
+        S.farTimedOut = true;
+        draw();
+      }
+    }, FAR_LOAD_LIMIT_MS)
+  );
+}
+function retryFar() {
+  S.checkingFar = true;
+  startFarTimer();
+  draw();
+  void readState().finally(() => {
+    S.checkingFar = false;
+    draw();
+  });
+}
+
+/** Persists the durable first-run cursor on the authenticated setup server.
+ * @param {string | null} step */
+async function saveCursor(step) {
+  S.setupCursor = step;
+  return await writeSetupCursor(step);
+}
+
+/** Temporarily interrupts routing for unsaved backup key recovery without marking recovery explicit. */
+function interruptForKeyRecovery() {
+  if (S.app?.moveParked === true) {
+    return;
+  }
+  if (
+    S.explicitStep !== "" &&
+    S.explicitStep !== "backup" &&
+    S.recoveryReturn === ""
+  ) {
+    S.recoveryReturn = S.explicitStep;
+  }
+  S.done = false;
+  S.recoveringKey = true;
+  S.sawPendingKey = true;
+}
 const codex = createCodexActions({ command, draw, json, readState, state: S });
 /** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
  * own process), and the integrations. */
@@ -221,9 +285,15 @@ async function readState(quick = false) {
   ]);
   settleFailedAi();
   await actions.readUnsavedKey();
-  if (S.done && S.backupKey !== null) {
-    // A backup he stopped waiting for was made, or its key can be read again: it comes first.
-    handlers.openExplicitStep("backup");
+  if (
+    S.app?.started === true &&
+    S.app?.backupKeyUnsaved === true &&
+    S.app?.moveParked !== true &&
+    (S.done === true || stepNow() !== "backup")
+  ) {
+    // A backup he stopped waiting for was made, or its key can be read again: recovery temporarily interrupts routing.
+    interruptForKeyRecovery();
+    await actions.readUnsavedKey();
   }
 }
 /** Memory works on the pick he saved: a sign-in or a payment that landed after its failure, whose old words must go.
@@ -263,6 +333,18 @@ function takeApp(app) {
   S.lost = app === null;
   if (app) {
     S.app = app;
+    if (app.backupKeyUnsaved === true) {
+      S.sawPendingKey = true;
+    } else if (
+      app.backupKeyUnsaved === false &&
+      S.sawPendingKey === true &&
+      (S.backupKey !== null || S.recoveringKey === true)
+    ) {
+      // Authoritative pending -> cleared observed (e.g. saved on phone): release key and continue.
+      S.backupKey = null;
+      S.sawPendingKey = false;
+      leaveKey();
+    }
     const { speechJob: job } = /** @type {SetupApp} */ (
       /** @type {unknown} */ (app)
     );
@@ -348,9 +430,16 @@ function go(by) {
       return;
     }
     S.current = next;
-    if (next === "far" || next === "messaging") {
+    if (S.explicitStep !== "") {
       keepExplicit = next;
-      keepAfterSources(true);
+      keepAfterSources(
+        from === "sources" || (from === "messaging" && S.isAfterSources)
+      );
+    } else {
+      keepAfterSources(false);
+      if (S.app?.started === true) {
+        void saveCursor(next);
+      }
     }
   } else if (by === -1 && (returnToMoveList() || returnToVoice())) {
     return;
@@ -366,20 +455,26 @@ function go(by) {
   } else if (by === -1 && from === "move") {
     move.leaveArrive();
     return;
-  } else if (by === -1 && S.current === "far") {
-    S.current = "messaging";
-    keepExplicit = "messaging";
-    keepAfterSources(true);
-  } else if (by === -1 && from === "messaging") {
-    S.current = "sources";
-    keepExplicit = "sources";
+  } else if (by === -1 && S.explicitStep !== "") {
+    if (from === "far" && S.isAfterSources) {
+      S.current = "messaging";
+      keepExplicit = "messaging";
+      keepAfterSources(true);
+    } else if (from === "messaging" && S.isAfterSources) {
+      S.current = "sources";
+      keepExplicit = "sources";
+      keepAfterSources(false);
+    }
   } else {
     const all = live();
     const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
-    S.current = all[at] ?? "pair";
+    S.current = all[at] ?? "computer";
   }
   if (from === "pair" && S.current !== "pair") {
     actions.hideCode(false);
+  }
+  if (from === "far" && S.current !== "far") {
+    clearFarTimer();
   }
   abortStreamsOutside(S.current);
   S.saveWhy = "";
@@ -397,9 +492,42 @@ function go(by) {
     enterPair(S.app);
   } else if (S.current === "backup") {
     actions.readFolders();
+  } else if (S.current === "far") {
+    startFarTimer();
   }
   draw();
   if (S.current === "pair") {
+    actions.maybeAutoShowCode();
+  }
+}
+
+/** "Set up later" on Sources: bypasses the rest of Apps and History to Backup in first run, or ends an explicit visit. */
+function skipApps() {
+  S.picked = {};
+  S.rowWhy = {};
+  const dest = skipAppsDestination();
+  if (dest === null) {
+    finish();
+    return;
+  }
+  abortStreamsOutside(dest);
+  S.saveWhy = "";
+  S.explicitStep = "";
+  keepAfterSources(false);
+  sessionStorage.removeItem("explicitStep");
+  S.current = dest;
+  sessionStorage.setItem("step", dest);
+  if (S.app?.started === true) {
+    void saveCursor(dest);
+  }
+  reportStep(dest);
+  if (dest === "backup") {
+    void actions.readFolders();
+  } else if (dest === "pair") {
+    enterPair(S.app);
+  }
+  draw();
+  if (dest === "pair") {
     actions.maybeAutoShowCode();
   }
 }
@@ -536,7 +664,10 @@ function enterDrawnStep(step) {
 function syncFooter() {
   const dots = document.querySelector("#dots");
   const dotsSteps = S.done ? [] : progressSteps();
-  const currentIdx = Math.max(0, dotsSteps.indexOf(String(stepNow())));
+  const currentIdx = Math.max(
+    0,
+    dotsSteps.indexOf(progressDotKeyOf(String(stepNow())))
+  );
   dots.hidden = S.done || dotsSteps.length <= 1;
   if (!dots.hidden) {
     dots.setAttribute("role", "progressbar");
@@ -574,19 +705,25 @@ function syncFooter() {
     shownStep() === "move" &&
     effectiveMoveMode(S) === "arrive" &&
     (S.moveBusy ?? "") === "";
+  const backupKeyHeld =
+    shownStep() === "backup" &&
+    (Boolean(S.backupKey) || isKeyUnread(S) || S.recoveringKey === true);
   back.hidden =
-    !canBackOnMove &&
-    ((S.returnStep !== "move" && S.returnStep !== "voice") ||
-      Boolean(S.busy) ||
-      S.done) &&
-    ((shownStep() !== "voice" &&
-      !isInSourceFlow() &&
-      !(shownStep() === "computer_screen" && S.screenAt > 0) &&
-      ((S.current !== "far" && stepAt() <= 0) || isAlone())) ||
-      (S.app?.started !== true && S.explicitStep === "pair") ||
-      claudeRunning ||
-      Boolean(S.busy) ||
-      S.done);
+    backupKeyHeld ||
+    (!canBackOnMove &&
+      ((S.returnStep !== "move" && S.returnStep !== "voice") ||
+        Boolean(S.busy) ||
+        S.done) &&
+      ((shownStep() !== "voice" &&
+        !isInSourceFlow() &&
+        !(shownStep() === "computer_screen" && S.screenAt > 0) &&
+        ((S.current !== "far" && stepAt() <= 0) ||
+          isAlone() ||
+          S.explicitStep === "sources")) ||
+        (S.app?.started !== true && S.explicitStep === "pair") ||
+        claudeRunning ||
+        Boolean(S.busy) ||
+        S.done));
   /** @type {HTMLButtonElement} */
   const goButton = document.querySelector("#go");
   const label = answer();
@@ -827,15 +964,52 @@ function snapshot() {
   );
 }
 
-/** The key is saved: the page it came before (the tray's voice step), else the next step. */
+/** The key is saved: continue unfinished first run at its saved destination (Backup advances to Pair),
+ * otherwise return to the interrupted visit or close. Never marks recovery explicit. */
 function leaveKey() {
-  const opened = sessionStorage.getItem("afterKey");
+  const wasRecovering = S.recoveringKey === true;
+  S.recoveringKey = false;
+  S.sawPendingKey = false;
+  const opened = S.recoveryReturn || sessionStorage.getItem("afterKey") || "";
+  S.recoveryReturn = "";
   sessionStorage.removeItem("afterKey");
-  if (opened === "voice") {
-    handlers.openExplicitStep(opened);
-  } else {
-    go(1);
+  if (hasUnfinishedFirstRun()) {
+    const dest =
+      S.setupCursor === "backup" || (!wasRecovering && S.current === "backup")
+        ? "pair"
+        : S.setupCursor;
+    S.explicitStep = "";
+    sessionStorage.removeItem("explicitStep");
+    S.current = dest;
+    sessionStorage.setItem("step", dest);
+    void saveCursor(dest);
+    if (dest === "pair") {
+      enterPair(S.app);
+    } else if (dest === "far") {
+      startFarTimer();
+    }
+    reportStep(dest);
+    draw();
+    if (dest === "pair") {
+      actions.maybeAutoShowCode();
+    }
+    return;
   }
+  if (opened !== "") {
+    S.done = false;
+    S.current = opened;
+    S.explicitStep = opened;
+    sessionStorage.setItem("step", opened);
+    sessionStorage.setItem("explicitStep", opened);
+    reportStep(opened);
+    draw();
+    return;
+  }
+  if (wasRecovering || S.explicitStep === "backup") {
+    finish();
+    return;
+  }
+  go(1);
 }
 
 const actions = createSetupActions({
@@ -851,6 +1025,7 @@ const actions = createSetupActions({
   readAgents,
   readApp,
   readState,
+  saveCursor,
 });
 
 const { writeSetting } = actions;
@@ -1023,7 +1198,10 @@ const handlers = createSetupHandlers({
   readAgents,
   readApp,
   readState,
+  retryFar,
+  saveCursor,
   setSignIn,
+  skipApps,
   startVoice,
 });
 
@@ -1082,9 +1260,16 @@ function finish() {
   if (returnToMoveList() || returnToVoice()) {
     return;
   }
+  clearFarTimer();
   abortStreamsOutside("done");
   actions.hideCode();
+  const isFirstRunFinish =
+    S.explicitStep === "" &&
+    S.recoveringKey !== true &&
+    S.app?.started === true;
   S.done = true;
+  S.recoveringKey = false;
+  S.recoveryReturn = "";
   S.explicitStep = "";
   sessionStorage.removeItem("step");
   sessionStorage.removeItem("explicitStep");
@@ -1093,6 +1278,9 @@ function finish() {
   S.youReviewNotice = "";
   // A reload keeps the closing screen, also when he chose to pair later.
   sessionStorage.setItem("done", "1");
+  if (isFirstRunFinish) {
+    void saveCursor("done");
+  }
   reportStep("done");
   draw();
 }
@@ -1109,15 +1297,26 @@ function closePage() {
 }
 
 // MARK: - Reading again, and starting
-/** The AI step opened from outside setup (the tray, his phone): once Life is set up, that is AI accounts, as on the Mac.
- * Setup's own AI step keeps its place, a reload of it too. */
+/** The AI step opened from outside setup (the tray, his phone): once Life has a configured Memory AI, that is AI accounts,
+ * as on the Mac. Deferred Memory AI stays on provider setup. Setup's own AI step keeps its place, a reload of it too. */
 async function openAccountsForAi() {
   if (sessionStorage.getItem("openedStep") !== "ai") {
     return;
   }
-  await readApp();
+  await Promise.all([
+    readApp(),
+    readJson("/settings").then((settings) => {
+      if (settings) {
+        S.settings = settings;
+      }
+    }),
+  ]);
   sessionStorage.removeItem("openedStep");
-  if (S.app?.started === true) {
+  const hasMemoryAi =
+    S.settings?.aiDeferred !== true &&
+    typeof S.settings?.engine === "string" &&
+    S.settings.engine !== "";
+  if (S.app?.started === true && hasMemoryAi) {
     S.current = "agents";
     S.explicitStep = "agents";
     sessionStorage.setItem("step", "agents");
@@ -1172,6 +1371,9 @@ function initSpeechChoice() {
 
 /** The window opened: what this PC is, drawn at once, then the helper's answers, and a read every 3 seconds after. */
 async function start() {
+  const hadExplicitLaunch =
+    (sessionStorage.getItem("openedStep") ?? "") !== "" ||
+    S.explicitStep !== "";
   const { accounts, pairing } = await startFastStep();
   const [computer, drawnMark] = await Promise.all([
     command(
@@ -1201,15 +1403,22 @@ async function start() {
   draw();
   reportStep(stepNow());
   if (!pairing && !accounts) {
-    await Promise.all([
+    const [, , , cursor] = await Promise.all([
       readState(),
       actions.readVoiceKey(),
       actions.readBackupCheck(),
+      readSetupCursor(),
     ]);
+    S.setupCursor = cursor;
   } else {
     void actions
       .readVoiceKey()
       .then(draw)
+      .catch(() => undefined);
+    void readSetupCursor()
+      .then((cursor) => {
+        S.setupCursor = cursor;
+      })
       .catch(() => undefined);
   }
   initSpeechChoice();
@@ -1219,14 +1428,69 @@ async function start() {
     S.current = "computer";
     sessionStorage.removeItem("explicitStep");
     sessionStorage.setItem("step", S.current);
-  } else if (S.explicitStep === "voice" && S.app?.backupKeyUnsaved === true) {
-    // The key he hasn't saved comes first, also after a reload, then the page he opened.
-    sessionStorage.setItem("afterKey", "voice");
-    handlers.openExplicitStep("backup");
+  }
+  // Parked computer always opens on the resting Move screen.
+  if (S.app?.moveParked === true) {
+    S.done = false;
+    S.recoveringKey = false;
+    S.explicitStep = "move";
+    S.current = "move";
+  } else if (S.app?.started === true && S.app?.backupKeyUnsaved === true) {
+    // Recovery temporarily interrupts routing without marking recovery explicit.
+    if (S.explicitStep !== "" && S.explicitStep !== "backup") {
+      S.recoveryReturn = S.explicitStep;
+    }
+    if (!hadExplicitLaunch) {
+      S.explicitStep = "";
+      sessionStorage.removeItem("explicitStep");
+    }
+    S.done = false;
+    S.recoveringKey = true;
+    S.sawPendingKey = true;
     await actions.readUnsavedKey();
+  } else if (!pairing && !accounts && !hadExplicitLaunch) {
+    // Automatic resume reads the durable machine-local cursor before stale sessionStorage.
+    S.explicitStep = "";
+    sessionStorage.removeItem("explicitStep");
+    if (isFinished(S.app)) {
+      S.done = true;
+    } else if (S.app?.started === true) {
+      if (S.setupCursor === "done") {
+        S.done = true;
+      } else if (S.setupCursor === null) {
+        // No cursor on a previously started install preserves prior behavior without replaying Apps.
+        S.done = false;
+        S.current = "pair";
+      } else if (
+        S.setupCursor === "sources" &&
+        S.settings?.aiDeferred !== true &&
+        !isMemoryAiReady()
+      ) {
+        // Unfinished provider sign-in right after init: return to AI to resume or defer without repeating init.
+        S.done = false;
+        S.current = "ai";
+      } else {
+        S.done = false;
+        S.current = S.setupCursor;
+      }
+      if (!S.done) {
+        sessionStorage.removeItem("done");
+        sessionStorage.setItem("step", S.current);
+      }
+    }
+  } else if (
+    !pairing &&
+    !accounts &&
+    (sessionStorage.getItem("explicitStep") ?? "") === "" &&
+    isFinished(S.app)
+  ) {
+    S.done = true;
   }
   if (stepNow() === "backup") {
     await actions.readFolders();
+  }
+  if (stepNow() === "far") {
+    startFarTimer();
   }
   if (!pairing && stepNow() === "pair") {
     enterPair(S.app);
@@ -1244,19 +1508,6 @@ async function start() {
     if (S.app?.started === true && !accounts) {
       await readAgents(true);
     }
-  }
-  // Parked computer always opens on the resting Move screen; otherwise a finished install opens on the closing screen.
-  if (S.app?.moveParked === true) {
-    S.done = false;
-    S.explicitStep = "move";
-    S.current = "move";
-  } else if (
-    !pairing &&
-    !accounts &&
-    (sessionStorage.getItem("explicitStep") ?? "") === "" &&
-    isFinished(S.app)
-  ) {
-    S.done = true;
   }
   S.started = true;
   draw();

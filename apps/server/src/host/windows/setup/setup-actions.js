@@ -19,6 +19,8 @@ import {
 import {
   aiCardStatusOf,
   createClaudeLines,
+  isBackupSet,
+  isKeyUnread,
   runFlowSteps,
 } from "./setup-steps.js";
 
@@ -155,6 +157,7 @@ export function createSetupActions(rawCtx) {
     readAgents,
     readApp,
     readState,
+    saveCursor = () => Promise.resolve(false),
   } = ctx;
 
   function leaveAddress() {
@@ -386,6 +389,21 @@ export function createSetupActions(rawCtx) {
         "Life couldn’t check your cloud folders. Check drive access and try again.";
     }
     S.folder = S.folders.find((f) => f.path === S.folder?.path) ?? null;
+    if (
+      stepNow() === "backup" &&
+      S.explicitStep === "" &&
+      S.recoveringKey !== true &&
+      S.checkedFolders === true &&
+      S.backupWhy === "" &&
+      S.folders.length === 0 &&
+      !isBackupSet(S) &&
+      !isKeyUnread(S) &&
+      (S.backupKey ?? "") === ""
+    ) {
+      // Confirmed absence of cloud folders skips Backup automatically on first run.
+      go(1);
+      return;
+    }
     draw();
   }
 
@@ -440,6 +458,7 @@ export function createSetupActions(rawCtx) {
       return;
     }
     S.saveWhy = "";
+    S.sawPendingKey = false;
     if (S.app !== null) {
       S.app.backupKeyUnsaved = false;
     }
@@ -469,6 +488,8 @@ export function createSetupActions(rawCtx) {
     if (made.code === 0) {
       S.saveWhy = "";
       S.backupKey = made.out.trim();
+      // Recheck authoritative pending status after start so a missed transition cannot clear the key early.
+      await readApp();
     } else {
       S.saveWhy = limit.aborted
         ? "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
@@ -539,6 +560,10 @@ export function createSetupActions(rawCtx) {
     let args = readArgs();
     if (args === null) {
       return "Life couldn’t read your setup choices. Choose a provider again.";
+    }
+    if (args[0] === "init") {
+      // Record the first post-init destination before dispatching fresh init; ignored until started.
+      await saveCursor("sources");
     }
     let begun = await command(args);
     if (begun.code !== 0 && args[0] === "init") {

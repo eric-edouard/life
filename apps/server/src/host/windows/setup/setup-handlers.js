@@ -15,6 +15,7 @@ import {
   invalidateYouConfirmation,
   isAnswerOff,
   keepAfterSources,
+  picked,
   sources,
   stepAt,
   stepNow,
@@ -166,7 +167,10 @@ export function createSetupHandlers(rawCtx) {
     readAgents,
     readApp,
     readState,
+    retryFar,
+    saveCursor,
     setSignIn,
+    skipApps,
     startVoice,
   } = ctx;
 
@@ -537,19 +541,28 @@ export function createSetupHandlers(rawCtx) {
   function handleStepControlTap(data) {
     if (data.review !== undefined) {
       S.done = false;
+      S.recoveringKey = false;
+      S.recoveryReturn = "";
       sessionStorage.removeItem("done");
       S.explicitStep = "";
       S.current = "computer";
       abortStreamsOutside("computer");
       sessionStorage.setItem("step", S.current);
+      if (S.app?.started !== true) {
+        void saveCursor?.(null);
+      }
       reportStep(stepNow());
       draw();
       return true;
     }
     if (data.skipSources !== undefined) {
-      S.picked = {};
-      S.rowWhy = {};
-      go(1);
+      if (skipApps) {
+        skipApps();
+      } else {
+        S.picked = {};
+        S.rowWhy = {};
+        go(1);
+      }
       return true;
     }
     if (data.skip !== undefined) {
@@ -683,12 +696,17 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.checkFar !== undefined) {
-      S.checkingFar = true;
-      draw();
-      void readState().finally(() => {
-        S.checkingFar = false;
+      if (retryFar) {
+        retryFar();
+      } else {
+        S.checkingFar = true;
+        S.farTimedOut = false;
         draw();
-      });
+        void readState().finally(() => {
+          S.checkingFar = false;
+          draw();
+        });
+      }
       return;
     }
     if (data.checkPair !== undefined) {
@@ -1171,6 +1189,9 @@ export function createSetupHandlers(rawCtx) {
     far: async () => {
       if (hasEnabledSources() !== true) {
         go(1);
+        return;
+      }
+      if (picked() === null) {
         return;
       }
       await busy("Saving…", actions.readFrom);

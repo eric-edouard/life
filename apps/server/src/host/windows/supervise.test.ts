@@ -1225,8 +1225,8 @@ describe("hygiene regressions", () => {
 });
 
 describe("D2 instant Windows startup setup open and recovery", () => {
-  test("startupPageOf maps minimal local startup state to the right page or none", () => {
-    // A key still to save comes before pairing, and stops opening anything once he said he saved it.
+  test("startupPageOf maps minimal local startup state and durable cursor to automatic resume or none", () => {
+    // A key still to save comes before pairing and opens without an explicit step param.
     expect(
       startupPageOf({
         isBackupKeyUnsaved: true,
@@ -1234,12 +1234,23 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         phonePaired: false,
         started: true,
       })
-    ).toEqual({ open: true, step: "backup" });
+    ).toEqual({ open: true, step: undefined });
+    // Even after pairing or cursor="done", unsaved key recovery retains precedence.
+    expect(
+      startupPageOf({
+        isBackupKeyUnsaved: true,
+        needsSpeechRecheck: false,
+        phonePaired: true,
+        setupCursor: "done",
+        started: true,
+      })
+    ).toEqual({ open: true, step: undefined });
     expect(
       startupPageOf({
         isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: false,
+        setupCursor: "sources",
         started: false,
       })
     ).toEqual({ open: true, step: undefined });
@@ -1248,9 +1259,29 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: false,
+        setupCursor: null,
         started: true,
       })
-    ).toEqual({ open: true, step: "pair" });
+    ).toEqual({ open: true, step: undefined });
+    expect(
+      startupPageOf({
+        isBackupKeyUnsaved: false,
+        needsSpeechRecheck: false,
+        phonePaired: false,
+        setupCursor: "sources",
+        started: true,
+      })
+    ).toEqual({ open: true, step: undefined });
+    // "done" (e.g. Pair later) does not reopen setup automatically.
+    expect(
+      startupPageOf({
+        isBackupKeyUnsaved: false,
+        needsSpeechRecheck: false,
+        phonePaired: false,
+        setupCursor: "done",
+        started: true,
+      })
+    ).toEqual({ open: false });
     expect(
       startupPageOf({
         isBackupKeyUnsaved: false,
@@ -1264,6 +1295,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
         isBackupKeyUnsaved: false,
         needsSpeechRecheck: false,
         phonePaired: true,
+        setupCursor: "sources",
         started: true,
       })
     ).toEqual({ open: false });

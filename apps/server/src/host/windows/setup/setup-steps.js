@@ -746,9 +746,18 @@ export function createStepsUI(ctx) {
           : "";
       const defer =
         edit !== "" && ai === null && confirmingDeepSeek !== true
-          ? `<div class="priv">You can pair your phone now. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
+          ? `<div class="priv">You can connect your apps and pair your phone now. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
           : "";
-      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${memoryControls(false)}${defer}`;
+      const unfinishedProvider =
+        app?.started === true &&
+        S.settings?.aiDeferred !== true &&
+        ai === null &&
+        confirmingDeepSeek !== true &&
+        flows?.ai === undefined &&
+        aiIntegration?.()?.state !== "working"
+          ? `<div class="tile" data-ai-unfinished><div class="say">Your AI sign-in wasn’t finished. Resume signing in or set up AI later without repeating setup.</div><div class="chips chips-start">${typeof S.settings?.engine === "string" && S.settings.engine !== "" ? `<button type="button" class="chip sm" data-resume-ai="${esc(S.settings.engine)}">Resume sign-in</button>` : ""}<button type="button" class="chip sm quiet" data-skip>Set up later</button></div></div>`
+          : "";
+      return `${mark()}${edit}<h2 class="q">Which AI should Life use?</h2><p class="lead">It runs your memory, voice, Ask Life and agents. OpenRouter models keep nothing you send, unless marked.</p>${unfinishedProvider}${memoryControls(false)}${defer}`;
     },
     backup() {
       const { checkedBackup, hasBackup, saveWhy, settings } =
@@ -756,18 +765,26 @@ export function createStepsUI(ctx) {
           /** @type {unknown} */ (S)
         );
       if (S.backupKey) {
-        return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">It opens your backup if this PC is lost. Life shows it until you say you saved it.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>${whyLine(saveWhy)}`;
+        return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">Save this key outside this PC and outside your backup folder, such as in a password manager or on paper. Life shows it until you say you saved it.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>${whyLine(saveWhy)}`;
       }
       if (isKeyUnread(S)) {
         const { isKeyReadFailed } =
           /** @type {{ isKeyReadFailed: boolean }} */ (
             /** @type {unknown} */ (S)
           );
-        return `${mark()}<h2 class="q">Your recovery key</h2><p class="lead">It opens your backup if this PC is lost. Life shows it until you say you saved it.</p><div class="num" role="status"><span class="spin"></span>${isKeyReadFailed ? "Life couldn’t show your recovery key. Trying again…" : ""}</div>`;
+        return `${mark()}<h2 class="q">Your recovery key</h2><p class="lead">Save this key outside this PC and outside your backup folder. Life shows it until you say you saved it.</p><div class="num" role="status"><span class="spin"></span>${isKeyReadFailed ? "Life couldn’t show your recovery key. Trying again…" : ""}</div>`;
       }
       if (isBackupSet(S)) {
+        const backupInt = integrationWithId?.("backup");
         const isUnreachable = checkedBackup && !hasBackup;
-        return `${mark()}<h2 class="q">Life already keeps a copy</h2><p class="lead">Every night, encrypted, so your memory stays safe if this PC is lost.</p>${isUnreachable ? whyLine(`Life can’t open it right now. Check that ${settings.backup?.repository ?? "its folder"} is still there.`) : ""}`;
+        const statusLead = !checkedBackup
+          ? "Checking your backup folder."
+          : isUnreachable
+            ? "Backup is configured, but Life can’t verify it right now."
+            : backupInt?.state === "working" && backupInt?.holds
+              ? `Encrypted backup is verified (${backupInt.holds}). Copies run while this PC is awake.`
+              : "Encrypted backup is verified and ready. Copies run while this PC is awake.";
+        return `${mark()}<h2 class="q">Life already keeps a copy</h2><p class="lead">${esc(statusLead)}</p>${isUnreachable ? whyLine(`Life can’t open it right now. Check that ${settings.backup?.repository ?? "its folder"} is still there.`) : ""}`;
       }
       if (S.folders.length === 0) {
         const folderState =
@@ -780,8 +797,8 @@ export function createStepsUI(ctx) {
           folderState.checkingFolders === true ||
           folderState.checkedFolders !== true
             ? '<div class="tile"><div class="num"><span class="spin"></span>Looking for cloud folders…</div></div>'
-            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">No cloud folder found yet.</div>'}<div class="say">Sign in to either service on this PC. Life checks again automatically.</div>${cloudServices}<div class="chips chips-start"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div><div class="priv">You’ll save a recovery key before the first backup. Only a locked copy goes there.</div>`;
-        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Life makes an encrypted backup every night once you choose a folder.</p>${body}${whyLine(S.saveWhy)}`;
+            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">No cloud folder found yet.</div>'}<div class="say">Sign in to either service on this PC. Life checks again automatically.</div>${cloudServices}<div class="chips chips-start"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div><div class="priv">You’ll save a recovery key before the first backup. Or skip now and set up backup later in Life on your phone after pairing.</div>`;
+        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for encrypted backups. Backups run while this PC is awake, with normal sleep left on.</p>${body}${whyLine(S.saveWhy)}`;
       }
       const folders = /** @type {{ name: string, path: string }[]} */ (
         /** @type {unknown} */ (S.folders)
@@ -798,7 +815,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts" role="radiogroup" aria-label="Backup folder"${savingLook(S)}>${cards}</div>${savingLook(S) !== "" ? '<div class="kv"><div class="num"><span class="spin"></span>Creating encrypted backup…</div><button type="button" class="chip sm" data-stop-backup>Stop waiting</button></div>' : ""}<div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for encrypted backups. Backups run while this PC is awake, with normal sleep left on.</p><div class="opts" role="radiogroup" aria-label="Backup folder"${savingLook(S)}>${cards}</div>${savingLook(S) !== "" ? '<div class="kv"><div class="num"><span class="spin"></span>Creating encrypted backup…</div><button type="button" class="chip sm" data-stop-backup>Stop waiting</button></div>' : ""}<div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="priv">Only a locked copy goes there. Its key stays with you. Or skip now and set up backup later in Life on your phone after pairing.</div>${whyLine(S.saveWhy)}`;
     },
     computer() {
       const pc = S.computer;
@@ -860,16 +877,24 @@ export function createStepsUI(ctx) {
       const isCounted = far !== undefined && far.choices.length > 0;
       if (isCounted) {
         S.farSince = undefined;
+        S.farTimedOut = false;
       }
       if (!isCounted) {
         S.farSince ??= pageNow();
         const isCheckingFar =
           /** @type {{ checkingFar?: boolean }} */ (S).checkingFar === true;
-        const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual.</div>`;
-        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${elapsedClock(S.farSince)}</div>${slow}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button><button type="button" class="chip quiet" data-check-far${isCheckingFar ? " disabled" : ""}>${isCheckingFar ? "Checking…" : "Check again"}</button></div>`;
+        const timedOut =
+          S.farTimedOut === true || pageNow() - S.farSince >= 5000;
+        const status = timedOut
+          ? '<div class="say">Life couldn’t finish counting your history right now.</div>'
+          : `<div class="num"><span class="spin"></span>Reading what your sources hold…${elapsedClock(S.farSince)}</div>`;
+        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${status}<div class="say">Or skip now so Life starts from today. You can add older history later.</div><div class="chips chips-start"><button type="button" class="chip" data-skip>Skip to start from today</button><button type="button" class="chip quiet" data-check-far${isCheckingFar ? " disabled" : ""}>${isCheckingFar ? "Checking…" : "Retry"}</button></div>`;
       }
       const held = S.ints.filter(
-        (x) => x.group === "sources" && x.state !== "off" && x.holds
+        (x) =>
+          (x.group === "sources" || x.group === "messaging") &&
+          (x.state === "working" || x.state === "connecting") &&
+          x.holds
       );
       const holding = held.length
         ? `<div class="tile">${held
@@ -883,25 +908,33 @@ export function createStepsUI(ctx) {
             })
             .join("")}</div>`
         : "";
+      const isPaid =
+        S.settings?.engine === "openrouter" ||
+        S.settings?.engine === "both" ||
+        far.choices.some((c) => c.usd !== undefined);
       const cards = far.choices
-        .map((choice) =>
-          optionCard({
+        .map((choice) => {
+          const hasUsd =
+            typeof choice.usd === "number" && Number.isFinite(choice.usd);
+          const missingEstimate = isPaid && !hasUsd;
+          return optionCard({
             chosen: String(picked()?.from === choice.from),
-            data: `data-far="${esc(choice.from)}"`,
-            fig:
-              choice.usd === undefined
-                ? "On your plan"
-                : `about $${Math.round(choice.usd)}`,
+            data: `data-far="${esc(choice.from)}"${missingEstimate ? " disabled" : ""}`,
+            fig: missingEstimate
+              ? "Estimate unavailable"
+              : hasUsd
+                ? `about $${Math.round(choice.usd)}`
+                : "On your plan",
             pick: Boolean(choice.pick),
             text:
               choice.hours < 8
-                ? "ready tonight"
+                ? "under 8 hours"
                 : `about ${Math.round(choice.hours)} hours`,
             title: choice.label,
-          })
-        )
+          });
+        })
         .join("");
-      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts" role="radiogroup" aria-label="How far back should Life read?"${savingLook(S)}>${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first.</p>${holding}<div class="opts" role="radiogroup" aria-label="How far back should Life read?"${savingLook(S)}>${cards}</div><div class="priv">History reading runs while this PC is awake. Normal sleep stays on.</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
     },
     langs() {
       const pills = LANGS.map(
@@ -1194,9 +1227,15 @@ export function createStepsUI(ctx) {
         readiness === null ||
         readiness.memory.kind !== "ready" ||
         readiness.agents.kind !== "ready";
+      const backupSummary =
+        state.app?.backupKeyUnsaved === true
+          ? "Recovery key needs saving."
+          : state.hasBackup === true
+            ? "Encrypted backup is verified."
+            : "No backup yet.";
       const deferredActions = isPaired
         ? ""
-        : `<div class="tile done-actions"><div class="move-row"><span data-glyph="agents"></span><div><b>AI account</b><small>${aiNeedsSetup ? "Memory and Ask Life need an account." : "Connected and ready."}</small></div><button type="button" class="chip sm" data-accounts>${aiNeedsSetup ? "Set up" : "Manage"}</button></div><div class="move-row"><span data-glyph="memory"></span><div><b>Connect apps</b><small>${readHasEnabledSources() ? "Sources connected." : "Choose what Life can read."}</small></div><button type="button" class="chip sm" data-open-step="sources">Choose</button></div><div class="move-row"><span data-glyph="drive"></span><div><b>Backup</b><small>${state.hasBackup === true ? "Encrypted nightly backup is on." : "No backup yet."}</small></div><button type="button" class="chip sm" data-open-step="backup">${state.hasBackup === true ? "Manage" : "Set up"}</button></div><div class="move-row"><span data-glyph="iphone"></span><div><b>Phone</b><small>Pair when you’re ready.</small></div><button type="button" class="chip sm" data-open-step="pair">Pair</button></div></div>`;
+        : `<div class="tile done-actions"><div class="move-row"><span data-glyph="agents"></span><div><b>AI account</b><small>${aiNeedsSetup ? "Memory and Ask Life need an account." : "Connected and ready."}</small></div><button type="button" class="chip sm" data-accounts>${aiNeedsSetup ? "Set up" : "Manage"}</button></div><div class="move-row"><span data-glyph="memory"></span><div><b>Connect apps</b><small>${readHasEnabledSources() ? "Sources connected." : "Choose what Life can read."}</small></div><button type="button" class="chip sm" data-open-step="sources">Choose</button></div><div class="move-row"><span data-glyph="drive"></span><div><b>Backup</b><small>${backupSummary}</small></div><button type="button" class="chip sm" data-open-step="backup">${state.hasBackup === true && state.app?.backupKeyUnsaved !== true ? "Manage" : "Set up"}</button></div><div class="move-row"><span data-glyph="iphone"></span><div><b>Phone</b><small>Pair when you’re ready.</small></div><button type="button" class="chip sm" data-open-step="pair">Pair</button></div></div>`;
       const nextTile =
         nextAction !== null
           ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="chip sm" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
@@ -1287,12 +1326,7 @@ export function createStepsUI(ctx) {
           return x.id === "google" ? `${rowHtml}${googleControls}` : rowHtml;
         })
         .join("");
-      const hasTicked = sourceRows.some(
-        (x) => pickedSources[x.id] === true && x.state === "off"
-      );
-      const skip = hasTicked
-        ? `<div class="chips"><button type="button" class="chip" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Skip for now</button></div>`
-        : "";
+      const skip = `<div class="chips"><button type="button" class="chip quiet" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Set up later</button></div>`;
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
     },
     identity() {

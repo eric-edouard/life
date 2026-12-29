@@ -26,6 +26,7 @@ import { ENGINE_CHOICES } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {
@@ -57,6 +58,11 @@ import {
 } from "../status/overview/overview-page";
 import type { OverviewPageHost } from "../status/overview/overview-page";
 import pageClockJs from "./page-clock.js" with { type: "file" };
+import {
+  isSetupCursor,
+  readSetupCursor,
+  writeSetupCursor,
+} from "./setup-cursor";
 import type { NetworkSignInHost } from "./setup-network-sign-in";
 import {
   NETWORK_SIGN_IN_HOST,
@@ -724,7 +730,8 @@ export function serveSetup(
   isAdmitted: () => boolean = () => true,
   overviewHost?: OverviewPageHost,
   signInHost: NetworkSignInHost = NETWORK_SIGN_IN_HOST,
-  aroundMove?: <T>(task: () => Promise<T>) => Promise<T>
+  aroundMove?: <T>(task: () => Promise<T>) => Promise<T>,
+  cursorDir: string = MACHINE_DIR
 ): SetupServer {
   let startupRegistration: StartupRegistration = "checking";
   const key = keyRefusal();
@@ -772,6 +779,7 @@ export function serveSetup(
       [
         "/run",
         "/event",
+        "/setup-cursor",
         "/ui-failure",
         "/network/sign-in",
         "/overview/press",
@@ -811,6 +819,24 @@ export function serveSetup(
       });
     })
     .get("/settings", () => Response.json(settings()))
+    .get("/setup-cursor", () =>
+      Response.json({ step: readSetupCursor(cursorDir) })
+    )
+    .post("/setup-cursor", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
+        return text("not our page", 403);
+      }
+      const asked: unknown = await c.req.json().catch(() => null);
+      if (!isObject(asked) || !("step" in asked)) {
+        return text("not a setup cursor", 400);
+      }
+      const { step } = asked;
+      if (step !== null && !isSetupCursor(step)) {
+        return text("not a setup cursor", 400);
+      }
+      writeSetupCursor(step, cursorDir);
+      return new Response(undefined, { status: 204 });
+    })
     .get("/integrations", async () => Response.json(await integrationsNow()))
     .get("/qr", (c) => {
       const code = c.req.query("text") ?? "";

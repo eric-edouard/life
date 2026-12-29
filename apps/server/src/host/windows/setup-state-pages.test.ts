@@ -9,12 +9,18 @@ import {
   aiCommand,
   aiIntegration,
   enterPair,
+  hasEnabledSources,
+  isHistoryEligible,
   LANGS,
   live,
+  nextStep,
   notePhoneOnPairStep,
   phoneOriginProblem,
+  picked,
+  progressDotKeyOf,
   progressSteps,
   S,
+  skipAppsDestination,
   stepNow,
   needsIdentity,
 } from "./setup/setup-state.js";
@@ -88,13 +94,26 @@ describe("windows-setup-progress", () => {
     expect(html).not.toContain("Downloading");
   });
 
-  test("windows-setup-far-blank: How far back, still reading, says so with a clock, a late note and Skip", () => {
-    S.ints = [{ id: "ai", state: "working" }];
-    const html = ui({}).far();
-    expect(html).toContain("Reading what your sources hold…");
-    expect(html).toContain("data-since=");
-    expect(html).toContain("data-show-after=");
-    expect(html).toContain("data-skip");
+  test("windows-setup-far-blank: How far back, still reading, stops loading after 5 seconds and offers Retry or Skip", () => {
+    S.ints = [
+      { id: "ai", state: "working" },
+      { group: "sources", id: "google", state: "working" },
+    ];
+    S.farSince = undefined;
+    S.farTimedOut = false;
+    const loading = ui({}).far();
+    expect(loading).toContain("Reading what your sources hold…");
+    expect(loading).toContain("data-since=");
+    expect(loading).toContain("data-skip");
+    expect(loading).toContain("data-check-far");
+
+    // After the 5-second bound, spinner stops and Retry + Skip remain available.
+    S.farTimedOut = true;
+    const timedOut = ui({}).far();
+    expect(timedOut).not.toContain('class="spin"');
+    expect(timedOut).toContain("Retry");
+    expect(timedOut).toContain("data-skip");
+    S.farTimedOut = false;
   });
 
   test("a PC Life couldn't read says so instead of reading forever", () => {
@@ -483,33 +502,34 @@ test("a name on its way sits beside the address that works, and only that one ca
   expect(first).not.toContain("data-copy-text");
 });
 
-test("D7 Windows progressSteps tracks deferred sources -> messaging -> far flow and hides dots on standalone outside pages", () => {
+test("D7 Windows progressSteps groups sources and messaging under one dot and hides dots on standalone outside pages", () => {
   S.app = { phonePaired: true, started: true };
   S.ints = [{ id: "ai", state: "working" }];
   S.current = "sources";
   S.explicitStep = "sources";
-  // With zero enabled sources, far is omitted from progress dots.
-  expect(progressSteps()).toEqual(["sources", "messaging"]);
-  // Once a source is enabled and no range is saved, progress dots track sources -> messaging -> far.
+  // With zero enabled sources, far is omitted; sources and messaging share one progress dot.
+  expect(progressSteps()).toEqual(["sources"]);
+  // Once a source is connected and no range is saved, progress dots track Apps (grouped) -> History.
   S.ints = [
     { id: "ai", state: "working" },
     { group: "sources", id: "google", state: "working" },
   ];
-  expect(progressSteps()).toEqual(["sources", "messaging", "far"]);
+  expect(progressSteps()).toEqual(["sources", "far"]);
   S.current = "far";
   S.explicitStep = "far";
-  expect(progressSteps()).toEqual(["sources", "messaging", "far"]);
-  // Messaging has the flow's dots and a Back only when Sources led to it.
+  S.isAfterSources = true;
+  expect(progressSteps()).toEqual(["sources", "far"]);
+  // Messaging has the flow's grouped dots and a Back only when Sources led to it.
   S.current = "messaging";
   S.explicitStep = "messaging";
   S.isAfterSources = true;
-  expect([progressSteps().length, isAlone()]).toEqual([3, false]);
+  expect([progressSteps(), isAlone()]).toEqual([["sources", "far"], false]);
   S.isAfterSources = false;
   expect([progressSteps(), isAlone()]).toEqual([[], true]);
   for (const standalone of ["backup", "langs", "address", "agents"]) {
     S.current = standalone;
     S.explicitStep = standalone;
-    expect(progressSteps()).toEqual([]);
+    expect([progressSteps(), isAlone()]).toEqual([[], true]);
   }
   S.explicitStep = "";
 });
@@ -883,5 +903,225 @@ describe("Windows onboarding V2 surfaces", () => {
     expect(pairHtml).toContain("Need the phone app?");
     expect(pairHtml).not.toContain("Need the iPhone app?");
     expect(pairHtml).not.toContain("Open Life on your iPhone");
+  });
+});
+
+describe("Windows onboarding handoff (revision 3)", () => {
+  const renderSteps = () =>
+    createStepsUI({
+      S,
+      aiIntegration,
+      aiPicks: () => [
+        { id: "claude", line: "Claude line", name: "Claude" },
+        { id: "openrouter", line: "OR line", name: "OpenRouter" },
+      ],
+      hasEnabledSources,
+      integrationWithId: (id: string) =>
+        (S.ints as { id: string }[]).find((x) => x.id === id),
+      phoneOriginProblem,
+      picked,
+      provider: () => "OneDrive",
+      sources: () =>
+        (S.ints as { group?: string; id: string }[]).filter(
+          (x) => x.group === "sources"
+        ),
+    });
+
+  test("history eligibility requires ready Memory AI, readable connected input (including messaging, never checked boxes), and no picked range", () => {
+    S.app = { phonePaired: false, started: true };
+    S.settings = { aiDeferred: false };
+    S.ints = [
+      { id: "ai", state: "working" },
+      { group: "sources", id: "google", state: "off" },
+    ];
+    // Checked box alone is never a connection.
+    S.picked = { google: true };
+    expect(hasEnabledSources()).toBe(false);
+    expect(isHistoryEligible()).toBe(false);
+
+    // Broken or waiting_on_user source is not readable connected input.
+    S.ints = [
+      { id: "ai", state: "working" },
+      { group: "sources", id: "google", state: "broken" },
+      { group: "messaging", id: "network:telegram", state: "waiting_on_user" },
+    ];
+    expect(hasEnabledSources()).toBe(false);
+    expect(isHistoryEligible()).toBe(false);
+
+    // Chat-only connected messaging counts as readable input.
+    S.ints = [
+      { id: "ai", state: "working" },
+      {
+        group: "messaging",
+        holds: "42 chats",
+        id: "network:telegram",
+        name: "Telegram",
+        state: "working",
+      },
+    ];
+    expect(hasEnabledSources()).toBe(true);
+    expect(isHistoryEligible()).toBe(true);
+
+    // Deferred AI blocks History entry even with connected input.
+    S.settings = { aiDeferred: true };
+    expect(isHistoryEligible()).toBe(false);
+
+    // Explicit AI re-enablement with usable input returns to History.
+    S.settings = { aiDeferred: false };
+    S.explicitStep = "ai";
+    S.current = "ai";
+    expect(nextStep()).toBe("far");
+  });
+
+  test("paid history choices require explicit selection and a valid current USD estimate, and never promise ready tonight", () => {
+    S.app = { started: true };
+    S.settings = { engine: "openrouter" };
+    S.far = null;
+    S.ints = [
+      {
+        howFarBack: {
+          choices: [
+            { from: "2026-09-29", hours: 3, label: "3 months", pick: true, usd: 4.2 },
+            { from: "2025-12-29", hours: 10, label: "1 year" },
+          ],
+        },
+        id: "ai",
+        name: "OpenRouter",
+        state: "working",
+      },
+      {
+        group: "messaging",
+        holds: "12 chats",
+        id: "network:whatsapp",
+        name: "WhatsApp",
+        state: "working",
+      },
+    ];
+    // No auto-selection on paid engine.
+    expect(picked()).toBeNull();
+    // Selecting a choice missing its USD estimate is refused.
+    S.far = "2025-12-29";
+    expect(picked()).toBeNull();
+    // Selecting a choice with a valid current USD estimate succeeds.
+    S.far = "2026-09-29";
+    expect(picked()?.from).toBe("2026-09-29");
+
+    const html = renderSteps().far();
+    expect(html).toContain("WhatsApp");
+    expect(html).toContain("12 chats");
+    expect(html).toContain("Estimate unavailable");
+    expect(html).toContain("while this PC is awake");
+    expect(html).toContain("Normal sleep stays on");
+    expect(html).not.toContain("ready tonight");
+  });
+
+  test("sources always offers Set up later, backup explains manual custody + sleep note + phone Settings skip, and unfinished provider sign-in does not repeat init", () => {
+    S.app = { phonePaired: false, started: true };
+    S.settings = { aiDeferred: false, engine: "claude" };
+    S.ints = [
+      { id: "ai", state: "waiting_on_user" },
+      { group: "sources", id: "google", name: "Google", state: "off" },
+    ];
+    const stepsUi = renderSteps();
+    const aiHtml = stepsUi.ai();
+    expect(aiHtml).toContain("data-ai-unfinished");
+    expect(aiHtml).toContain('data-resume-ai="claude"');
+    expect(aiHtml).toContain("data-skip");
+
+    const sourcesHtml = stepsUi.sources();
+    expect(sourcesHtml).toContain("data-skip-sources");
+    expect(sourcesHtml).toContain("Set up later");
+
+    S.folders = [{ name: "OneDrive", path: "C:\\Users\\demo\\OneDrive" }];
+    const backupHtml = stepsUi.backup();
+    expect(backupHtml).toContain("while this PC is awake");
+    expect(backupHtml).toContain("on your phone after pairing");
+    expect(backupHtml).not.toContain("The first backup runs overnight");
+
+    S.backupKey = "TEST-KEY-VALUE";
+    const keyHtml = stepsUi.backup();
+    expect(keyHtml).toContain("outside this PC and outside your backup folder");
+    expect(keyHtml).toContain("TEST-KEY-VALUE");
+    S.backupKey = null;
+
+    // Pending key beats lit backup in closing screen.
+    S.app = { backupKeyUnsaved: true, phonePaired: false, started: true };
+    S.hasBackup = true;
+    const doneHtml = stepsUi.done();
+    expect(doneHtml).toContain("Recovery key needs saving.");
+    expect(doneHtml).not.toContain("Encrypted backup is verified.");
+  });
+
+  test("pre-init records durable cursor 'sources' before dispatching init, and backup auto-skips only on confirmed empty folders in first run", async () => {
+    const events: string[] = [];
+    const fakeState = {
+      ...structuredClone(S),
+      ai: null,
+      app: { phonePaired: false, started: false },
+      confirmedDraft: { email: "", name: "Sample Person", phone: "" },
+      current: "ai",
+      explicitStep: "",
+      flows: {},
+      folders: [],
+      name: "Sample Person",
+      needsAI: false,
+      settings: {},
+      youConfirmed: true,
+    };
+    Object.assign(S, fakeState);
+    const actions = createSetupActions({
+      S,
+      codex: { codexLines: () => [] },
+      command: async (args: string[]) => {
+        events.push(`cmd:${args[0]}`);
+        if (args[0] === "init") {
+          return { code: 1, error: "disk full", out: "" };
+        }
+        if (args[0] === "backup" && args[1] === "folders") {
+          return { code: 0, out: "[]" };
+        }
+        return { code: 0, out: "" };
+      },
+      draw: () => undefined,
+      finish: () => events.push("finish"),
+      go: (by: number) => events.push(`go:${by}`),
+      isFinished: () => false,
+      json: (text: string) => {
+        try {
+          return JSON.parse(text);
+        } catch {
+          return null;
+        }
+      },
+      leaveKey: () => undefined,
+      readApp: async () => undefined,
+      readState: async () => undefined,
+      saveCursor: async (step: string | null) => {
+        events.push(`cursor:${String(step)}`);
+        return true;
+      },
+    });
+    // Pre-init cursor is written BEFORE init is dispatched, even when init fails.
+    await actions.deferAi();
+    expect(events.slice(0, 2)).toEqual(["cursor:sources", "cmd:init"]);
+
+    // First-run backup auto-skips on confirmed absence of cloud folders.
+    events.length = 0;
+    S.app = { phonePaired: false, started: true };
+    S.current = "backup";
+    S.explicitStep = "";
+    S.recoveringKey = false;
+    S.backupKey = null;
+    await actions.readFolders();
+    expect(events).toEqual(["cmd:backup", "go:1"]);
+
+    // Standalone Settings backup keeps empty state instead of auto-skipping.
+    events.length = 0;
+    S.explicitStep = "backup";
+    await actions.readFolders();
+    expect(events).toEqual(["cmd:backup"]);
+
+    expect(progressDotKeyOf("messaging")).toBe("sources");
+    expect(skipAppsDestination()).toBeNull();
   });
 });
