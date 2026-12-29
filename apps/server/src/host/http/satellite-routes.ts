@@ -46,6 +46,11 @@ import type { Admitted } from "./auth";
 // status heartbeats (computer name, collector switches, paused/sleep state, missing permission names) from the owner's
 // own paired secondary computer; never raw screenshots or raw images. Heartbeat stops on Disconnect/Unpair.
 
+/** The version helper Macs install: the public feed's own. A promoted build only the owner's Mac takes is in no public
+ * feed, so it carries the public Mac version of the day it was built (`scripts/packaging/helper.ts`). */
+const helperVersion = () =>
+  process.env.LIFE_PUBLIC_MAC_VERSION ?? process.env.LIFE_VERSION;
+
 const MAX_SCREEN_ITEMS = 50;
 const MAX_SCREEN_AGE_MS = 30 * DAY;
 const MAX_SCREEN_FUTURE_MS = 5 * MIN;
@@ -294,12 +299,12 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     }
     const clientId = c.get("auth").clientId;
     writeSatelliteHeartbeat(clientId, parsed.data, nowOf(), statusFile);
-    // The helper updates itself to this version, and only while this host's own update checks are on.
+    // The helper updates itself to this version, from its public feed, and only while this host's own update checks are on.
     return c.json(
       {
         ok: true,
         updates: (deps.updatesAllowed ?? isUpdateChecksAllowed)(),
-        version: process.env.LIFE_VERSION,
+        version: helperVersion(),
       },
       200,
       HEADERS

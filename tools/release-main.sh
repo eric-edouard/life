@@ -14,6 +14,7 @@
 # hold is the kill switch: nothing releases until resume; with a target, that one alone. A failed rollback stops its own
 # lane until `resume <target> recovery`. A failure starts one repair builder per target per 6 h (repair, below). Each
 # computer tick also runs the iPhone crash watch (crash_watch).
+# Each computer tick first offers the Mac production's newest promoted version through Life's own updater (mac_feed).
 # A third lane, `tick tests`, releases nothing: it keeps main's Linux tests running and repaired (watch_tests).
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
@@ -291,7 +292,7 @@ Ask the owner only for a decision that is his, by mail, with the options." |
 }
 [[ $LANE == tests ]] && { watch_tests; exit 0 }
 
-target_name() { case $1 in check) print "release checks" ;; ff) print "release checkout" ;; mac) print "Mac app" ;; phone) print "iPhone download" ;; relay) print "push relay" ;; web) print "web relay" ;; esac; }
+target_name() { case $1 in check) print "release checks" ;; ff) print "release checkout" ;; mac) print "Mac app" ;; feed) print "Mac update feed" ;; phone) print "iPhone download" ;; relay) print "push relay" ;; web) print "web relay" ;; esac; }
 # One repair builder per target per 6 h: it finds why the release failed and fixes main through a reviewed PR, so the
 # next head releases by itself; a decision that is the owner's goes to him instead.
 repair() { # target, reason, details, outcome
@@ -311,6 +312,22 @@ what the product does), by mail, with the options; otherwise finish it yourself.
     child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release at ${HEAD:0:9}" coordinate) &&
     say "$t repair builder started: $started" || { rm -f ${ST:?}/${t:?}.repair-at; say "$t repair builder could not start"; }
 }
+# Each promoted version reaches his Mac as an update he taps (his ruling of 29 Dec 2026): scripts/release/mac-feed.ts
+# takes one step per tick, and does nothing until the feed is set up. The old swap's own hold never stops it.
+mac_feed() {
+  local out rc=0 HEAD
+  [[ -s $ST/hold || -s "$PARKED" ]] && return 0
+  cd $REPO && timeout -k 5 60 git fetch -q origin 2>/dev/null || return 0
+  HEAD=$(git rev-parse origin/production) || return 0
+  # Shorter than the phone lane waits for this lock.
+  out=$(child feed timeout -k 30 8m bun scripts/release/mac-feed.ts $HEAD 2>&1 | mask) || rc=$?
+  [[ $out == *"OFFERED "* ]] && say "mac offered ${out##*OFFERED }"
+  # 3: that version failed three times (it tries again every 6 hours). Anything else goes again by itself.
+  (( rc == 3 )) || return 0
+  say "mac update feed FAILED at ${HEAD:0:9}: $(excerpt $out)"
+  repair feed "the promoted version could not be offered to the Mac" "$(excerpt $out)" failed
+}
+[[ $LANE == computer ]] && mac_feed
 wait_for() { print -r -- "$(date '+%F %T') $*${HELD:+; ${(j:; :)HELD}}" >$WAITING; exit 0 }
 stop=$(lane_stop $LANE) && wait_for "$stop"
 cd $REPO && git fetch -q origin || wait_for "fetch failed"
