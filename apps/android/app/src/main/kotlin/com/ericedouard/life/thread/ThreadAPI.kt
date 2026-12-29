@@ -233,7 +233,8 @@ data class WireEntry(
             /** The header this phone draws from his tap on, until Life's record says how it stands. */
             fun of(screen: AskedFrom?, card: (String) -> RequestThreadItem?): About? {
                 val (ref, title) = (screen?.open ?: return null) to (screen.title ?: return null)
-                val draft = card(ref)?.draft
+                val item = card(ref)
+                val draft = item?.draft
                 val (kind, line) = when {
                     ref.startsWith("matter_") -> "matter" to "Matter"
                     ref.startsWith("person:") -> "person" to "Person"
@@ -241,7 +242,7 @@ data class WireEntry(
                     draft.isMail -> "mail" to "Draft mail"
                     else -> "message" to "Draft message"
                 }
-                return About(kind, line, ref, title)
+                return About(kind, item?.replyLine ?: line, ref, title)
             }
         }
     }

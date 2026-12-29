@@ -75,6 +75,16 @@ data class RequestThreadItem(
         }
     }
 
+    /** How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); null while it is open. */
+    val replyLine: String? get() = when {
+        closed == null -> null
+        closed.sent != null -> "Sent"
+        closed.withdrawn != null || state == State.OUTDATED -> "No longer needed"
+        closed.answer == null || asked?.doneSeen?.state == DoneSeen.State.SEEN -> "Done"
+        closed.options.any { it.discards && it.id in closed.answer.options } -> "Discarded"
+        else -> "Answered"
+    }
+
     val title: String? get() = card?.title ?: closed?.title
     val question: String? get() = card?.question ?: closed?.question
     val context: String? get() = card?.context ?: closed?.context

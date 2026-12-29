@@ -1,15 +1,27 @@
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
+import {
+  isDiscardedOf,
+  isHiddenByDeletion,
+} from "../../memory/owner-requests/submitted-request-state";
 import type { HiddenVisibilityNow } from "../../memory/reads/hidden-visibility";
 import { isMailChannel } from "../../sources/shared/format-message";
 import { hisOwnWordsOf, MainSessionScreen } from "../../wire/main-session-wire";
 import { MatterId } from "../../wire/matter-id";
 import { sentAtOf } from "./life-thread-items";
 
+/** What a reply header can name, as his phones decode it. */
+export const REPLY_ABOUT_KINDS = [
+  "mail",
+  "matter",
+  "message",
+  "person",
+  "request",
+] as const;
+
 /** What his words were about, over them in his bubble (glossary, "reply header"): what it is, its state in a line, and what opens it. */
 export interface ReplyAbout {
-  kind: "mail" | "matter" | "message" | "person" | "request";
+  kind: (typeof REPLY_ABOUT_KINDS)[number];
   line: string;
   ref: string;
   title: string;
@@ -61,6 +73,7 @@ const kindOf = (
   return isMailChannel(d.draft.channel ?? "mail") ? "mail" : "message";
 };
 
+/** How it stands, in the words his phones draw from his tap on (`RequestThreadItem.replyLine`, on each). */
 const lineOf = (
   kind: ReplyAbout["kind"],
   d: SubmittedRequestForOwner | undefined
@@ -71,7 +84,13 @@ const lineOf = (
   if (d?.state === "withdrawn" || d?.state === "lapsed") {
     return "No longer needed";
   }
-  return d && !d.draft && d.answer ? "Answered" : LINES[kind];
+  if (d?.state === "seen") {
+    return "Done";
+  }
+  if (d?.answer) {
+    return isDiscardedOf(d) ? "Discarded" : "Answered";
+  }
+  return LINES[kind];
 };
 
 const isHidden = (

@@ -129,6 +129,17 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         asked = isOpen ? nil : try? c.decodeIfPresent(RequestForOwner.self, forKey: .requestForOwner)
     }
 
+    /// How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); nil
+    /// while it is open.
+    public var replyLine: String? {
+        guard let closed else { return nil }
+        if closed.sent != nil { return "Sent" }
+        if closed.withdrawn != nil || state == .outdated { return "No longer needed" }
+        guard let answer = closed.answer, asked?.doneSeen?.state != .seen else { return "Done" }
+        let isDiscarded = closed.options?.contains { $0.discards == true && answer.options.contains($0.id) } == true
+        return isDiscarded ? "Discarded" : "Answered"
+    }
+
     /// The words of the ask: the card's title, open or closed.
     public var title: String { requestForOwner?.title ?? closed?.title ?? "" }
     public var question: String { requestForOwner?.question ?? closed?.question ?? "" }
@@ -335,8 +346,9 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let ref: String
         public let title: String
 
-        public init(_ kind: Kind, ref: String, title: String) {
-            (self.kind, self.line, self.ref, self.title) = (kind, kind.line, ref, title)
+        /// `line`: how it stands (`RequestThreadItem.replyLine`), when something came of it.
+        public init(_ kind: Kind, ref: String, title: String, line: String? = nil) {
+            (self.kind, self.line, self.ref, self.title) = (kind, line ?? kind.line, ref, title)
         }
 
         /// His words as they go to Life, which has no bubble to read the title from.

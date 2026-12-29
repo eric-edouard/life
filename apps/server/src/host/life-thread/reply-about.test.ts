@@ -18,6 +18,7 @@ const card = (more: Record<string, unknown> = {}) =>
   z.custom<SubmittedRequestForOwner>().parse({
     draft: { channel: "gmail", text: "Here it is", to: "nora@example.com" },
     id: DEC,
+    options: [],
     state: "open",
     ...more,
   });
@@ -62,6 +63,27 @@ test("a reply names what it was about, by what it is and how it stands now", () 
       })
     )?.line
   ).toBe("Answered");
+  const answered = (options: string[]) =>
+    about(
+      card({
+        answer: { options },
+        options: [{ discards: true, id: "discard" }, { id: "no-reply" }],
+        state: "answered",
+      })
+    )?.line;
+  expect(answered(["discard"])).toBe("Discarded");
+  expect(answered(["no-reply"])).toBe("Answered");
+  expect(about(card({ state: "seen" }))?.line).toBe("Done");
+  expect(
+    about(
+      card({
+        answer: { options: ["send"] },
+        options: [{ id: "send", outgoing: true }],
+        send: { at: "2026-11-18T10:00:00.000Z", kind: "sent" },
+        state: "answered",
+      })
+    )?.line
+  ).toBe("Sent");
   // One of Life's own checks, answered since: still what he replied about.
   expect(
     replyOf({ screen: screen("voice:7"), words }, reads()).about

@@ -24,6 +24,8 @@ struct RootView: View {
 
     private struct OverlayContext {
         var kind = ThreadWireEntry.About.Kind.request
+        /// How a closed card stands (`RequestThreadItem.replyLine`).
+        var line: String?
         let ref: String
         let title: String
         let matter: String?
@@ -719,7 +721,8 @@ struct RootView: View {
                     isAccessibility ? shortAsk : "Ask Life about this…"
                 }
             return OverlayContext(
-                kind: ownerRequest?.draft.map { $0.isMail ? .mail : .message } ?? .request,
+                kind: (ownerRequest ?? ask?.asked)?.draft.map { $0.isMail ? .mail : .message } ?? .request,
+                line: ask?.replyLine,
                 ref: ref,
                 title: title,
                 matter: ownerRequest?.conversationMatter,
@@ -1309,8 +1312,8 @@ struct RootView: View {
         let sent =
             if let about {
                 thread.tell(
-                    about: .init(about.kind, ref: about.ref, title: about.title), matter: about.matter, words,
-                    files: files, input: input)
+                    about: .init(about.kind, ref: about.ref, title: about.title, line: about.line),
+                    matter: about.matter, words, files: files, input: input)
             } else {
                 thread.ask(words, files: files, screen: sentFrom, input: input)
             }

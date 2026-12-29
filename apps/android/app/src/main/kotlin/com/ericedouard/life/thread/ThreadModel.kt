@@ -679,7 +679,7 @@ class ThreadModel(
      * as on the iPhone; from the thread itself, what it shows him now. Null: nothing to send. */
     fun ask(
         words: String, from: AskedFrom = AskedFrom(tab = THREAD_TAB), matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
-        key: String = AskKey.written(),
+        key: String = AskKey.written(), about: WireEntry.About? = null,
     ): String? {
         // First: another pairing drops what he was replying to.
         current() ?: return null
@@ -691,7 +691,7 @@ class ThreadModel(
         val row = begin(
             if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said") else said,
             if (reply?.entry == null) normalizedFrom else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
-            key, matter, continues, files,
+            key, matter, continues, files, about = about,
         ) ?: return null
         if (isPlainThreadAsk) {
             replyingTo = null
@@ -894,14 +894,14 @@ class ThreadModel(
 
     private fun begin(
         words: String, screen: AskedFrom?, key: String, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
-        removeQueuedId: String? = null,
+        removeQueuedId: String? = null, about: WireEntry.About? = null,
     ): String? {
         val api = current() ?: return null
         val context = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) }
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
             words = words, files = files, key = key, matter = matter, continues = continues,
-            screen = context, about = WireEntry.About.of(context) { page?.card(it) },
+            screen = context, about = about ?: WireEntry.About.of(context) { page?.card(it) },
             answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
         )
         suggestion = null
@@ -926,7 +926,7 @@ class ThreadModel(
             ask(
                 about?.own(failed.words) ?: failed.words,
                 from = about?.let { AskedFrom(open = it.ref, tab = THREAD_TAB, title = it.title) } ?: AskedFrom(tab = THREAD_TAB),
-                matter = failed.matter, files = failed.files, key = keyAgain(failed),
+                matter = failed.matter, files = failed.files, key = keyAgain(failed), about = about,
             )
             return
         }
