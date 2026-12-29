@@ -48,7 +48,7 @@ class NotificationPictures : Pictures() {
     ) { see("Later") }
 
     @Test fun chatPerson() = chat("notification-chat-person", "A message from one person: whose chat and which app, then the message.", isGroup = false,
-        ChatNotificationMessage(id = "m1", at = "2026-12-17T08:40:00Z", senderName = "Nora", text = "See you at 8")) { see("Nora on WhatsApp") }
+        ChatNotificationMessage(id = "m1", at = "2026-12-17T08:40:00Z", senderName = "Nora", text = "See you at 8")) { see("Nora on WhatsApp"); seeNo("Nora") }
 
     @Test fun chatGroup() = chat("notification-chat-group", "A group’s message: the group and its app, then who wrote.", isGroup = true,
         ChatNotificationMessage(id = "m1", at = "2026-12-17T08:30:00Z", senderName = "Ada", text = "Did anyone book the ferry?"),

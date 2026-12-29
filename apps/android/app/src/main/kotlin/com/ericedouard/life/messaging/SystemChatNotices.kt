@@ -333,11 +333,14 @@ class SystemChatNotices(
 
         val me = Person.Builder().setKey("me").setName("You").build()
         val style = NotificationCompat.MessagingStyle(me)
-        style.setConversationTitle(ChatNotificationCopy.title(payload)).setGroupConversation(payload.isGroup)
+        // One person's chat is named by its sender: with a title of its own, Android opened up would name them twice.
+        val title = ChatNotificationCopy.title(payload)
+        if (payload.isGroup) style.setConversationTitle(title)
+        style.setGroupConversation(payload.isGroup)
         val shown = payload.messages.takeLast(MAX_MESSAGES)
         for (msg in shown) {
             val sender = if (msg.fromMe) null else personOf(
-                name = msg.senderName.ifBlank { payload.name },
+                name = if (payload.isGroup) msg.senderName.ifBlank { payload.name } else title,
                 pictureId = msg.senderPicture ?: payload.chatPicture?.oneID.takeIf { !payload.isGroup },
                 isOrganization = !payload.isGroup && payload.partyKind == "organization",
             )
@@ -346,7 +349,7 @@ class SystemChatNotices(
         }
         payload.reaction?.let { reaction ->
             val sender = personOf(
-                name = reaction.senderName.ifBlank { payload.name },
+                name = if (payload.isGroup) reaction.senderName.ifBlank { payload.name } else title,
                 pictureId = payload.chatPicture?.oneID.takeIf { !payload.isGroup },
                 isOrganization = !payload.isGroup && payload.partyKind == "organization",
             )
@@ -364,7 +367,7 @@ class SystemChatNotices(
 
         val publicVersion = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_mark)
-            .setContentTitle(ChatNotificationCopy.title(payload))
+            .setContentTitle(title)
             .setContentText("New message")
             .build()
 
