@@ -80,7 +80,7 @@ class DictationHost(
         restoreJob?.cancel()
         restoreJob = scope.launch {
             val loaded = withContext(ioDispatcher) {
-                val pending = recoveryStore.latestPending(target) ?: return@withContext null
+                val pending = recoveryStore.latestPending(target, nowMs = dictation.currentTimeMs()) ?: return@withContext null
                 val pcm = runCatching { recoveryStore.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
                     ?: return@withContext null
                 Triple(pending.id, pcm, pending.createdAtMs)
@@ -100,7 +100,7 @@ class DictationHost(
     /** Surfaces the newest unlanded recovery clip for [target] from disk (never auto-uploading it). */
     fun restorePendingRecovery(recoveryStore: DictationRecoveryStore, target: String = defaultEntry.recoveryTarget): Boolean {
         if (target == defaultEntry.recoveryTarget && _owner.value != ComposerOwner.Thread) return false
-        val pending = recoveryStore.latestPending(target) ?: return false
+        val pending = recoveryStore.latestPending(target, nowMs = dictation.currentTimeMs()) ?: return false
         val pcm = runCatching { recoveryStore.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return false
         dictation.restorePendingRecovery(pending.id, pcm, createdAtMs = pending.createdAtMs)
         return dictation.state.value.activeRecoveryId == pending.id
