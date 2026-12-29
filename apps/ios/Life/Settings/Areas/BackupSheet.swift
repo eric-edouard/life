@@ -303,7 +303,7 @@ private struct BackupHead<Computer: View>: View {
     }
 }
 
-/// The computer's part, then this phone's own copy, always there.
+/// The computer's part, then the phone’s own copy on iPhone.
 private struct BackupContent<Computer: View>: View {
     let phone: String
     var isBackingUp = false
@@ -318,16 +318,19 @@ private struct BackupContent<Computer: View>: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             computer
             BackupKeyRows().id(keyRowsRefresh)
-            SettingsFactRow(title: "This phone", detail: phone) {
-                if let backUpPhone {
-                    GlassKey(
-                        title: isBackingUp ? "Backing up" : "Back up now", isDisabled: isBackingUp,
-                        action: backUpPhone)
+            // Only the iPhone holds recordings.
+            if PhoneServices.permissions.contains(.bluetooth) {
+                SettingsFactRow(title: "This phone", detail: phone) {
+                    if let backUpPhone {
+                        GlassKey(
+                            title: isBackingUp ? "Backing up" : "Back up now", isDisabled: isBackingUp,
+                            action: backUpPhone)
+                    }
                 }
+                SettingsFailure(text: failure)
+                SettingsRowButton(
+                    title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
             }
-            SettingsFailure(text: failure)
-            SettingsRowButton(
-                title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
         }
     }
 }

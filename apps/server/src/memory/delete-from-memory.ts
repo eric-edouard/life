@@ -50,7 +50,12 @@ import { matterEventsReachedOf } from "./matters/matter-events";
 import { readUnmergedMatters } from "./matters/matter-index-reads";
 import { withdrawRequestsForDeletedSources } from "./needs-owner/submit-owner-request";
 import { inOwnerRequestsTurn } from "./owner-requests/owner-requests-lock";
-import { readSubmittedRequestsForRefs } from "./owner-requests/submitted-requests";
+import { isOwnerComposedMessage } from "./owner-requests/submitted-request-events";
+import { isPendingOrHeld } from "./owner-requests/submitted-request-state";
+import {
+  readOpenSubmittedRequestsWithClosure,
+  readSubmittedRequestsForRefs,
+} from "./owner-requests/submitted-requests";
 import { readShownSituations } from "./pages/situation-parts";
 import { pagedNow } from "./people/closeness";
 import { readPeople } from "./people/read-people";
@@ -497,21 +502,41 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     ].filter((r): r is string => Boolean(r));
     return { id: m.id, steps: [...new Set(refs)] };
   });
-  const cardRefs = [...asked, ...observations.map((o) => o.id)];
+  // Reply targets aren't indexed. Only a message deletion needs to look through unsettled cards.
+  const options = { includeOwnerComposedMessages: true };
+  const linked = readSubmittedRequestsForRefs(
+    [...asked, ...observations.map((o) => o.id)],
+    clock(),
+    options
+  );
+  const cards = reached.some((r) => r.startsWith("msg:"))
+    ? [
+        ...new Map(
+          [
+            ...linked,
+            ...readOpenSubmittedRequestsWithClosure(clock(), options).all,
+          ].map((d) => [d.id, d])
+        ).values(),
+      ]
+    : linked;
   const prefix = backendPrefix();
   const layers: DeletionLayers = {
-    cards: [
-      ...readSubmittedRequestsForRefs(cardRefs, clock(), {
-        includeOwnerComposedMessages: true,
-      }),
-    ]
-      // The sheet counts the cards it withdraws, and only an open one is.
-      .filter((d) => !saved || d.state === "open")
-      .map((d) => ({
+    cards: cards.map((d) => {
+      const refs = lifeRefsOf(d.context ?? "");
+      const draft = d.draft;
+      if (draft && !isOwnerComposedMessage(d)) {
+        for (const id of [draft.onMessage, draft.replacesMessage]) {
+          if (id !== undefined) {
+            refs.push(sourceRefOf(draft.channel, id));
+          }
+        }
+      }
+      return {
         id: d.id,
-        refs: lifeRefsOf(d.context ?? ""),
+        refs,
         ...(d.subject === undefined ? {} : { subject: d.subject }),
-      })),
+      };
+    }),
     matters,
     observations: observations.map((o) => ({
       id: o.id,
@@ -599,6 +624,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     ...(saved ? [] : [...reaches.cards, ...reaches.matters]),
     ...resolved.flatMap((r) => r.holds ?? []),
   ];
+  // An answered card's copies go too, but only one still waiting is withdrawn and counted.
+  const waiting = new Set(cards.filter(isPendingOrHeld).map((d) => d.id));
+  reaches.cards = reaches.cards.filter((id) => waiting.has(id));
   const copiesOf = (match: HoldsDeleted): DeletionCopy[] => [
     ...thread.holding(match),
     ...instructionsHolding(match).map((id) => ({
@@ -799,7 +827,7 @@ async function readDaysAgain(
 
 /**
  * His refs deleted: the preview, or, with its `confirm`, the one write: the record (refs, the instruction lines holding
- * the words, cuts' places and digests, the units' hashes before it), the open cards it reaches withdrawn,
+ * the words, cuts' places and digests, the units' hashes before it), the pending and held cards it reaches withdrawn,
  * then its days read again and the index rebuilt. Anything but the preview's exact set is previewed again, never
  * written. The thread entries it reaches (found by the host's `thread.holding`) go in the record too.
  */
