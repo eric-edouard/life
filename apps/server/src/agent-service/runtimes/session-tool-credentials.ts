@@ -57,7 +57,7 @@ export function issueTurnCredential(
 }
 
 /**
- * A new key for a thread delegated under the live turn whose own key is `turnKey`: the turn's binding (turn, agent,
+ * A new key for a thread delegated under the live full-power turn whose own key is `turnKey`: the turn's binding (turn, agent,
  * assignment, subject, power), a key of its own, revoked with the turn; none once that turn is revoked.
  */
 export function issueChildTurnCredential(
@@ -65,7 +65,7 @@ export function issueChildTurnCredential(
   turnKey: string
 ): string | undefined {
   for (const turn of grants.get(db)?.values() ?? []) {
-    if (same(turnKey, turn.grant.key)) {
+    if (turn.grant.power === "full" && same(turnKey, turn.grant.key)) {
       const key = newKey();
       turn.childKeys.add(key);
       return key;
@@ -82,6 +82,7 @@ export const setTurnCredentialPower = (
 ): void => {
   const turn = grants.get(db)?.get(turnId);
   if (turn) {
+    if (power !== "full") turn.childKeys.clear();
     turn.grant = { ...turn.grant, power };
   }
 };
@@ -134,7 +135,8 @@ export function verifyTurnCredential(
   for (const { childKeys, grant } of grants.get(db)?.values() ?? []) {
     if (
       grant.agentId === agentId &&
-      (same(given, grant.key) || [...childKeys].some((k) => same(given, k)))
+      (same(given, grant.key) ||
+        (grant.power === "full" && [...childKeys].some((k) => same(given, k))))
     ) {
       return grant;
     }
