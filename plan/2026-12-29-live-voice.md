@@ -3,7 +3,7 @@
 Created: 2026-12-29
 Updated: 2026-12-29
 Branch: t3/live-voice
-PRs: none yet. Replaces #6375 (reading answers aloud) and `plan/2026-12-19-realtime-voice.md`.
+PRs: #6430 (computer side, landed). Replaces #6375 (reading answers aloud) and `plan/2026-12-19-realtime-voice.md`.
 Design: `docs/design/2026-12-29-live-voice/index.html`
 
 ## Goal
@@ -164,8 +164,8 @@ Round 2 (3c6cda9534): passes. Two notes taken by the server build: typed words t
 ## Milestones
 
 - [x] Plan and design reviewed · D01
-- [ ] Server: capability, conversation, routes, live asks, `start_live_voice`, docs · D02
-- [ ] Gemini plugin, measured against Google · D03
+- [x] Server: capability, conversation, routes, live asks, `start_live_voice`, docs · D02
+- [x] Gemini plugin, measured against Google · D03
 - [ ] iPhone and Mac: key, bar, sound · D04
 - [ ] Android: key, bar, sound · D05
 - [ ] Plugins in Settings, on both phones · D06

@@ -61,7 +61,7 @@
   },
   "delete_from_memory": {
     "group": "Search and read",
-    "summary": "Preview and confirm a deletion; originals remain. Only your phone can remove a line you saved directly."
+    "summary": "Preview and confirm a deletion; originals remain. Only your phone can remove a line you saved directly. A connected assistant's confirm sends a card to confirm in your Life app."
   },
   "save_owner_words_to_memory": {
     "group": "Search and read",
