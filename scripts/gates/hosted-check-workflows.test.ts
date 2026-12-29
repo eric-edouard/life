@@ -329,12 +329,19 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     const windowsStageGroup = expr(
       "github.ref == 'refs/heads/main' && 'mac-slot-main' || format('unbounded-{0}-windows-t3', github.run_id)"
     );
+    // Regression case: trial-build-never-holds-release-slot (29 Dec 2026): a replaced trial build, waiting for an
+    // approval nobody could give any more, held the slot of the owner's own signed update for an hour.
+    const releaseGroup = expr(
+      "contains(github.ref, '-rc.') && github.ref || 'mac-slot-release'"
+    );
+    expect(audit.staticLiteralGroups).toContain(releaseGroup);
     const literalGroups = audit.staticLiteralGroups.filter(
-      (group) => group !== windowsStageGroup
+      (group) => group !== windowsStageGroup && group !== releaseGroup
     );
     audit.nonPromoteMacGroups.delete(windowsStageGroup);
+    audit.nonPromoteMacGroups.delete(releaseGroup);
     expect(audit.staticLiteralGroups).toHaveLength(8);
-    expect(literalGroups).toHaveLength(7);
+    expect(literalGroups).toHaveLength(6);
     for (const group of literalGroups) {
       expect(group).not.toContain("${{");
     }
@@ -385,7 +392,6 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "mac-slot-phone",
       // Update rehearsals, by hand: one Mac at most.
       "mac-slot-recovery",
-      "mac-slot-release",
       "mac-slot-upgrade",
     ]);
   });
