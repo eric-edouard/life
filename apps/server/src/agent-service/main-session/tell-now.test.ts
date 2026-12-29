@@ -557,13 +557,18 @@ test("tell-now-yesterdays: one chosen yesterday and never delivered is dropped",
   expect(told()).toEqual([]);
 });
 
-test("tell-now-past-hour: an hour already gone is never kept", async () => {
-  reply(null, TOLD, "08:00");
-  await prepareFirstMessage(at("09:00"));
-  expect(readPreparedFirstMessage()?.tell).toBeNull();
-  await prepareFirstMessage(at("21:00"));
-  expect(readPreparedFirstMessage()?.tell).toBeNull();
-});
+test.each([
+  ["08:00", "09:00"],
+  ["09:00", "21:00"],
+])(
+  "tell-now-past-hour: %s, already gone at %s, is never kept",
+  async (until, now) => {
+    reply(null, TOLD, until);
+    await prepareFirstMessage(at(now));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(readPreparedFirstMessage()?.tell).toBeNull();
+  }
+);
 
 test("tell-now-after-midnight: an hour that comes again tonight is still ahead", async () => {
   reply(null, TOLD, "00:59");
@@ -573,9 +578,10 @@ test("tell-now-after-midnight: an hour that comes again tonight is still ahead",
 });
 
 test("tell-now-across-midnight: held past midnight, it is still told before its hour", async () => {
-  reply(null, TOLD, "00:59");
+  reply(null, TOLD, "04:00");
   badUntil = dayStart("2026-12-17", undefined, "00:05").getTime();
   await run("23:30");
+  expect(told()).toEqual([]);
   badUntil = undefined;
   setSystemTime(dayStart("2026-12-17", undefined, "00:06"));
   await tick();
