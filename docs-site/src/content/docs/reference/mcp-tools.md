@@ -53,7 +53,7 @@ Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `adapt_message_to_chat_language` | Translate your draft into a chat's language in your writing style without sending. | Reads | Owner's assistant, Life apps |
 | `read_voice_note_transcript` | Read or transcribe a voice note using your speech settings. Older notes may have no word times. | Reads | Owner's assistant, Life apps |
 | `search_chat_messages` | Search text inside your chat messages. | Reads | Owner's assistant, Life apps |
-| `read_chat_notification` | Read compact message context for a chat notification by push id or chat ref. | Reads | Life apps only |
+| `read_chat_notification` | Read the sender, text and recent messages behind one incoming message notification on your phone or Mac. | Reads | Life apps only |
 | `change_local_chat_state` | Pin, mute, archive or hide a chat inside Life only. | Writes | Owner's assistant, Life apps |
 
 ## Settings and devices
