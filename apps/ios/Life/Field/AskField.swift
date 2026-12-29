@@ -159,7 +159,6 @@ struct AskField: View {
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
     private var act: SendKey.Act {
@@ -244,7 +243,7 @@ struct AskField: View {
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, onQueue: onQueue, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
                 sparkle: sparkle, translation: translation, act: act,
-                resetKey: "\(cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
+                resetKey: "\(cards.pairing):\(draftKey ?? "")",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
                 beganComposing: {
@@ -267,20 +266,6 @@ struct AskField: View {
         .motion(Motion.keyboardRoom, value: chromeMotionState)
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
-        .onChange(of: owner) { old, new in
-            if old.disarmsPendingSend(into: new) {
-                dictationRun?.dictation.disarmSend()
-            }
-            if !old.continuesComposer(into: new) {
-                let hadState = draftEdit != nil || !text.isEmpty || !attachments.isEmpty
-                if draftEdit == nil, !text.isEmpty { text = "" }
-                if !attachments.isEmpty {
-                    attachments.forEach { life.uploads.remove($0.upload) }
-                    attachments = []
-                }
-                if hadState { dictationResetToken += 1 }
-            }
-        }
     }
 
     private func keepThreadWarmWhileComposing() {

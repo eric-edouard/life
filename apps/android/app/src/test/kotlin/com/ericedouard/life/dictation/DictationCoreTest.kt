@@ -446,4 +446,11 @@ class DictationCoreTest {
             testScope.cancel()
         }
     }
+
+    @Test fun dictationMicSemanticsMarksWritingDisabled() {
+        assertEquals(DictationMicSemantics("Dictate", isDisabled = false), dictationMicSemantics(Dictation.Phase.Rest))
+        assertEquals(DictationMicSemantics("Stop dictation", isDisabled = false), dictationMicSemantics(Dictation.Phase.Starting))
+        assertEquals(DictationMicSemantics("Stop dictation", isDisabled = false), dictationMicSemantics(Dictation.Phase.Listening))
+        assertEquals(DictationMicSemantics("Dictate", isDisabled = true), dictationMicSemantics(Dictation.Phase.Writing))
+    }
 }
