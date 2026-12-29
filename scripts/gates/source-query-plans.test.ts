@@ -227,7 +227,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "notes.read": {},
   "phone.callsWith": {},
-  "phone.messageAt": {},
   "phone.read": {},
   "phone.readEnded": {},
   "photos.read": {},
@@ -502,6 +501,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
       });
     }
     expect(problems).toStrictEqual({
+      ...Object.fromEntries(Object.keys(runs).map((name) => [name, {}])),
       ...Object.fromEntries(
         BRIDGED.flatMap((n) => Object.entries(bridgedPlansOf(n)))
       ),
