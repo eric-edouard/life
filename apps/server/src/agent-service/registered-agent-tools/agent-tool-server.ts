@@ -27,6 +27,7 @@ import {
 import { PLUGIN_READS_THREAD } from "../runtimes/tool-guard";
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
+import { isReadsDoorOnly } from "./registered-agent-tool";
 
 // The agents' own paths of the agent tool server (the agent service spec, 5.2), the agent service's HTTP server on loopback only: `/mcp/<agt_…>`
 // (its MCP tools in `agent-tool-mcp.ts`), `/reads/<agt_…>` and `/spending/<agt_…>`. Its other paths, his main session's and the embedded T3's, are
@@ -73,7 +74,7 @@ function authenticateAgentRequest(
   if (
     !t ||
     t.ended_at !== null ||
-    (a.role === "plugin_chat" &&
+    (isReadsDoorOnly(a) &&
       t.session?.startsWith(PLUGIN_READS_THREAD) !== true) ||
     t.agent_id !== id ||
     t.assignment_id !== grant.assignmentId ||
@@ -168,7 +169,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
     const auth = authenticateAgentRequest(agentService, id, given);
     if (
       !auth.ok ||
-      (path !== "reads" && agentOf(agentService.db, id)?.role === "plugin_chat")
+      (path !== "reads" && isReadsDoorOnly(agentOf(agentService.db, id)))
     ) {
       return text("unauthorized", 401);
     }

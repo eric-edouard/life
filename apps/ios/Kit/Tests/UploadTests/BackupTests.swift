@@ -148,6 +148,22 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     #expect(puts(host, "/backup/packs/").count == 3)
 }
 
+@Test func aRefusedSnapshotIsNotCopiedAgainAtEveryRound() async throws {
+    let host = "refused-snapshot-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<5)
+    try Data("open".utf8).write(to: fixture.directory.appending(path: "source/packs/2.pack"))
+    let path = "/backup/source-db/limitless-pendant"
+    RebuildServer.hosts.withLock { $0[host, default: .init()].failures[path] = [413] }
+    let uploader = try backupUploader(fixture, host: host)
+    #expect(try await uploader.backUp().count == 1)
+    #expect(puts(host, "/backup/packs/").count == 1, "packs go meanwhile")
+    #expect(try await uploader.backUp().isEmpty)
+    #expect(try await uploader.backUp().isEmpty)
+    #expect(puts(host, path).count == 1, "a refused copy was made again at every run (29 Dec 2026)")
+    #expect(try await uploader.backupStatus().snapshot == nil, "still due")
+}
+
 @Test func aFailedSnapshotLeavesTheNextRoundForPacksAndRemainsDue() async throws {
     let host = "snapshot-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
@@ -155,7 +171,7 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     try Data("open".utf8).write(to: fixture.directory.appending(path: "source/packs/2.pack"))
     let path = "/backup/source-db/limitless-pendant"
     RebuildServer.hosts.withLock { $0[host, default: .init()].failures[path] = [503, 400] }
-    let uploader = try backupUploader(fixture, host: host)
+    var uploader = try backupUploader(fixture, host: host)
     try await uploader.backUp()
     try await uploader.backUp()
     #expect(puts(host, path).count == 1)
@@ -166,8 +182,10 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
             """
     }
     #expect(try await uploader.backupStatus().packs == 0)
-    #expect(try await uploader.backUp().count == 1)
+    uploader = try backupUploader(fixture, host: host)
+    #expect(try await uploader.backUp().count == 1, "a relaunch tries again")
     #expect(try await uploader.backupStatus().snapshot == nil)
+    uploader = try backupUploader(fixture, host: host)
     try await uploader.backUp()
     #expect(puts(host, path).count == 3)
     #expect(try await uploader.backupStatus().snapshot != nil)

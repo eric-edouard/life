@@ -65,7 +65,7 @@ export const FILE_TOOLS: readonly string[] = [
 ];
 
 // Fail closed when another read is added. A read may run a command or contact a different computer.
-export const CHAT_LOOKUPS: ReadonlySet<string> = new Set([
+export const CHAT_LOOKUPS: readonly string[] = [
   "search",
   "fetch",
   "read_day",
@@ -84,4 +84,4 @@ export const CHAT_LOOKUPS: ReadonlySet<string> = new Set([
   "search_chat_messages",
   "read_calendar",
   "read_payments",
-]);
+];

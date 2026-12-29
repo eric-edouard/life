@@ -139,7 +139,7 @@ export function buildServer(
       : []),
   ]);
   for (const t of CONNECTOR_TOOLS) {
-    if (options?.onlyLifeLookups !== true || CHAT_LOOKUPS.has(t.name))
+    if (options?.onlyLifeLookups !== true || CHAT_LOOKUPS.includes(t.name))
       tool(server, t);
   }
   if (options?.onlyLifeLookups === true) return server;

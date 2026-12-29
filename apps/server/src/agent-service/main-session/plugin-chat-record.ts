@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { writePrivate } from "../../core/secret";
 import type { ChatPlugin } from "../contracts/contract";
-import { chatHome, ChatModel } from "../runtimes/t3/t3-plugin-chat";
+import { chatHome, ChatModel } from "../runtimes/plugin-chat-home";
 import { NO_TOOLS_THREAD, PLUGIN_READS_THREAD } from "../runtimes/tool-guard";
 import { ToldSituation } from "./main-session-situation";
 
@@ -28,6 +28,8 @@ const RecordSchema = Preferences.extend({
   threadId: z.string().regex(/^life-(?:reads-plugin|no-tools)-[a-f0-9-]{36}$/u),
   told: ToldSituation.optional(),
   ids: z.array(z.uuid()),
+  /** The sends whose reply ended by itself: T3 rewrites a finished run as interrupted when its session is stopped. */
+  finished: z.array(z.uuid()).optional(),
   pending: z.uuid().optional(),
   deletion: z.enum(["deleting", "retrying"]).nullable(),
   accepted: z.boolean().optional(),

@@ -20,6 +20,7 @@ import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.DraftEditStore
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.MatterHoldLease
+import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.isDiscarded
@@ -65,6 +66,8 @@ import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.matters.ProjectPage
 import com.ericedouard.life.messaging.CHAT_FILES_DIR
 import com.ericedouard.life.messaging.ArchivedChatsPage
+import com.ericedouard.life.messaging.ChatNotificationCopy
+import com.ericedouard.life.messaging.ChatNotificationPayload
 import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.ChatRef
 import com.ericedouard.life.messaging.ChatSendDoor
@@ -326,6 +329,46 @@ class App(application: Application) : AndroidViewModel(application) {
                     ForegroundNotificationRouter.Route.Pendant -> Toast.Action("Open") { pages.open(PendantPage) }
                     else -> null
                 }
+                toasts.post(Toast(spec.title, detail = spec.detail, action = action), spec.subjectKey)
+            }
+            true
+        }
+    }
+
+    /** Foreground routing for incoming chat messages: suppress on visible chat/list, toast elsewhere unless quiet. */
+    private val onForegroundChat: suspend (Push, ChatNotificationPayload) -> Boolean = { push, payload ->
+        withContext(Dispatchers.Main) {
+            if (!thread.isInFront) return@withContext false
+            val top = pages.top
+            val chatPage = top.page as? ChatPage
+            val isSameChat = chatPage != null && (
+                chatPage.target.chat == payload.chatRef ||
+                    (payload.person != null && chatPage.target.person == payload.person)
+                )
+            val context = ForegroundNotificationRouter.Context(
+                isOnMainThread = pages.isThreadInFront && !setup.isShowing,
+                isChatDestinationVisible = isSameChat,
+                isMessagingListVisible = top.tab == Tab.Messaging && top.page == null && !setup.isShowing,
+                visibleChatRef = chatPage?.target?.chat,
+            )
+            val decision = foregroundRouter.decide(
+                event = ForegroundNotificationRouter.Event(
+                    identifier = payload.pushId,
+                    title = ChatNotificationCopy.title(payload),
+                    subtitle = ChatNotificationCopy.summaryBody(payload),
+                    route = ForegroundNotificationRouter.Route.ChatMessage(
+                        pushId = payload.pushId,
+                        chatRef = payload.chatRef,
+                        newestMessageId = payload.newestKey,
+                    ),
+                    kind = PushKind.CHAT_MESSAGE.wire,
+                    isQuiet = push.level == PushLevel.PASSIVE || payload.isAlreadyRead,
+                ),
+                context = context,
+                now = Instant.now(),
+            )
+            decision.toast?.let { spec ->
+                val action = Toast.Action("Open") { openRef(payload.chatRef) }
                 toasts.post(Toast(spec.title, detail = spec.detail, action = action), spec.subjectKey)
             }
             true
@@ -621,6 +664,9 @@ class App(application: Application) : AndroidViewModel(application) {
     private val faceBitmap: (com.ericedouard.life.answers.Party) -> android.graphics.Bitmap? = { party ->
         party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
     }
+    private val chatPictureBitmap: (String) -> android.graphics.Bitmap? = { id ->
+        chats.pictures[id]?.asAndroidBitmap()
+    }
 
     /** What stands in front of him, for words he says rather than types here: the thread's rows only with nothing over them, a
      * page by its ref alone, and nothing from under a sheet or menu, a locked phone or another app. */
@@ -638,9 +684,11 @@ class App(application: Application) : AndroidViewModel(application) {
         store.readScreenInFront = screenInFront
         store.showInFront = showInFront
         store.onForegroundPush = onForegroundPush
+        store.onForegroundChat = onForegroundChat
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
         store.hiddenEpoch = { hidden.epoch }
         store.faceBitmap = faceBitmap
+        store.chatPictureBitmap = chatPictureBitmap
         CrashAndErrorReporter.installUncaughtHandler(
             outbox = store.crashOutbox,
             build = AndroidDeviceSignals.currentBuild(),
@@ -811,7 +859,9 @@ class App(application: Application) : AndroidViewModel(application) {
         if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
         if (store.showInFront === showInFront) store.showInFront = null
         if (store.onForegroundPush === onForegroundPush) store.onForegroundPush = null
+        if (store.onForegroundChat === onForegroundChat) store.onForegroundChat = null
         if (store.faceBitmap === faceBitmap) store.faceBitmap = null
+        if (store.chatPictureBitmap === chatPictureBitmap) store.chatPictureBitmap = null
     }
 
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.

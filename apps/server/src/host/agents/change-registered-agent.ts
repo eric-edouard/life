@@ -20,7 +20,8 @@ import { dayNow } from "../../memory/time/zone-store";
 import { AgentChange } from "../../records/registered-agent";
 import { ask } from "../acts/asks";
 import { requested } from "../acts/change-todo-item";
-import type { ProgressStep, ToolCall } from "../connector/tool-call";
+import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
+import { isOwnersApp } from "../connector/tool-call";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the agent service (`AGENT_SERVICE_ID`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the agent service applies it within a
@@ -37,7 +38,7 @@ export const RegisteredAgentChange = AgentChange.omit({
   steps: true,
 }).extend({
   action: AgentChange.shape.action.describe(
-    "start (on `step`: the matter goes to a capable registered agent profile; with no subject: registers a new runtime-profile registered agent), stop, resume, re_point (onto a new `step`), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent on that runtime; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered at once with the move's id, its phase then on `read_matter`'s `move` or the agent's `switch`)"
+    "start (on `step`: the matter goes to a capable registered agent profile; with no subject: registers a new runtime-profile registered agent), stop, resume, re_point (onto a new `step`), rename (`name`), change_model, hand_over (a move: `step` with `runtime`, the matter to a new agent on that runtime; `step` with `agent`, the matter to that agent; or `agent` with `runtime`, the whole agent to that runtime; answered once taken with the move's id, or why not; its phase is then on `read_matter`'s `move` or the agent's `switch`)"
   ),
   agent: AgentChange.shape.agent.describe(
     "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, {{owner}}'s explicit pick of registered agent"
@@ -272,13 +273,13 @@ export type AgentChangeSource =
 
 /**
  * Records his word as an ask of the agent service, then reports what the agent service did with it (JSON): a start's stages, each as its
- * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done`, `unconfirmed`, or
- * refused (a throw). On a matter, his words reach the agent verbatim as `said` (its brief), never saved as the matter's
+ * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done` (a move `asked`, at once to his own apps),
+ * `unconfirmed`, or refused (a throw). On a matter, his words reach the agent verbatim as `said` (its brief), never saved as the matter's
  * goal. Each call is a new ask: a repeated start for a matter its agent already holds answers with that agent.
  */
 export async function changeRegisteredAgent(
   { said, ...rest }: RegisteredAgentChange,
-  call: ToolCall = {
+  call: ToolCall & Pick<Caller, "isHisPhone" | "isMacApp"> = {
     reader: { clientId: "life", kind: "app" },
     report: () => undefined,
   },
@@ -328,16 +329,21 @@ export async function changeRegisteredAgent(
     askSpec.via,
     askSpec.why
   );
-  if (change.action === "hand_over") {
-    // A move takes minutes (a turn running on it ends, the new one starts): its phase is read, never waited for here.
-    return {
-      action: "hand_over",
-      agent: change.agent ?? null,
-      move: line.id,
-      state: "asked" as const,
-    };
+  if (isStart) {
+    return await waitForStart(line, change, call, limitMs);
   }
-  return isStart
-    ? await waitForStart(line, change, call, limitMs)
-    : await waitForChange(line, change, limitMs);
+  if (change.action !== "hand_over") {
+    return await waitForChange(line, change, limitMs);
+  }
+  // A move takes minutes (a turn running on it ends, the new one starts): its phase is read, never waited for here.
+  // His apps follow it by its id, a refusal included, and end a call sooner than the agent service may answer.
+  const taken = isOwnersApp(call)
+    ? "done"
+    : (await waitForChange(line, change, limitMs)).state;
+  return {
+    action: "hand_over",
+    agent: change.agent ?? null,
+    move: line.id,
+    state: taken === "done" ? ("asked" as const) : taken,
+  };
 }

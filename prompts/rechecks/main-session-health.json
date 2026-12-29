@@ -1,34 +1,35 @@
 {
-  "codeSha256": "cc54d35ae38f0f89f56059650192d011058a048bfb6dbdb7d98de980f8729c58",
-  "engine": "claude",
+  "codeSha256": "1b7d22ed353fc3cb453accfe5c6abce52052ea27fa9cd469339777b29156722a",
+  "engine": "openrouter",
   "file": "main-session-health.v3.md",
   "mode": "live",
-  "model": "haiku",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
   "outcomes": [
     {
       "id": "main-session-health-whatsapp",
       "inputSha256": "b47b8b6eb9f53532a5ee710d639d760e02e265d7d0b64d07c98d794ba16da468",
-      "outputSha256": "8015cc211fd0d99f4111f257a3522024420c8a7a6b29af2496321c134a850665",
+      "outputSha256": "806c9485b0a708772a206530d7a52d1c390fdf30fca52bda5ba2af205634a284",
       "passed": true,
       "systemSha256": "ac6187773227c94ca24614a239e02e7a50effdf7c626a3a1e8d9b4af1007445d"
     },
     {
       "id": "main-session-health-computer",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "821bc97afcff9ba47da0f0fd55bce853745a9901a9f7a96f4b72231eea45f745",
+      "outputSha256": "6ec9dcc3ea37898e5b1821e410e75e8b99c3a7ca032c0390806be1cce4212e51",
       "passed": true,
       "systemSha256": "1c2c2783954c73f72d95f2c804efa06c1532473a6872a8f48c26128930f5bcee"
     },
     {
       "id": "main-session-health-phone",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "645f910f7f70c7fb55aac5f3bd3783e72f1bd6e175f98296a353e1ddb7831728",
+      "outputSha256": "31e5fc3ab6f1678357052c0b4b1923fc4ae1f028f262ef95f45ad88d68a783eb",
       "passed": true,
       "systemSha256": "6f80e4c380f896c9ce2f72894e5e64f19ed81ea125d5cdaa590a5a475c1df028"
     }
   ],
   "outputs": "prompts/rechecks/main-session-health.calls.json",
-  "outputsSha256": "757b1f52e60f11af86a126af2d13e617f6b60be3353de7c09b2613a8811889f2",
+  "outputsSha256": "6fea5c2c66cc4c0623d648cb42e1a13306891ecc22b9588bcfbe2369cbf22e62",
   "promptSha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc",
-  "realCalls": 3
+  "realCalls": 3,
+  "routes": ["openrouter:Ornn"]
 }

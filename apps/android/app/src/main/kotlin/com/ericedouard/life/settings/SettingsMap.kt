@@ -5,6 +5,7 @@ import com.ericedouard.life.settings.SettingsPath.Area
 import com.ericedouard.life.settings.SettingsPath.ComputerSleep
 import com.ericedouard.life.settings.SettingsPath.RememberedScreen
 import com.ericedouard.life.settings.SettingsPath.Developer
+import com.ericedouard.life.settings.SettingsPath.MessageNotifications
 import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
 import com.ericedouard.life.settings.SettingsPath.NewVoices
@@ -48,6 +49,8 @@ object SettingsMap {
     data class Group(val title: String, val entries: List<Entry>)
 
     const val INTERRUPTION_LEVEL = "preferences.minInterruptImpact"
+    const val MESSAGE_NOTIFICATIONS = "messaging.messageNotifications"
+    const val GROUP_NOTIFICATIONS = "messaging.groupNotifications"
     /** Whether See my computer may open. */
     const val SCREEN_ON_PHONE = "host.screenOnPhone"
     /** Turned on and finished in its own sheet, never by its switch alone. */
@@ -212,6 +215,8 @@ object SettingsMap {
 
     private val homes: Map<String, Home> = buildMap {
         put(INTERRUPTION_LEVEL, Home.Page(SettingsArea.Interruptions))
+        put(MESSAGE_NOTIFICATIONS, Home.Page(SettingsArea.Interruptions))
+        put(GROUP_NOTIFICATIONS, Home.Page(SettingsArea.Interruptions))
         put(HEY_LIFE_CHECK, Home.Page(SettingsArea.Security))
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
@@ -283,7 +288,9 @@ object SettingsMap {
     }
 
     /** Changed on its page alone, never in a sheet of its own. */
-    fun isInPlace(key: String): Boolean = key == INTERRUPTION_LEVEL || key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace
+    fun isInPlace(key: String): Boolean =
+        key == INTERRUPTION_LEVEL || key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS ||
+            key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace
 
     /** Where a setting, an area or a section is found: its pages, and the setting to open over them. */
     data class Place(val path: List<SettingsPath>, val setting: String? = null)
@@ -319,6 +326,7 @@ object SettingsMap {
                 Place(listOf(Area(SettingsArea.AiUsage)) + under + listOfNotNull(page?.let(::Ai)), key.takeIf { isOver })
             }
             else -> when (key) {
+                MESSAGE_NOTIFICATIONS, GROUP_NOTIFICATIONS -> Place(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
                 TRANSCRIBER -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText))
                 in speechToText -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText), key)
                 in recordingPrivacy -> Place(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
@@ -346,6 +354,7 @@ object SettingsMap {
         val key = setting.key
         val page = aiPage(key)
         return when {
+            key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS -> SettingsOpening(listOf(MessageNotifications))
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
             key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
             page != null && key != MEMORY_EFFORT -> SettingsOpening(listOf(Ai(page)))
@@ -371,6 +380,7 @@ object SettingsMap {
         if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
         if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
         if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
+        if (raw == "interruptions/messages") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
         PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }
         return null
     }

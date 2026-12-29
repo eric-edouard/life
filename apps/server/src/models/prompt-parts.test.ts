@@ -81,7 +81,7 @@ const BRIEFS = new Set([
   "move-lines.v1",
   "main-session-carried.v2",
   "main-session-steer.v4",
-  "main-session.v43",
+  "main-session.v44",
   "reminder-judge.v2",
   "setup-interview.v4",
   "send-guard-t3-refusal.v2",
@@ -332,7 +332,7 @@ it("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his beha
 });
 
 it("an agent service brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v43", [], {
+  const brief = briefText("main-session.v44", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",
@@ -345,8 +345,8 @@ it("an agent service brief starts with who {{owner}} is and names him, filled", 
   expect(brief).not.toContain("{{");
 });
 
-it("main-session.v43 keeps what the owner wants to know inline and gives what is to be made to a worker, while keeping authority and Matter contracts", () => {
-  const brief = briefText("main-session.v43", [], {
+it("main-session.v44 keeps what the owner wants to know inline and gives what is to be made to a worker, while keeping authority and Matter contracts", () => {
+  const brief = briefText("main-session.v44", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",
@@ -355,8 +355,8 @@ it("main-session.v43 keeps what the owner wants to know inline and gives what is
   });
   expect(brief).toContain("found by you in this turn");
   expect(brief).toContain("always done by a worker");
-  expect(brief).toContain("`to` its `assignment` from the receipt");
+  expect(brief).toContain("`to` its `assignment`");
   expect(brief).toContain("`sendNow`");
   expect(brief).toContain("`forward_owner_ask_to_agent`");
-  expect(brief).toContain("Always-on pendant wakes");
+  expect(brief).toContain("act only on what ");
 });
