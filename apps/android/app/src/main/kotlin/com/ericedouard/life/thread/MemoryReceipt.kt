@@ -98,7 +98,7 @@ data class SavedLinePreview(
         get() {
             val cards = reaches.cards.size
             return listOfNotNull(
-                "Life forgets this and the facts it took from it.",
+                "Life hides this line and the facts it learned from it. History and backups keep copies. Restoring an older backup can bring it back.",
                 if (saidAloud) "You said this aloud. The recording stays, so Life can still learn from it." else null,
                 when (cards) {
                     0 -> null

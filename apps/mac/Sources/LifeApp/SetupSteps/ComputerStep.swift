@@ -19,7 +19,7 @@ struct ComputerStep: View {
             Part(at: 0) { Mark() }
             Part(at: 1) { Question("Welcome to Life") }
             Part(at: 2) {
-                Lead("Life keeps your memory on this Mac. Nothing of yours goes anywhere you don’t choose.")
+                Lead("Life keeps your memory on this Mac. You can review sharing in Settings → Privacy.")
             }
             if !progress.paired {
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
@@ -27,9 +27,7 @@ struct ComputerStep: View {
                         .toggleStyle(.switch)
                         .disabled(!progress.isReady || progress.isSaving)
                     PrivacyLine(
-                        progress.isOn
-                            ? "Until your phone is paired, Life sends steps, outcomes and wait times to its developer via PostHog EU. Your answers and accounts stay private."
-                            : "When on, Life sends steps, outcomes and wait times to its developer via PostHog EU until your phone is paired. Your answers and accounts stay private."
+                        "If setup gets stuck, Life’s developer sees which step and can fix it for the next person. Runs from Start until your phone is paired. Sends steps, outcomes and wait times through PostHog EU, which sees your IP address and a random ID. Never your answers or accounts."
                     )
                     if progress.failed {
                         HStack(spacing: Brand.Spacing.s) {

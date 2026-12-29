@@ -620,8 +620,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   counted per year, and his standing instructions that are words alone or ask for care. With another main engine and no
   pick, nothing is sent for them. Off: Portrait AI back to Same as Memory AI with another Memory AI, or Histories off.
 - Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → Privacy → People and services → Usage and diagnostics
-  has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
-  them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
+  has two separate switches, both off by default. Existing stored choices stay as they were, including IDs
+  older versions created automatically. The last onboarding step lets you review each independently. Share error reports sends the category of a crash, hang, CPU or
   disk exception, app, server or host failure, along with the closed platform (`ios`, `android`, `macos` or `windows`),
   numeric phone build when present, numeric HTTP status (`100`–`599`) for server/app errors, closed voice server stage
   (`voiceStage`, e.g. `transcribe_job`, `identity`, `http_route`) and bucketed repeat count (`repeatBucket`: `1`, `2-5`,
@@ -665,14 +665,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   No speech timestamps or transcript text leave. Nothing is sent before the phone is paired. Both switches include the
   host release and closed platform (`macos` or `windows` for host events; `ios` or `android` when reported by a phone;
   omitted on older phone builds). Each switch has its own random install ID, written
-  at Life's start where none is stored and replaced after turning off and on. Turning off stops new requests
+  when enabled and replaced after turning off and on. Turning off stops new requests
   immediately. Already sent or in-flight events cannot be recalled. No outbound queue.
   PostHog sees connection IP and request time. Profiles and GeoIP are disabled. No replay, log lines, stack text,
   personal content, device identifiers or names, or query text. Local backups omit every ID and keep only his Off.
   With no project token configured in the build no switch transmits anything.
-  A third switch, Share setup progress (`reporting.setup`, `host/setup/setup-reporting.ts`), is on by default while
-  setup is unfinished. Nothing leaves before Start on the welcome screen, on either platform: Start draws the ID every
-  event needs (so does turning the switch off and on again). What the Windows supervisor reached before it is never
+  A third switch, Share setup progress (`reporting.setup`, `host/setup/setup-reporting.ts`), is off by default.
+  On a fresh installation, only choosing it and pressing Start enables setup reports. Turning it back on later
+  starts a new reporting period. What the Windows supervisor reached before it is never
   sent. On Mac, reporting goes through the helper and ends as soon as a phone is paired (`setup_finished`, then silence; any other event after pairing retires the switch silently).
   Windows reports through the setup page server. Both show the switch on the first screen and in
   Settings → Privacy → People and services → Usage and diagnostics. It sends, under its own random ID: `setup_started`; `setup_step` (one of

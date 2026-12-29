@@ -469,7 +469,7 @@ public struct MCPClient: Sendable {
     }
 
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
-    func reportToDeveloper(_ report: PhoneReport) async throws {
+    func reportToDeveloper(_ report: PhoneReport.Submission) async throws {
         _ = try await files(
             method: "POST", path: "reporting/phone", body: try JSONEncoder().encode(report), type: "application/json",
             timeout: 10)

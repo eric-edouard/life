@@ -11,7 +11,6 @@ import PendantProtocol
 @MainActor
 final class OnboardingReporter {
     private let life: LifeStore
-    private let uiFailures = PhoneReport.FailureTracker.shared
     private var stepShownAt: Date?
     private var pairing: (kind: DeviceKind, since: Date, state: String?, isPaired: Bool, firmware: String?)?
 
@@ -19,22 +18,24 @@ final class OnboardingReporter {
 
     /// Records a post-setup UI failure shown or "Try again" tap (`reporting.diagnostics`).
     func uiFailure(_ surface: String, action: String) {
-        send(uiFailures.record(surface, action: action))
+        life.reportUiFailure(surface, action: action)
     }
 
     func clearUiFailure(_ surface: String) {
-        uiFailures.clear(surface)
+        life.clearUiFailure(surface)
     }
 
     /// A step shown: its seconds are those spent in the step before.
     func shown(_ stage: OnboardingStage, now: Date = .now) {
+        guard life.sharesUsage else { stepShownAt = nil; return }
         send(.step("shown", Self.stepName(stage), seconds: stepShownAt.map { now.timeIntervalSince($0) } ?? 0))
         stepShownAt = now
     }
 
     /// A step done or skipped: its seconds are those spent in it.
     func left(_ stage: OnboardingStage, isSkipped: Bool, now: Date = .now) {
-        let seconds = stepShownAt.map { now.timeIntervalSince($0) } ?? 0
+        guard let stepShownAt else { return }
+        let seconds = now.timeIntervalSince(stepShownAt)
         // Going on without a pendant ends its pairing's story: a later connection is no part of it.
         if isSkipped, stage == .page(.pendant) { pairing = nil }
         send(.step(isSkipped ? "skipped" : "done", Self.stepName(stage), seconds: seconds))
@@ -42,7 +43,7 @@ final class OnboardingReporter {
 
     /// A pairing try began: what follows counts from now.
     func pairingBegan(_ kind: DeviceKind, now: Date = .now) {
-        pairing = (kind, now, nil, false, nil)
+        pairing = life.sharesUsage ? (kind, now, nil, false, nil) : nil
     }
 
     /// The pendant's connection changed while a pairing runs, until its first sync.
@@ -94,15 +95,7 @@ final class OnboardingReporter {
 
     /// An event that is no step's nor pairing's (an Omi firmware update's), with the same rules.
     func send(_ report: PhoneReport) {
-        guard life.isPaired, !life.isOutOfReach else { return }
-        let api = life.api
-        Task {
-            do {
-                try await api.reportToDeveloper(report)
-            } catch {
-                // Best effort (see the type's doc): a lost report is dropped, never queued or retried.
-            }
-        }
+        life.reportUsage(report)
     }
 
     static func stepName(_ stage: OnboardingStage) -> String {
@@ -116,11 +109,17 @@ final class OnboardingReporter {
 
 @MainActor
 extension LifeStore {
+    fileprivate var sharesUsage: Bool {
+        isPaired && !isOutOfReach && settings.value?.reportingChoices?["reporting.analytics"] == true
+    }
+
     /// Best-effort post-setup UI failure/retry telemetry (`POST /reporting/phone`, gated by `reporting.diagnostics`).
     func reportUiFailure(_ surface: String, action: String) {
-        guard isPaired, !isOutOfReach else { return }
+        guard isPaired, !isOutOfReach, settings.value?.reportingChoices?["reporting.diagnostics"] == true else {
+            return
+        }
         let api = self.api
-        let report = PhoneReport.FailureTracker.shared.record(surface, action: action)
+        let report = PhoneReport.Submission(PhoneReport.FailureTracker.shared.record(surface, action: action))
         Task { try? await api.reportToDeveloper(report) }
     }
 
@@ -129,13 +128,15 @@ extension LifeStore {
     }
 
     /// Best-effort usage telemetry (`POST /reporting/phone`, gated by `reporting.analytics`).
-    func reportUsage(_ report: PhoneReport?) {
-        guard let report, isPaired, !isOutOfReach else { return }
+    func reportUsage(_ observation: @autoclosure () -> PhoneReport?) {
+        guard sharesUsage, let observation = observation() else { return }
+        let report = PhoneReport.Submission(observation)
         let api = self.api
         Task { try? await api.reportToDeveloper(report) }
     }
 
     func beginSession(startKind: String? = nil) {
+        guard sharesUsage else { return }
         PhoneReport.UsageTracker.shared.beginSession(startKind: startKind, now: now())
     }
 

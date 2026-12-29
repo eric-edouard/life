@@ -98,8 +98,10 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   const app = SetupAppJson.parse(await (await read("/app")).json());
   expect(Object.keys(app).toSorted()).toEqual([
     "aiOverview",
+    "analyticsSince",
     "backupKeyUnsaved",
     "connectorAddress",
+    "diagnosticsSince",
     "fullDiskAccess",
     "gatewayCommand",
     "gatewayFingerprint",
@@ -1010,6 +1012,7 @@ test("setup serves overview-settings.js as JavaScript with strict CSP and guards
 
 test("POST /ui-failure enforces key, own origin, body limit and closed payload schema", async () => {
   const validBody = JSON.stringify({
+    at: 1234,
     event: "ui_failure",
     surface: "host_start",
     action: "retry",
@@ -1044,6 +1047,7 @@ test("POST /ui-failure enforces key, own origin, body limit and closed payload s
     (
       await fetch(at("/ui-failure"), {
         body: JSON.stringify({
+          at: 1234,
           event: "ui_failure",
           surface: "private_name",
           action: "retry",

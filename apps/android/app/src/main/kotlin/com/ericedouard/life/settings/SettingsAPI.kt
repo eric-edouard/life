@@ -62,11 +62,13 @@ internal suspend fun LifeAPI.changeSettings(
     values: Map<String, JsonElement>,
     confirmed: Boolean,
     acceptsRetention: String? = null,
+    initialReporting: Boolean = false,
 ): String {
     val arguments = buildJsonObject {
         putJsonArray("changes") {
             values.forEach { (key, value) -> add(JsonObject(mapOf("key" to JsonPrimitive(key), "value" to value))) }
         }
+        if (initialReporting) put("initialReporting", true)
         if (confirmed) put("confirmed", true)
         if (acceptsRetention != null) put("acceptsRetention", acceptsRetention)
     }
@@ -94,27 +96,26 @@ suspend fun LifeAPI.readIntegrations(): List<Integration> {
     return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
 }
 
-/** The two standing reports to Life's developer, which setup shows as one switch (`SettingsView.reportingKeys` on the iPhone). */
-private val REPORTING = listOf("reporting.analytics", "reporting.diagnostics")
+suspend fun LifeAPI.canInviteReporting(): Boolean {
+    val view = readSettings()
+    return view.reportingUnanswered == true && listOf("reporting.analytics", "reporting.diagnostics").all { key ->
+        view.setting(key)?.takeUnless { it.isUnavailable }?.value == JsonPrimitive(false)
+    }
+}
 
-/** Whether both are on. */
-suspend fun LifeAPI.readReporting(): Boolean = readSettings().let { view -> REPORTING.all { view.setting(it)?.value?.isOn == true } }
-
-/** Where his tap on that switch left it: null, nobody knows. `problem`: why it is not what he asked. */
-data class ReportingChange(val isOn: Boolean?, val problem: String? = null)
-
-/** His tap on it. An answer that was lost is settled by reading what Life holds. */
-suspend fun LifeAPI.setReporting(isOn: Boolean): ReportingChange {
+suspend fun LifeAPI.setReporting(usage: Boolean, errors: Boolean): Boolean {
     try {
-        changeSettings(REPORTING.associateWith { JsonPrimitive(isOn) }, confirmed = true)
-        return ReportingChange(isOn)
+        changeSettings(
+            mapOf("reporting.analytics" to JsonPrimitive(usage), "reporting.diagnostics" to JsonPrimitive(errors)),
+            confirmed = true, initialReporting = true,
+        )
+        return true
     } catch (e: LifeError) {
-        if (!e.isLost) return ReportingChange(!isOn, "Not changed. ${e.reason}")
+        if (!e.isLost) return false
     }
-    val held = try {
-        readReporting()
+    return try {
+        readSettings().reportingUnanswered == false
     } catch (_: LifeError) {
-        return ReportingChange(null, SettingsModel.UNKNOWN)
+        false
     }
-    return ReportingChange(held, SettingsModel.NOT_KEPT.takeIf { held != isOn })
 }

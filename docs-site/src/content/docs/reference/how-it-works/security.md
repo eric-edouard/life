@@ -145,7 +145,7 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    Life creates the backup key on the computer and asks the owner to save it. The key is not in the backup. If both the computer and the saved key are lost, nobody can open the backup. See [Encrypted backups and restore](backups.md).
 
-14. **Reports to the developer** (Outside service): Send fixed error and usage categories without personal content. On by default, with a switch for each.
+14. **Reports to the developer** (Outside service): Send fixed error and usage categories without personal content. Off by default, with a switch for each. Existing installations keep their settings.
 
    Two switches cover error reports and feature usage. A third covers setup progress and ends with setup. Each has its own random id, which changes when the switch is turned off and on.
 

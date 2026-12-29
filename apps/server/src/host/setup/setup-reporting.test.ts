@@ -45,7 +45,11 @@ const fakeReporter = (opts: {
       state.stored = value;
     },
   });
-  return { reporter, sent, state };
+  const enable = () => {
+    state.stored = [crypto.randomUUID(), 1_000_000];
+    reporter.started();
+  };
+  return { enable, reporter, sent, state };
 };
 
 const FIXED = new Set([
@@ -73,7 +77,8 @@ const isFixedValue = (key: string, value: unknown) =>
 
 describe("setup reporting", () => {
   test("payloads carry only fixed fields: enums, whole numbers, the release and the switch's ID", () => {
-    const { reporter, sent } = fakeReporter({});
+    const { enable, reporter, sent } = fakeReporter({});
+    enable();
     reporter.step("computer");
     const run = reporter.command([
       "init",
@@ -139,7 +144,8 @@ describe("setup reporting", () => {
   });
 
   test("the supervisor's stages and failures leave as fixed words, each once per start, and only while setup is unfinished", () => {
-    const { reporter, sent, state } = fakeReporter({});
+    const { enable, reporter, sent, state } = fakeReporter({});
+    enable();
     reporter.step("computer");
     sent.length = 0;
     reporter.supervisor("supervisor_stage", "started");
@@ -177,7 +183,7 @@ describe("setup reporting", () => {
   });
 
   test("nothing leaves and no ID is drawn before Start; a step that still fails after it is said", () => {
-    const { reporter, sent, state } = fakeReporter({});
+    const { enable, reporter, sent, state } = fakeReporter({});
     reporter.supervisor("supervisor_stage", "started");
     reporter.supervisor("supervisor_error", "minute");
     reporter.step("permissions");
@@ -185,7 +191,12 @@ describe("setup reporting", () => {
       .command(["computer"])
       .end({ code: 1, isAborted: false, isReadOnly: true });
     expect(sent).toEqual([]);
+    reporter.step("computer");
+    reporter.mac(["computer"]);
+    reporter.supervisor("supervisor_error", "minute");
+    expect(sent).toEqual([]);
     expect(state.stored).toBeUndefined();
+    enable();
     reporter.step("computer");
     reporter.supervisor("supervisor_error", "minute");
     expect(sent.map((s) => s.event)).toEqual([
@@ -232,7 +243,8 @@ describe("setup reporting", () => {
   });
 
   test("Start draws the ID once; the finish reports its seconds and turns the switch off", () => {
-    const { reporter, sent, state } = fakeReporter({});
+    const { enable, reporter, sent, state } = fakeReporter({});
+    enable();
     reporter.step("computer");
     reporter.step("permissions");
     const id = sent[0]?.properties.distinct_id;
@@ -254,7 +266,8 @@ describe("setup reporting", () => {
   });
 
   test("a read-only command that succeeds is not reported; one cancelled is", () => {
-    const { reporter, sent } = fakeReporter({});
+    const { enable, reporter, sent } = fakeReporter({});
+    enable();
     reporter.step("computer");
     sent.length = 0;
     reporter
@@ -276,10 +289,11 @@ describe("setup reporting", () => {
 
   test("a silent command stalls once at the first mark, then at each later one; a line or its end resets it", () => {
     jest.useFakeTimers();
-    const { reporter, sent } = fakeReporter({
+    const { enable, reporter, sent } = fakeReporter({
       everyStallMs: 60,
       firstStallMs: 20,
     });
+    enable();
     reporter.step("computer");
     const run = reporter.command(["install-speech", "ultra"]);
     jest.advanceTimersByTime(35);
@@ -373,11 +387,12 @@ describe("setup reporting", () => {
 
 test("Mac waits for Start, rejects arbitrary fields and stops even pending work on opt-out or pairing", () => {
   for (const paired of [true, false]) {
-    const { reporter, sent, state } = fakeReporter({});
-    expect(reporter.mac(["status"])).toBe("on");
+    const { enable, reporter, sent, state } = fakeReporter({});
+    expect(reporter.mac(["status"])).toBe("off");
     reporter.mac(["sources"]);
     reporter.mac(["computer", "extra"]);
     expect(sent).toEqual([]);
+    enable();
     reporter.mac(["computer"]);
     reporter.mac(["sources"]);
     for (const fields of [
@@ -417,7 +432,8 @@ test("Mac waits for Start, rejects arbitrary fields and stops even pending work 
 });
 
 test("Mac setup reporting ends at pairing confirmation: finish emits setup_finished and retires, and post-pair address events never send", () => {
-  const { reporter, sent, state } = fakeReporter({});
+  const { enable, reporter, sent, state } = fakeReporter({});
+  enable();
   reporter.mac(["computer"]);
   reporter.mac(["pair"]);
   state.finished = true;
@@ -446,6 +462,7 @@ test("Mac setup reporting ends at pairing confirmation: finish emits setup_finis
 
   // Even if finish hasn't run yet, post-pair address / web-address-read events never transmit and silently retire.
   const stray = fakeReporter({});
+  stray.enable();
   stray.reporter.mac(["computer"]);
   stray.reporter.mac(["pair"]);
   stray.state.finished = true;

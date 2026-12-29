@@ -40,6 +40,91 @@ const call = async (bearer: string, name: string, args: object) => {
   };
 };
 
+test("only the first paired reporting answer wins, including two refusals", async () => {
+  const app = await his();
+  const read = async () =>
+    z
+      .object({ reportingUnanswered: z.boolean() })
+      .parse(JSON.parse((await call(app, "read_settings", {})).text));
+  const answer = (value: boolean) => ({
+    changes: ["reporting.analytics", "reporting.diagnostics"].map((key) => ({
+      key,
+      value,
+    })),
+    confirmed: true,
+    initialReporting: true,
+  });
+  writeSettings(SETTINGS, { ...BEFORE, reporting: { setup: false } });
+  expect((await read()).reportingUnanswered).toBe(true);
+  for (const invalid of [
+    { ...answer(true), confirmed: false },
+    { ...answer(true), said: "enable reporting" },
+    { ...answer(true), changes: answer(true).changes.slice(1) },
+    {
+      ...answer(true),
+      changes: answer(true).changes.map(() => ({
+        key: "reporting.analytics",
+        value: true,
+      })),
+    },
+    {
+      ...answer(true),
+      changes: [
+        ...answer(true).changes,
+        { key: "reporting.setup", value: true },
+      ],
+    },
+  ])
+    expect((await call(app, "change_setting", invalid)).isError).toBe(true);
+  expect(
+    (await call(await token(), "change_setting", answer(true))).isError
+  ).toBe(true);
+  expect(readSettings().reporting).toEqual({ setup: false });
+  expect((await call(app, "change_setting", answer(false))).isError).toBe(
+    false
+  );
+  expect((await read()).reportingUnanswered).toBe(false);
+  expect((await call(app, "change_setting", answer(true))).text).toBe("[]");
+  expect(readSettings().reporting).toEqual({
+    analytics: false,
+    diagnostics: false,
+    setup: false,
+  });
+  writeSettings(SETTINGS, { ...BEFORE, reporting: { analytics: false } });
+  expect((await read()).reportingUnanswered).toBe(false);
+  await call(app, "change_setting", answer(true));
+  expect(readSettings().reporting).toEqual({ analytics: false });
+});
+
+test("concurrent reporting submissions and retries never replace the first pair", async () => {
+  writeSettings(SETTINGS, { ...BEFORE, reporting: {} });
+  const save = (value: boolean) =>
+    changeSetting(
+      [
+        { key: "reporting.analytics", value },
+        { key: "reporting.diagnostics", value: !value },
+      ],
+      "first answer",
+      "tap",
+      { by: "tap", initialReporting: true }
+    );
+  const results = await Promise.all([save(true), save(false)]);
+  expect(results.map((r) => r.length).sort((a, b) => a - b)).toEqual([0, 2]);
+  const first = readSettings().reporting;
+  expect(Array.isArray(first?.analytics)).not.toBe(
+    Array.isArray(first?.diagnostics)
+  );
+  expect(await save(true)).toEqual([]);
+  expect(readSettings().reporting).toEqual(first);
+  await changeSetting(
+    [{ key: "reporting.analytics", value: false }],
+    "manual",
+    "tap",
+    { by: "tap" }
+  );
+  expect(readSettings().reporting?.analytics).toBe(false);
+});
+
 test("his tap changes a setting, his yes only from his tap; an empty change and an agent's token are refused", async () => {
   const read = JSON.parse((await call(await his(), "read_settings", {})).text);
   expect(

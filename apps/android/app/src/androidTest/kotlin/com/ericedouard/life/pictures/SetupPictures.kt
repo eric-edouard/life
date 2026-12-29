@@ -41,6 +41,27 @@ class SetupPictures : Pictures() {
         }
     }
 
+    @Test fun community() {
+        for (sharing in listOf(false, true)) {
+            picture(
+                if (sharing) "community-share" else "community-off", "Help improve Life",
+                "Optional independent usage and diagnostics switches before leaving setup.",
+                Look.Light, Look.Dark, Look.LargeText,
+                life = at(SetupRecord(isBegun = true, isOpen = true)) {
+                    val raw = requireNotNull(MadeUpLife.fixture("read_settings"))
+                    MadeUpLife(says = mapOf("read_settings" to raw.replaceFirst("{", """{"reportingUnanswered":true,""")))
+                },
+                cursor = SetupWalkCursor(page = SetupPage.Health.id, laterPages = SetupPage.phonePages.map { it.id }),
+            ) {
+                scrollTo("Continue")
+                tap("Continue")
+                scrollTo("Share feature usage")
+                if (sharing) tap("Share feature usage")
+                scrollTo("Open Life")
+            }
+        }
+    }
+
     @Test fun setupLocation() {
         picture(
             "setup-location", "Setup, location", "What location is for, that it goes on with the app closed, and Android's question behind one button.",

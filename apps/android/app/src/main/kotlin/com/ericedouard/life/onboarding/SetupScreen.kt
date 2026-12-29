@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -316,85 +317,88 @@ fun SetupScreen(app: App) {
                 CompositionLocalProvider(
                     LocalDayPresence provides DayPresence(isShown = flow.isVisible, direction = flow.direction),
                 ) {
-                    ScrollingColumn(padding) {
-                        key(stage) {
-                            when (val current = stage) {
-                                DayStage.Intro -> DayIntro { advance(null) }
-                                is DayStage.Moment -> {
-                                    val page = current.page
-                                    val isLit = walk.standing(page) == SetupWalk.Standing.Lit
-                                    val onLeave: (DayLeave) -> Unit = { leave(page, it) }
-                                    when (page) {
-                                        SetupPage.Health -> PhoneStepInDay(
-                                            app = app,
-                                            step = HealthStep,
-                                            isLit = isLit,
-                                            leave = onLeave,
-                                            picture = { SleepPicture() },
-                                        )
-                                        SetupPage.Notifications -> {
-                                            val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
-                                            val isRefused = remember(refusalRevision, isLit) {
-                                                !NotificationsStep.isDone(app) &&
-                                                    app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
-                                            }
-                                            PhoneStepInDay(
+                    Box(Modifier.padding(padding)) {
+                        ScrollingColumn(PaddingValues(0.dp)) {
+                            key(stage) {
+                                when (val current = stage) {
+                                    DayStage.Intro -> DayIntro { advance(null) }
+                                    is DayStage.Moment -> {
+                                        val page = current.page
+                                        val isLit = walk.standing(page) == SetupWalk.Standing.Lit
+                                        val onLeave: (DayLeave) -> Unit = { leave(page, it) }
+                                        when (page) {
+                                            SetupPage.Health -> PhoneStepInDay(
                                                 app = app,
-                                                step = NotificationsStep,
+                                                step = HealthStep,
                                                 isLit = isLit,
                                                 leave = onLeave,
-                                                picture = {
-                                                    DayLockPicture(
-                                                        isOn = !isRefused,
-                                                        modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
-                                                    )
-                                                },
+                                                picture = { SleepPicture() },
                                             )
-                                        }
-                                        SetupPage.Place -> {
-                                            val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
-                                            val isRefused = remember(refusalRevision, isLit) {
-                                                !LocationStep.isDone(app) &&
-                                                    app.store.refusals.wasRefused(Manifest.permission.ACCESS_FINE_LOCATION)
+                                            SetupPage.Notifications -> {
+                                                val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
+                                                val isRefused = remember(refusalRevision, isLit) {
+                                                    !NotificationsStep.isDone(app) &&
+                                                        app.store.refusals.wasRefused(Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                PhoneStepInDay(
+                                                    app = app,
+                                                    step = NotificationsStep,
+                                                    isLit = isLit,
+                                                    leave = onLeave,
+                                                    picture = {
+                                                        DayLockPicture(
+                                                            isOn = !isRefused,
+                                                            modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
+                                                        )
+                                                    },
+                                                )
                                             }
-                                            PhoneStepInDay(
-                                                app = app,
-                                                step = LocationStep,
-                                                isLit = isLit,
-                                                leave = onLeave,
-                                                picture = {
-                                                    MapPicture(
-                                                        isOn = !isRefused,
-                                                        modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
-                                                    )
-                                                },
-                                            )
+                                            SetupPage.Place -> {
+                                                val refusalRevision by app.store.refusals.revision.collectAsStateWithLifecycle()
+                                                val isRefused = remember(refusalRevision, isLit) {
+                                                    !LocationStep.isDone(app) &&
+                                                        app.store.refusals.wasRefused(Manifest.permission.ACCESS_FINE_LOCATION)
+                                                }
+                                                PhoneStepInDay(
+                                                    app = app,
+                                                    step = LocationStep,
+                                                    isLit = isLit,
+                                                    leave = onLeave,
+                                                    picture = {
+                                                        MapPicture(
+                                                            isOn = !isRefused,
+                                                            modifier = Modifier.alpha(if (isRefused) 0.55f else 1f),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                            SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
+                                            SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
+                                            SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
+                                            else -> Unit
                                         }
-                                        SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
-                                        SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
-                                        SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
-                                        else -> Unit
                                     }
-                                }
-                                DayStage.Finale -> DayFinale(
-                                    api = app.store::api,
-                                    walk = walk,
-                                    hasPlayed = setup.hasPlayedDay,
-                                    onRetry = { scope.launch { reread() } },
-                                    onPlayed = { setup.hasPlayedDay = true },
-                                    onSetUp = { page ->
-                                        flow.whenSettled {
-                                            moveTo(DayStage.Moment(page), direction = 1) {
-                                                setup.isFromDay = true
+                                    DayStage.Finale -> DayFinale(
+                                        api = app.store::api,
+                                        walk = walk,
+                                        hasPlayed = setup.hasPlayedDay,
+                                        isAgain = setup.record.isAgain,
+                                        onRetry = { scope.launch { reread() } },
+                                        onPlayed = { setup.hasPlayedDay = true },
+                                        onSetUp = { page ->
+                                            flow.whenSettled {
+                                                moveTo(DayStage.Moment(page), direction = 1) {
+                                                    setup.isFromDay = true
+                                                }
                                             }
-                                        }
-                                    },
-                                    onFinish = {
-                                        setup.completeFlow()
-                                        app.finishSetup()
-                                    },
-                                    pairedKind = app.store.pendant.kind,
-                                )
+                                        },
+                                        onFinish = {
+                                            setup.completeFlow()
+                                            app.finishSetup()
+                                        },
+                                        pairedKind = app.store.pendant.kind,
+                                    )
+                                }
                             }
                         }
                     }

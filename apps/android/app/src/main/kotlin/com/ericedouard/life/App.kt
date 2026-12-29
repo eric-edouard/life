@@ -97,7 +97,6 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.LookChanges
-import com.ericedouard.life.settings.phone.PhoneProgressReporter
 import com.ericedouard.life.settings.phone.PhoneReport
 import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
@@ -182,6 +181,7 @@ class App(application: Application) : AndroidViewModel(application) {
     val pages = TabbedPages(
         surfaceOf = ::pageSurface,
         onTopChanged = { draftEdits.closeAnswer() },
+        usagePeriod = { store.diagnosticConsent.usagePeriod },
         onDwell = { surface, prevSurface, dwellSeconds ->
             store.reportProgress(
                 PhoneReport.screenDwell(
@@ -394,15 +394,7 @@ class App(application: Application) : AndroidViewModel(application) {
         isDone = { it.isDone(this) },
         loadCursor = { store.setup.cursor },
         saveCursor = { store.setup.cursor = it },
-        reportProgress = { report ->
-            store.scope.launch {
-                PhoneProgressReporter.send(
-                    store.api(),
-                    report,
-                    isSharingEnabled = store.diagnosticConsent.isAnalyticsOn,
-                )
-            }
-        },
+        reportProgress = store::reportProgress,
     ).resetWith { resetWalk() }
 
     /** Setup fills the screen; chat sign-in (`ReconnectNetwork`), voice teaching (`RecordVoicePage`), and re-pairing (`PairPage`) punch through. */
@@ -918,6 +910,7 @@ class App(application: Application) : AndroidViewModel(application) {
     fun finishSetup() {
         pages.closeAll()
         setup.close()
+        viewModelScope.launch { store.settingsModel.refresh() }
         refresh()
     }
 

@@ -14,6 +14,18 @@ class PrivacyPictures : Pictures() {
         see("Memory stored here")
     }
 
+    @Test fun activity() = at("settings-activity", "Recent AI activity", "A partial list of attempts from this computer.", "privacy", Light, Dark, LargeText, Wide, life = {
+        val raw = requireNotNull(MadeUpLife.fixture("read_settings"))
+        val activity = """{"coverage":"partial","since":"2026-12-29T11:00:00Z","events":[{"at":"2026-12-29T18:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"},{"at":"2026-12-29T17:00:00Z","recipient":"openrouter","categories":["text","image"],"outcome":"attempted"},{"at":"2026-12-29T16:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"blocked"},{"at":"2026-12-29T15:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"},{"at":"2026-12-29T14:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"},{"at":"2026-12-29T13:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"},{"at":"2026-12-29T12:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"},{"at":"2026-12-29T11:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"}]}"""
+        MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to raw.replaceFirst(
+            """"aiOverview": {""", """"aiOverview": {"privacy":$activity,""",
+        )))
+    }) {
+        scrollTo("Recent AI activity")
+        tap("Recent AI activity")
+        scrollTo("Text and pictures")
+    }
+
     @Test fun sharedWithAi() = at("settings-shared-ai", "Settings, Privacy, the memory's AI", "What it gets, how long it keeps it, and its setting.", "privacy", Light, LargeText, life = ::withSeparateAgent) {
         scrollTo("New messages, notes, talks")
         tap("New messages, notes, talks")

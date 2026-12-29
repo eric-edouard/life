@@ -162,6 +162,13 @@ export function appAnswer() {
       64
     ),
     importRunning: runningImport() !== null,
+    // Only the start of each consent period, never the ID.
+    analyticsSince: Array.isArray(current.reporting?.analytics)
+      ? current.reporting.analytics[1]
+      : null,
+    diagnosticsSince: Array.isArray(current.reporting?.diagnostics)
+      ? current.reporting.diagnostics[1]
+      : null,
     moveParked,
     // A move's list is still open (`move-summary.ts`): what "Finish setup" opens.
     moveUnfinished: readMoveReceipt() !== null,

@@ -2,6 +2,7 @@ import { createActivity } from "./overview-activity.js";
 import {
   chip,
   clearUiFailure,
+  followDiagnostics,
   endNoticeFor,
   iconOf,
   h,
@@ -1142,8 +1143,11 @@ async function read() {
   const mine = turn;
   /** @type {Overview | undefined} */
   let fresh;
+  let diagnosticsSince;
   try {
     const answer = await call("/status/overview");
+    const start = Number(answer.headers.get("Life-Diagnostics-Since"));
+    if (Number.isSafeInteger(start) && start > 0) diagnosticsSince = start;
     isRefused = answer.status === 401;
     isNotFound = isInApp && answer.status === 404;
     if (answer.ok) {
@@ -1156,6 +1160,7 @@ async function read() {
     return;
   }
   reading = 0;
+  followDiagnostics(diagnosticsSince);
   if (!fresh) {
     failures += 1;
     draw();

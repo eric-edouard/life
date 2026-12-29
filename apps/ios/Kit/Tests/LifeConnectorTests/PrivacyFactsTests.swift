@@ -31,6 +31,18 @@ private func account(_ id: String, _ driver: String, _ label: String) -> String 
     #"{"instanceId":"\#(id)","driver":"\#(driver)","label":"\#(label)","checkedAt":"2026-12-21T22:30:00Z","windows":[]}"#
 }
 
+@Test func directAttemptsAreOptionalAndCategoriesAreBounded() throws {
+    let absent = try overview(engine: "model", driver: "test", named: "Account")
+    #expect(absent.privacy == nil)
+    let text =
+        #"{"coverage":"partial","since":"2026-12-29T11:00:00Z","events":[{"at":"2026-12-29T18:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"},{"at":"2026-12-29T17:00:00Z","recipient":"openrouter","categories":["text","image"],"outcome":"attempted"}]}"#
+    let activity = try JSONDecoder.wire.decode(AIAccountsOverview.Activity.self, from: Data(text.utf8))
+    #expect(activity.events.map(\.materials) == ["Text", "Text and pictures"])
+    let other = text.replacingOccurrences(of: "image", with: "other")
+    let unknown = try JSONDecoder.wire.decode(AIAccountsOverview.Activity.self, from: Data(other.utf8))
+    #expect(unknown.events.last?.materials == "Unknown")
+}
+
 @Test func speechGoesToMicrosoftOnlyWhereHeChoseIt() throws {
     let home = try view([
         row("voice.transcriber", "null"),

@@ -63,7 +63,7 @@ import {
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
  *   savingOpenRouterKey?: boolean,
- *   settings: { reporting?: { setup?: boolean } },
+ *   settings: { reporting?: { setup?: false | [string, number] } },
  *   isCloudForOthers: boolean,
  *   speechChoice: string,
  *   speechProgress: string,
@@ -654,6 +654,12 @@ export function createSetupHandlers(rawCtx) {
   /** @param {boolean} wanted */
   function saveReporting(wanted) {
     S.reportWanted = wanted;
+    if (wanted) {
+      // Keep a new opt-in local until Start. A reload before then grants nothing.
+      S.saveWhy = "";
+      draw();
+      return;
+    }
     void busy("Saving…", async () => {
       if (await actions.writeSetting("reporting.setup", wanted)) {
         S.reportWanted = null;
@@ -683,8 +689,9 @@ export function createSetupHandlers(rawCtx) {
       const wanted =
         typeof S.reportWanted === "boolean"
           ? S.reportWanted
-          : S.settings.reporting?.setup !== false;
-      saveReporting(wanted);
+          : Boolean(S.settings.reporting?.setup);
+      if (wanted) startComputer();
+      else saveReporting(false);
       return;
     }
     if (data.retryWeb !== undefined) {
@@ -754,7 +761,17 @@ export function createSetupHandlers(rawCtx) {
   }
 
   function startComputer() {
-    if (S.reportWanted !== false) {
+    if (S.reportWanted === true) {
+      void busy("Saving…", async () => {
+        if (await actions.writeSetting("reporting.setup", true)) {
+          S.reportWanted = null;
+          reportStep("computer", true);
+          go(1);
+        }
+      });
+      return;
+    }
+    if (S.reportWanted !== false && Boolean(S.settings.reporting?.setup)) {
       reportStep("computer", true);
     }
     go(1);

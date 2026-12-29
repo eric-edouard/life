@@ -17,7 +17,7 @@ import openrouterMark from "../../../../../assets/marks/products/openrouter.svg"
 import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
-import { MIN, SECOND } from "../../core/clock";
+import { clock, MIN, SECOND } from "../../core/clock";
 import {
   reportToDeveloper,
   UiFailureEvent,
@@ -771,6 +771,11 @@ export function serveSetup(
         return text("Life is still updating its data. Try again shortly.", 503);
       }
       await next();
+      if (c.req.path === "/status/overview") {
+        const consent = settings().reporting?.diagnostics;
+        if (Array.isArray(consent))
+          c.header("Life-Diagnostics-Since", String(consent[1]));
+      }
       return undefined;
     })
     // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).
@@ -883,13 +888,14 @@ export function serveSetup(
         return text("not our page", 403);
       }
       const asked: unknown = await c.req.json().catch(() => null);
-      const parsed = UiFailureEvent.safeParse(
-        isObject(asked) ? { ...asked, platform: "windows" } : null
-      );
-      if (!parsed.success) {
+      const parsed = UiFailureEvent.extend({
+        at: z.int().nonnegative(),
+      }).safeParse(isObject(asked) ? { ...asked, platform: "windows" } : null);
+      if (!parsed.success || parsed.data.at > clock().getTime()) {
         return text("not a ui failure", 400);
       }
-      reportToDeveloper(LIFE_STATE_DIR, parsed.data);
+      const { at, ...report } = parsed.data;
+      reportToDeveloper(LIFE_STATE_DIR, report, at);
       return new Response(undefined, { status: 204 });
     })
     .route("/", overview.app)

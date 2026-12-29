@@ -29,6 +29,15 @@ import com.ericedouard.life.settings.privacy.kindOf
 
 /** His data sources and paired apps, by the iPhone's cases (`PrivacyFactsTests.swift`), and what each tap sends to a made-up Life. */
 class PrivacyPagesTest {
+    @Test fun activityIsOptionalAndUnknownCategoriesStayUnknown() {
+        assertNull(wireSettings().aiOverview?.privacy)
+        val activity = LifeAPI.json.decodeFromString<com.ericedouard.life.settings.ai.AiOverview.Activity>(
+            """{"coverage":"partial","since":"2026-12-29T11:00:00Z","events":[{"at":"2026-12-29T18:00:00Z","recipient":"openrouter","categories":["text"],"outcome":"attempted"},{"at":"2026-12-29T17:00:00Z","recipient":"openrouter","categories":["text","image"],"outcome":"attempted"}]}""",
+        )
+        assertEquals(listOf("Text", "Text and pictures"), activity.events.map { it.materials })
+        assertEquals("Unknown", activity.events.first().copy(categories = listOf("other")).materials)
+    }
+
     private val life = FakeLife()
     private val store = FakeLife.Memory()
     @Volatile private var on = """["notes","line"]"""

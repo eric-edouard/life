@@ -12,6 +12,7 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -69,6 +70,7 @@ data class SettingsView(
     val plugins: List<SettingsPlugin> = emptyList(),
     /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
     val readAt: Instant? = null,
+    val reportingUnanswered: Boolean? = null,
 ) {
     @Serializable data class Section(val id: String, val title: String)
 
@@ -232,6 +234,11 @@ data class SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
                 hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, speechModels, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
                 nightlyReport, myConversationsNeeds, plugins,
+                reportingUnanswered = when (part("reportingUnanswered")) {
+                    JsonPrimitive(true) -> true
+                    JsonPrimitive(false) -> false
+                    else -> null
+                },
             )
         }
 

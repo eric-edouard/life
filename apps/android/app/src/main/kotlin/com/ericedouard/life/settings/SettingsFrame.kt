@@ -49,10 +49,11 @@ interface SettingsPlace : Page
 @Composable
 fun SettingsFrame(
     app: App, title: String, question: String? = null, ask: SettingsAsk = SettingsAsk.home,
+    refresh: (suspend () -> Unit)? = null,
     content: @Composable ColumnScope.(SettingsView) -> Unit,
 ) {
     val model = app.store.settingsModel
-    WhileInFront { model.refresh() }
+    WhileInFront { if (refresh == null) model.refresh() else refresh() }
     PageFrame(app, title, field = { AskForChange(app, ask) }) { padding ->
         SettingsColumn(padding) {
             question?.let { Said(it, isLarge = true) }

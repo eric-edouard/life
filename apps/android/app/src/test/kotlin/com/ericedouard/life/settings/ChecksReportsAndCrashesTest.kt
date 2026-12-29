@@ -678,7 +678,9 @@ class ChecksReportsAndCrashesTest {
         // TabbedPages dwell callback
         var clockMs = 1_000L
         val dwells = mutableListOf<Triple<String, String?, Double>>()
+        var period: Any? = Any()
         val pages = TabbedPages(
+            usagePeriod = { period },
             nowMillis = { clockMs },
             onDwell = { surface, prev, sec -> dwells += Triple(surface, prev, sec) },
         )
@@ -688,6 +690,15 @@ class ChecksReportsAndCrashesTest {
         clockMs = 9_000L
         pages.wentAway(clockMs)
         assertEquals(Triple("chat_list", "ask_life", 3.0), dwells.last())
+
+        period = null
+        pages.tap(Tab.Life)
+        period = Any()
+        pages.tap(Tab.Messaging)
+        assertEquals(2, dwells.size)
+        clockMs += 2000
+        pages.tap(Tab.Life)
+        assertEquals(Triple("chat_list", null, 2.0), dwells.last())
 
         // PermissionRefusals outcome callback
         val outcomes = mutableListOf<Pair<String, String>>()

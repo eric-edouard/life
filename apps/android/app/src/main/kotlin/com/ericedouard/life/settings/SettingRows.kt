@@ -76,11 +76,12 @@ fun SettingsRow(app: App, path: SettingsPath, title: String, detail: String? = n
 @Composable
 fun PlainRow(
     title: String, detail: String? = null, modifier: Modifier = Modifier, isFlagged: Boolean = false,
-    leading: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null, isInset: Boolean = true, trailing: (@Composable () -> Unit)? = null,
 ) {
     val brand = Brand.current
     val stackTrailing = shouldStackRow(LocalDensity.current.fontScale, hasTrailing = trailing != null)
-    val base = modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = MIN_TOUCH_TARGET_DP.dp).inset
+    val base = modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+        .then(if (isInset) Modifier.inset else Modifier)
     if (stackTrailing && trailing != null) {
         Column(base.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -119,13 +120,13 @@ fun SettingsHeading(words: String) =
 
 /** The whole row turns its switch. */
 @Composable
-fun SwitchRow(title: String, detail: String? = null, isOn: Boolean, isEnabled: Boolean = true, set: (Boolean) -> Unit) {
+fun SwitchRow(title: String, detail: String? = null, isOn: Boolean, isEnabled: Boolean = true, isInset: Boolean = true, set: (Boolean) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val toggle = Modifier.toggleable(isOn, isEnabled, role = Role.Switch) {
         haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
         set(it)
     }
-    PlainRow(title, detail, toggle, trailing = {
+    PlainRow(title, detail, toggle, isInset = isInset, trailing = {
         Switch(isOn, onCheckedChange = null, enabled = isEnabled, colors = SwitchDefaults.colors(uncheckedTrackColor = Brand.current.tint, uncheckedBorderColor = Color.Transparent))
     })
 }

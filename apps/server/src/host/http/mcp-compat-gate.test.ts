@@ -430,6 +430,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
+  "change_setting.initialReporting":
+    "Only sent after the host advertises reportingUnanswered on a fresh owner app read.",
   "change_setting.acceptsRetention":
     "Only sent for a model the host marked as potentially keeping a copy. Older hosts do not advertise retention.",
   "answer_request_for_owner.approvedEdit":

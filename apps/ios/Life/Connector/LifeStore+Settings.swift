@@ -198,13 +198,20 @@ extension LifeStore {
         }
     }
 
-    /// His switch over developer reporting on the onboarding's last step, the line beside it his disclosure: both
-    /// standing `reporting.*` switches at once. Nil when done or nothing to change, else why not.
-    func setReporting(_ isOn: Bool) async -> String? {
-        if settings.value == nil { await refreshSettings() }
-        guard let changes = settings.value?.reportingChanges(isOn: isOn), !changes.isEmpty else { return nil }
-        return await write({ try await $0.changeSetting(SettingChangeRequest(changes: changes, confirmed: true)) }) {
-            await self.refreshSettings()
+    func setReporting(usage: Bool, errors: Bool) async -> Bool {
+        guard whyOutOfReach == nil else { return false }
+        let request = SettingChangeRequest(
+            changes: [
+                .init(key: "reporting.analytics", value: .bool(usage)),
+                .init(key: "reporting.diagnostics", value: .bool(errors)),
+            ], confirmed: true, initialReporting: true)
+        do {
+            _ = try await api.changeSetting(request)
+            await refreshSettings()
+            return true
+        } catch {
+            guard await rereadSettings() else { return false }
+            return settings.value?.reportingUnanswered == false
         }
     }
 

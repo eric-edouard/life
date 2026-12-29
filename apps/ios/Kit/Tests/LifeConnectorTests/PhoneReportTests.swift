@@ -33,13 +33,13 @@ import Testing
     #expect(PhoneReport.pendantFirmware(kind: "omi", revision: "", seconds: 0) == nil)
 }
 
-/// The onboarding's one switch over developer reporting reads Life's `reporting.*` switches, on by default.
-@Test func theOnboardingSwitchCoversEveryReportingSetting() throws {
-    let view = try SettingsView.parsed(wireText("life/read_settings.json"))
-    #expect(view.isReportingOn)
-    #expect(view.reportingChanges(isOn: true).isEmpty)
-    #expect(view.reportingChanges(isOn: false).map(\.key) == ["reporting.diagnostics", "reporting.analytics"])
-    #expect(view.reportingChanges(isOn: false).allSatisfy { $0.value == .bool(false) })
+@Test func onboardingRequiresFreshUnansweredReporting() throws {
+    let raw = try wireText("life/read_settings.json")
+    let view = try SettingsView.parsed(raw)
+    #expect(view.reportingChoices?.count == 2)
+    #expect(!view.canInviteReporting)
+    let fresh = try SettingsView.parsed("{\"reportingUnanswered\":true," + raw.dropFirst())
+    #expect(fresh.canInviteReporting)
 }
 
 @Test func phoneSetupObservationsAreBoundedAndNeverCarryWordsOrTimestamps() throws {
@@ -235,4 +235,17 @@ import Testing
     #expect(push.outcome == "received")
     #expect(push.phoneBuild == "20261225.2215")
     #expect(push.platform == "ios")
+}
+
+@MainActor @Test func pairedReportKeepsTheStartOfAnIntervalOutOfTheEvent() throws {
+    let start = Date(timeIntervalSince1970: 1000)
+    let tracker = PhoneReport.UsageTracker()
+    tracker.beginSession(now: start)
+    let end = start.addingTimeInterval(60)
+    let session = try #require(tracker.endSession(now: end))
+    let submission = PhoneReport.Submission(session, now: end)
+    #expect(submission.at == 1_000_000)
+    let body = try JSONEncoder().encode(submission.report)
+    let fields = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+    #expect(fields["began"] == nil)
 }

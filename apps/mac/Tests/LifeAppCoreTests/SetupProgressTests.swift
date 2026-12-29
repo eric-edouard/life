@@ -4,6 +4,26 @@ import Testing
 @testable import LifeAppCore
 
 @MainActor @Suite struct SetupProgressTests {
+    @Test("The setup switch grants nothing until Start")
+    func enableAtStart() async {
+        var calls: [[String]] = []
+        let progress = SetupProgress { args in
+            calls.append(args)
+            return (0, #""off""#, "")
+        }
+        await progress.read()
+        progress.set(true)
+        progress.reached(.sources)
+        #expect(calls.count == 1)
+        progress.reached(.computer)
+        await progress.pending?.value
+        #expect(
+            Array(calls.dropFirst()) == [
+                ["settings", "set", "reporting.setup", "true", "--setup"],
+                ["settings", "setup-report", "computer"],
+            ])
+    }
+
     @Test(
         "Start precedes the next step, waits stall, finish closes reporting cleanly, and opt-out stops immediately"
     )

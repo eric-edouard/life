@@ -88,9 +88,20 @@ import {
 
 /** His "Are you sure?": the screen's tap, his answer to a card, or the terminal's `--yes`. */
 export const SettingConfirmed = z
-  .object({ by: z.enum(["card", "tap", "yes-flag"]) })
+  .object({
+    by: z.enum(["card", "tap", "yes-flag"]),
+    initialReporting: z.literal(true).optional(),
+  })
   .strict();
 export type SettingConfirmed = z.infer<typeof SettingConfirmed>;
+
+export function reportingUnanswered({ reporting }: Settings) {
+  return (
+    reporting?.analytics === undefined && reporting?.diagnostics === undefined
+  );
+}
+
+const alreadyAnswered = new Error("reporting answered");
 
 /** Refuses a scope naming none of his areas or projects of `truth/`: a typo would limit nothing. */
 function unknownScopesRefused(scopes: readonly string[]) {
@@ -230,8 +241,10 @@ export function reportSettingToggle(
   if (to === undefined) {
     return;
   }
+  const consent = settings().reporting?.analytics;
+  if (!Array.isArray(consent) || now < consent[1]) return;
   const recent = (toggleTimestamps.get(settingKey) ?? []).filter(
-    (t) => now - t <= MIN
+    (t) => t >= consent[1] && now - t <= MIN
   );
   recent.push(now);
   toggleTimestamps.set(settingKey, recent);
@@ -600,6 +613,19 @@ export async function changeSettingOf(
   /** True when the change came from a connected assistant (directly or via `ask_life`). */
   isFromConnectedAssistant = false
 ): Promise<ChangedSetting[]> {
+  if (
+    confirmed?.initialReporting &&
+    (confirmed.by !== "tap" ||
+      from !== "tap" ||
+      acceptsRetention !== undefined ||
+      changes.length !== 2 ||
+      !["reporting.analytics", "reporting.diagnostics"].every((key) =>
+        changes.some(
+          (change) => change.key === key && typeof change.value === "boolean"
+        )
+      ))
+  )
+    throw notDone("Choose both reporting settings in Life.");
   if (!isPhoneTap && changes.some((c) => c.key in RECORDING_CHOICE_KEYS)) {
     throw notDone("only he changes this, in Life on his phone.");
   }
@@ -871,6 +897,9 @@ async function changePartsOf(
   if (inFile.length > 0 || acceptsRetention !== undefined) {
     try {
       setSettings((now) => {
+        // The first device to finish owns both answers, including two explicit refusals.
+        if (confirmed?.initialReporting && !reportingUnanswered(now))
+          throw alreadyAnswered;
         const next = nextOf(now);
         if (
           typeof next.engine === "string" &&
@@ -921,6 +950,7 @@ async function changePartsOf(
         );
       });
     } catch (error) {
+      if (error === alreadyAnswered) return [];
       await putLedgerBack(inLedger, error);
       throw refusalOfZod(error);
     }

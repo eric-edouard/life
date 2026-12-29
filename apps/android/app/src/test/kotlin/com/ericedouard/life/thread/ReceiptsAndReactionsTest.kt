@@ -159,7 +159,7 @@ class ReceiptsAndReactionsTest {
 
     /** A260 — `SavedLinePreview.message` matches exact iOS copy for singular/plural, aloud, and retained copies. */
     @Test fun savedLinePreviewMessageMatchesExactWording() {
-        val facts = "Life forgets this and the facts it took from it."
+        val facts = "Life hides this line and the facts it learned from it. History and backups keep copies. Restoring an older backup can bring it back."
         assertEquals("Remove this from memory?", SavedLinePreview.TITLE)
 
         val plain = (SavedLineAnswer.parse(previewJson(), LifeAPI.json) as SavedLineAnswer.Asks).preview
@@ -199,7 +199,7 @@ class ReceiptsAndReactionsTest {
         assertTrue(preview is SavedLineAnswer.Asks)
         val asked = (preview as SavedLineAnswer.Asks).preview
         assertEquals("0123456789abcdef", asked.confirm)
-        assertEquals("Life forgets this and the facts it took from it.\n1 matter goes with it.", asked.message)
+        assertEquals("Life hides this line and the facts it learned from it. History and backups keep copies. Restoring an older backup can bring it back.\n1 matter goes with it.", asked.message)
 
         assertEquals(
             SavedLineAnswer.Removed(),

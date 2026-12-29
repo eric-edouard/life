@@ -233,7 +233,7 @@ public protocol LifeAPI: Sendable {
         pluginId: String, action: String, params: [String: PluginAnnotation.Action.ParamValue]?
     ) async throws -> PluginActionProposalResponse
     /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
-    func reportToDeveloper(_ report: PhoneReport) async throws
+    func reportToDeveloper(_ report: PhoneReport.Submission) async throws
     /// A Live Activity push token (hex): push-to-start when `askId` is nil, else one ask's (`PUT /live-activity-token`).
     func setLiveActivityToken(_ hex: String, askId: UUID?) async throws
     /// Clears this phone's Live Activity push tokens (`DELETE /live-activity-token`).
@@ -845,7 +845,7 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.proposePluginAction(pluginId: pluginId, action: action, params: params)
     }
 
-    public func reportToDeveloper(_ report: PhoneReport) async throws {
+    public func reportToDeveloper(_ report: PhoneReport.Submission) async throws {
         try await client.reportToDeveloper(report)
     }
 

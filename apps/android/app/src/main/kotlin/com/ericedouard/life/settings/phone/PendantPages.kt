@@ -325,7 +325,7 @@ private fun SpeechChoice(app: App, view: SettingsView, setting: Setting) {
         when {
             place == SpeechPlace.Computer -> "Some languages may be less accurate."
             isMissing -> "Cloud transcription still needs setup on your computer."
-            else -> "Microsoft keeps no recordings."
+            else -> "Microsoft receives audio through OpenRouter, along with spelling hints that can include names and nicknames."
         },
     )
     if (place != SpeechPlace.Computer && isMissing) StepRow(app, view, setup!!)

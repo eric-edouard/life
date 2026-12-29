@@ -70,7 +70,6 @@ import {
 } from "../owner-requests/owner-request-push";
 import { readRunning, untilNewCode } from "../processes/running-code";
 import { reportInstallActiveIfDue } from "../settings/install-active";
-import { mintReportingConsents } from "../settings/reporting-consents";
 import type { Pending, Speech } from "./spoken-ask/hearing-queue";
 import {
   TRIES,
@@ -370,7 +369,6 @@ export async function watch(
   await hold("watch");
   // One-time (17 Dec 2026): a failure crashes the watcher, shown on the Crashes card, before it reads any message.
   await convertInstructionsAtStart();
-  mintReportingConsents();
   reportInstallActiveIfDue();
   setInterval(
     () => {

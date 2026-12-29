@@ -1213,6 +1213,7 @@ test("setting_toggled emits closed-enum toggles with 60s bucket progression and 
     () => undefined
   );
   try {
+    setSettings({ reporting: { analytics: [crypto.randomUUID(), 0] } });
     // Allowlisted boolean through changeSetting: 1st, 2nd, 3rd toggle within 60s.
     await set("phone.siri", false);
     await set("phone.siri", true);
@@ -1223,6 +1224,10 @@ test("setting_toggled emits closed-enum toggles with 60s bucket progression and 
     await set("phone.haptics", false);
     await set("reporting.analytics", false);
     await set("reporting.diagnostics", false);
+    reportSettingToggle("host.neverSleep", true, false, 500);
+    expect(send.mock.calls).toHaveLength(3);
+    setSettings({ reporting: { analytics: [crypto.randomUUID(), 900] } });
+    reportSettingToggle("host.neverSleep", true, false, 800);
     // Unknown key directly to helper never emits.
     reportSettingToggle("unknown.secretKey", false, true, 1_000);
     // Rolling 60s window expires after 60s and restarts at "1".
