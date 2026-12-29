@@ -182,11 +182,11 @@ class PluginChatPictures : Pictures() {
     ) {
         openPluginChat()
         tapSpoken("Model: $MODEL_NAME")
-        see("Example 4 Flash")
-        see("Example Text")
-        see("No pictures")
-        see("Standard")
-        see("Fastest")
+        seeSpoken("Example 4 Flash")
+        seeSpoken("Example Text")
+        seeSpoken("No pictures")
+        seeSpoken("Standard")
+        seeSpoken("Fastest")
     }
 
     @Test fun deletePrompt() = picture(

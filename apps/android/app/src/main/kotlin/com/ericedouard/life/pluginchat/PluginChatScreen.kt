@@ -292,7 +292,8 @@ internal fun PluginChatScreen(
                             }
                             ComposerField(
                                 draft = model.draft,
-                                placeholder = PLUGIN_CHAT_PLACEHOLDER,
+                                // Stop takes room beside Send: the whole phrase would be cut.
+                                placeholder = if (model.canStop) "Message" else PLUGIN_CHAT_PLACEHOLDER,
                                 dictation = dictation,
                                 dictationDestination = PLUGIN_CHAT_DICTATION_TARGET,
                                 hasFiles = trayItems.isNotEmpty(),
