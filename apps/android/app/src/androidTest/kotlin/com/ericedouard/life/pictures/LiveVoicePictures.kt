@@ -199,7 +199,7 @@ class LiveVoicePictures : Pictures() {
                         val payload = events.joinToString("\n", postfix = "\n")
                         // First 512 bytes (the scripted events) flush immediately; trailing `alive` lines keep the stream open during screenshot capture.
                         val keepalive = """{"kind":"alive"}""" + "\n"
-                        val body = Buffer().writeUtf8(payload + keepalive.repeat(60))
+                        val body = Buffer().writeUtf8(payload + keepalive.repeat(250))
                         MockResponse.Builder()
                             .code(200)
                             .addHeader("content-type", "application/x-ndjson")
