@@ -56,7 +56,7 @@
   },
   "draft-ask.v1.md": {
     "receipt": "prompts/rechecks/draft-ask.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
     "sha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a"
   },
   "eval-judge.v4.md": {
@@ -113,12 +113,12 @@
   },
   "main-session-health.v3.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
     "sha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc"
   },
   "main-session-steer.v4.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
     "sha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667"
   },
   "main-session.v44.md": {
@@ -308,7 +308,7 @@
   },
   "setup-interview.v4.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 27 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
     "sha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8"
   },
   "spending-stop-waiting.v2.md": {

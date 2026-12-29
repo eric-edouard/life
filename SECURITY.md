@@ -676,10 +676,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   conversation without him is deleted after 24 hours (7 days when it could not be heard), never exported or backed up. Under "Words
   only" the audio is heard under the speech settings below, then deleted, but for one clip of up to 10 seconds per
   named person, kept to recognize them. Backups made earlier keep what they hold. Without local speech recordings wait, never the cloud.
-- What he dictates to his computer the pendant hears as ordinary speech, under the same settings as the rest (his decision of 22 Dec 2026).
+- What he dictates to his phone or computer the pendant hears as ordinary speech, under the same settings as the rest (his decisions of 22 and 29 Dec 2026).
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
-  The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy
-  of dictated speech outside that interval, where it follows the same speech settings.
   With explicit cloud speech permission, Life sends audio and vocabulary hints that can name people to Microsoft MAI
   Transcribe 2.5 on Azure via OpenRouter (`openrouter.ai`, billed per use, zero retention required, collection denied).
   Hybrid mode sends only the parts identified as outside English, French, German, Spanish, Italian and Portuguese.
@@ -937,9 +935,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   On the Mac, in the voice server's archive, the ask's latest state (with those words) is kept until its outcome
   has reached every activity, then 15 minutes more for a still-paired phone whose activity token comes late, and never
   past a day after the ask's first wake.
-  Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): iOS then starts no activity,
-  so no activity's token reaches the Mac and none of these words leave, his agents' included; only the wordless start push still goes, and
-  iOS drops it.
+  Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): the iPhone app detects the
+  change via `ActivityAuthorizationInfo` (`areActivitiesEnabled` / `activityEnablementUpdates`) and calls
+  `DELETE /live-activity-token`, clearing its stored push-to-start and activity tokens on the computer so no Live
+  Activity text or start push leaves for it (Android never sends Live Activity text through the relay or Google).
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`

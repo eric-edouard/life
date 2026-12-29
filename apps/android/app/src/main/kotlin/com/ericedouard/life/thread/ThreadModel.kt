@@ -468,6 +468,7 @@ class ThreadModel(
             }
         }
         save()
+        drainNextQueuedAskIfIdle()
     }
 
     /** Stops one under-way handed work row by entry and kind (`ask_life` `stop` + `handed`). Returns null on success, or an error line. */
@@ -597,6 +598,77 @@ class ThreadModel(
     }
 
     // Asking
+
+    /** Follow-up messages queued behind an active turn, persisted in `PhoneSide`. */
+    val queuedAsks: List<QueuedAsk> get() = phone?.queuedAsks.orEmpty()
+
+    /** True while an ask is actively running or waiting offline ahead of queued follow-ups. */
+    private val hasBlockingAsk: Boolean get() = isWorking || asks.any { it.isUnsettled }
+
+    /** Queues a follow-up behind an active turn; sends immediately if Life is idle. */
+    fun queueAsk(
+        words: String,
+        from: AskedFrom = AskedFrom(tab = THREAD_TAB),
+        matter: String? = null,
+        files: List<ThreadFile> = emptyList(),
+    ): String? {
+        current() ?: return null
+        val said = words.trim()
+        if (said.isEmpty() && files.isEmpty()) return null
+        if (!hasBlockingAsk) {
+            return ask(words, from = from, matter = matter, files = files)
+        }
+        val normalizedFrom = if (from == AskedFrom(tab = THREAD_TAB)) threadInView() else screenContextFor(from.open, from.tab, from.title, from.visible)
+        val isPlainThreadAsk = normalizedFrom?.open == null && normalizedFrom?.title == null
+        val reply = replyingTo?.takeIf { isPlainThreadAsk } ?: answeringQuestion?.entry?.takeIf { isPlainThreadAsk }
+        val finalWords = if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) {
+            "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said")
+        } else said
+        val finalScreen = if (reply?.entry == null) normalizedFrom ?: AskedFrom(tab = THREAD_TAB)
+        else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty())
+        val item = QueuedAsk(words = finalWords, files = files, from = finalScreen, matter = matter)
+        change { it.copy(queuedAsks = it.queuedAsks + item) }
+        if (isPlainThreadAsk) {
+            replyingTo = null
+            answeringQuestion = null
+        }
+        save()
+        return item.id
+    }
+
+    fun cancelQueuedAsk(id: String) {
+        if (queuedAsks.none { it.id == id }) return
+        change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == id }) }
+        save()
+    }
+
+    fun takeQueuedAskForEdit(id: String): QueuedAsk? {
+        val item = queuedAsks.firstOrNull { it.id == id } ?: return null
+        change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == id }) }
+        save()
+        return item
+    }
+
+    fun sendQueuedAskNow(id: String) {
+        val item = queuedAsks.firstOrNull { it.id == id } ?: return
+        submitQueued(item)
+    }
+
+    fun drainNextQueuedAskIfIdle() {
+        if (hasBlockingAsk) return
+        val next = queuedAsks.firstOrNull() ?: return
+        submitQueued(next)
+    }
+
+    private fun submitQueued(item: QueuedAsk) {
+        if (item.words.isBlank() && item.files.isEmpty()) {
+            change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == item.id }) }
+            save()
+            return
+        }
+        // Leave item queued if current() is null (disconnected/unpaired) so it is never silently lost.
+        begin(item.words, item.from, item.key, matter = item.matter, files = item.files, removeQueuedId = item.id)
+    }
 
     /** His words to Life, the files he sent up with them, or files alone. About a thing open on screen (`from.title`), they say so,
      * as on the iPhone; from the thread itself, what it shows him now. Null: nothing to send. */
@@ -817,6 +889,7 @@ class ThreadModel(
 
     private fun begin(
         words: String, screen: AskedFrom?, key: String, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
+        removeQueuedId: String? = null,
     ): String? {
         val api = current() ?: return null
         val entry = ThreadEntry(
@@ -826,7 +899,12 @@ class ThreadModel(
             answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
         )
         suggestion = null
-        change { it.copy(asks = it.asks + entry) }
+        change { side ->
+            side.copy(
+                asks = side.asks + entry,
+                queuedAsks = if (removeQueuedId == null) side.queuedAsks else side.queuedAsks.filterNot { it.id == removeQueuedId },
+            )
+        }
         send(api, entry.id)
         return entry.id
     }
@@ -935,6 +1013,7 @@ class ThreadModel(
             }
             for (ask in asks) if (ask.phase == Phase.Waiting && held.add(ask.key)) asksHeld++
             save()
+            drainNextQueuedAskIfIdle()
         }
     }
 

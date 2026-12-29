@@ -1,6 +1,6 @@
 ---
 title: Writing style profiles
-description: How Life builds a writing style profile per recipient, excludes chat messages it wrote, and applies the profile to drafting and translation.
+description: How Life builds a writing style profile per recipient, excludes chat messages and emails it wrote, and applies the profile to drafting and translation.
 code:
   - apps/server/src/memory/communication-styles/style-samples.ts
   - apps/server/src/memory/communication-styles/style-targets.ts
@@ -11,7 +11,7 @@ code:
   - prompts/memory-*style.v*.md
 ---
 
-Life reads recent chat messages and emails for a person, chat, or email address, filters out chat messages that Life wrote, and generates a JSON style profile describing how both sides write. Agents read this profile when drafting messages or translating text for that recipient.
+Life reads recent chat messages and emails for a person, chat, or email address, filters out messages and emails that Life wrote, and generates a JSON style profile describing how both sides write. Agents read this profile when drafting messages or translating text for that recipient.
 
 <!-- visual: writing-style -->
 
@@ -29,9 +29,7 @@ Each profile is one JSON file in `memory/communication-styles/` and describes ho
 
 The sample includes up to the newest 120 chat messages and 30 emails from both sides, truncated at 500 characters for chats and 800 characters for emails. Calls, reactions, newsletters, and messages deleted from Life are excluded. A message deleted by its sender in the messaging app can still appear in the sample.
 
-A chat message is excluded when its text and chat match a draft that Life sent. Parts rewritten by the owner remain. Owner-typed text is included unless it was translated before sending.
-
-A sent email draft has no chat identifier to match, so Life does not exclude it, and its wording can influence the profile.
+A chat message or email is excluded when it matches a draft that Life sent (by chat and text for chats, or by Gmail send ID or recipient and body for emails). Parts rewritten by the owner remain. Owner-typed text is included unless it was translated before sending.
 
 ## Verification and limits
 

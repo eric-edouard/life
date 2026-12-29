@@ -19,28 +19,17 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
-import com.ericedouard.life.voice.FileQuietRangeOutbox
-import com.ericedouard.life.voice.PlaybackQuiet
-import com.ericedouard.life.voice.QuietRangeEntry
-import com.ericedouard.life.voice.QuietRangeOutbox
-import com.ericedouard.life.voice.quietSpans
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -55,49 +44,13 @@ internal suspend fun openDictation(open: suspend () -> DictationRun): DictationR
     }
 }
 
-/** One microphone run. A delayed finish leaves the last durable reservation for the uploader. */
-internal class DictationQuiet(
-    private val outbox: QuietRangeOutbox,
-    private val pairing: String,
-    private val session: String,
-    private val startWall: Long,
-    private val now: () -> Long,
-    private val elapsed: () -> Long,
-) {
-    private val id = "dictation-${UUID.randomUUID()}"
-    @Volatile private var stopAt = PlaybackQuiet.RESERVE_MS - PlaybackQuiet.PADDING_MS
-    val expired get() = elapsed() >= stopAt
-
-    suspend fun mark(finalized: Boolean): Boolean {
-        val tick = elapsed()
-        if (tick > stopAt) return false
-        val spans = quietSpans(startWall, tick, now(), finalized)
-        val span = spans.first()
-        val saved = outbox.save(QuietRangeEntry(id, pairing, span.startMs, span.endMs,
-            finalized, session, QuietRangeEntry.SOURCE_DICTATION), spans.getOrNull(1))
-        if (saved && !finalized) stopAt = tick + PlaybackQuiet.RESERVE_MS - PlaybackQuiet.PADDING_MS
-        return saved
-    }
-
-    suspend fun renew(sleep: suspend (Long) -> Unit = { delay(it) }): Boolean {
-        if (mark(false)) return true
-        sleep(5_000L)
-        return mark(false)
-    }
-}
-
 /**
  * Captures 16 kHz mono Int16 PCM once through `AudioRecord`, persists it progressively to [DictationRecoveryStore],
- * reserves a `source = "dictation"` span in [QuietRangeOutbox] BEFORE recording (A074/C60), and encodes to Ogg Opus on
- * `finish()`. Never opens a second microphone.
+ * and encodes to Ogg Opus on `finish()`. Never opens a second microphone.
  */
 class DictationCapture(
     private val context: Context,
     private val recoveryStore: DictationRecoveryStore,
-    private val quietOutbox: QuietRangeOutbox,
-    private val voicePairingId: () -> String?,
-    private val scope: CoroutineScope,
-    private val sessionId: String = FileQuietRangeOutbox.PROCESS_SESSION_ID,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     /** True while the phone microphone is actively capturing dictation audio. */
@@ -117,14 +70,9 @@ class DictationCapture(
         val startedMs = nowMs()
         val startedTick = android.os.SystemClock.elapsedRealtime()
         fun elapsed() = android.os.SystemClock.elapsedRealtime() - startedTick
-        val quiet = voicePairingId()?.let { DictationQuiet(quietOutbox, it, sessionId, startedMs, nowMs, ::elapsed) }
-        if (quiet?.mark(false) == false) throw DictationStartException(DictationStartFailure.NotStarted)
 
         val bufferSize = maxOf(minBuf * 2, READ_BYTES * 4)
-        val record = openAudioRecord(bufferSize) ?: run {
-            quiet?.mark(finalized = true)
-            throw DictationStartException(DictationStartFailure.Busy)
-        }
+        val record = openAudioRecord(bufferSize) ?: throw DictationStartException(DictationStartFailure.Busy)
         val started: DictationRecoveryStore.Started
         val fileOut: FileOutputStream
         try {
@@ -143,7 +91,7 @@ class DictationCapture(
             val chunk = ByteArray(READ_BYTES)
             try {
                 while (running.get()) {
-                    if (elapsed() >= MAX_RECORDING_MS || quiet?.expired == true) break
+                    if (elapsed() >= MAX_RECORDING_MS) break
                     val read = try {
                         record.read(chunk, 0, chunk.size)
                     } catch (_: IllegalStateException) {
@@ -173,43 +121,27 @@ class DictationCapture(
             .setOnAudioFocusChangeListener {}
             .build()
         var focusRequested = false
-        var renewJob: Job? = null
         try {
             if (audioManager != null) {
                 audioManager.requestAudioFocus(focusRequest)
                 focusRequested = true
             }
             currentCoroutineContext().ensureActive()
-            awake?.acquire(MAX_RECORDING_MS + PlaybackQuiet.REFRESH_MS)
-            if (quiet?.expired == true) throw DictationStartException(DictationStartFailure.NotStarted)
+            awake?.acquire(MAX_RECORDING_MS + 15_000L)
             record.startRecording()
             if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 throw DictationStartException(DictationStartFailure.Busy)
             }
             isRecording = true
             reader.start()
-            if (quiet != null) {
-                renewJob = scope.launch {
-                    while (running.get()) {
-                        delay(PlaybackQuiet.REFRESH_MS)
-                        if (!running.get() || elapsed() >= MAX_RECORDING_MS) break
-                        if (!quiet.renew()) {
-                            if (running.compareAndSet(true, false)) onEnded()
-                            break
-                        }
-                    }
-                }
-            }
         } catch (e: Throwable) {
             isRecording = false
             running.set(false)
-            renewJob?.cancel()
             runCatching { awake?.release() }
             runCatching { fileOut.close() }
             runCatching { record.release() }
             if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
             if (started.pcmFile.length() == 0L) recoveryStore.delete(started.recording.id)
-            quiet?.mark(finalized = true)
             if (e is DictationStartException) throw e
             throw DictationStartException(DictationStartFailure.NotStarted)
         }
@@ -227,12 +159,10 @@ class DictationCapture(
                         // Stop -> join reader -> release so the reader thread never calls read() on a released AudioRecord.
                         running.set(false)
                         isRecording = false
-                        renewJob?.cancelAndJoin()
                         runCatching { record.stop() }
                         runCatching { reader.join(1_500L) }
                         if (reader.isAlive) recoveryStore.markIncomplete(started.recording.id)
                         runCatching { record.release() }
-                        quiet?.mark(finalized = true)
                     } finally {
                         if (focusRequested) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
                     }

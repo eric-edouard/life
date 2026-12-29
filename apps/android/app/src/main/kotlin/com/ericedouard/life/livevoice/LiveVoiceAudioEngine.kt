@@ -21,10 +21,10 @@ import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.ericedouard.life.voice.FileQuietRangeOutbox
+import com.ericedouard.life.voice.OutputPort
 import com.ericedouard.life.voice.PlaybackQuiet
 import com.ericedouard.life.voice.QuietRangeEntry
 import com.ericedouard.life.voice.QuietRangeOutbox
-import com.ericedouard.life.voice.quietSpans
 import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
@@ -68,11 +68,11 @@ class LiveVoiceAudioEngine(
     private var deviceListener: AudioManager.OnCommunicationDeviceChangedListener? = null
     private var previousAudioMode: Int? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val playbackQuietLock = Any()
+    private val playbackQuiet = PlaybackQuiet()
     private var quietRenewJob: Job? = null
     private var activeQuietId: String? = null
     private var activeQuietPairing: String? = null
-    private var quietStartWall: Long = 0L
-    private var quietStartTick: Long = 0L
     @Volatile private var playbackSpeed: Float = 1.0f
 
     @SuppressLint("MissingPermission")
@@ -204,8 +204,6 @@ class LiveVoiceAudioEngine(
             playbackQueue.clear()
         }
 
-        startQuietReservation()
-
         running.set(true)
         micRunning.set(true)
         try {
@@ -243,8 +241,11 @@ class LiveVoiceAudioEngine(
                 val item = try {
                     val polled = playbackQueue.poll(180L, java.util.concurrent.TimeUnit.MILLISECONDS)
                     if (polled == null) {
-                        lastLevelCallback?.invoke(0f)
-                        lastLevelCallback = null
+                        if (lastLevelCallback != null) {
+                            lastLevelCallback?.invoke(0f)
+                            lastLevelCallback = null
+                            updatePlaybackQuiet(isPlaying = false)
+                        }
                         continue
                     }
                     polled
@@ -255,6 +256,7 @@ class LiveVoiceAudioEngine(
                 val (pcm, onLevel) = item
                 lastLevelCallback = onLevel
                 isWritingPlayback.set(true)
+                updatePlaybackQuiet(isPlaying = true)
                 try {
                     onLevel(rmsOf(pcm, pcm.size))
                     val currentTrack = synchronized(audioLock) { track } ?: break
@@ -291,6 +293,7 @@ class LiveVoiceAudioEngine(
     override fun flushPlayback() {
         playbackQueue.clear()
         framesWrittenSinceFlush.set(0L)
+        updatePlaybackQuiet(isPlaying = false)
         val currentTrack = synchronized(audioLock) { track } ?: return
         runCatching {
             currentTrack.pause()
@@ -313,7 +316,6 @@ class LiveVoiceAudioEngine(
             aec = echoCanceler; echoCanceler = null
             rThread = readerThread; readerThread = null
         }
-        finalizeQuietReservation()
         runCatching { rec?.stop() }
         runCatching { rThread?.join(500L) }
         runCatching { aec?.release() }
@@ -361,7 +363,7 @@ class LiveVoiceAudioEngine(
         }
 
         if (wasRunning || rec != null || outTrack != null) {
-            finalizeQuietReservation()
+            updatePlaybackQuiet(isPlaying = false)
         }
 
         runCatching { rec?.stop() }
@@ -381,52 +383,95 @@ class LiveVoiceAudioEngine(
         runCatching { if (wl?.isHeld == true) wl.release() }
     }
 
-    private fun startQuietReservation() {
-        val pairing = voicePairingId() ?: return
-        val id = "live-voice-${UUID.randomUUID()}"
-        val startWall = nowMs()
-        val startTick = SystemClock.elapsedRealtime()
-        activeQuietId = id
-        activeQuietPairing = pairing
-        quietStartWall = startWall
-        quietStartTick = startTick
-        saveQuietSpan(id, pairing, startWall, 0L, finalized = false)
-        quietRenewJob?.cancel()
-        quietRenewJob = scope.launch(Dispatchers.IO) {
-            while (running.get()) {
-                delay(PlaybackQuiet.REFRESH_MS)
-                if (!running.get()) break
-                val elapsed = SystemClock.elapsedRealtime() - startTick
-                saveQuietSpan(id, pairing, startWall, elapsed, finalized = false)
+    /** Reserves playback quiet ranges (`SOURCE_PLAYBACK`) ONLY while Life's voice is actually playing out loud. */
+    private fun updatePlaybackQuiet(isPlaying: Boolean) {
+        val pairing = voicePairingId()
+        val outLoud = isPlaying && isOutputOutLoud()
+        val update: PlaybackQuiet.Update?
+        val id: String?
+        val targetPairing: String?
+        synchronized(playbackQuietLock) {
+            update = playbackQuiet.update(
+                outLoud = outLoud,
+                isPlaying = isPlaying,
+                isSpeaking = false,
+                atMs = nowMs(),
+                tick = SystemClock.elapsedRealtime(),
+            )
+            when (update?.change) {
+                PlaybackQuiet.Change.Opened -> {
+                    activeQuietId = "live-voice-play-${UUID.randomUUID()}"
+                    activeQuietPairing = pairing
+                    id = activeQuietId
+                    targetPairing = pairing
+                }
+                PlaybackQuiet.Change.Extended -> {
+                    id = activeQuietId
+                    targetPairing = activeQuietPairing
+                }
+                PlaybackQuiet.Change.Closed -> {
+                    id = activeQuietId
+                    targetPairing = activeQuietPairing
+                    activeQuietId = null
+                    activeQuietPairing = null
+                }
+                null -> {
+                    id = null
+                    targetPairing = null
+                }
+            }
+        }
+        if (update != null && id != null && targetPairing != null) {
+            val finalized = update.change == PlaybackQuiet.Change.Closed
+            val primary = update.spans.first()
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    quietOutbox.save(
+                        QuietRangeEntry(id, targetPairing, primary.startMs, primary.endMs, finalized, sessionId, QuietRangeEntry.SOURCE_PLAYBACK),
+                        update.spans.getOrNull(1),
+                    )
+                }
+            }
+            if (update.change == PlaybackQuiet.Change.Opened) {
+                quietRenewJob?.cancel()
+                quietRenewJob = scope.launch(Dispatchers.IO) {
+                    while (running.get()) {
+                        delay(PlaybackQuiet.REFRESH_MS)
+                        if (!running.get()) break
+                        val stillOpen = synchronized(playbackQuietLock) { playbackQuiet.openedAt != null }
+                        if (!stillOpen) break
+                        updatePlaybackQuiet(isPlaying = true)
+                    }
+                }
+            } else if (finalized) {
+                quietRenewJob?.cancel()
+                quietRenewJob = null
             }
         }
     }
 
-    private fun finalizeQuietReservation() {
-        quietRenewJob?.cancel()
-        quietRenewJob = null
-        val id = activeQuietId ?: return
-        val pairing = activeQuietPairing ?: return
-        val startWall = quietStartWall
-        val elapsed = SystemClock.elapsedRealtime() - quietStartTick
-        activeQuietId = null
-        activeQuietPairing = null
-        scope.launch(Dispatchers.IO) {
-            saveQuietSpan(id, pairing, startWall, elapsed, finalized = true)
+    private fun isOutputOutLoud(): Boolean {
+        val audioManager = context.getSystemService(AudioManager::class.java) ?: return true
+        val commDevice = audioManager.communicationDevice
+        val ports = if (commDevice != null) {
+            listOf(outputPortOf(commDevice))
+        } else {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map(::outputPortOf)
         }
+        return if (ports.isEmpty()) true else PlaybackQuiet.isOutLoud(ports)
     }
 
-    private fun saveQuietSpan(id: String, pairing: String, startWall: Long, elapsed: Long, finalized: Boolean) {
-        scope.launch(Dispatchers.IO) {
-            val spans = quietSpans(startWall, elapsed, nowMs(), finalized)
-            val primary = spans.first()
-            runCatching {
-                quietOutbox.save(
-                    QuietRangeEntry(id, pairing, primary.startMs, primary.endMs, finalized, sessionId, QuietRangeEntry.SOURCE_DICTATION),
-                    spans.getOrNull(1),
-                )
-            }
-        }
+    private fun outputPortOf(device: AudioDeviceInfo): OutputPort = when (device.type) {
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE -> OutputPort(OutputPort.Kind.SPEAKER)
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> OutputPort(OutputPort.Kind.EARPIECE)
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> OutputPort(OutputPort.Kind.HEADPHONES)
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET ->
+            OutputPort(OutputPort.Kind.HEADSET)
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> OutputPort(OutputPort.Kind.BLUETOOTH_A2DP)
+        AudioDeviceInfo.TYPE_BLE_SPEAKER -> OutputPort(OutputPort.Kind.SPEAKER)
+        AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_HDMI_EARC -> OutputPort(OutputPort.Kind.HDMI)
+        AudioDeviceInfo.TYPE_LINE_ANALOG, AudioDeviceInfo.TYPE_LINE_DIGITAL -> OutputPort(OutputPort.Kind.LINE_OUT)
+        else -> OutputPort(OutputPort.Kind.OTHER)
     }
 
     companion object {

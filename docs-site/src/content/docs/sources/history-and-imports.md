@@ -36,7 +36,7 @@ Chat attachments also enter memory: documents and PDFs extract text locally, cha
 
 ## Import WhatsApp and Instagram exports
 
-Run `bun life import` on the text file from WhatsApp's **Export chat** (unzip it first if you got a `.zip`), or on the folder of an Instagram data download in JSON format. Messages that Life already has are skipped when it can confirm they are the same.
+Run `bun life import` on the `.zip` or `.txt` file from WhatsApp's **Export chat** (or the folder holding it), or on the folder of an Instagram data download in JSON format. Messages that Life already has are skipped when it can confirm they are the same.
 
 On a Mac, setup also offers **Older WhatsApp chats**, which adds chats from before you linked Life from WhatsApp on that Mac. It needs **Full Disk Access**.
 

@@ -79,6 +79,7 @@ const beforeAt = (now: number) => (a: Orderable, b: Orderable) => {
     Number(db !== null) - Number(da !== null) ||
     (da ?? "").localeCompare(db ?? "") ||
     Number(!isImportant(a)) - Number(!isImportant(b)) ||
+    Number(a.day === "") - Number(b.day === "") ||
     a.day.localeCompare(b.day) ||
     a.ref.localeCompare(b.ref)
   );

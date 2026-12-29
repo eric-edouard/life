@@ -720,16 +720,7 @@ class App(application: Application) : AndroidViewModel(application) {
         // Surface any unlanded thread dictation recovery clip once paired (never auto-uploading it).
         viewModelScope.launch {
             store.pairing.status.map { it.isPairedWithLife }.distinctUntilChanged().collect { isPaired ->
-                if (!isPaired) return@collect
-                val recovered = withContext(Dispatchers.IO) {
-                    val pending = store.dictationRecovery.latestPending("thread") ?: return@withContext null
-                    val pcm = runCatching { store.dictationRecovery.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
-                        ?: return@withContext null
-                    pending.id to pcm
-                } ?: return@collect
-                if (store.pairing.status.value.isPairedWithLife && dictationHost.owner == ComposerOwner.Thread) {
-                    dictationHost.restorePendingRecovery(recovered.first, recovered.second)
-                }
+                if (isPaired) restoreThreadDictationRecovery()
             }
         }
         // Voice-only re-pair or unpair drops cached owner-voice status and candidate clips immediately.
@@ -870,12 +861,26 @@ class App(application: Application) : AndroidViewModel(application) {
         if (store.chatPictureBitmap === chatPictureBitmap) store.chatPictureBitmap = null
     }
 
+    /** Surfaces any unlanded thread dictation recovery clip once paired (never auto-uploading it). */
+    private suspend fun restoreThreadDictationRecovery() {
+        val recovered = withContext(Dispatchers.IO) {
+            val pending = store.dictationRecovery.latestPending("thread") ?: return@withContext null
+            val pcm = runCatching { store.dictationRecovery.loadPcm(pending.id) }.getOrNull()?.takeIf { it.isNotEmpty() }
+                ?: return@withContext null
+            Triple(pending.id, pcm, pending.createdAtMs)
+        } ?: return
+        if (store.pairing.status.value.isPairedWithLife && dictationHost.owner == ComposerOwner.Thread) {
+            dictationHost.restorePendingRecovery(recovered.first, recovered.second, createdAtMs = recovered.third)
+        }
+    }
+
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.
      * Why his thread did not read, or null. */
     private suspend fun paired(): String? {
         val computer = store.pairing.load()?.endpoint?.let { it.macLink?.mac ?: it.origin }
         setup.begin(on = computer)
         forget(kept = PairPage)
+        viewModelScope.launch { restoreThreadDictationRecovery() }
         viewModelScope.launch { store.settingsModel.refresh() }
         viewModelScope.launch { readLook() }
         viewModelScope.launch { laterVersion.read() }

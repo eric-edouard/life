@@ -29,6 +29,9 @@ import com.ericedouard.life.settings.whole
     val pendantStorageWarning: Int? = null,
     val hasNoPendant: Boolean? = null,
 ) {
+    /** Effective pendant LED brightness (0..100) to send over BLE; 0 when explicitly turned off, null when unknown. */
+    val wantedLight: Int?
+        get() = if (isPendantLightOff == true) 0 else pendantLight?.coerceIn(0, 100)
     @Serializable enum class Appearance(val value: String, val nightMode: Int) {
         @SerialName("auto") Auto("auto", UiModeManager.MODE_NIGHT_AUTO),
         @SerialName("light") Light("light", UiModeManager.MODE_NIGHT_NO),

@@ -37,8 +37,8 @@ export function readSwiftSources(dirs: readonly string[]): Map<string, string> {
 function balancedBodyAfter(
   source: string,
   openIdx: number,
-  openCh: "{" | "(",
-  closeCh: "}" | ")"
+  openCh: "{" | "(" | "[",
+  closeCh: "}" | ")" | "]"
 ): string {
   let depth = 1;
   let i = openIdx;
@@ -362,6 +362,49 @@ const resolveStructCtorCall = (
   };
 };
 
+const resolveMutatedDictCall = (
+  tool: string,
+  varName: string,
+  funcContext: string
+): ExtractedLifeApiCall | undefined => {
+  const decl = new RegExp(
+    `\\bvar\\s+${varName}(?:\\s*:\\s*\\[[^\\]]+\\])?\\s*=\\s*(?<init>\\S[^\\n]*)`,
+    "u"
+  ).exec(funcContext);
+  if (decl === null) {
+    return undefined;
+  }
+  const init = (decl.groups?.init ?? "").trim();
+  let initialKeys: string[];
+  if (init === "[:]" || /^\[String:\s*[^\]]+\]\(\)$/u.test(init)) {
+    initialKeys = [];
+  } else if (init.startsWith("[")) {
+    const body = balancedBodyAfter(
+      funcContext,
+      decl.index + decl[0].indexOf(init) + 1,
+      "[",
+      "]"
+    );
+    initialKeys = dictKeysIn(body);
+    if (initialKeys.length === 0) {
+      return undefined;
+    }
+  } else {
+    return undefined;
+  }
+  const assignedDictKeys = [
+    ...funcContext.matchAll(
+      new RegExp(`\\b${varName}\\["(?<k>[A-Za-z_]\\w*)"\\]\\s*=(?!=)`, "gu")
+    ),
+  ]
+    .map((m) => m.groups?.k ?? "")
+    .filter((k) => k !== "");
+  const argKeys = [...new Set([...initialKeys, ...assignedDictKeys])];
+  return argKeys.length > 0
+    ? { argKeys, source: `mutated-dict:${varName}`, tool, uncovered: [] }
+    : undefined;
+};
+
 const resolveVarCall = (
   tool: string,
   varName: string,
@@ -405,7 +448,7 @@ const resolveVarCall = (
       uncovered: [],
     };
   }
-  return undefined;
+  return resolveMutatedDictCall(tool, varName, funcContext);
 };
 
 const resolveClientCallExpr = (
