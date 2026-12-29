@@ -76,7 +76,8 @@
         private var activeSession: PluginChatSession? { session ?? makeSession() }
 
         private func makeSession() -> PluginChatSession? {
-            guard let chat = try? JSONDecoder().decode(PluginChat.self, from: Data(json.utf8)) else { return nil }
+            let chat: PluginChat
+            do { chat = try JSONDecoder().decode(PluginChat.self, from: Data(json.utf8)) } catch { return nil }
             let created = PluginChatSession(chat, target: Self.previewTarget)
             switch state {
             case "typing":
