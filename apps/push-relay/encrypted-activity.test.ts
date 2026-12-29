@@ -346,8 +346,8 @@ function restart(path: string, device: Pair | null) {
         throw new Error("invalid transition");
       }
       const state = open(packet, device);
-      writeFileSync(path + ".new", JSON.stringify(packet));
-      renameSync(path + ".new", path);
+      writeFileSync(`${path}.new`, JSON.stringify(packet));
+      renameSync(`${path}.new`, path);
       return state;
     },
   };
@@ -420,9 +420,15 @@ test("simulated host, relay and reader matrix exposes incompatible combinations"
           encryptedHost === encryptedPhone &&
             (relay === "direct" || (relay === "encrypted") === encryptedHost)
         );
-        if (delivered && encryptedPhone) {
-          expect(receiver(id, true)(state, device)).toEqual(push.state);
-        }
+        const received =
+          delivered && encryptedPhone
+            ? receiver(id, true)(state, device)
+            : null;
+        expect(received).toEqual(
+          encryptedHost && relay !== "current" && encryptedPhone
+            ? push.state
+            : null
+        );
       }
     }
   }
@@ -445,12 +451,13 @@ test("budget long counters, odd token lengths, escapes and varied multilingual t
       expect(receiver(id, true)(packet, device)).toEqual(push.state);
       for (const length of [511, 512]) {
         const bytes = measure(push, packet, length);
-        if (Math.max(...bytes.before) <= 4096) {
-          largestRelay = Math.max(largestRelay, bytes.packedRelay);
-          largestApple = Math.max(largestApple, bytes.after[1] ?? 0);
-          expect(bytes.packedRelay).toBeLessThanOrEqual(4096);
-          expect(bytes.after[1]).toBeLessThanOrEqual(4096);
+        if (Math.max(...bytes.before) > 4096) {
+          continue;
         }
+        largestRelay = Math.max(largestRelay, bytes.packedRelay);
+        largestApple = Math.max(largestApple, bytes.after[1] ?? 0);
+        expect(bytes.packedRelay).toBeLessThanOrEqual(4096);
+        expect(bytes.after[1]).toBeLessThanOrEqual(4096);
       }
     }
   }
