@@ -66,7 +66,7 @@ extension Palette {
     public static let wash = fg.opacity(0.05)
 }
 
-extension Palette {
+nonisolated extension Palette {
     /// A face's hues, tokens.css's `--face-*` (checked by `brand.test.ts`): a picture-less face's initial, by its name.
     public static let faceHues: [(name: String, color: Color)] = [
         ("rose", token(dark: 0xee8fb1, light: 0xa3345e)), ("amber", token(dark: 0xf2ad5b, light: 0x8f5510)),
