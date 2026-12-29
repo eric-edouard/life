@@ -956,7 +956,7 @@ test("the page reports a step only from its own origin, with the key, and only o
   expect(reported).toEqual([]);
   expect((await postEvent({ step: "computer" })).status).toBe(204);
   expect(reported).toEqual([]);
-  setupConsent = ["setup-test-id", 1_700_000_000_000];
+  setupConsent = ["11111111-1111-4111-8111-111111111111", 1_700_000_000_000];
   reported.length = 0;
   expect((await postEvent({ step: "ai" }, at("/").origin, "nope")).status).toBe(
     401
@@ -973,7 +973,7 @@ test("the page reports a step only from its own origin, with the key, and only o
 });
 
 test("a /run command is reported by its fixed name, its outcome and seconds, never its arguments", async () => {
-  setupConsent = ["setup-test-id", 1_700_000_000_000];
+  setupConsent = ["11111111-1111-4111-8111-111111111111", 1_700_000_000_000];
   reported.length = 0;
   const reply = await fetch(at("/run"), {
     body: JSON.stringify({ args: ["connect-google", "avery@example.com"] }),
