@@ -36,7 +36,10 @@ public actor Uploader {
     }
 
     var backupInFlight = false
-    var givePacksNextRound = false
+    /// A snapshot that didn't go waits this long: each try writes a whole copy of `source.sqlite` first.
+    static let snapshotRetry: Duration = .seconds(3600)
+    /// No snapshot is tried before then. In memory: a relaunch tries once more.
+    var snapshotDue = ContinuousClock.Instant.now
     let source: SourceStore
     let scanner: TimelineScanner
     /// The currently paired pendant's device ID (`nil` when forgotten); only this source uses live `CaptureStatus`.
