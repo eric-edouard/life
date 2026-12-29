@@ -182,6 +182,7 @@ import SwiftUI
         /// network path), so a screen shows what the step changed.
         internal static func start(life: LifeStore) {
             guard isOn, let dir, FakeLife.state.withLock({ $0 != nil }) else { return }
+            E2ELiveVoice.configureIfRequested(life)
             Task {
                 var seen = FakeLife.step(in: dir)
                 while !Task.isCancelled {

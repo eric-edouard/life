@@ -66,6 +66,19 @@ extension CatalogView {
                 ProductTileGrid(isOn: false)
                 ProductTileGrid(isHidden: true)
             },
+            Sample("LiveVoiceBar", route: ("settings-pictures", 9)) {
+                ComposerGlass {
+                    LiveVoiceBar(
+                        speaker: .ai,
+                        speaking: .ai,
+                        words: "Yes, she did. She can do Tuesday or Thursday.",
+                        level: 0.7, isMuted: false, toggleMute: {}, end: {})
+                }
+                PluginHeroWave(accent: Palette.ai, isAnimating: false)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 132)
+                    .background(Palette.ai.opacity(0.13), in: .rect(cornerRadius: Metrics.Settings.tileRadius))
+            },
         ]
     }
 }
