@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 
 /** Real `LazyColumn` layout tests for `AnswerRoomTracker` and `AnswerRoomTracker.rowModifier`. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
 class AnswerRoomLayoutTest {
     @get:Rule val rule = createComposeRule()
 

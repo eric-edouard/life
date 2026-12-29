@@ -963,7 +963,8 @@ internal class AnswerRoomTracker {
         return total
     }
 
-    /** Shared modifier for both `ThreadScreen` and `PluginChatScreen`. */
+    /** Shared modifier for both `ThreadScreen` and `PluginChatScreen`. Called inside each `LazyColumn` item's own
+     * scope so only the trailing item observes [version] when rows sit between owner and last (never on scroll). */
     fun rowModifier(
         key: String,
         ownerKey: String?,
@@ -979,6 +980,7 @@ internal class AnswerRoomTracker {
             ownerKey = ownerKey,
             trackedKeys = trackedKeys,
             tracker = this,
+            version = if (trackedKeys.isNotEmpty()) version else 0,
             viewportHeight = viewportHeight,
             sentEndInset = sentEndInset,
             bottomEdge = bottomEdge,
@@ -1000,11 +1002,13 @@ internal fun Modifier.answerRoom(
     ownerKey: String,
     trackedKeys: List<String>,
     tracker: AnswerRoomTracker,
+    version: Int = 0,
     viewportHeight: () -> Int,
     sentEndInset: () -> Int,
     bottomEdge: Int,
 ): Modifier = layout { measurable, constraints ->
-    if (trackedKeys.isNotEmpty()) tracker.version
+    @Suppress("UNUSED_EXPRESSION")
+    version
     val placeable = measurable.measure(constraints)
     val v = viewportHeight()
     val before = if (v > 0) tracker.belowBubbleBeforeLast(ownerKey, trackedKeys) else null
