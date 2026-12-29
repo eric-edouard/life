@@ -14,6 +14,7 @@ import androidx.core.net.toUri
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
+import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.spokenask.HeyLifeEnd
 import com.ericedouard.life.spokenask.SpokenAskState
@@ -229,19 +230,21 @@ data class LiveNotificationSnapshot(
                     entry.error != null -> "Life couldn’t finish"
                     entry.isSettled -> "Life answered"
                     isStale -> "No news yet"
+                    entry.pressId != null -> PressWording.PRESSED
                     else -> "On it"
                 },
                 body = when {
                     errorText != null -> errorText
                     entry.isSettled -> "Tap to read the answer."
                     isStale -> "Open Life to check your ask."
-                    entry.pressId != null -> "On it"
+                    entry.pressId != null -> if (entry.isPendantPaused) PressWording.PAUSED_NOTIFICATION else PressWording.WORKING
                     else -> step ?: entry.words?.takeIf { it.isNotBlank() } ?: "Working on your question."
                 },
                 shortChip = when {
                     entry.error != null -> "Ended"
                     entry.isSettled -> "Done"
                     isStale -> "Stale"
+                    entry.pressId != null -> if (entry.isPendantPaused) PressWording.PAUSED_CHIP else PressWording.PRESSED_CHIP
                     else -> "On it"
                 },
                 progress = if (entry.isSettled) 100 else 65,

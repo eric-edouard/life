@@ -187,6 +187,7 @@ data class WireEntry(
     val handed: List<Handed> = emptyList(),
     val progress: Progress? = null,
     val pressId: String? = null,
+    val isPendantPaused: Boolean = false,
     val markedWakeEnd: String? = null,
     val spoken: Spoken? = null,
     val wakeStart: WireInstant? = null,

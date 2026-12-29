@@ -94,6 +94,7 @@ import com.ericedouard.life.pendant.PendantTileState
 import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.press.ButtonReport
 import com.ericedouard.life.press.PressCoordinator
+import com.ericedouard.life.press.PressMode
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.pendant.UploadWorker
@@ -541,6 +542,11 @@ class Store(private val context: Context) {
                 val nowPaused = status.recording is RecordingState.Paused
                 if (nowPaused && !paused) liveAudio.liveAudio.clear()
                 paused = nowPaused
+                when (status.recording) {
+                    is RecordingState.Paused -> presses.onModeEvidence(PressMode.Paused)
+                    is RecordingState.Recording -> presses.onModeEvidence(PressMode.Recording)
+                    else -> Unit
+                }
                 liveAudio.onPendantLinkChanged(status.link.isUp)
             }
         }
@@ -550,6 +556,7 @@ class Store(private val context: Context) {
                 val now = SystemClock.elapsedRealtime()
                 val durationSeconds = ((now - changedAtMs).coerceAtLeast(0L)) / 1000.0
                 changedAtMs = now
+                if (isOnline) presses.flushPaused()
                 reportProgress(
                     com.ericedouard.life.settings.phone.PhoneReport.networkStateChanged(
                         state = if (isOnline) "online" else "offline",
@@ -801,16 +808,32 @@ class Store(private val context: Context) {
     private fun recordsLive() = liveAudio.liveAudio.transcriptionOn == true && pendant.isSyncOn && pendant.recorder != null &&
         pendant.status.value.recording !is RecordingState.Paused
 
-    internal val presses: PressCoordinator by lazy {
-        PressCoordinator(scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
+    val presses: PressCoordinator by lazy {
+        PressCoordinator(
+            scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
             { pairing.pairing }, ::voiceHttp, ::api, { readScreenInFront?.invoke() }, ::recordsLive,
-            receipt = { SystemPendantNotices(context).pressed() },
+            receipt = { isPaused -> SystemPendantNotices(context).pressed(isPaused) },
             hurry = { UploadWorker.start(context, now = true) },
             clearReceipt = { SystemPendantNotices(context).clearPress() },
-            onLiveVoiceAct = ::startLiveVoiceFromAct)
+            onLiveVoiceAct = ::startLiveVoiceFromAct,
+            probeStatus = {
+                if (pendant.kind != com.ericedouard.life.pendant.PendantKind.Limitless || !pendant.status.value.link.isUp) {
+                    null
+                } else {
+                    val probe = PendantStore.PressStatusProbe()
+                    if (!pendant.pressStatusAsked.trySend(probe).isSuccess) null
+                    else kotlinx.coroutines.withTimeoutOrNull(1_500L) { probe.result.await() }
+                }
+            },
+            onFastEvent = { fields ->
+                val event = com.ericedouard.life.settings.phone.DiagnosticSanitizer.event("press.fast", fields, System.currentTimeMillis())
+                    ?: return@PressCoordinator
+                scope.launch(Dispatchers.IO) { runCatching { voiceReports()?.postEvent(event) } }
+            },
+        )
     }
 
-    internal fun onButton(report: ButtonReport, paused: Boolean, hurryCopy: () -> Unit) {
+    internal fun onButton(report: ButtonReport, mode: PressMode, hurryCopy: () -> Unit) {
         val pairingAtPress = currentVoicePairingId()
         val generation = pendant.presses.generation
         scope.launch {
@@ -818,7 +841,7 @@ class Store(private val context: Context) {
             val wake = heyLife.state.value?.takeIf {
                 it.phase == com.ericedouard.life.spokenask.SpokenAskState.Phase.Listening
             }
-            presses.receive(report, paused, wake?.wakeStartMs, wake?.firstWakeEndMs, generation) {
+            presses.receive(report, mode, wake?.wakeStartMs, wake?.firstWakeEndMs, generation) {
                 if (wake != null) heyLife.finishAtButton(wake.id, report.at)
                 hurryCopy()
             }
@@ -949,9 +972,10 @@ class Store(private val context: Context) {
 
     /** Non-blocking hook for live Limitless pages: caches recent Opus packets, runs wake detection, and drives speech end. */
     internal fun onLivePendantPage(page: LimitlessPage) {
+        if (currentVoicePairingId() == null) return
+        liveAudio.liveAudio.recordPageEnd(page.boot, page.index, page.endsWithStopSession)
         val chunks = page.audioChunks()
         if (chunks.isEmpty()) return
-        if (currentVoicePairingId() == null) return
         val now = System.currentTimeMillis()
         val pageOpenedAt = page.openedAt
         val pageUptime = page.uptime
@@ -1368,6 +1392,7 @@ class Store(private val context: Context) {
             if (queue.waiting.isNotEmpty() || currentVoicePairingId()?.let { queue.unmarked(it).isNotEmpty() } == true) {
                 UploadWorker.start(context, now = false)
             }
+            presses.flushPaused()
         }
         registerReset { scope.launch { reminderRinger.forget() } }
         registerReset { unlockStore.paired(pairedMacLink()) }

@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import androidx.core.content.edit
 import com.ericedouard.life.pendant.BatteryLife.seeing
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
@@ -67,14 +68,17 @@ class PendantStore(private val prefs: SharedPreferences) {
                 // What was learned is that Omi's own.
                 if (isAnother) {
                     remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt"); remove("updatesNotInstalled")
-                    remove("lastLightBrightnessSent")
+                    remove("lastLightBrightnessSent"); remove("recordingBefore")
                 }
             }
-            if (isAnother) change {
-                it.copy(
-                    link = PendantLink.Away, omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, recording = RecordingState.Unknown,
-                    failure = null, catchUp = null, apartSince = null, emptyDrains = 0,
-                )
+            if (isAnother) {
+                recording = newRecordingControl(null)
+                change {
+                    it.copy(
+                        link = PendantLink.Away, omi = OmiFacts(), recordMillis = OmiRecord.MILLIS, recording = RecordingState.Unknown,
+                        failure = null, catchUp = null, apartSince = null, emptyDrains = 0,
+                    )
+                }
             }
             chosen.value = value
         }
@@ -242,11 +246,26 @@ class PendantStore(private val prefs: SharedPreferences) {
     /** Over its links: a Limitless Pendant says its last press again on each. */
     val pressGate = PressGate()
 
+    /** Fallback mode from the previous link/launch; never sets state until a drain says nothing. */
+    var recordingBefore: RecordingSign?
+        get() = kept("recordingBefore")
+        set(value) = prefs.edit(commit = true) {
+            if (value != null) putString("recordingBefore", Json.encodeToString(value)) else remove("recordingBefore")
+        }
+
+    fun newRecordingControl(initialBefore: RecordingSign? = recordingBefore): RecordingControl =
+        RecordingControl(initialBefore) { recordingBefore = it }
+
     /** What is known of a Limitless Pendant's recording, over its links; another one's begins anew (`LimitlessCopies.beginLife`). */
-    @Volatile var recording = RecordingControl()
+    @Volatile var recording = newRecordingControl()
 
     /** His Recording switch, true to record: taken by the link that is up, never kept for a later one. */
     val recordingAsked = Channel<Boolean>(Channel.CONFLATED)
+
+    /** Numbered DeviceStatus probe asked at a button press while live, never overlapping another query or copy. */
+    class PressStatusProbe(val result: CompletableDeferred<LimitlessStatus?> = CompletableDeferred())
+
+    val pressStatusAsked = Channel<PressStatusProbe>(Channel.CONFLATED)
 
     /** Last LED brightness (0..100) successfully sent to the current pendant; null until sent or after switching pendants. */
     var lastLightBrightnessSent: Int?

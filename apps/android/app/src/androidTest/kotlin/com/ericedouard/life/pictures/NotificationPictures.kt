@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.Store
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.pendant.SystemPendantNotices
 import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.thread.parseThread
 import kotlinx.serialization.json.Json
@@ -42,6 +43,18 @@ class NotificationPictures : Pictures() {
     @Test fun reminderInTheThread() = picture("thread-reminder", "Life", "A reminder in the thread: its words, then Done and Later.", Look.Light, Look.Dark,
         life = { MadeUpLife(mapOf("read_life_conversation" to REMINDER)) },
     ) { see("Later") }
+
+    @Test fun pressReceipt() {
+        shell("pm grant com.ericedouard.life android.permission.POST_NOTIFICATIONS")
+        at("notification-press", "Notifications", "Pendant button pressed receipt in Android's shade.", "", Look.Light, Look.Dark) {
+            shell("cmd statusbar collapse")
+            see("Settings")
+            SystemPendantNotices(InstrumentationRegistry.getInstrumentation().targetContext).pressed(isPaused = false)
+            openShade()
+            see("Pendant button pressed")
+            seeNo("On it")
+        }
+    }
 
     private fun shade(name: String, shows: String, ref: String, level: String = "active", opens: Boolean = true, walk: Walk.() -> Unit) =
         shadeOf(name, shows, marked(ref, level), """{"ref":"$ref","kind":"agent question","changed":{"answer":"later","until":"2026-12-18T09:00:00Z"}}""", opens, walk)

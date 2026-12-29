@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
@@ -64,6 +65,10 @@ import com.ericedouard.life.blocks.QuestionTurn
 import com.ericedouard.life.blocks.QuestionWorkingState
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
+import com.ericedouard.life.pendant.PendantKind
+import com.ericedouard.life.pendant.PendantProblem
+import com.ericedouard.life.pendant.RecordingState
+import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
@@ -124,7 +129,11 @@ internal fun Turn(
         suppressesWorkingLine(line, timeline, timelineIndex, app.thread)
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
         val liveReaction = response?.let { app.thread.live[it.id]?.reaction }
-        if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction, onQuestionHeight)
+        if (line.hasQuestion) {
+            Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction, showPressLine = line.hasPressLine, onHeight = onQuestionHeight)
+        } else if (line.hasPressLine) {
+            PressLine()
+        }
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
         else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
             Answer(
@@ -187,7 +196,27 @@ internal fun dayName(day: LocalDate, today: LocalDate, pattern: String, locale: 
 }
 
 @Composable
-private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: String?, onHeight: ((Int) -> Unit)? = null) {
+private fun PressLine() {
+    val muted = Brand.current.muted
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_pendant), contentDescription = null, Modifier.size(16.dp), tint = muted)
+        BasicText(PressWording.PRESSED, style = small(muted))
+    }
+}
+
+@Composable
+private fun Question(
+    entry: ThreadEntry,
+    app: App,
+    isLatest: Boolean,
+    reaction: String?,
+    showPressLine: Boolean = false,
+    onHeight: ((Int) -> Unit)? = null,
+) {
     val brand = Brand.current
     val design = LocalDesign.current
     val haptics = LocalHapticFeedback.current
@@ -201,6 +230,7 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
         Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp).reportHeight(onHeight),
         verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End,
     ) {
+        if (showPressLine) PressLine()
         if (entry.files.isNotEmpty()) SentFiles(entry.files, app.tray) { app.pages.open(FilePage(it)) }
         if (entry.words.isNotEmpty()) Box {
             BasicText(
@@ -231,7 +261,7 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
                 if (entry.canAskAgain && !isLatest) DropdownMenuItem({ Text("Try again") }, item { app.thread.askAgain(entry.id) })
             }
         }
-        if (entry.isSpoken || entry.isFromWake) Caption(R.drawable.ic_wave, "From the pendant")
+        if ((entry.isSpoken || entry.isFromWake) && entry.pressId == null) Caption(R.drawable.ic_wave, "From the pendant")
         if (entry.phase == ThreadEntry.Phase.Waiting) {
             Caption(R.drawable.ic_clock, app.thread.waitsFor(entry))
             Pill("Don’t send", primary = false) { app.thread.drop(entry.id) }
@@ -289,6 +319,10 @@ private fun Answer(
     val live = app.thread.live[entry.id]
     SideEffect(drawn)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (entry.isTimedOutPress && entry.answer.isNullOrBlank() && live == null) {
+            QuietNote(PressWording.HEARD_NOTHING)
+            return@Column
+        }
         if (live != null) {
             live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
             live.loadingBlock?.let { kind ->
@@ -304,15 +338,20 @@ private fun Answer(
             InlineFaceIDRow(live, app.store.answers::confirmInline)
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest, timeline, timelineIndex)
+        } else if (entry.isPendantPaused && entry.phase != ThreadEntry.Phase.Failed && entry.phase != ThreadEntry.Phase.Stopped) {
+            BasicText(PressWording.PAUSED_LINE, style = body(Brand.current.ink))
         }
-        val isWorking = app.thread.working?.id == entry.id || hasPressStep
+        if (entry.isPendantPaused && entry.phase != ThreadEntry.Phase.Failed && entry.phase != ThreadEntry.Phase.Stopped) {
+            PausedResumeControl(entry.id, app)
+        }
+        val isWorking = (app.thread.working?.id == entry.id && !entry.isPendantPaused) || hasPressStep
         val hidesWorking = suppressesWorking && live?.hasStreamedContent != true
         if ((isWorking || live?.isCutOff == true) && !hidesWorking) {
             if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
                 CompactingLine()
             } else {
                 ShimmerText(
-                    text = entry.pressStep ?: live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
+                    text = live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: entry.pressStep ?: "Thinking…",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
@@ -348,6 +387,50 @@ private fun Answer(
                 onUndo = { kind -> app.thread.stopHanded(entry.id, kind) },
             )
         }
+    }
+}
+
+@Composable
+private fun PausedResumeControl(entryId: String, app: App) {
+    val pendantStatus by app.store.pendant.status.collectAsStateWithLifecycle()
+    val chosen by app.store.pendant.chosen.collectAsStateWithLifecycle()
+    val holdsHere = chosen != null &&
+        app.store.pendant.kind == PendantKind.Limitless &&
+        pendantStatus.link.isUp &&
+        !app.store.isPendantElsewhere()
+    if (!holdsHere) return
+    var askedHere by remember(entryId) { mutableStateOf(false) }
+    when (val recording = pendantStatus.recording) {
+        RecordingState.Paused -> {
+            Pill(PressWording.RESUME_RECORDING, primary = true) {
+                askedHere = true
+                app.store.pendant.recordingAsked.trySend(true)
+            }
+        }
+        is RecordingState.Asked -> if (recording.toRecord) {
+            BasicText(
+                "Resuming…",
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = body(Brand.current.muted),
+            )
+        }
+        is RecordingState.Failed -> if (recording.toRecord) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Failure(PendantProblem.RecordingUnconfirmed(isHere = true).means)
+                Pill(PressWording.RESUME_RECORDING, primary = true) {
+                    askedHere = true
+                    app.store.pendant.recordingAsked.trySend(true)
+                }
+            }
+        }
+        RecordingState.Recording -> if (askedHere) {
+            BasicText(
+                PressWording.RECORDING_AGAIN,
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = small(Brand.current.ok),
+            )
+        }
+        RecordingState.Unknown -> Unit
     }
 }
 

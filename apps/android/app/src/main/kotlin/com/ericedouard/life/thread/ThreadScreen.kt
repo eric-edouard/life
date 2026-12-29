@@ -135,16 +135,29 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     }
     val allLines = remember(baseLines, pending) {
         val visible = baseLines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
-        val waiting = pending.map { it.id }.toSet()
-        val lines = if (waiting.isEmpty()) baseLines else baseLines.map { line ->
-            if (line is Line.Turn && line.response?.pressId in waiting) line.copy(isPendingPress = true) else line
+        val waitingById = pending.associateBy { it.id }
+        val lines = if (waitingById.isEmpty()) baseLines else baseLines.map { line ->
+            val match = (line as? Line.Turn)?.response?.pressId?.let { waitingById[it] }
+            if (line is Line.Turn && match != null) {
+                val updatedResponse = if (match.isPaused && line.response?.isPendantPaused == false) {
+                    line.response.copy(isPendantPaused = true)
+                } else line.response
+                val updatedEntry = if (match.isPaused && !line.entry.isPendantPaused) {
+                    line.entry.copy(isPendantPaused = true)
+                } else line.entry
+                line.copy(entry = updatedEntry, response = updatedResponse, isPendingPress = !match.timedOut)
+            } else line
         }
-        lines + pending.filterNot { it.id in visible }.map { press ->
+        lines + pending.filterNot { it.id in visible }.map { item ->
             val entry = ThreadEntry(
-                id = "press-${press.id}", at = java.time.Instant.ofEpochMilli(press.at),
-                phase = ThreadEntry.Phase.Sending, pressId = press.id,
+                id = "press-${item.id}",
+                at = java.time.Instant.ofEpochMilli(item.at),
+                phase = if (item.timedOut) ThreadEntry.Phase.Stopped else ThreadEntry.Phase.Sending,
+                pressId = item.id,
+                isPendantPaused = item.isPaused,
+                isTimedOutPress = item.timedOut,
             )
-            Line.Turn(entry, origin = null, response = entry, day = null, isPendingPress = true)
+            Line.Turn(entry, origin = null, response = entry, day = null, isPendingPress = !item.timedOut)
         }
     }
     val entryLoadState = threadEntryLoadState(app.entryToShow, allLines, model.pagesRead)
