@@ -281,7 +281,8 @@ export const AGENT_TOOLS = [
   }),
   connectorTool({
     access: "reversible",
-    input: MainSessionAskFields.omit({ key: true }),
+    // `reading` comes only from the gateway's own live conversation.
+    input: MainSessionAskFields.omit({ key: true, reading: true }),
     isHisOnly: true,
     name: "ask_life",
     run: async (ask, call) => {
