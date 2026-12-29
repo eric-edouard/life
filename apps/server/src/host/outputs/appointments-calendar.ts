@@ -33,6 +33,7 @@ import {
   isAppointmentEvent,
   isArrival,
   isSameMeeting,
+  isSuppressedByCancellation,
   mapLinksOf,
   meetingTimeOf,
   meetingTimingOf,
@@ -629,9 +630,12 @@ async function sync(now: Date) {
     undefined,
     events.restored
   );
+  const activeArrivals = arrivals.filter(
+    (a) => !isSuppressedByCancellation(a, cancelled, events.byAppointment)
+  );
   const list = plannedOf(
     night,
-    arrivals,
+    activeArrivals,
     agreedOn,
     (id) => known.has(id),
     now,
@@ -704,6 +708,7 @@ async function sync(now: Date) {
     ...(d.agreed?.link ? { lifeLink: d.agreed.link } : {}),
     ...(d.agreed?.unit ? { lifeUnit: d.agreed.unit } : {}),
   });
+  let removedCount = 0;
   for (const e of remove) {
     // Recorded first: a crash before the delete leaves an event the next tick removes again, never a false refusal.
     // Only over `created`: his no (`refused`) is never written over.
@@ -752,6 +757,7 @@ async function sync(now: Date) {
       );
     }
     await cal.remove(e.id);
+    removedCount += 1;
   }
   for (const { d, id } of update) {
     await cal.update(id, fieldsOf(d), props(d));
@@ -791,7 +797,7 @@ async function sync(now: Date) {
   return {
     appointments: list.length,
     created: create.length,
-    removed: remove.length + removedAsDeleted,
+    removed: removedCount + removedAsDeleted,
     updated: update.length,
   };
 }

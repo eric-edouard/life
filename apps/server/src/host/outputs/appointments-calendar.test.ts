@@ -735,3 +735,68 @@ test("a plan cancelled later in a chat removes Life's calendar event, never a no
   await syncAppointments(new Date(NOW.getTime() + 300_000));
   expect(events.size).toBe(1);
 });
+
+test("cancelled moved/nightly-joined plan does not resurrect via its moved arrival after night drops it, and non-Life live event is refused with removed=0", async () => {
+  // Nightly plan `apt_000000000010` at 2031-03-14 20:00 is synced first (so it owns the event id), then joined with an arrival at the same time.
+  const nightApt = appointment({
+    end: "2031-03-14 21:00",
+    id: "apt_000000000010",
+    start: "2031-03-14 20:00",
+  });
+  await writeNightAppointments([nightApt]);
+  await syncAppointments(NOW);
+  agreed("2031-03-14 20:00", ["whatsapp|m-moved"]);
+  await syncAppointments(NOW);
+  expect(events.size).toBe(1);
+  const [[evId] = []] = [...events];
+
+  // Cancel under `apt_000000000010`.
+  const cancelAt = new Date(NOW.getTime() + 60_000).toISOString();
+  appendFileSync(
+    readReplyPath(NOW.toISOString()),
+    `${JSON.stringify({
+      at: cancelAt,
+      madeBy: {
+        model: "test",
+        prompt: READS.arrival_appointment.prompt,
+        run: "r-cancel-moved",
+      },
+      messages: ["whatsapp|m-cancel-moved"],
+      promptDigest: "0123456789abcdef",
+      read: "arrival_appointment",
+      reply: {
+        agreed: false,
+        cancelled: [
+          { id: "apt_000000000010", quote: "Saturday dinner is off" },
+        ],
+      },
+      schemaVersion: 1,
+      starts: [0],
+      unit: "unit_000000000003",
+    })}\n`
+  );
+
+  // First: if live calendar event lost its Life ownership properties, sync refuses to remove it and reports removed=0.
+  const readSpy = spyOn(fake, "read").mockResolvedValueOnce({
+    extendedProperties: { private: { lifeOutput: "other" } },
+    id: evId ?? "ev1",
+  });
+  const refusedRes = await syncAppointments(new Date(NOW.getTime() + 120_000));
+  readSpy.mockRestore();
+  expect(refusedRes).toMatchObject({ removed: 0 });
+  expect(events.has(evId ?? "")).toBe(true);
+  expect(
+    readAppointmentEvents().byAppointment.get("apt_000000000010")?.op
+  ).toBe("created");
+
+  // With intact Life ownership properties, sync removes it.
+  const removedRes = await syncAppointments(new Date(NOW.getTime() + 180_000));
+  expect(removedRes).toMatchObject({ removed: 1 });
+  expect(events.size).toBe(0);
+
+  // Next night rebuilds `appointments.json` without `apt_000000000010`: the older arrival at 2031-03-14 20:00 must NOT resurrect it.
+  await writeNightAppointments([]);
+  const afterNight = await syncAppointments(new Date(NOW.getTime() + 240_000));
+  expect(afterNight).toMatchObject({ created: 0 });
+  expect(events.size).toBe(0);
+});

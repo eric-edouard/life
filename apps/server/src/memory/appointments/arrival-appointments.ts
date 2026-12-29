@@ -6,6 +6,7 @@ import { isTimeZone } from "../../core/time-zone";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { Appointment } from "../../records/appointment";
 import { AppointmentId } from "../../records/appointment";
+import type { AppointmentEvent } from "../../records/appointment-event";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import {
   ARRIVAL_APPOINTMENT_READ,
@@ -387,6 +388,32 @@ export function readArrivalCancellations(
     }
   }
   return cancelled;
+}
+
+/** Whether an arrival appointment is suppressed by an active cancellation (directly by id, or by matching a cancelled appointment's stored occurrence at or before the cancellation instant). */
+export function isSuppressedByCancellation(
+  a: Pick<
+    ArrivalAppointment,
+    "allDay" | "at" | "end" | "id" | "start" | "zone"
+  >,
+  cancelled: ReadonlyMap<string, string>,
+  byAppointment: ReadonlyMap<string, AppointmentEvent>
+): boolean {
+  const arrivalAtMs = Date.parse(a.at);
+  const directAt = cancelled.get(a.id);
+  if (directAt !== undefined && arrivalAtMs <= Date.parse(directAt)) {
+    return true;
+  }
+  for (const [cancelledId, cancelledAt] of cancelled) {
+    if (arrivalAtMs > Date.parse(cancelledAt)) {
+      continue;
+    }
+    const occ = byAppointment.get(cancelledId)?.occurrence;
+    if (occ && isSameMeeting(occ, a)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** A message's key (`eventKey`) as its source and id. */

@@ -40,6 +40,7 @@ import {
   arrivalIdOf,
   isLocalTime,
   isSameMeeting,
+  isSuppressedByCancellation,
   matchingArrivalsOf,
   meetingTimeOf,
   publishedMeetingOf,
@@ -580,15 +581,14 @@ export async function appointments() {
             ),
           });
           const events = readAppointmentEvents();
-          const cancelled = new Set(
-            readArrivalCancellations(
-              step.now,
-              undefined,
-              undefined,
-              undefined,
-              events.restored
-            ).keys()
+          const cancelledMap = readArrivalCancellations(
+            step.now,
+            undefined,
+            undefined,
+            undefined,
+            events.restored
           );
+          const cancelled = new Set(cancelledMap.keys());
           const ctx = {
             cancelled,
             held,
@@ -608,7 +608,14 @@ export async function appointments() {
             ...ctx,
             arrivals: arrivalsCitedBy(
               ahead,
-              readCalendarArrivals(step.now, events, receipts)
+              readCalendarArrivals(step.now, events, receipts).filter(
+                (a) =>
+                  !isSuppressedByCancellation(
+                    a,
+                    cancelledMap,
+                    events.byAppointment
+                  )
+              )
             ),
             calendar,
             hasEvent: (id) => events.byAppointment.has(id),
