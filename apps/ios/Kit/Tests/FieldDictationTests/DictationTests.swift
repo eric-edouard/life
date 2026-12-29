@@ -613,6 +613,38 @@ func aPhoneThatCannotHearSaysWhichWithoutAskingForWords(_ failure: Dictation.Sta
     #expect(rig.dictation.shouldSend(sameDestinationLanded, to: .composer))
 }
 
+@MainActor @Test(arguments: ["composer:draft:call:answer:v1:called", "composer:matter:m1"])
+func ordinaryTranscriptFinishingAsTheFieldChanges(destination: String) async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = DictationRecoveryStore(directory: dir)
+    let original = "composer:thread"
+    let audio = try store.begin(target: original, createdAt: .now)
+    try Data([1, 2, 3, 4]).write(to: audio.pcmURL)
+    let run = Dictation(
+        begin: { _ in DictationRun(level: { 0.1 }, recoveryID: audio.recording.id, finish: { Data("pcm".utf8) }) },
+        words: { _ in .init(text: "Thread words") }, refused: { false })
+    run.composes()
+    run.recoveryStore = store
+    run.recoveryTarget = original
+    run.start()
+    try await until { run.phase == .listening }
+    run.send()
+    try await until { run.landed != nil }
+    let result = try #require(run.landed)
+    run.suspend(clearProblem: true)
+    run.recoveryTarget = destination
+    let claimed = run.claimLanded(result, in: destination)
+    if destination == "composer:matter:m1" {
+        #expect(claimed)
+    } else {
+        #expect(!claimed)
+        #expect(run.landed == nil)
+        #expect(!run.shouldSend(result, to: .composer))
+        #expect(store.latestPending(forTarget: original)?.id == audio.recording.id)
+    }
+}
+
 /// Regression for build 20261225.0212 watchdog (BE30D5DD): `DictationStream` must bound bar counts on
 /// pathological or non-finite layout widths and clamp sub-sample drift so Canvas can never hang or trap.
 @Test func dictationStreamBoundsBarCountAndClampsDrift() {

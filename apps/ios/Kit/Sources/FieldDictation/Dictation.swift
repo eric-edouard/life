@@ -308,8 +308,14 @@ public final class Dictation {
     }
 
     /// Claims `landed` once so shared composers mounted together (root + pushed page) never insert or send twice.
-    public func claimLanded(_ landed: Landed) -> Bool {
-        guard lastConsumedLandedID != landed.id else { return false }
+    public func claimLanded(_ landed: Landed, in destination: String? = nil) -> Bool {
+        guard self.landed?.id == landed.id, lastConsumedLandedID != landed.id else { return false }
+        // Opening an answer can coincide with completion. Leave ordinary audio for its own field's recovery.
+        if destination?.contains(":answer:") == true, recordingTarget?.contains(":answer:") != true {
+            disarmSend()
+            self.landed = nil
+            return false
+        }
         lastConsumedLandedID = landed.id
         return true
     }

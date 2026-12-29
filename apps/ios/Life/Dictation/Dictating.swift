@@ -112,7 +112,7 @@ struct Dictating: ViewModifier {
                     return
                 }
                 let asked = thread?.asksSent
-                if run.land(landed, in: $text, target: target, send: send) {
+                if run.land(landed, in: $text, target: target, destination: recoveryTargetKey, send: send) {
                     // Words sent to Life as they land are felt as the ask they became (`RootView`).
                     if thread?.asksSent == asked { Haptics.play(.success) }
                 }

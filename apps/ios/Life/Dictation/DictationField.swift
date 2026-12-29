@@ -159,13 +159,13 @@ struct DictationField: View {
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
     /// Never drops landed words when `keptCaret` is nil (e.g. after recovery retry or view reload): appends to the
     /// draft instead, and deletes the on-disk recovery file ONLY after insertion succeeds.
-    /// Returns `false` if this `landed` result was already claimed by another mounted composer sharing this run.
+    /// Returns `false` if this field cannot claim the result.
     @discardableResult
     func land(
-        _ landed: Dictation.Landed, in text: Binding<String>, target: Dictation.Target,
+        _ landed: Dictation.Landed, in text: Binding<String>, target: Dictation.Target, destination: String?,
         send: ((String) -> Void)?
     ) -> Bool {
-        guard dictation.claimLanded(landed) else { return false }
+        guard dictation.claimLanded(landed, in: destination) else { return false }
         let kept = keptCaret ?? (text: text.wrappedValue, selection: nil)
         caret = nil
         let willSend = dictation.shouldSend(landed, to: target)
