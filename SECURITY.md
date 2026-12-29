@@ -597,7 +597,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   spending-limited key ($20 by default). Choose another engine to stop using this route.
   A memory key grants no agent access. Embedded Pi checks a private, expiring route for the payload model on
   every model request at the provider transport, including native compaction and branch summaries (patch 0014).
-  If invalid, it substitutes an invalid model and empty messages, with no tools. When a full agent uses web search,
+  Life checks active grants once a second and filters all grants whenever it rewrites the file. A withdrawn
+  permission or host can still be used before the next successful check and file update. The file is shared
+  by model and cannot revoke an individual turn. If the route is invalid, Pi substitutes an invalid model and empty messages, with no tools. When a full agent uses web search,
   OpenRouter sends the search query to Exa, which can include details from the conversation. Choose another
   agent provider to stop this. Read-only turns do not offer this search tool.
   For configured OpenRouter accounts Life reads public model, host and retention lists from `openrouter.ai`
