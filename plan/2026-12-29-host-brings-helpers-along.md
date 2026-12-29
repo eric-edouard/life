@@ -1,4 +1,4 @@
-# The host brings its helper Macs along [PLAN REVIEW]
+# The host brings its helper Macs along [IN PROGRESS]
 
 Created: 2026-12-29
 Branch: t3/host-brings-helpers-along
@@ -67,7 +67,7 @@ a sleeping Mac (it catches up when it wakes).
 
 ## Milestones
 
-- [ ] H1 Independent plan review clear
+- [x] H1 Independent plan review clear (f0b9b9ae87, 29 Dec)
 - [ ] H2 Built, strict review clear, landed
 - [ ] H3 Both Macs run it
 - [ ] H4 The next version reaches the MacBook by itself, then once more with Life quit there

@@ -7,6 +7,9 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { SECOND } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { HOME, LOGS } from "../../core/platform";
 import { exec, execOk, untilAnswers } from "../../core/proc";
 
@@ -87,15 +90,18 @@ export const isKeptAs = async (
   );
 };
 
+/** One call to launchctl: it only passes the request on, so a stuck one is given up soon. */
+const CALL = { timeout: 20 * SECOND };
+
 /** Enables (clearing any prior `launchctl disable`) and bootstraps the launchd job `label` from `path`. */
 export const bootstrapJob = async (
   label: string,
   path: string,
-  run: (cmd: string[]) => Promise<string> = execOk
+  run: (cmd: string[], o?: { timeout?: number }) => Promise<string> = execOk
 ) => {
   const domain = launchdDomain();
-  await run(["launchctl", "enable", `${domain}/${label}`]);
-  await run(["launchctl", "bootstrap", domain, path]);
+  await run(["launchctl", "enable", `${domain}/${label}`], CALL);
+  await run(["launchctl", "bootstrap", domain, path], CALL);
 };
 
 /** Keeps `args` running in `dir` as job `job`, replacing (so restarting) the job of that name if there is one. */
@@ -117,22 +123,27 @@ export const stopRunning = async (job: string) => {
 /** Stops the launchd job labelled `label` and waits until it is gone, so a bootstrap after it can succeed. */
 export const stopJob = async (label: string, run: typeof exec = exec) => {
   const target = `${launchdDomain()}/${label}`;
-  await run(["launchctl", "bootout", target]);
+  await run(["launchctl", "bootout", target], CALL);
   // bootout returns before the job is gone, and a bootstrap then fails (6 Nov 2026: every bridge down): wait for it.
   await untilAnswers(
     async () =>
-      (await run(["launchctl", "print", target])).code !== 0 || undefined,
+      (await run(["launchctl", "print", target], CALL)).code !== 0 || undefined,
     `${label} stopping`
   );
 };
 
-/** Restarts the launchd job `label` from its plist at `path`: the new one starts only once the old one is gone. */
+/**
+ * Restarts the launchd job `label` from its plist at `path`: the new one starts only once the old one is gone. A slow
+ * removal never ends it there: the start is still tried, or nothing would run until the next login.
+ */
 export const reloadJob = async (
   label: string,
   path: string,
   run: { exec: typeof exec; execOk: typeof execOk } = { exec, execOk }
 ) => {
-  await stopJob(label, run.exec);
+  await stopJob(label, run.exec).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "launchd.stop" });
+  });
   await bootstrapJob(label, path, run.execOk);
 };
 

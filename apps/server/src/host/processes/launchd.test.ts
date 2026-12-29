@@ -61,3 +61,19 @@ test("launchd-reload: a job is loaded again only once the one before is gone", a
   });
   expect(calls).toEqual(["bootout", "print", "print", "enable", "bootstrap"]);
 });
+
+// A slow removal used to end the restart there: nothing ran until the next login.
+test("launchd-reload-slow-removal: a job whose removal fails is still started", async () => {
+  const calls: string[] = [];
+  await reloadJob("com.example.job", "/tmp/com.example.job.plist", {
+    exec: (cmd) => {
+      calls.push(cmd[1] ?? "");
+      return Promise.reject(new Error("no answer"));
+    },
+    execOk: (cmd) => {
+      calls.push(cmd[1] ?? "");
+      return Promise.resolve("");
+    },
+  });
+  expect(calls).toEqual(["bootout", "enable", "bootstrap"]);
+});

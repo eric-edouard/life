@@ -102,13 +102,27 @@ const HostVersion = z.object({
 });
 export type HostVersion = z.infer<typeof HostVersion>;
 
-/** What Life.app on this helper last said about updating to `target`. */
+/** What Life.app on this helper last said about updating to `target`, the version of the host paired as `clientId`. */
 const HelperUpdateState = z.object({
   at: z.iso.datetime(),
+  clientId: z.string().min(1),
   state: z.enum(["available", "needsClick", "updating"]),
   target: SATELLITE_VERSION,
 });
 export type HelperUpdateState = z.infer<typeof HelperUpdateState>;
+
+/** The collector's watch over Life.app while an update to `target` is due (`stepHelperFollow`), kept across its restarts. */
+const HelperFollow = z.object({
+  clientId: z.string().min(1),
+  /** No word from Life, and opening it is no use: the host's phone says it needs a click there. */
+  isStuck: z.boolean(),
+  lookedAt: z.iso.datetime(),
+  opens: z.number().int().nonnegative(),
+  /** Since when Life could have acted: the update came due, this Mac woke, or the collector opened Life. */
+  since: z.iso.datetime(),
+  target: SATELLITE_VERSION,
+});
+export type HelperFollow = z.infer<typeof HelperFollow>;
 
 /**
  * Whether his host may read this Mac's files: his choice on this Mac for the pairing `clientId`, `paused` by his Pause here.
@@ -130,6 +144,7 @@ export type PendingScreenBatch = z.infer<typeof PendingScreenBatchSchema>;
 export const satellitePaths = (root = SATELLITE_ROOT) => ({
   config: satelliteConfigPath(root),
   files: join(root, "files.json"),
+  helperFollow: join(root, "helper-follow.json"),
   hostVersion: join(root, "host-version.json"),
   logDir: join(root, "log"),
   pendingScreenBatch: join(root, "pending-screen-batch.json"),
@@ -156,6 +171,12 @@ export const writeHelperUpdateState = (
   value: HelperUpdateState,
   root = SATELLITE_ROOT
 ) => writeJson(satellitePaths(root).updateState, value);
+
+export const readHelperFollow = (root = SATELLITE_ROOT) =>
+  HelperFollow.safeParse(readJson<unknown>(satellitePaths(root).helperFollow))
+    .data;
+export const writeHelperFollow = (value: HelperFollow, root = SATELLITE_ROOT) =>
+  writeJson(satellitePaths(root).helperFollow, value);
 
 export function readSatelliteConfig(
   root = SATELLITE_ROOT

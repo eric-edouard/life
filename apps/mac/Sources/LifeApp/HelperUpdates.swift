@@ -22,6 +22,8 @@ import Sparkle
     private let duties: Duties
     private var isHelper = false
     private var hasRestartedCollector = false
+    /// The restart now running. Beside the loop and never cut off: ended halfway, this Mac would have no collector.
+    private(set) var restarting: Task<Void, Never>?
     private var next = Date.distantPast
     private var followed: String?
 
@@ -45,10 +47,13 @@ import Sparkle
         next = now.addingTimeInterval(Self.every)
         await duties.openAtLogin(status.paired)
         guard status.paired else { return }
-        if !hasRestartedCollector {
-            hasRestartedCollector = await duties.restartCollector()
-            // Nothing is captured until it runs: again in a minute.
-            if !hasRestartedCollector { hurry() }
+        if !hasRestartedCollector, restarting == nil {
+            restarting = Task {
+                hasRestartedCollector = await duties.restartCollector()
+                // Nothing is captured until it runs: again in a minute.
+                if !hasRestartedCollector { hurry() }
+                restarting = nil
+            }
         }
         await duties.follow(status.updateTo)
     }
@@ -59,12 +64,15 @@ import Sparkle
 /// Privacy: reads GitHub's release feed only while the host's own update checks are on, or when he asks in the menu.
 @MainActor final class HelperUpdates: NSObject, SPUUpdaterDelegate {
     private static let failuresBeforeAsking = 3
+    /// The collector takes 30 minutes without a word for a stuck Life (`stepHelperFollow`, satellite-follow.ts).
+    private static let progressEvery: TimeInterval = 5 * 60
 
     private let releaseFeed: String?
     private let readTarget: () async -> String?
     /// The state, and the version it is about.
     private let report: (String, String) async -> Void
     private let prepareToRelaunch: () -> Void
+    private let now: () -> Date
     private lazy var standard: any SPUUserDriver = SPUStandardUserDriver(hostBundle: .main, delegate: nil)
     private lazy var updater = SPUUpdater(
         hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: self)
@@ -75,6 +83,8 @@ import Sparkle
         didSet { if target != oldValue { failures = 0 } }
     }
     private var failures = 0
+    private var progressSaidAt = Date.distantPast
+    private var unpacked = 0.0
     /// Reports reach the host in the order they were made.
     private(set) var reporting: Task<Void, Never>?
 
@@ -83,17 +93,19 @@ import Sparkle
         releaseFeed: String?,
         readTarget: @escaping () async -> String? = { await Helper.satelliteStatus()?.updateTo },
         report: @escaping (String, String) async -> Void = {
-            _ = await Helper.runSatellite(["satellite", "update-state", $0, $1])
+            _ = await Helper.runBoundedSatellite(["satellite", "update-state", $0, $1])
         },
         prepareToRelaunch: @escaping () -> Void = {
             LaunchOrigin.markUpdate()
             MacUpdates.letDialogsQuit(NSApp.windows)
-        }
+        },
+        now: @escaping () -> Date = { Date() }
     ) {
         self.releaseFeed = releaseFeed
         self.readTarget = readTarget
         self.report = report
         self.prepareToRelaunch = prepareToRelaunch
+        self.now = now
     }
 
     /// The feed set on this Mac: its own default first, as Sparkle reads it on the host (a maintainer's private feed).
@@ -191,6 +203,14 @@ import Sparkle
         }
     }
 
+    /// A download or its unpacking moved on: said again now and then, so a slow one is never taken for a stuck Life.
+    private func sayProgress() {
+        guard failures < Self.failuresBeforeAsking, now().timeIntervalSince(progressSaidAt) >= Self.progressEvery
+        else { return }
+        progressSaidAt = now()
+        say("updating")
+    }
+
     /// Every background failure ends here once. Sparkle shows the driver none before it found an update.
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: (any Error)?) {
         guard !isManual, let error else { return }
@@ -243,8 +263,10 @@ extension HelperUpdates: SPUUserDriver {
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
         if isManual {
             standard.showDownloadInitiated(cancellation: cancellation)
-        } else if failures < Self.failuresBeforeAsking {
-            say("updating")
+        } else {
+            progressSaidAt = .distantPast
+            unpacked = 0
+            sayProgress()
         }
     }
 
@@ -287,13 +309,22 @@ extension HelperUpdates: SPUUserDriver {
         if isManual { standard.showDownloadDidReceiveExpectedContentLength(length) }
     }
     func showDownloadDidReceiveData(ofLength length: UInt64) {
-        if isManual { standard.showDownloadDidReceiveData(ofLength: length) }
+        if isManual {
+            standard.showDownloadDidReceiveData(ofLength: length)
+        } else if length > 0 {
+            sayProgress()
+        }
     }
     func showDownloadDidStartExtractingUpdate() {
         if isManual { standard.showDownloadDidStartExtractingUpdate() }
     }
     func showExtractionReceivedProgress(_ progress: Double) {
-        if isManual { standard.showExtractionReceivedProgress(progress) }
+        if isManual {
+            standard.showExtractionReceivedProgress(progress)
+        } else if progress > unpacked {
+            unpacked = progress
+            sayProgress()
+        }
     }
     func showInstallingUpdate(
         withApplicationTerminated terminated: Bool, retryTerminatingApplication retry: @escaping () -> Void

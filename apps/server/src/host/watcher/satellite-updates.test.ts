@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import type { Admitted } from "../http/auth";
 import { satelliteRoutes } from "../http/satellite-routes";
+import { lookAfterLifeApp } from "./satellite-follow";
 import {
   detectSatelliteMissingPermissions,
   flushScreenSpoolOnce,
@@ -19,6 +20,7 @@ import {
   appendScreenSpool,
   purgeSatelliteAuthAndSpool,
   purgeScreenSpool,
+  readHelperFollow,
   readHostVersion,
   readPendingScreenBatch,
   readScreenSpool,
@@ -271,7 +273,10 @@ test("the heartbeat learns the host's version and says how the update really goe
     });
   };
   const say = (state: "needsClick" | "updating", at: string) =>
-    writeHelperUpdateState({ at, state, target: "1.7.0" }, root);
+    writeHelperUpdateState(
+      { at, clientId: "c1", state, target: "1.7.0" },
+      root
+    );
 
   await beat("1.7.0");
   expect(last).toEqual([undefined, undefined]);
@@ -301,6 +306,178 @@ test("the heartbeat learns the host's version and says how the update really goe
   expect(readHostVersion(root)?.version).toBe("1.7.0");
   expect(satelliteUpdateTo({ now, root })).toBeUndefined();
 });
+
+const MINUTES = 60_000;
+
+/** A Mac whose clock, Life and reports the test moves; one look a minute, as the collector does. */
+const helperMac = () => {
+  let at = NOW.getTime();
+  const mac = {
+    isRunning: true,
+    opened: 0,
+    asleep: (minutes: number) => {
+      at += minutes * MINUTES;
+    },
+    awake: async (
+      minutes: number,
+      target = "1.7.0",
+      eachMinute?: () => void
+    ) => {
+      for (let m = 0; m < minutes; m += 1) {
+        at += MINUTES;
+        eachMinute?.();
+        await lookAfterLifeApp({
+          app: {
+            isRunning: () => Promise.resolve(mac.isRunning),
+            open: () => {
+              mac.opened += 1;
+              return Promise.resolve();
+            },
+          },
+          now: new Date(at),
+          root,
+          target,
+        });
+      }
+    },
+    isStuck: () => readHelperFollow(root)?.isStuck,
+    say: (
+      state: "available" | "updating" = "available",
+      clientId = "c1",
+      target = "1.7.0"
+    ) =>
+      writeHelperUpdateState(
+        { at: new Date(at).toISOString(), clientId, state, target },
+        root
+      ),
+  };
+  return mac;
+};
+
+test("helper-app-looked-after: a Life that is gone is opened for a due update, three times, then asks for a click", async () => {
+  const mac = helperMac();
+  mac.isRunning = false;
+  await mac.awake(30);
+  expect(mac.opened).toBe(0);
+  await mac.awake(1);
+  expect(mac.opened).toBe(1);
+  // A collector restart keeps the count: all of it is on disk.
+  await mac.awake(29);
+  expect(mac.opened).toBe(1);
+  await mac.awake(31);
+  expect(mac.opened).toBe(3);
+  expect(mac.isStuck()).toBe(false);
+  await mac.awake(30);
+  expect(mac.opened).toBe(3);
+  expect(mac.isStuck()).toBe(true);
+  // A word from Life clears it; a newer version starts over.
+  mac.say();
+  await mac.awake(1);
+  expect(mac.isStuck()).toBe(false);
+  await mac.awake(31, "1.8.0");
+  expect(mac.opened).toBe(4);
+});
+
+test("helper-app-never-quit: a silent Life that runs is left alone and asks for a click", async () => {
+  const mac = helperMac();
+  await mac.awake(30);
+  expect(mac.isStuck()).toBe(false);
+  await mac.awake(1);
+  expect(mac.isStuck()).toBe(true);
+  expect(mac.opened).toBe(0);
+
+  // The phone hears it, over an older word from Life.
+  writeHostVersion(
+    { at: minutesAgo(1), clientId: "c1", updates: true, version: "1.7.0" },
+    root
+  );
+  writeHelperUpdateState(
+    { at: minutesAgo(50), clientId: "c1", state: "available", target: "1.7.0" },
+    root
+  );
+  let sent: unknown;
+  await sendSatelliteHeartbeat("awake", {
+    fetchFn: (_url, init) => {
+      sent = bodyOf(init);
+      return Promise.resolve(Response.json({ ok: true }));
+    },
+    hostComputer: { shape: "laptop" },
+    missingPermissions: [],
+    name: "Laptop",
+    now,
+    root,
+  });
+  expect(Beat.parse(sent).updateState).toBe("needsClick");
+});
+
+test("helper-app-at-work: retries, a long download and a night asleep are never taken for silence", async () => {
+  const mac = helperMac();
+  let minute = 0;
+  await mac.awake(120, "1.7.0", () => {
+    minute += 1;
+    if (minute % 15 === 0) {
+      mac.say();
+    }
+  });
+  minute = 0;
+  await mac.awake(45, "1.7.0", () => {
+    minute += 1;
+    if (minute % 5 === 0) {
+      mac.say("updating");
+    }
+  });
+  mac.asleep(600);
+  await mac.awake(29);
+  expect([mac.opened, mac.isStuck()]).toEqual([0, false]);
+  // The download stalled for good, or the installation was cut off.
+  await mac.awake(2);
+  expect(mac.isStuck()).toBe(true);
+});
+
+test("helper-app-old-pairing: what Life said to an earlier host hides nothing", async () => {
+  const mac = helperMac();
+  mac.isRunning = false;
+  await mac.awake(31);
+  expect(mac.opened).toBe(1);
+  pair("c2");
+  await mac.awake(30, "1.7.0", () => mac.say("available", "c1"));
+  expect(mac.opened).toBe(1);
+  await mac.awake(1, "1.7.0", () => mac.say("available", "c1"));
+  expect(mac.opened).toBe(2);
+  expect(readHelperFollow(root)?.opens).toBe(1);
+});
+
+test("the collector looks after Life while an update is due, and not while paused", async () => {
+  const look = async (paused: boolean) => {
+    rmSync(join(root, "helper-follow.json"), { force: true });
+    writeSatelliteConfig(
+      {
+        collectors: { photos: false, screenWords: false },
+        origin: ORIGIN,
+        paused,
+      },
+      root
+    );
+    writeHostVersion(
+      { at: minutesAgo(1), clientId: "c1", updates: true, version: "1.7.0" },
+      root
+    );
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 600);
+    await runSatelliteLoop(stop.signal, {
+      app: {
+        isRunning: () => Promise.resolve(true),
+        open: () => Promise.resolve(),
+      },
+      fetchFn: () => Promise.resolve(new Response(null, { status: 503 })),
+      now,
+      root,
+    });
+    return readHelperFollow(root)?.target;
+  };
+  expect(await look(true)).toBeUndefined();
+  expect(await look(false)).toBe("1.7.0");
+}, 30_000);
 
 test("a host back after a restart is asked its version at once, not at the next heartbeat", async () => {
   // 10 times faster than real: even its time limit stays within one heartbeat period.

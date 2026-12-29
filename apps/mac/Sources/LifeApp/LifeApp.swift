@@ -42,7 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     register: { try SMAppService.mainApp.register() },
                     unregister: { try await SMAppService.mainApp.unregister() })
             },
-            restartCollector: { await Helper.runSatellite(["satellite", "install-agent"]).code == 0 },
+            restartCollector: {
+                let args = ["satellite", "install-agent"]
+                let code = await Helper.runSatellite(args).code
+                Helper.logSatellite(args, code: code)
+                return code == 0
+            },
             follow: { [weak self] in await self?.helperUpdates.follow($0) }))
     private var helperLoop: Task<Void, Never>?
     private(set) lazy var quitting = Quitting(

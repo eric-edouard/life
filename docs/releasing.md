@@ -391,7 +391,8 @@ A helper Mac (a second Mac that only collects for the host) runs the same `Life.
 - A host that takes promoted versions needs its helpers on the same feed: run the `defaults write app.life.mac SUFeedURL` line above on each helper too, then open Life again there. The helper reads `/mac/appcast-<version>.xml`. While it can't reach the tailnet the phone may read "Needs a click there"; it tries again every 15 minutes. The host never sends an address.
 - It acts only on an answer under 15 minutes old from its own pairing, asked again right before it installs. Sparkle still verifies the signature and refuses older versions.
 - The collector keeps running through the swap. Life restarts it when it opens again.
-- The phone shows "Needs a click there" when macOS would ask for a password, the build has no updater, or three tries failed.
+- The collector looks after Life (`satellite-follow.ts`). When an update has been due for 30 minutes without a word from Life, it opens Life in the background, up to three times per version, also when he had quit it. It never quits a Life that runs. Sleep starts the 30 minutes over; Pause and Disconnect stop it.
+- The phone shows "Needs a click there" when macOS would ask for a password, the build has no updater, three tries failed, or Life stays silent and opening it is no use.
 - While the two versions differ, a capture the host refuses waits in the helper's queue (2,000 items or 5 MB). It is deleted only when a host on the same version refuses it, or for its time.
 
 ### Windows builds

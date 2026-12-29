@@ -2,6 +2,7 @@ import Foundation
 import LifeAppCore
 import LifeAppWire
 import MacRecovery
+import os
 
 /// Life's helper: the compiled binary in the bundle (`Contents/Helpers/life`), run with its files (`LIFE_CODE_DIR`), the
 /// owner's data and Life's state under Application Support (Life keeps its secrets there, `SECRETS`), and any secret an
@@ -74,8 +75,23 @@ enum Helper {
         return await run(executable: binary, args, environment: satelliteEnvironment, input: input, directory: satDir)
     }
 
+    /// One that is safe to end halfway, ended after a minute: Life's loop on a helper Mac must never wait on it for good.
+    static func runBoundedSatellite(_ args: [String]) async -> CommandResult {
+        let ran = await runCancellable(
+            executable: binary, args, environment: satelliteEnvironment, timeout: .seconds(60))
+        logSatellite(args, code: ran.code)
+        return ran
+    }
+
+    /// Which step failed and how, readable in the system log; never what it printed.
+    static func logSatellite(_ args: [String], code: Int32) {
+        guard code != 0 else { return }
+        Logger(subsystem: "app.life", category: "helper").error(
+            "\(args.prefix(2).joined(separator: " "), privacy: .public) failed: \(code, privacy: .public)")
+    }
+
     static func satelliteStatus() async -> SatelliteStatus? {
-        let res = await runSatellite(["satellite", "status"])
+        let res = await runBoundedSatellite(["satellite", "status"])
         guard case .success(let status) = HelperRead.parse(SatelliteStatus.self, code: res.code, out: res.out) else {
             return nil
         }
