@@ -17,7 +17,6 @@ import Observation
     private let reconnectDelay: Duration
     public var chat: PluginChat
     public var draft = ""
-    public var files: [PluginChat.OutboundFile] = []
     public var reply = ""
     public var problem: String?
     public var reconnecting = false
@@ -27,7 +26,11 @@ import Observation
     public private(set) var sending = false
     private var changedSwitches = false
     private var inFlight: PendingSend?
-    private var uncertainSend: (text: String, files: [PluginChat.OutboundFile], id: UUID)?
+    private var uncertainSend: PendingSend?
+    private var retryAttempt: (messageID: String, sendID: UUID)?
+    private var stopAfterSend = false
+    private var sendGeneration = 0
+    @ObservationIgnored private var sendTask: Task<Void, Never>?
     public private(set) var revision = 0
     public private(set) var resetCount = 0
     /// Called on Delete, session close, or `clearLocal()` so UI attachments drop their temp files immediately.
@@ -60,13 +63,19 @@ import Observation
         do { return try await api.readPluginChatFile(id, for: target) } catch { return nil }
     }
 
-    /// Drops all unsent local draft words, files, and temporary references (on page close or Delete).
+    /// Cancels any running send first, then drops all unsent local draft words, files, and temporary references.
     public func clearLocal() {
-        draft = ""
-        files = []
+        sendGeneration += 1
+        sendTask?.cancel()
+        sendTask = nil
+        sending = false
+        stopAfterSend = false
         inFlight?.onDrop?()
+        uncertainSend?.onDrop?()
         inFlight = nil
         uncertainSend = nil
+        retryAttempt = nil
+        draft = ""
         problem = nil
         onClearLocal?()
         resetCount += 1
@@ -116,8 +125,12 @@ import Observation
             if !next.isReplying || next.messages != chat.messages { reply = "" }
             if next.deletion != nil || (next.messages.isEmpty && (showsDeletion || !chat.messages.isEmpty)) {
                 clearLocal()
-                sending = false
                 deleting = false
+            }
+            if let retry = retryAttempt,
+                next.messages.contains(where: { $0.by == "owner" && UUID(uuidString: $0.id) == retry.sendID })
+            {
+                retryAttempt = nil
             }
             if let pending = inFlight,
                 next.messages.contains(where: { $0.by == "owner" && UUID(uuidString: $0.id) == pending.id })
@@ -126,8 +139,40 @@ import Observation
                 inFlight = nil
                 uncertainSend = nil
                 sending = false
+                sendTask = nil
                 problem = nil
-            } else if sending && !busy && !next.isReplying {
+                let shouldStop = stopAfterSend && next.isReplying
+                stopAfterSend = false
+                chat = next
+                if shouldStop { perform(.stop) }
+                return
+            }
+            if let uncertain = uncertainSend,
+                next.messages.contains(where: { $0.by == "owner" && UUID(uuidString: $0.id) == uncertain.id })
+            {
+                clearConfirmedDraft(uncertain.text)
+                uncertain.onDrop?()
+                uncertainSend = nil
+                problem = nil
+                let shouldStop = stopAfterSend && next.isReplying
+                stopAfterSend = false
+                chat = next
+                if shouldStop { perform(.stop) }
+                return
+            }
+            if stopAfterSend && !sending {
+                stopAfterSend = false
+                if let uncertain = uncertainSend {
+                    uncertainSend = nil
+                    guard !next.isReplying else {
+                        uncertain.onDrop?()
+                        chat = next
+                        perform(.stop)
+                        return
+                    }
+                    restorePending(uncertain)
+                }
+            } else if sending && sendTask == nil && !next.isReplying {
                 restoreInFlight()
                 sending = false
                 problem = "Couldn’t confirm the message. Try again."
@@ -136,13 +181,27 @@ import Observation
         }
     }
 
+    private func clearConfirmedDraft(_ sentText: String) {
+        guard !sentText.isEmpty else { return }
+        if draft == sentText {
+            draft = ""
+        } else if draft.hasPrefix(sentText + "\n") {
+            draft = String(draft.dropFirst(sentText.count + 1))
+        }
+    }
+
+    private func restorePending(_ pending: PendingSend) {
+        guard !pending.isRetry else { return }
+        if !pending.text.isEmpty {
+            draft = draft.isEmpty ? pending.text : "\(pending.text)\n\(draft)"
+        }
+        pending.onRestore?()
+    }
+
     private func restoreInFlight() {
         guard let pending = inFlight else { return }
         inFlight = nil
-        guard !pending.isRetry else { return }
-        if draft.isEmpty { draft = pending.text }
-        if files.isEmpty { files = pending.files }
-        pending.onRestore?()
+        restorePending(pending)
     }
 
     public func send(
@@ -156,41 +215,111 @@ import Observation
         if !chat.model.takesPictures && outboundFiles.contains(where: \.isImage) { return }
         let id =
             uncertainSend.flatMap { $0.text == text && $0.files == outboundFiles ? $0.id : nil } ?? UUID()
-        sending = true
-        draft = ""
-        files = []
-        inFlight = PendingSend(
+        let pending = PendingSend(
             id: id, text: text, files: outboundFiles, isRetry: false, onRestore: onRestore, onDrop: onDrop)
-        uncertainSend = (text, outboundFiles, id)
-        perform(
+        sending = true
+        stopAfterSend = false
+        draft = ""
+        inFlight = pending
+        uncertainSend = pending
+        runSend(
             .send(
                 id: id, text: text, model: chat.model.id, switches: switches,
                 files: outboundFiles, again: nil))
     }
 
-    /// Retries the last failed or stopped turn; when it had files, sends `again` so no file leaves the phone twice.
+    /// Retries the last failed or stopped turn; keeps one id for the same message until confirmed or refused.
     public func retry() {
         guard let message = chat.retryMessage, chat.canSend, !busy, !sending, !showsDeletion, api != nil else {
             return
         }
         let hasFiles = !(message.files ?? []).isEmpty
-        let id = UUID()
+        let id = retryAttempt.flatMap { $0.messageID == message.id ? $0.sendID : nil } ?? UUID()
+        retryAttempt = (message.id, id)
         sending = true
+        stopAfterSend = false
         inFlight = PendingSend(id: id, text: "", files: [], isRetry: true, onRestore: nil, onDrop: nil)
-        perform(
+        runSend(
             .send(
                 id: id, text: hasFiles ? "" : message.text, model: chat.model.id, switches: switches,
                 files: [], again: hasFiles ? message.id : nil))
     }
 
+    /// Stops either an active reply or an in-flight send (stopping the reply if the server already took it,
+    /// else restoring the words and files).
+    public func stop() {
+        if chat.isReplying {
+            perform(.stop)
+            return
+        }
+        guard sending, let api else { return }
+        sendGeneration += 1
+        sendTask?.cancel()
+        sendTask = nil
+        sending = false
+        stopAfterSend = true
+        if let pending = inFlight {
+            uncertainSend = pending
+            inFlight = nil
+        }
+        let gen = sendGeneration
+        Task {
+            do {
+                if let state = try await api.pluginChat(for: target) {
+                    guard gen == sendGeneration else { return }
+                    receive(.chat(state))
+                } else {
+                    guard gen == sendGeneration else { return }
+                    clearLocal()
+                    gone = true
+                }
+            } catch {
+                guard gen == sendGeneration else { return }
+                // Stream reconnect or next poll will resolve uncertainSend + stopAfterSend.
+                if reconnecting { revision += 1 }
+            }
+        }
+    }
+
+    private func runSend(_ action: PluginChat.Action) {
+        guard let api else { return }
+        problem = nil
+        sendGeneration += 1
+        let gen = sendGeneration
+        sendTask = Task {
+            do {
+                try await api.changePluginChat(action, for: target)
+                guard gen == sendGeneration else { return }
+                sendTask = nil
+                if reconnecting { revision += 1 }
+            } catch {
+                guard gen == sendGeneration else { return }
+                sendTask = nil
+                if Task.isCancelled { return }
+                restoreInFlight()
+                sending = false
+                if case MCPError.refused(let words) = error {
+                    problem = words
+                    uncertainSend = nil
+                    retryAttempt = nil
+                } else {
+                    problem = "Couldn’t confirm that. Check the chat and try again."
+                }
+            }
+        }
+    }
+
     public func perform(_ action: PluginChat.Action) {
-        guard !busy, let api else { return }
+        guard let api else { return }
+        if case .delete = action {
+            guard !deleting else { return }
+            clearLocal()
+            deleting = true
+        } else {
+            guard !busy else { return }
+        }
         busy = true
         problem = nil
-        if case .delete = action {
-            deleting = true
-            clearLocal()
-        }
         Task {
             defer { busy = false }
             do {
@@ -211,13 +340,8 @@ import Observation
                 if reconnecting { revision += 1 }
             } catch {
                 if case .delete = action { deleting = false }
-                if case .send = action {
-                    restoreInFlight()
-                    sending = false
-                }
                 if case MCPError.refused(let words) = error {
                     problem = words
-                    if case .send = action { uncertainSend = nil }
                 } else {
                     problem = "Couldn’t confirm that. Check the chat and try again."
                 }

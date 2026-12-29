@@ -281,10 +281,9 @@ extension MCPLifeAPI {
 
     /// Downloads one side-chat attachment (`GET /plugin-chat/files/<id>`) into a temp file for the caller to move or delete.
     public func readPluginChatFile(_ id: String, for target: PairingTarget) async throws -> URL {
-        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
         let pairing = try await client.session.pairing(for: target)
         return try await client.files(
-            method: "GET", path: "plugin-chat/files/\(encoded)", type: nil, timeout: MCPClient.fileIdleSeconds,
+            method: "GET", path: "plugin-chat/files/\(id)", type: nil, timeout: MCPClient.fileIdleSeconds,
             of: pairing, words: { _ in "" }
         ) { request in
             var request = request

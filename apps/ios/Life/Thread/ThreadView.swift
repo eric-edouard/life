@@ -1365,17 +1365,13 @@ private struct EntryView: View {
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
                         } else {
-                            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                                Glyph(.alert, size: 14)
-                                    .foregroundStyle(Palette.muted)
-                                Text(entry.failure)
-                                    .font(.line)
-                                    .foregroundStyle(Palette.muted)
-                                if isLatestAsk, !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                                    entry.canAskAgain, entry.failureAction == nil
-                                {
-                                    Spacer(minLength: Metrics.Spacing.xs)
-                                    QuietChip("Try again") {
+                            let canRetry =
+                                isLatestAsk && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                && entry.canAskAgain && entry.failureAction == nil
+                            AnswerFailureWell(
+                                message: entry.failure,
+                                retry: canRetry
+                                    ? {
                                         life.reportUiFailure("ask_life", action: "retry")
                                         let screen = cards.threadScreen()
                                         // A tap asked again stays a tap; a recording has no other way back.
@@ -1384,15 +1380,9 @@ private struct EntryView: View {
                                         } else {
                                             _ = thread.ask(entry.words, screen: screen)
                                         }
-                                    }
-                                    .onAppear { life.reportUiFailure("ask_life", action: "shown") }
-                                    .fixedSize()
-                                }
-                            }
-                            .padding(.horizontal, Metrics.Spacing.m)
-                            .padding(.vertical, Metrics.Spacing.s)
-                            .background(
-                                Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
+                                    } : nil,
+                                onShown: canRetry ? { life.reportUiFailure("ask_life", action: "shown") } : nil
+                            )
                         }
                     }
                     if isLatestAsk, entry.isInterrupted {

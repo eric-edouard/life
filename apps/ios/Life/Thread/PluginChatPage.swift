@@ -14,6 +14,8 @@ struct PluginChatPage: View {
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
+    @Environment(\.designCatalog) private var catalog
+    @Environment(\.readingWidth) private var readingWidth
     @Environment(\.scenePhase) private var phase
     @Environment(\.layoutDirection) private var direction
     @Environment(\.phoneLayout) private var phoneLayout
@@ -29,6 +31,10 @@ struct PluginChatPage: View {
     @State private var position = ScrollPosition(idType: String.self)
     @ScaledMetric(relativeTo: .body) private var sentEndInset = Metrics.sentEndInset
     private var chat: PluginChat { session.chat }
+    private var hasTrailingSideBar: Bool { phoneLayout == .foldedDuo && rail == .trailing }
+    private var maxColumnWidth: CGFloat {
+        readingWidth.isFinite ? max(0, readingWidth - Metrics.Spacing.l * 2) : .infinity
+    }
 
     private static let noPicturesNoticeID = UUID()
     private static let problemNoticeID = UUID()
@@ -107,6 +113,12 @@ struct PluginChatPage: View {
                 Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .contentMargins(.leading, catalog.number("thread.gutter"), for: .scrollContent)
+            .contentMargins(
+                .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"),
+                for: .scrollContent
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
             .simultaneousGesture(
@@ -151,9 +163,15 @@ struct PluginChatPage: View {
         door.keepPages(max(0, door.lifePath.count - 1), in: .life)
     }
 
-    private func send(_ words: String) {
-        guard canSendNow else { return }
+    private func send(_ words: String, input: MainSessionRequest.Input = .typed) {
+        guard canSendNow else {
+            if input == .dictated, !words.isEmpty, session.draft != words {
+                session.draft = words
+            }
+            return
+        }
         let pending = attachments
+        let sentIDs = Set(pending.map(\.id))
         let outbound = pending.compactMap(\.outboundFile)
         inFlightAttachments = pending
         attachments = []
@@ -161,16 +179,17 @@ struct PluginChatPage: View {
             words,
             files: outbound,
             onRestore: {
-                if attachments.isEmpty {
-                    attachments = inFlightAttachments
-                } else {
-                    inFlightAttachments.forEach { $0.upload.dropFile() }
-                }
+                attachments = inFlightAttachments + attachments
                 inFlightAttachments = []
             },
             onDrop: {
                 inFlightAttachments.forEach { $0.upload.dropFile() }
                 inFlightAttachments = []
+                attachments.removeAll { item in
+                    guard sentIDs.contains(item.id) else { return false }
+                    item.upload.dropFile()
+                    return true
+                }
             }
         )
     }
@@ -291,15 +310,14 @@ struct PluginChatPage: View {
                                 .environment(\.openURL, OpenURLAction { _ in .discarded })
                         }
                         if message.ended == "failed" || message.ended == "stopped" {
-                            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                                Text(message.ended == "failed" ? "The reply failed." : "Reply stopped.")
-                                if let why = message.why { Text(verbatim: why) }
-                                if message.id == chat.messages.last?.id, chat.retryMessage != nil {
-                                    Button("Try again") { session.retry() }
-                                        .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: true))
-                                        .disabled(session.busy || session.sending)
-                                }
-                            }.font(.line).foregroundStyle(Palette.muted)
+                            let fallback = message.ended == "failed" ? "The reply failed." : "Reply stopped."
+                            let reason = message.why?.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let canRetry = message.id == chat.messages.last?.id && chat.retryMessage != nil
+                            AnswerFailureWell(
+                                message: (reason?.isEmpty == false ? reason : nil) ?? fallback,
+                                retry: canRetry ? { session.retry() } : nil,
+                                retryDisabled: session.busy || session.sending
+                            )
                         }
                     }
                 }
@@ -321,8 +339,9 @@ struct PluginChatPage: View {
                 }
             }
             .font(.ownerMessage)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Metrics.Spacing.l).readingWidth()
+            .frame(maxWidth: maxColumnWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, catalog.number("thread.gutter"))
         }
     }
 
@@ -347,12 +366,12 @@ struct PluginChatPage: View {
                         uploadsAttachments: false,
                         resetSuffix: "\(session.resetCount)",
                         startsTalking: demoStartsTalking,
-                        isWorking: chat.isReplying,
+                        isWorking: chat.isReplying || session.sending,
                         isFocused: $focused,
-                        contextPrompt: chat.isReplying ? "Message" : chat.composerPrompt,
+                        contextPrompt: (chat.isReplying || session.sending) ? "Message" : chat.composerPrompt,
                         pendantNotice: composerNotice,
-                        send: { words, _ in send(words) },
-                        stop: { session.perform(.stop) },
+                        send: { words, input in send(words, input: input) },
+                        stop: { session.stop() },
                         isSendReady: canSendNow
                     )
                 }
@@ -388,5 +407,34 @@ struct LeavePluginChat: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .fittedSheet()
+    }
+}
+
+/// Shared quiet failure well used by `ThreadView` and `PluginChatPage` for failed or stopped answers.
+struct AnswerFailureWell: View {
+    let message: String
+    var retry: (() -> Void)?
+    var retryDisabled = false
+    var onShown: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+            Glyph(.alert, size: 14)
+                .foregroundStyle(Palette.muted)
+            Text(message)
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+            if let retry {
+                Spacer(minLength: Metrics.Spacing.xs)
+                QuietChip("Try again", action: retry)
+                    .disabled(retryDisabled)
+                    .onAppear { onShown?() }
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.m)
+        .padding(.vertical, Metrics.Spacing.s)
+        .background(
+            Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
     }
 }

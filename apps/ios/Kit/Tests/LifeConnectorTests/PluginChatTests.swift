@@ -192,7 +192,9 @@ struct PluginChatTests {
                 return Reply(status: 202)
             case ("POST", "/plugin-chat/send"):
                 #expect(request.json["text"] as? String == "Hello")
-                return Reply(status: 409, chunks: [Data("Still replying.".utf8)])
+                return Reply(
+                    status: 409, headers: ["content-type": "text/plain; charset=utf-8"],
+                    chunks: [Data("Still replying.".utf8)])
             default:
                 Issue.record("Unexpected route")
                 return Reply(status: 404)
@@ -221,21 +223,46 @@ struct PluginChatTests {
         }
     }
 
-    @Test(arguments: [(502, "text/html"), (503, "text/html"), (504, "text/html"), (530, "text/html")])
-    func gatewayPageIsNoRefusal(status: Int, type: String) async throws {
+    @Test(arguments: [400, 403, 404, 405, 409, 413, 415, 422, 503])
+    func pluginChatTextPlainRefusalMapsToRefused(status: Int) async throws {
         let host = newHost()
         let credentials = credentials(host: host)
         let session = Stub.session(host: host) { _ in
-            Reply(status: status, headers: ["content-type": type], chunks: [Data("<html>".utf8)])
+            Reply(
+                status: status, headers: ["content-type": "text/plain; charset=utf-8"],
+                chunks: [Data("Server refusal \(status).".utf8)])
         }
         let life = LifeSession(
             store: MemoryStore(credentials), oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
         let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
         let switches = try state().switches
-        await #expect(throws: MCPError.unreachable) {
+        await #expect(throws: MCPError.refused("Server refusal \(status).")) {
             try await api.changePluginChat(
                 .send(id: UUID(), text: "Hello", model: "example-large", switches: switches),
                 for: PairingTarget(credentials.endpoint))
+        }
+    }
+
+    @Test(arguments: [400, 403, 404, 405, 409, 413, 415, 422, 502, 503, 504, 530])
+    func gatewayPageIsNoRefusal(status: Int) async throws {
+        let host = newHost()
+        let credentials = credentials(host: host)
+        let session = Stub.session(host: host) { _ in
+            Reply(status: status, headers: ["content-type": "text/html"], chunks: [Data("<html>".utf8)])
+        }
+        let life = LifeSession(
+            store: MemoryStore(credentials), oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+        let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
+        let switches = try state().switches
+        do {
+            try await api.changePluginChat(
+                .send(id: UUID(), text: "Hello", model: "example-large", switches: switches),
+                for: PairingTarget(credentials.endpoint))
+            Issue.record("Expected error for status \(status)")
+        } catch let error as MCPError {
+            if case .refused = error {
+                Issue.record("HTML \(status) must not be treated as refused")
+            }
         }
     }
 
@@ -413,26 +440,25 @@ struct PluginChatTests {
         defer { followTask.cancel() }
         try await waitUntil { server.streamCount >= 1 }
 
-        // 1. Refused multipart send restores draft + files and shows server sentence.
+        // 1. Refused multipart send (real 415) restores draft + merges with words typed meanwhile.
         server.setNextSendRefusal("This chat can’t read that kind of file.")
         var restored = false
         session.draft = "Check this"
-        session.files = [outbound]
         session.send(session.draft, files: [outbound], onRestore: { restored = true })
+        session.draft = "And this too"
         try await waitUntil { !session.sending && !session.busy && session.problem != nil }
         #expect(session.problem == "This chat can’t read that kind of file.")
-        #expect(session.draft == "Check this")
-        #expect(session.files == [outbound])
+        #expect(session.draft == "Check this\nAnd this too")
         #expect(restored)
 
-        // 2. Successful multipart send clears draft/files, calls onDrop, and double-tap sends once.
+        // 2. Successful multipart send clears draft, calls onDrop, and double-tap sends once.
         var dropped = false
+        session.draft = "Check this"
         session.send(session.draft, files: [outbound], onDrop: { dropped = true })
         session.send("Second tap", files: [outbound])
         try await waitUntil { session.chat.isReplying && !session.sending && dropped }
         #expect(server.multipartSendCount == 1)
         #expect(session.draft.isEmpty)
-        #expect(session.files.isEmpty)
 
         // 3. Step update arrives while replying, and GET /plugin-chat/files/<id> downloads bytes.
         server.pushStep(verb: "Looking up", what: "notes")
@@ -442,35 +468,92 @@ struct PluginChatTests {
         defer { try? FileManager.default.removeItem(at: downloaded) }
         #expect(try Data(contentsOf: downloaded) == Data([0xFF, 0xD8, 0xFF, 0xD9]))
 
-        // 4. Failed turn with files: retry() sends `again` with empty text and zero multipart uploads.
+        // 4. Failed turn with files: retry() reuses the same send id across network drop, then sends `again`.
         server.finishReply(text: "", ended: "failed", why: "Timed out.")
         try await waitUntil { !session.chat.isReplying && session.chat.retryMessage != nil }
         let failedOwnerID = try #require(session.chat.retryMessage?.id)
+        server.setNextSendMode(.dropBeforeAccept)
+        session.retry()
+        try await waitUntil { !session.sending && session.problem != nil }
+        let firstRetryID = try #require(server.lastSendID)
         session.retry()
         try await waitUntil { session.chat.isReplying }
+        #expect(server.lastSendID == firstRetryID)
         #expect(server.lastAgainID == failedOwnerID)
         #expect(server.multipartSendCount == 1)
         server.finishReply(text: "Done.", ended: "done")
         try await waitUntil { !session.chat.isReplying }
 
-        // 5. Picture blocked when model does not take pictures.
+        // 5. Timed-out send that actually landed on server clears only sent words (keeps newer words) and confirms files.
+        server.setNextSendMode(.acceptThenDrop)
+        var confirmedLate = false
+        session.draft = "Landed words"
+        session.send(
+            session.draft, files: [outbound],
+            onRestore: {},
+            onDrop: { confirmedLate = true })
+        try await waitUntil { !session.sending && session.problem != nil }
+        #expect(session.draft == "Landed words")
+        session.draft = "Landed words\nNewer words"
+        server.broadcastCurrentState()
+        try await waitUntil { session.chat.isReplying && confirmedLate }
+        #expect(session.draft == "Newer words")
+        #expect(session.problem == nil)
+        server.finishReply(text: "Got it.", ended: "done")
+        try await waitUntil { !session.chat.isReplying }
+
+        // 6. Stop while sending when server did NOT take it restores words.
+        server.setNextSendMode(.holdAndDrop)
+        var stopRestored = false
+        session.draft = "Will stop before accept"
+        session.send(session.draft, files: [outbound], onRestore: { stopRestored = true })
+        try await waitUntil { session.sending }
+        session.stop()
+        try await waitUntil { !session.sending && stopRestored }
+        #expect(session.draft == "Will stop before accept")
+
+        // 7. Stop while sending when server DID take it stops the reply and drops files (does not restore draft).
+        server.setNextSendMode(.holdAfterAccept)
+        var stopDropped = false
+        var stopRestoredLanded = false
+        session.draft = "Will stop after accept"
+        session.send(
+            session.draft, files: [outbound],
+            onRestore: { stopRestoredLanded = true },
+            onDrop: { stopDropped = true })
+        try await waitUntil { session.sending && server.heldSendCount == 1 }
+        session.stop()
+        try await waitUntil {
+            stopDropped && !session.chat.isReplying && session.chat.messages.last?.ended == "stopped"
+        }
+        #expect(!stopRestoredLanded)
+        #expect(session.draft.isEmpty)
+
+        // 8. Delete while sending cancels the running send instead of being blocked by busy.
+        server.setNextSendMode(.holdAndDrop)
+        session.draft = "Deleting mid-send"
+        session.send(session.draft, files: [outbound])
+        try await waitUntil { session.sending }
+        session.perform(.delete)
+        try await waitUntil { session.showsDeletion && session.chat.deletion == "deleting" }
+        server.finishDeleteToEmpty()
+        try await waitUntil { !session.showsDeletion && session.chat.messages.isEmpty }
+
+        // 9. Picture blocked when model does not take pictures.
         server.setTakesPictures(false)
         try await waitUntil { !session.chat.model.takesPictures }
         session.draft = "Look"
-        session.files = [outbound]
         session.send(session.draft, files: [outbound])
         #expect(!session.sending)
         #expect(session.draft == "Look")
-        #expect(session.files == [outbound])
 
-        // 6. clearLocal wipes draft, files, calls onClearLocal and bumps resetCount.
+        // 10. clearLocal wipes draft, calls onClearLocal and bumps resetCount.
         var cleared = false
         let beforeReset = session.resetCount
         session.onClearLocal = { cleared = true }
         session.clearLocal()
         #expect(cleared)
         #expect(session.draft.isEmpty)
-        #expect(session.files.isEmpty)
         #expect(session.resetCount == beforeReset + 1)
     }
 
@@ -492,6 +575,7 @@ struct PluginChatTests {
 /// Minimal local HTTP/1.1 + chunked NDJSON server speaking decision 7 for real-session tests.
 private final class Decision7Server: Sendable {
     enum DeleteMode: Sendable { case immediate, retrying, gone204, alreadyEmpty }
+    enum SendMode: Sendable { case normal, dropBeforeAccept, acceptThenDrop, holdAndDrop, holdAfterAccept }
 
     private struct State: Sendable {
         var model: [String: AnySendable] = [
@@ -512,8 +596,11 @@ private final class Decision7Server: Sendable {
         var gone = false
         var deleteMode: DeleteMode = .immediate
         var nextSendRefusal: String?
+        var nextSendMode: SendMode = .normal
         var multipartSendCount = 0
+        var lastSendID: String?
         var lastAgainID: String?
+        var heldSendCount = 0
         var storedFiles: [String: Data] = [:]
         var seenSendIDs: Set<String> = []
         var streamCount = 0
@@ -543,7 +630,9 @@ private final class Decision7Server: Sendable {
 
     var streamCount: Int { state.withLock { $0.streamCount } }
     var multipartSendCount: Int { state.withLock { $0.multipartSendCount } }
+    var lastSendID: String? { state.withLock { $0.lastSendID } }
     var lastAgainID: String? { state.withLock { $0.lastAgainID } }
+    var heldSendCount: Int { state.withLock { $0.heldSendCount } }
 
     static func start() async throws -> Decision7Server {
         let params = NWParameters.tcp
@@ -600,6 +689,14 @@ private final class Decision7Server: Sendable {
 
     func setNextSendRefusal(_ reason: String?) {
         state.withLock { $0.nextSendRefusal = reason }
+    }
+
+    func setNextSendMode(_ mode: SendMode) {
+        state.withLock { $0.nextSendMode = mode }
+    }
+
+    func broadcastCurrentState() {
+        broadcastState()
     }
 
     func setTakesPictures(_ takes: Bool) {
@@ -752,8 +849,13 @@ private final class Decision7Server: Sendable {
             if let refusal = state.withLock({ s -> String? in
                 let r = s.nextSendRefusal; s.nextSendRefusal = nil; return r
             }) {
-                sendHTTP(conn, status: "400 Bad Request", contentType: "text/plain", body: Data(refusal.utf8))
+                sendHTTP(
+                    conn, status: "415 Unsupported Media Type", contentType: "text/plain",
+                    body: Data(refusal.utf8))
                 return
+            }
+            let sendMode = state.withLock { s -> SendMode in
+                let m = s.nextSendMode; s.nextSendMode = .normal; return m
             }
             let jsonBytes: Data
             var uploadedFiles: [(name: String, type: String, bytes: Data)] = []
@@ -768,7 +870,7 @@ private final class Decision7Server: Sendable {
                 }
                 jsonBytes = msgPart.bytes
                 uploadedFiles = parts.filter { $0.name == "files" }.map { ($0.filename ?? "file", $0.type, $0.bytes) }
-                state.withLock { $0.multipartSendCount += 1 }
+                if sendMode == .normal { state.withLock { $0.multipartSendCount += 1 } }
             } else {
                 jsonBytes = body
             }
@@ -776,6 +878,15 @@ private final class Decision7Server: Sendable {
                 let id = json["id"] as? String, let text = json["text"] as? String
             else {
                 sendHTTP(conn, status: "400 Bad Request", contentType: "text/plain", body: Data("Bad send.".utf8))
+                return
+            }
+            state.withLock { $0.lastSendID = id }
+            if sendMode == .dropBeforeAccept {
+                conn.cancel()
+                return
+            }
+            if sendMode == .holdAndDrop {
+                queue.asyncAfter(deadline: .now() + .milliseconds(400)) { conn.cancel() }
                 return
             }
             let again = json["again"] as? String
@@ -802,6 +913,15 @@ private final class Decision7Server: Sendable {
                 s.messages.append(msg)
                 s.isReplying = true
                 return true
+            }
+            if sendMode == .acceptThenDrop {
+                conn.cancel()
+                return
+            }
+            if sendMode == .holdAfterAccept {
+                state.withLock { $0.heldSendCount += 1 }
+                queue.asyncAfter(deadline: .now() + .milliseconds(400)) { conn.cancel() }
+                return
             }
             if accepted {
                 sendHTTP(conn, status: "202 Accepted", contentType: nil, body: Data())

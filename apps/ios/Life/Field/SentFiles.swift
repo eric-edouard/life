@@ -19,14 +19,17 @@ struct SentFiles: View {
     var source: Source = .ask
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Metrics.Spacing.s) {
-                ForEach(files) { SentFileTile(file: $0, siblings: files, source: source) }
-            }
+        let tiles = HStack(spacing: Metrics.Spacing.s) {
+            ForEach(files) { SentFileTile(file: $0, siblings: files, source: source) }
         }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-        .defaultScrollAnchor(.trailing)
-        .fixedSize(horizontal: files.count < 3, vertical: false)
+        ViewThatFits(in: .horizontal) {
+            tiles
+            ScrollView(.horizontal) {
+                tiles
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .defaultScrollAnchor(.trailing)
+        }
     }
 }

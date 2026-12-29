@@ -93,7 +93,7 @@ struct AnswerRoomLayout: Layout {
                 sentEndInset: Double(sentEndInset)
             )
         )
-        return CGSize(width: dims.width, height: height)
+        return CGSize(width: proposal.width ?? dims.width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

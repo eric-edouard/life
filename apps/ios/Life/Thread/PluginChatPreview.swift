@@ -152,15 +152,18 @@
             var messages = [
                 #"{"id":"1","by":"owner","text":"Can I fit four hours of work into Thursday afternoon?","at":"2026-01-01T10:01:00Z","ended":"done","files":\#(sentFiles)}"#,
                 #"{"id":"2","by":"model","text":"Only if you clear **two more hours**. You have:\n- a call at `15:00`\n- prep before it","at":"2026-01-01T10:02:00Z","ended":"done"}"#,
-                #"{"id":"3","by":"owner","text":"What do I cut?","at":"2026-01-01T10:03:00Z","ended":"done"}"#,
             ]
-            if !isReplying {
-                let text = ended == "done" ? "The call. Send a short update instead." : ""
-                let why = state == "failed" ? #","why":"The model timed out before answering.""# : ""
+            if state != "sentFiles" {
                 messages.append(
-                    """
-                    {"id":"4","by":"model","text":"\(text)","at":"2026-01-01T10:04:00Z","ended":"\(ended)"\(why)}
-                    """)
+                    #"{"id":"3","by":"owner","text":"What do I cut?","at":"2026-01-01T10:03:00Z","ended":"done"}"#)
+                if !isReplying {
+                    let text = ended == "done" ? "The call. Send a short update instead." : ""
+                    let why = state == "failed" ? #","why":"The model timed out before answering.""# : ""
+                    messages.append(
+                        """
+                        {"id":"4","by":"model","text":"\(text)","at":"2026-01-01T10:04:00Z","ended":"\(ended)"\(why)}
+                        """)
+                }
             }
             if ["empty", "typing", "dictating", "waitingFiles", "refusedFile", "noPictures", "unavailableEmpty"]
                 .contains(state)
