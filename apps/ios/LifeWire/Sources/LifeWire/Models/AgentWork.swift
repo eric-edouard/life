@@ -30,12 +30,6 @@ public struct AgentWorkNow: Decodable, Sendable, Equatable, VersionedRead, Parse
         self.pillBlocks = pillBlocks
     }
 
-    /// A page has no model row. Its header only makes room for live work.
-    public func pageLabel(isOutOfReach: Bool) -> String? {
-        guard !isOutOfReach, !running.isEmpty else { return nil }
-        return running.count == 1 ? label : "\(running.count) agents"
-    }
-
     /// The session pill's second row: the one agent's step or subject, else how many work.
     public var label: String? {
         switch running.count {

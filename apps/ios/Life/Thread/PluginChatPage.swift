@@ -361,9 +361,6 @@ struct PluginChatPage: View {
                 .accessibilityLabel("Back")
                 .keyboardShortcut("[", modifiers: .command)
                 Spacer()
-                PageAgentsPill(compact: true)
-                    .frame(maxWidth: Metrics.tapTarget)
-                    .clipped()
             }
         }
         .padding(.horizontal, Metrics.Spacing.l)

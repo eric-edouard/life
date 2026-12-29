@@ -20,7 +20,6 @@ enum AID {
     static let faceIDLine = "thread.faceID"
     static let faceIDTryAgain = "thread.faceID.tryAgain"
     /// The main session pill centered in the Life thread header (open, its first row) and its "Change model" action (`MainSessionPill`).
-    static let pageAgents = "page.agents"
     static let sessionPill = "thread.sessionPill"
     static let sessionPillChangeModel = "thread.sessionPill.changeModel"
     static let pageLoading = "page.loading"

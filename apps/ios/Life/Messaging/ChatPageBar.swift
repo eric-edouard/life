@@ -44,7 +44,6 @@ struct ChatPageBar: ViewModifier {
         HStack(spacing: Metrics.Spacing.s) {
             if !hasTrailingSideBar { back }
             head.pageZoomSource(zoomFrom)
-            PageAgentsPill(compact: true)
             if isDuoPortrait {
                 if !opens.isEmpty { ChatOpenButtons(opens: opens) }
                 Spacer(minLength: Metrics.Spacing.zero)
