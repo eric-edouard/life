@@ -22,12 +22,14 @@ type Card = SubmittedRequestForOwner;
 /** What card `d` recorded it rests on, its matter aside: its step, its context's links and the message its draft answers, edits or forwards. */
 const sourcesOfCard = ({ context, draft, subject }: Card): string[] => [
   ...(subject === undefined ? [] : [subject]),
-  ...lifeRefsOf(context ?? ""),
+  ...lifeRefsOf(context),
   ...[
     draft?.onMessage,
     draft?.replacesMessage,
     draft?.forwards?.message,
-  ].flatMap((id) => (id ? [sourceRefOf(draft?.channel, id)] : [])),
+  ].flatMap((id) =>
+    id === undefined ? [] : [sourceRefOf(draft?.channel, id)]
+  ),
 ];
 
 const isReachedAlone = (d: Card, gone: DeletedSources): boolean => {

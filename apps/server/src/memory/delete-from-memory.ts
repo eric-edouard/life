@@ -703,8 +703,13 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
         entries.size === 0
           ? []
           : cards.flatMap(({ answersAsk: ref }) => {
-              const entry = ref && readLedgerAskById(ref)?.after.entry;
-              return ref && typeof entry === "number" && entries.has(entry)
+              const entry =
+                ref === undefined
+                  ? undefined
+                  : readLedgerAskById(ref)?.after.entry;
+              return ref !== undefined &&
+                typeof entry === "number" &&
+                entries.has(entry)
                 ? [ref]
                 : [];
             })

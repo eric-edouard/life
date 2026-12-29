@@ -250,6 +250,14 @@ export const lastSweptEnd = (db: Database, id: string, before?: number) =>
     )
     .get(id, before ?? Number.MAX_SAFE_INTEGER)?.ended_at;
 
+/** When assignment `id`'s last turn that ended waiting began: the turn that wrote its current reason to wait. */
+export const lastWaitedTurnStart = (db: Database, id: string) =>
+  db
+    .query<{ started_at: string }, [string]>(
+      "select started_at from turn where assignment_id = ? and outcome = 'waited' order by id desc limit 1"
+    )
+    .get(id)?.started_at;
+
 export const turnOf = (db: Database, id: number) =>
   db.query<TurnRow, [number]>("select * from turn where id = ?").get(id);
 

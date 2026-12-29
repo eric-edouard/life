@@ -12,28 +12,36 @@ const ASK = "entry_0000000000a1";
 const WRITTEN = "2026-12-20T10:00:00.000Z";
 
 type Over = Partial<SubmittedRequestForOwner>;
-const card = (id: string, over: Over = {}): SubmittedRequestForOwner =>
-  ({
-    agent: "planner",
-    asker: "planner",
-    at: WRITTEN,
-    deadline: "2026-12-30T10:00:00.000Z",
-    draft: {
-      channel: "whatsapp",
-      chat: "chat-1",
-      text: "See you at the pier",
-      to: "Kit",
-    },
-    id,
-    onSilence: "wait",
-    options: [{ id: "send", label: "Send", outgoing: true }],
-    question: "Send this?",
-    state: "open",
-    title: "Tell Kit",
-    ...over,
-  }) as SubmittedRequestForOwner;
-const draft = (over: object) =>
-  ({ ...card("dec_x").draft, ...over }) as SubmittedRequestForOwner["draft"];
+const card = (id: string, over: Over = {}): SubmittedRequestForOwner => ({
+  context: "",
+  kind: "asked",
+  links: [],
+  schemaVersion: 3,
+  agent: "planner",
+  asker: "planner",
+  at: WRITTEN,
+  deadline: "2026-12-30T10:00:00.000Z",
+  draft: {
+    channel: "whatsapp",
+    chat: "chat-1",
+    text: "See you at the pier",
+    to: "Kit",
+  },
+  id,
+  onSilence: "wait",
+  options: [{ id: "send", label: "Send", outgoing: true }],
+  question: "Send this?",
+  state: "open",
+  title: "Tell Kit",
+  ...over,
+});
+const draft = (over: Partial<NonNullable<Over["draft"]>>) => ({
+  channel: "whatsapp",
+  chat: "chat-1",
+  text: "See you at the pier",
+  to: "Kit",
+  ...over,
+});
 
 const gone = (over: Partial<DeletedSources> = {}): DeletedSources => ({
   asks: new Set(),
@@ -53,7 +61,7 @@ test("each record of what a card was written from reaches it; the same words, un
   for (const over of [
     { onMessage: "m1" },
     { replacesMessage: "m1" },
-    { forwards: { chat: "chat-2", message: "m1" } },
+    { forwards: { digest: "d1", message: "m1" } },
   ]) {
     expect(
       reachedIds([card("dec_a", { draft: draft(over) })], message)
@@ -114,7 +122,7 @@ test("what he typed goes only when he names it", () => {
     asker: "owner",
     context: `[It](life:${FACT})`,
     origin: "typed",
-  } as Over);
+  });
   expect(reachedIds([typed])).toEqual([]);
   expect(reachedIds([typed], gone({ refs: new Set(["dec_a"]) }))).toEqual([
     "dec_a",
@@ -124,19 +132,32 @@ test("what he typed goes only when he names it", () => {
 test("what is counted is what goes: every state still his to send, never one sent, sending or closed", () => {
   const on = (id: string, over: Over) =>
     card(id, { context: `[It](life:${FACT})`, ...over });
-  const sent = { at: WRITTEN, options: ["send"] };
+  const sent: SubmittedRequestForOwner["answer"] = {
+    at: WRITTEN,
+    id: "dec_sent",
+    kind: "answered",
+    options: ["send"],
+    schemaVersion: 3,
+    via: "connector",
+  };
   const got = cardsReachedOf(
     [
       on("dec_open", {}),
       on("dec_waiting", { state: "waiting" }),
       on("dec_held", { state: "held" }),
       on("dec_back", { state: "sent_back" }),
-      on("dec_sending", { answer: sent, state: "answered" } as Over),
+      on("dec_sending", { answer: sent, state: "answered" }),
       on("dec_sent", {
         answer: sent,
-        send: { at: WRITTEN, id: "dec_sent", sent: ["m9"] },
+        send: {
+          at: WRITTEN,
+          eventId: "m9",
+          id: "dec_sent",
+          kind: "sent",
+          schemaVersion: 3,
+        },
         state: "answered",
-      } as unknown as Over),
+      }),
       on("dec_gone", { state: "withdrawn" }),
     ],
     gone()
@@ -168,7 +189,7 @@ test("an open draft that recorded no source is named, never taken", () => {
 
 test("he is told in one plain sentence each", () => {
   const c = card("dec_a");
-  const edited = card("dec_b", { handEditedAt: WRITTEN } as Over);
+  const edited = card("dec_b", { handEditedAt: WRITTEN });
   const lines = (over: Partial<Parameters<typeof cardLinesOf>[0]>) =>
     cardLinesOf({ sending: [], unlinked: [], withdrawn: [], ...over });
   expect(lines({})).toEqual([]);

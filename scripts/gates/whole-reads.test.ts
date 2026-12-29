@@ -27,7 +27,6 @@ const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
   readAnsweredCorrectionsPage: 1,
   readCardActs: 2,
   readSubmittedRequestById: 1,
-  readSubmittedRequestsForRefs: 1,
   readEpisodeLineById: 1,
   readEpisodeLinesForUnits: 1,
   readEpisodeLinesForWindow: 1,
@@ -136,10 +135,16 @@ function wholeReadsOf(source: string, file = "code.ts") {
 }
 
 const BASELINE: Record<string, Record<string, number>> = {
+  // A deletion follows what every card recorded, its revisions and merges included.
+  "apps/server/src/memory:agentQuestionsNow": {
+    "apps/server/src/memory/delete-from-memory.ts": 1,
+  },
   "apps/server/src/agent-service/agent-turns:agentQuestionsNow": {
     "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts": 1,
   },
   "apps/server/src/agent-service/assignments:agentQuestionsNow": {
+    // Only once he deleted something since the assignment's last turn began.
+    "apps/server/src/agent-service/assignments/held-news.ts": 1,
     "apps/server/src/agent-service/assignments/packet-records.ts": 3,
   },
   "apps/server/src/agent-service/owner-requests:agentQuestionsNow": {

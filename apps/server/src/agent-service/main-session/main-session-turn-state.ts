@@ -363,8 +363,9 @@ export function sendHoldOf(
           return why;
         }
       }
-      const began = turn === undefined ? null : turnOf(db, turn)?.started_at;
-      return began && hasDeletedSince(new Date(began))
+      const began =
+        turn === undefined ? undefined : turnOf(db, turn)?.started_at;
+      return began !== undefined && hasDeletedSince(new Date(began))
         ? DELETED_HELD
         : undefined;
     } catch {

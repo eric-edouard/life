@@ -9,6 +9,7 @@ import {
   intentionOf,
   lastSweptEnd,
   lastTurns,
+  lastWaitedTurnStart,
   readWaitSchedule,
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
@@ -263,15 +264,7 @@ export const waitReasonOf = (
   db: AgentService["db"],
   s: Pick<AssignmentRow, "id" | "opened_at">,
   reason: string
-) =>
-  keptWordsOf(
-    reason,
-    db
-      .query<{ started_at: string }, [string]>(
-        "select started_at from turn where assignment_id = ? and outcome = 'waited' order by id desc limit 1"
-      )
-      .get(s.id)?.started_at ?? s.opened_at
-  );
+) => keptWordsOf(reason, lastWaitedTurnStart(db, s.id) ?? s.opened_at);
 
 /** His starting words on a matter assignment when they differ from the matter's own goal. */
 export const saidLineOf = (

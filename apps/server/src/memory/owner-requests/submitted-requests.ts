@@ -86,8 +86,11 @@ function withDeletionOf<D extends Omit<SubmittedRequestForOwner, "state">>(
 ): D {
   const at =
     hidden.get(shownKeyOf.draft(d.id)) ??
-    (d.remainderOf && hidden.get(shownKeyOf.draft(d.remainderOf)));
-  if (!at || ["answered", "seen", "withdrawn"].includes(stateOf(d, now))) {
+    hidden.get(shownKeyOf.draft(d.remainderOf ?? d.id));
+  if (
+    at === undefined ||
+    ["answered", "seen", "withdrawn"].includes(stateOf(d, now))
+  ) {
     return d;
   }
   // Its asker hears it once it is so: at the deletion, or when what came after reopened it.
