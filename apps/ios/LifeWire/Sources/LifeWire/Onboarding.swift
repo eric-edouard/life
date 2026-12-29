@@ -163,7 +163,7 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
             (
                 "Your choice",
                 [
-                    ("Notify me, quiet during a Focus or a call", "Then the iPhone also asks for your Focus status"),
+                    ("Notify me, quiet during a Focus", "Then the iPhone also asks for your Focus status"),
                     ("Notify me only", "I may buzz during a Focus"),
                 ]
             )
@@ -219,6 +219,8 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public var page: String?
     /// The computer it was set up with: its key, or its address where it has none.
     public var computer: String?
+    /// He explicitly saved a recording privacy choice during phone setup.
+    public var hasAnsweredRecordingPrivacy: Bool?
 
     public init() {}
 
@@ -285,9 +287,9 @@ public struct Onboarding: Codable, Equatable, Sendable {
     }
 
     /// Whether the thread asks the setup interview: by itself while nothing was said yet, and after his last words when he
-    /// asked for it from Settings.
-    public func asksInterview(isThreadEmpty: Bool, isAskedFor: Bool) -> Bool {
-        next() == .setupInterview && (isThreadEmpty || isAskedFor)
+    /// asked for it from Settings, only when Life can answer him.
+    public func asksInterview(isThreadEmpty: Bool, isAskedFor: Bool, canAnswer: Bool = true) -> Bool {
+        canAnswer && next() == .setupInterview && (isThreadEmpty || isAskedFor)
     }
 
     /// His answer to `step`: Later or Not now is `isLeft`.

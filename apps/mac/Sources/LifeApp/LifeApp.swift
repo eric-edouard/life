@@ -42,13 +42,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     register: { try SMAppService.mainApp.register() },
                     unregister: { try await SMAppService.mainApp.unregister() })
             },
-            restartCollector: { await Helper.runSatellite(["satellite", "install-agent"]).code == 0 },
+            restartCollector: {
+                let args = ["satellite", "install-agent"]
+                let code = await Helper.runSatellite(args).code
+                Helper.logSatellite(args, code: code)
+                return code == 0
+            },
             follow: { [weak self] in await self?.helperUpdates.follow($0) }))
     private var helperLoop: Task<Void, Never>?
     private(set) lazy var quitting = Quitting(
         stop: { [supervisor] in
             UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
             UserDefaults.standard.removeObject(forKey: Setup.returningPermissionRow)
+            UserDefaults.standard.removeObject(forKey: Setup.returningPage)
+            UserDefaults.standard.removeObject(forKey: Setup.returningOrigin)
             supervisor.stop()
         },
         lift: {
@@ -277,14 +284,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Unfinished setup, at Move when parked, or the recovery key an earlier run left unsaved.
+    /// Unfinished setup: automatic resume carries no explicit page argument; parked move and unsaved key keep precedence.
     private func showSetup() {
         syncActivationPolicy(showsNativeWindow: true)
-        let step = supervisor.info.flatMap { info -> SetupStep? in
-            if info.moveParked == true { return .move }
-            return Setup.unsavedKeyPage(info)
-        }
-        SetupWindow.show(supervisor: supervisor, step: step?.rawValue)
+        SetupWindow.show(supervisor: supervisor, step: nil)
     }
 
     /// The helper's first answer: an installation set up before the map existed is known as such, and a window opened on a

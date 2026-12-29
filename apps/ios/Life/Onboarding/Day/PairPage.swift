@@ -180,18 +180,18 @@ struct PairPage: View {
     }
 }
 
-/// Between the pairing and the first page: what is about to happen.
+/// Between the pairing and the first page: what is about to happen on this phone.
 struct DayIntro: View {
     let start: () -> Void
 
     var body: some View {
         DayPage(
             title: "Let’s switch on your day",
-            lead: "Hour by hour, from the night on.\nStop anytime. Life keeps your place."
+            lead: "A few quick choices on this \(DestinationCopy.device).\nSkip anything for later."
         ) {
             DayIntroPicture()
         } foot: {
-            DayButton(title: "Start with the night", act: start)
+            DayButton(title: "Continue", act: start)
         }
     }
 }
