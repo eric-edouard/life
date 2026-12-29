@@ -1,6 +1,7 @@
 @testable import LifeThreadState
 import Foundation
 import Glance
+import LifeWire
 import Testing
 
 @Test func scrollJumpsCarryUniqueTokensEvenForTheSameEntry() throws {
@@ -201,14 +202,16 @@ import Testing
           }
         }
         """
-    let item = try JSONDecoder.life.decode(RequestThreadItem.self, from: Data(json.utf8))
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let item = try decoder.decode(RequestThreadItem.self, from: Data(json.utf8))
     let presentation = ThreadRequestPresentation.evaluate(
         ask: item, latestRef: "dec_call_1", isWithdrawn: false, isQueued: false, isDiscarded: false)
     guard case .inlineAction(let info) = presentation else {
         Issue.record("expected inlineAction for call card, got \(presentation)")
         return
     }
-    #expect(info.kind == .call)
+    #expect(info.kind == ThreadRequestPresentation.InlineAction.Kind.call)
     #expect(info.context == nil)
     #expect(info.question?.contains("\n") == false)
     #expect(info.needsExpansionBeforeApproval == false)
