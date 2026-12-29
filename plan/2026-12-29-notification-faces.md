@@ -88,7 +88,7 @@ The app id `com.ericedouard.life` needs the capability before a build with the e
 
 ## Milestones
 
-- [ ] Newest message and one title, on all three (first PR) · F1
+- [x] Newest message and one title, on all three (first PR) · F1
 - [ ] Picture in front on iPhone, proven on his phone (second PR) · F2
 - [ ] Mac app's profile · F3
 - [ ] Delivered and verified · F4
