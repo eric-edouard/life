@@ -122,8 +122,15 @@ internal fun PluginsAreaRows(
 /** In-memory cache of loaded voices per `(pairingId, pluginId)` so the Voice row shows the name and the voice picker opens immediately. */
 internal object PluginVoiceCache {
     private val cache = mutableMapOf<Pair<String, String>, List<LiveVoiceVoice>>()
+    @Volatile private var activeSampleStopper: (() -> Unit)? = null
+
     fun get(pairingId: String, pluginId: String): List<LiveVoiceVoice>? = synchronized(cache) { cache[pairingId to pluginId] }
     fun put(pairingId: String, pluginId: String, voices: List<LiveVoiceVoice>) = synchronized(cache) { cache[pairingId to pluginId] = voices }
+    fun registerSampleStopper(stopper: () -> Unit) { activeSampleStopper = stopper }
+    fun clearSampleStopper(stopper: () -> Unit) {
+        if (activeSampleStopper === stopper) activeSampleStopper = null
+    }
+    fun stopActiveSample() { activeSampleStopper?.invoke() }
 }
 
 /** Resolves a stored voice id to its display name; returns null until the voice list is known (never shows the raw id). */
@@ -289,7 +296,12 @@ internal fun PluginVoicePickerRows(
     }
 
     DisposableEffect(Unit) {
-        onDispose { stopSample() }
+        val stopper: () -> Unit = { scope.launch(Dispatchers.Main.immediate) { stopSample() } }
+        PluginVoiceCache.registerSampleStopper(stopper)
+        onDispose {
+            PluginVoiceCache.clearSampleStopper(stopper)
+            stopSample()
+        }
     }
 
     LaunchedEffect(view.readFrom, pluginId) {

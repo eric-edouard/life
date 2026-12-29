@@ -58,10 +58,10 @@ import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
 import com.ericedouard.life.spokenask.LiveOpusPacket
 import com.ericedouard.life.home.HomeGlanceStore
 import com.ericedouard.life.home.HomeWidget
-import com.ericedouard.life.livevoice.AudioStartResult
 import com.ericedouard.life.livevoice.LifeLiveVoiceTransport
 import com.ericedouard.life.livevoice.LiveVoiceAudio
 import com.ericedouard.life.livevoice.LiveVoiceAudioEngine
+import com.ericedouard.life.livevoice.LiveVoiceAudioProxy
 import com.ericedouard.life.livevoice.LiveVoicePresenceStore
 import com.ericedouard.life.livevoice.LiveVoiceService
 import com.ericedouard.life.livevoice.LiveVoiceSession
@@ -402,6 +402,9 @@ class Store(private val context: Context) {
     /** Set by `App` so live voice `asked` and `answered` events refresh the thread. */
     @Volatile var onLiveVoiceRefreshThread: (() -> Unit)? = null
 
+    /** Set by `App` so starting live voice stops any active dictation (keeping its words). */
+    @Volatile var onBeforeLiveVoiceStart: (() -> Unit)? = null
+
     /** True when a test/picture audio override is active (no mic permission needed). */
     val hasLiveVoiceAudioOverride: Boolean get() = liveVoiceAudioOverride != null
 
@@ -411,19 +414,8 @@ class Store(private val context: Context) {
         LiveVoiceAudioEngine(context, scope, quietOutbox, ::currentVoicePairingId)
     }
 
-    private val liveVoiceAudioProxy = object : LiveVoiceAudio {
-        private var active: LiveVoiceAudio? = null
-        override fun start(onPcm: (ByteArray, Float) -> Unit, onSystemEnd: () -> Unit): AudioStartResult {
-            val target = liveVoiceAudioOverride ?: liveVoiceAudioEngine
-            active = target
-            return target.start(onPcm, onSystemEnd)
-        }
-        override fun setSpeed(speed: Double) { active?.setSpeed(speed) }
-        override fun play(pcm24k: ByteArray, onLevel: (Float) -> Unit) { active?.play(pcm24k, onLevel) }
-        override fun flushPlayback() { active?.flushPlayback() }
-        override fun stopMicrophone() { active?.stopMicrophone() }
-        override suspend fun awaitPlaybackDrain(maxWaitMs: Long) { active?.awaitPlaybackDrain(maxWaitMs) }
-        override fun stop() { active?.stop(); active = null }
+    internal val liveVoiceAudioProxy: LiveVoiceAudio = LiveVoiceAudioProxy {
+        liveVoiceAudioOverride ?: liveVoiceAudioEngine
     }
 
     val liveVoice: LiveVoiceSession by lazy {
@@ -440,6 +432,10 @@ class Store(private val context: Context) {
                 } else {
                     LiveVoiceService.stop(context)
                 }
+            },
+            onBeforeStart = {
+                com.ericedouard.life.settings.PluginVoiceCache.stopActiveSample()
+                onBeforeLiveVoiceStart?.invoke()
             },
             initialInfo = liveVoicePresence.load(),
         ).resetWith { onPairingChanged(liveVoicePresence.load()) }

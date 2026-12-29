@@ -227,8 +227,9 @@ fun AskField(
     }
 
     val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
-    // When live voice is supported, `LiveVoiceBar`'s `expandVertically` drives pill height directly so the pill never resizes twice.
-    val pillSizeMod = if (supportsLiveVoice) Modifier else sizeMod
+    val useLiveVoiceControls = hasLiveVoice || isLiveVoice
+    // When live voice is active or available, `LiveVoiceBar`'s `expandVertically` drives pill height directly so the pill never resizes twice.
+    val pillSizeMod = if (useLiveVoiceControls) Modifier else sizeMod
     Column(Modifier.composerInsets().then(pillSizeMod)) {
         // It fills the field and leaves the keyboard down: nothing moves under a second tap, and nothing is sent.
         if (offered != null) {
@@ -295,7 +296,7 @@ fun AskField(
                 val showLeftVoiceKey = hasLiveVoice && !isLiveVoice && !isDictating && needsSendOrStop
                 val voiceInSlot = hasLiveVoice && !isLiveVoice && !needsSendOrStop
 
-                if (supportsLiveVoice) {
+                if (useLiveVoiceControls) {
                     AnimatedVisibility(visible = showLeftVoiceKey, enter = keyEnter, exit = keyExit) {
                         FilledIconButton(
                             onClick = ::startLiveVoice,
@@ -333,12 +334,18 @@ fun AskField(
                 val showSlotKey = !isLiveVoice || words.isNotBlank() || attached.isNotEmpty()
                 // Keep the wave icon and active cream fill while the slot exits into live voice (no grey flash or icon flip).
                 val slotShowsVoice = voiceInSlot || (hasLiveVoice && !showSlotKey)
-                if (supportsLiveVoice) {
+                if (useLiveVoiceControls) {
                     AnimatedVisibility(visible = showSlotKey, enter = keyEnter, exit = keyExit) {
                         Box {
-                            FilledIconButton(
+                            LiveVoiceSlotKey(
+                                isOn = slotShowsVoice || canSend,
+                                says = if (slotShowsVoice) "Talk with Life" else "Send",
+                                onLongClick = if (!slotShowsVoice && canQueue) ({
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    isQueueMenuOpen = true
+                                }) else null,
                                 onClick = {
-                                    if (!showSlotKey) return@FilledIconButton
+                                    if (!showSlotKey) return@LiveVoiceSlotKey
                                     when {
                                         voiceInSlot -> startLiveVoice()
                                         isDictating -> {
@@ -348,9 +355,7 @@ fun AskField(
                                         else -> sendNow()
                                     }
                                 },
-                                modifier = Modifier.padding(vertical = 2.dp),
-                                enabled = slotShowsVoice || canSend,
-                            ) {
+                            ) { contentColor ->
                                 AnimatedContent(
                                     targetState = slotShowsVoice,
                                     transitionSpec = {
@@ -365,7 +370,8 @@ fun AskField(
                                 ) { isVoice ->
                                     Icon(
                                         painterResource(if (isVoice) R.drawable.ic_wave else R.drawable.ic_send),
-                                        contentDescription = if (isVoice) "Talk with Life" else "Send",
+                                        contentDescription = null,
+                                        tint = contentColor,
                                     )
                                 }
                             }
@@ -410,6 +416,46 @@ fun AskField(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LiveVoiceSlotKey(
+    isOn: Boolean,
+    says: String,
+    onLongClick: (() -> Unit)?,
+    onClick: () -> Unit,
+    content: @Composable (androidx.compose.ui.graphics.Color) -> Unit,
+) {
+    val colors = IconButtonDefaults.filledIconButtonColors()
+    val container = if (isOn) colors.containerColor else colors.disabledContainerColor
+    val contentColor = if (isOn) colors.contentColor else colors.disabledContentColor
+    Box(
+        Modifier
+            .padding(vertical = 2.dp)
+            .size(48.dp)
+            .clip(CircleShape)
+            .semantics { contentDescription = says }
+            .combinedClickable(
+                enabled = isOn,
+                role = Role.Button,
+                onClickLabel = says,
+                onLongClickLabel = if (onLongClick != null) "Queue message" else null,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(container),
+            contentAlignment = Alignment.Center,
+        ) {
+            content(contentColor)
         }
     }
 }
