@@ -29,6 +29,7 @@ private struct PendantMoreContent: View {
     let knowsVoice: Bool?
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(CaptureStore.self) private var capture
+    @Environment(ReportedPendantStore.self) private var reported: ReportedPendantStore?
     @Environment(OutsideThreadDoor.self) private var door
 
     private static let androidSync = "phone.androidSyncOn"
@@ -37,6 +38,10 @@ private struct PendantMoreContent: View {
         SettingsMap.speakerNames + SettingsMap.pendantAlerts + [SettingsMap.customWords, androidSync, noPendant])
 
     private var isPaired: Bool { capture.hasKnownPendant }
+    private var pendantPlace: ReportedPendant.Place {
+        reported?.place(isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant)
+            ?? (capture.hasKnownPendant ? .here : .none)
+    }
 
     var body: some View {
         NamedPlacePage(area: .pendant) {
@@ -72,7 +77,10 @@ private struct PendantMoreContent: View {
             ) { PendantPlacePicture(what: .light) }
             .accessibilityIdentifier("pendant.settings.lightGuide")
             if let view = settings.value {
-                alerts(SettingsMap.pendantAlerts.compactMap(view.setting).filter { isVisibleSetting($0, view: view) })
+                alerts(
+                    SettingsMap.pendantAlerts.compactMap(view.setting).filter {
+                        isVisibleSetting($0, view: view, place: pendantPlace)
+                    })
             }
             PlaceSettingTile(key: Self.androidSync, words: "Android phones only") { value in
                 PendantPlacePicture(what: .androidSync(isOn: value.isOn))

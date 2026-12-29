@@ -14,6 +14,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.ReportedPendant
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.people.PartyFace
 import com.ericedouard.life.settings.lives.ConnectLifeSteps
@@ -98,7 +100,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.More(SettingsArea.Computer) -> ConnectionAndSetupPage(app)
     is SettingsPath.More -> SettingsFrame(app, path.area.placeTitle, ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
-        val changed = SettingsMap.changed(path.area, view)
+        val changed = SettingsMap.changed(path.area, view, com.ericedouard.life.pendant.pendantPlace(app))
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
         changed.forEach { SettingEditorOf(app, view, it, isNamed = true) }
     }
@@ -132,11 +134,15 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Privacy(PrivacyPage.Receipts) -> ReadReceiptsContent(app)
     is SettingsPath.Privacy -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
         Editors(app, it, SettingsMap.keysOn(path.page))
-        SettingGroups(app, it, SettingsMap.groups(path.page, it))
+        SettingGroups(app, it, SettingsMap.groups(path.page, it, com.ericedouard.life.pendant.pendantPlace(app)))
     }
     is SettingsPath.Section -> {
         val title = app.store.settingsModel.view?.sections?.firstOrNull { it.id == path.id }?.title.orEmpty()
-        SettingsFrame(app, title) { view -> view.listed.filter { it.section == path.id }.forEach { SettingLine(app, view, it) } }
+        SettingsFrame(app, title) { view ->
+            view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+                .filter { it.section == path.id }
+                .forEach { SettingLine(app, view, it) }
+        }
     }
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
@@ -236,7 +242,8 @@ private val PrivacyPage.title
 /** Settings changed right on the page, each under its name when there are several. */
 @Composable
 private fun Editors(app: App, view: SettingsView, keys: List<String>) {
-    val settings = keys.mapNotNull(view::setting).filter { it in view.listed }
+    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+    val settings = keys.mapNotNull(view::setting).filter { it in visible }
     settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }
     if (settings.isEmpty()) Said("Your computer doesn’t have these settings.")
 }
@@ -244,7 +251,8 @@ private fun Editors(app: App, view: SettingsView, keys: List<String>) {
 @Composable
 internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
     val model = app.store.settingsModel
-    val listed = view.listed.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
+    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+    val listed = visible.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
 
     @Composable
     fun lines(vararg inPlace: String, except: List<String> = emptyList()) {
@@ -269,7 +277,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
                 view, model, app.store.screenToday,
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
-            view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
+            view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(
@@ -299,14 +307,15 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         // Its rows stand under the picture of `AiUsageArea`.
         SettingsArea.AiUsage -> {}
     }
-    if (area != SettingsArea.Pendant || pendantState(app) == PendantState.Paired) {
+    val showsPendantSettings = pendantState(app) == PendantState.Paired || pendantPlace(app) is ReportedPendant.Place.Elsewhere
+    if (area != SettingsArea.Pendant || showsPendantSettings) {
         SettingsRow(app, SettingsPath.More(area), area.placeTitle)
     }
 }
 
 @Composable
 private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
-    val isPaired = pendantState(app) == PendantState.Paired
+    val isPaired = pendantState(app) == PendantState.Paired || pendantPlace(app) is ReportedPendant.Place.Elsewhere
     if (area == SettingsArea.Pendant && isPaired) PendantMoreRows(app, view)
     if (area == SettingsArea.Phone) {
         SettingsRow(app, SettingsPath.TextAndSpacing, TEXT_AND_SPACING, TextPart.summary(app.look.shown(app.design)))
@@ -331,7 +340,8 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
         if (app.store.settings.isDeveloperShown) SettingsRow(app, SettingsPath.Developer, "Developer", "For building and testing Life")
     }
-    val changed = SettingsMap.changed(area, view).size
+    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val changed = SettingsMap.changed(area, view, place).size
     SettingsRow(
         app, SettingsPath.Defaults(area), "Defaults",
         when (changed) {
@@ -349,8 +359,10 @@ private fun AllRows(app: App, view: SettingsView) {
     SettingField(search, "Search settings", isOneLine = true)
     val words = search.text.trim().toString()
     val withDeveloper = app.store.settings.isDeveloperShown
-    val found = remember(view, words, withDeveloper) {
-        if (words.isEmpty()) SettingsFind.all(view, withDeveloper).filter { it.isBuilt } else SettingsFind.matching(words, view)
+    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val found = remember(view, words, withDeveloper, place) {
+        if (words.isEmpty()) SettingsFind.all(view, withDeveloper, place).filter { it.isBuilt }
+        else SettingsFind.matching(words, view, place)
     }
     view.unreadLine?.let { Said(it, isProblem = true) }
     Found(app, view, found)

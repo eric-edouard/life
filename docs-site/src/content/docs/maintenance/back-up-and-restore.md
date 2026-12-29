@@ -31,7 +31,7 @@ Without the recovery key, a backup cannot be opened.
 | Voice archive, transcripts, voiceprints and recordings | Rebuilt caches, search indexes and temporary files |
 | Settings, agent notes and project work folders | Inside project folders: `.git`, `.env*`, `node_modules` and `.cache` |
 
-Life keeps 14 daily, 8 weekly and 24 monthly complete snapshots and checks 5% of the stored data after each complete backup. Backups of original voice recordings are kept without a time limit.
+Life keeps 14 daily, 8 weekly and 24 monthly complete snapshots and checks 5% of the stored data before marking a backup complete. A backup whose check fails is never offered for restore. Backups of original voice recordings are kept without a time limit.
 
 ## Export
 

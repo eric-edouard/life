@@ -17,7 +17,7 @@ Settings are grouped into nine areas in the app. Most changes apply right away; 
 
 Open **Settings**, **Computer**, **Computer sleep** to choose when your computer may sleep:
 
-- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep, until it has power or more than 20%. A Mac can also sleep while it is too hot.
+- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep, until it has power or more than 20%. It can also sleep while it reports that it is too hot (on Mac, and on Windows where hardware thermal sensors are exposed).
 - **When no agent works**: keeps the computer awake while an agent is running.
 - **System default**: follows your computer's normal sleep settings.
 
@@ -28,6 +28,7 @@ Shown when a pendant is paired. More controls live under **Voice and alerts**.
 | Setting | What it changes |
 | --- | --- |
 | **Light brightness** | How bright the pendant's recording light glows |
+| **Recording privacy** | What Life keeps of what the pendant hears |
 | **Speech to text** | Transcribes recordings on your computer, in the cloud, or hybrid |
 | **“Hey Life” questions** | Where "Hey Life" clips are transcribed |
 | **Transcribe audio** | Turns audio transcription on or off |
@@ -79,6 +80,7 @@ More controls live under **Alerts and wording**.
 | Setting | What it changes |
 | --- | --- |
 | **Interruptions** | Minimum importance needed for Life to notify you |
+| **Message notifications** | Which connected messaging apps notify you directly, and the **Group chats** default (**All**, **Quiet**, **Off**) |
 | **Low battery alert** | Pendant battery percentage that triggers a warning |
 | **Full storage alert** | Pendant storage percentage that triggers a warning |
 | **Upload reminder** | Minutes before reminding you to open Life to upload |

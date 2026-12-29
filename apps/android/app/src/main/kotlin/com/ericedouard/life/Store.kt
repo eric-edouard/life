@@ -284,8 +284,10 @@ class Store(private val context: Context) {
         if (healthStore.isEnabled.value) HealthSyncWorker.schedule(context)
         settlePushToken()
         scope.launch { maybeSendHeartbeat(force = true) }
+        refreshReportedPendantIfNotConnected()
     }, moved = {
         syncVoicePairingId()
+        reportedPendant.syncPairing(currentVoicePairingId())
         lastHealthSyncAttemptMs = 0L
         healthStore.reset()
         HealthSyncWorker.cancel(context)
@@ -362,7 +364,29 @@ class Store(private val context: Context) {
     fun proveWebAddress() {
         scope.launch(Dispatchers.IO) { webAddressProver.prove() }
     }
-    val pendantAlerts = PendantAlerts(prefs, SystemPendantNotices(context), { pendant.isSyncOn && pendant.recorder != null }, pendant::kind) { settings.phone.value }
+    val reportedPendant = com.ericedouard.life.pendant.ReportedPendantStore(
+        api = { pairing.pairing?.let { com.ericedouard.life.pendant.ReportedPendantAPI(it, voiceHttp(it)) } },
+        pairingId = ::currentVoicePairingId,
+        prefs = prefs,
+    )
+
+    fun isPendantElsewhere(): Boolean =
+        reportedPendant.isHeldElsewhere(
+            isConnectedHere = pendant.status.value.link.isConnectedHere,
+            hasKnownPendant = pendant.chosen.value != null,
+        )
+
+    fun refreshReportedPendantIfNotConnected() {
+        val connected = pendant.status.value.link.isConnectedHere
+        if (connected) return
+        scope.launch { reportedPendant.refreshOnce(isConnectedHere = false) }
+    }
+
+    val pendantAlerts = PendantAlerts(
+        prefs, SystemPendantNotices(context),
+        { pendant.isSyncOn && pendant.recorder != null && !isPendantElsewhere() },
+        pendant::kind,
+    ) { settings.phone.value }
     val outbox by lazy { Outbox(context.filesDir) }
     val homeGlance = HomeGlanceStore(File(context.filesDir, "home-glance")) { pairing.load()?.pairingId }.resetWith {
         clear()
@@ -425,6 +449,14 @@ class Store(private val context: Context) {
     init {
         // An alert whose level he turned off goes at once, not at the next copy.
         scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
+        // Keep the last-connected-here instant fresh on connect, disconnect while known, and launch if already connected.
+        scope.launch(Dispatchers.Default) {
+            var seenInitial = false
+            pendant.status.map { it.link.isConnectedHere }.distinctUntilChanged().collect { connected ->
+                if (connected || (seenInitial && pendant.chosen.value != null)) reportedPendant.noteLocalConnection()
+                seenInitial = true
+            }
+        }
         scope.launch(Dispatchers.Default) { PendantWidget.follow(context, this@Store) }
         scope.launch(Dispatchers.Default) {
             combine(pendant.status, pendant.chosen, pendant.syncOn) { status, chosen, isSyncOn ->
@@ -699,6 +731,7 @@ class Store(private val context: Context) {
         namedVoices.clear()
         clearWakeDetector()
         clearHeyLife()
+        reportedPendant.clearPairing()
     }
 
     internal fun clearHeyLife() {
@@ -803,6 +836,7 @@ class Store(private val context: Context) {
     private fun syncVoicePairingId(newGrant: Boolean = false) {
         val id = currentVoicePairingId()
         if (id != null) pendant.presses.reconnect(id, newGrant)
+        reportedPendant.syncPairing(id)
         _voicePairingId.value = id
     }
 

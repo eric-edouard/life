@@ -24,11 +24,11 @@ Life keeps your memory on your computer and encrypts traffic between your comput
 - A malicious text that reaches an agent with full access, through work you started or an assistant you connected.
 - An agent or plugin that misbehaves. Both run as your computer user. They can read your files and use other apps.
 - Your AI provider. It receives the text and files Life sends it.
-- An assistant you connect, such as ChatGPT or Claude. Life treats it as you: it can read your memory and chats, approve drafts and plugins, delete from memory and start agents with full access to your computer.
+- An assistant you connect, such as ChatGPT or Claude. Life treats it as you: it can read your memory and chats, approve drafts, change most settings and start agents with full access to your computer. Deleting from memory and approving or turning on a plugin need you in the Life app.
 
 ## If you lose your phone
 
-1. On another paired device, open **Settings**, **Security**, **Connected apps** and remove the phone. Its access to Life ends, and any screen control stops. Notifications without your text can still reach it for a while.
+1. On another paired device, open **Settings**, **Security**, **Connected apps** and remove the phone. Its access to Life ends, and any screen control stops. Life deletes its notification tokens and stops sending it notifications. If the voice server is not running, Life deletes them before it sends its next notification.
 2. Lock or erase it with Find My or Find My Device. Notifications already shown on it stay until then.
 3. Change your Mac password if you saved it on the phone.
 

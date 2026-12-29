@@ -1098,6 +1098,8 @@ export type MainSessionLine =
   | { answer: MainSessionAnswer; kind: "answer" };
 /** The connector's mark, on its loopback POST to the main session, of an ask typed in his phone's Ask Life (phone claim, not Siri). */
 export const IN_APP_HEADER = "life-in-app";
+/** Set by Life's connector host on loopback `/main-session` when `ask_life` was called by a connected assistant (non-owner OAuth app), never accepted from a request body. */
+export const ASSISTANT_ASK_HEADER = "life-connected-assistant";
 
 /** Each kind of line, once: a kind added to `MainSessionLine` without its entry here does not compile. */
 const LINES: Record<MainSessionLine["kind"], true> = {

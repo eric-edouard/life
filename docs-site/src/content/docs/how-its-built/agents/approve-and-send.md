@@ -30,9 +30,9 @@ A version identifier is 16 characters of a SHA-256 digest covering the text, rec
 
 ## Pre-send checks
 
-After writing `send-started`, Life checks that the messaging network can send and that every attached file still matches its recorded digest. It also checks for newer messages in the chat, but only for Life's own messages sent from outside that chat. Email has no such check.
+Before writing `send-started`, Life checks that the messaging network can send and that every attached file still matches its recorded digest. In a chat or an email reply thread, it also checks for newer messages since the draft was written, for Life's own words sent from outside that chat (not owner-typed messages, drafts sent from the chat's own page, or a brand-new email with no thread).
 
-A failure at this stage records the outcome as not sent. Two sends to the same chat do not run concurrently: the second waits.
+A failure at this stage records the outcome as not sent, and a crash during checks never marks the send uncertain. Two sends to the same chat do not run concurrently: the second waits.
 
 ## Send outcomes
 

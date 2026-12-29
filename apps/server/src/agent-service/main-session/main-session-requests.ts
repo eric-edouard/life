@@ -4,6 +4,7 @@ import { settings } from "../../core/settings";
 import { text } from "../../host/connector/connector-http";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
+  ASSISTANT_ASK_HEADER,
   IN_APP_HEADER,
   isAskOf,
   MainSessionAsk,
@@ -122,6 +123,10 @@ export async function mainSessionFetch(
         req.headers.get(IN_APP_HEADER) === "1" && !siri
           ? { inApp: true as const }
           : {};
+      const fromConnectedAssistant =
+        req.headers.get(ASSISTANT_ASK_HEADER) === "1"
+          ? { fromConnectedAssistant: true as const }
+          : {};
       say({
         // Every ask goes through Ask Life: on a matter screen, with files, or handed over by Siri (his words, his 19 Dec 2026 ruling).
         answer:
@@ -133,9 +138,10 @@ export async function mainSessionFetch(
                   ? {
                       ...ask.data,
                       ...inApp,
+                      ...fromConnectedAssistant,
                       screen: ask.data.screen ?? { open: matter },
                     }
-                  : { ...ask.data, ...inApp },
+                  : { ...ask.data, ...inApp, ...fromConnectedAssistant },
                 say,
                 left.signal
               ),

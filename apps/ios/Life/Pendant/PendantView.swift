@@ -25,9 +25,24 @@ private enum PendantCache {
     }
 }
 
+/// Picks between this phone's live pendant page and the shared reported page. No new route.
+struct PendantView: View {
+    @Environment(CaptureStore.self) private var capture
+    @Environment(ReportedPendantStore.self) private var reported
+
+    var body: some View {
+        let place = reported.place(isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant)
+        if place.isElsewhere || !PhoneServices.permissions.contains(.bluetooth) {
+            ReportedPendantView()
+        } else {
+            LocalPendantView()
+        }
+    }
+}
+
 /// The Pendant, full screen: what state it is in, what to do about it, where its sound is and what was heard last. Reads
 /// the stores and the voice server; `PendantScreen` draws plain values so previews can show every state.
-struct PendantView: View {
+private struct LocalPendantView: View {
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @State private var reports = PhoneReport.Screen()
     @Environment(CaptureStore.self) private var capture

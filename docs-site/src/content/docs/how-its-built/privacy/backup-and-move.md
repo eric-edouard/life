@@ -2,6 +2,7 @@
 title: Encrypted backup and computer move
 description: How Life encrypts daily backups, verifies snapshots, and transfers an active installation to another host.
 code:
+  - apps/server/src/core/host-lease.ts
   - apps/server/src/host/backups/**
   - apps/voice-server/src/backup/**
   - apps/server/src/memory/derived-stores.ts
