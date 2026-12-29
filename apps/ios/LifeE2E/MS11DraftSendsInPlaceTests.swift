@@ -16,7 +16,10 @@ import XCTest
             .matching(NSPredicate(format: "label IN %@", ["Sending: \(words)", "Sent: \(words)"]))
         let alone: NSPredicate = .init(format: "label == %@", words)
         let inBubbles: Int = inPlace.allElementsBoundByIndex.reduce(0) { $0 + $1.staticTexts.matching(alone).count }
-        return app.staticTexts.matching(alone).count + inPlace.count - inBubbles
+        // A draft's bubble is a button while a tap on it edits, its words listed under it too.
+        let buttons: XCUIElementQuery = app.buttons.matching(alone)
+        let inButtons: Int = buttons.allElementsBoundByIndex.reduce(0) { $0 + $1.staticTexts.matching(alone).count }
+        return app.staticTexts.matching(alone).count + buttons.count - inButtons + inPlace.count - inBubbles
     }
 
     /// Every bubble's words on screen exactly once.
@@ -32,6 +35,7 @@ import XCTest
 
     /// How far each bubble's words stand under the first's.
     private func offsets() -> [CGFloat] {
+        // Its text alone, drafted, sending or landed: a whole bubble's frame has its padding, its text's none.
         let tops = Self.bubbles.map { words in
             app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch.frame.minY
         }
@@ -48,7 +52,8 @@ import XCTest
     }
 
     internal func testADraftSendsInPlace() {
-        launch("MS11")
+        // The day the fixtures' messages went: any other draws a date line between a message and the bubble under it.
+        launch("MS11", clock: "2026-12-09T12:00:00Z")
         tap(AID.messagingTab)
         appears(element(AID.chatRow), "the chat list")
         app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
