@@ -145,7 +145,7 @@ import XCTest
             }
         }
 
-        // Scroll to bottom and verify Draft ready pill stays hidden and no bottom matter button remains.
+        // Scroll to bottom and measure gap on long request
         app.swipeUp()
         Thread.sleep(forTimeInterval: 0.6)
         app.swipeUp()
@@ -168,6 +168,9 @@ import XCTest
         saveShot("long-bottom")
         if !captureOnly {
             XCTAssertFalse(pillAtBottom, "Draft ready pill must not show at bottom when draft is visible")
+            XCTAssertGreaterThan(longGap, 16, "long request last row stays clear above composer")
+            // Resting gap from `draft.more` to composer is 73.0 pt on both origin/main (#6486) and here.
+            XCTAssertLessThanOrEqual(longGap, 80, "long request last row ends at normal distance above composer")
         }
     }
 
