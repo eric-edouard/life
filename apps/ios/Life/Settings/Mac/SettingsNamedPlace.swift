@@ -57,7 +57,7 @@ private struct MacNamedPlace: View {
             case .computer: computer
             case .interruptions, .automation, .privacy: more
             case .aiUsage: ai
-            case .phone: MacPhonePlace()
+            case .phone: MacPhonePlace(life: life)
             case .pendant, .security: EmptyView()
             }
         }
@@ -125,8 +125,8 @@ private struct MacNamedPlace: View {
 }
 
 private struct MacPhonePlace: View {
+    let life: LifeStore
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(LifeStore.self) private var life
     @Environment(MessagingStore.self) private var messaging
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(SyncStore.self) private var sync
@@ -150,7 +150,7 @@ private struct MacPhonePlace: View {
                 .padding(.top, Metrics.Spacing.l)
             }
         }
-        .modifier(PhoneMoreReads())
+        .modifier(PhoneMoreReads(life: life))
     }
 }
 

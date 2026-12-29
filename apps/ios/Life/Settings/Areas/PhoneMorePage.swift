@@ -18,13 +18,13 @@ struct PhoneMorePage: View {
         PhoneMoreContent(
             values: .now(life: life, messaging: messaging, onboarding: onboarding, sync: sync, capture: capture)
         )
-        .modifier(PhoneMoreReads())
+        .modifier(PhoneMoreReads(life: life))
     }
 }
 
 /// What Text and messaging reads, wherever it is drawn.
 struct PhoneMoreReads: ViewModifier {
-    @Environment(LifeStore.self) private var life
+    let life: LifeStore
     @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(MessagingStore.self) private var messaging
     @Environment(OnboardingStore.self) private var onboarding
