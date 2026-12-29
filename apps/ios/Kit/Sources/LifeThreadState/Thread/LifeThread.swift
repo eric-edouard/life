@@ -1841,9 +1841,9 @@ public final class LifeThread {
     /// Called synchronously when the owner cancels an active "Hey Life" wake so the app can abort in-flight verification.
     public var onCancelHeyLife: (@MainActor () -> Void)?
 
-    /// Quietly clears a `.transcribing` wake held by a quiet range (no error card, no host cancel needed).
-    public func dismissHeldHeyLife(ask id: UUID) {
-        heyLife.dismissHeld(ask: id)
+    /// Quietly clears a wake that starts nothing (`SpokenAsks.dismiss`).
+    public func dismissHeyLife(ask id: UUID, why: String) {
+        heyLife.dismiss(ask: id, why: why)
     }
 
     /// Stops listening and cancels a local "Hey Life" ask before Life has an entry for it, propagating cancellation to

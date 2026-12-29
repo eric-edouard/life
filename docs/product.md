@@ -428,6 +428,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   until a try clears it or the computer reads open. Every outcome and its words:
   `plan/2026-12-23-unlock-options.md`, section 9.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
+- See the [onboarding grid](onboarding.md) for the order, platform differences, skipped paths and gaps.
 - **Computer setup** keeps the same choices on Mac and Windows. Welcome shows platform readiness. Mac offers
   Full Disk Access before identity. Both show name and optional email, with phone under a disclosure. **Set up later**
   on the AI picker creates the local folder without signing in. The optional `aiDeferred` setting blocks provider

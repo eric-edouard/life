@@ -74,6 +74,7 @@ Picked scenes and proposals. A pick governs its scope immediately; "In App v4" r
 
 | Design | What it is | Where it stands |
 |---|---|---|
+| [Agents in the top pill](2026-12-29-agents-in-top-pill/index.html) | The agents' pill leaves the composer and becomes the top pill's muted second row, as tall as the buttons beside it. Opened, the pill replaces the "Working on" page: three structures (everything centred, one list, tap to switch), with plugins, many agents, just finished, compacting, switching and offline, on iPhone, Duo, Mac and Android. Made-up content. | Open |
 | [Live voice](2026-12-29-live-voice/index.html) | Talking with Life in the Life chat: the voice key in Send's slot and its morph, the bar that shows the words, ending, and the plugin's own block in Settings. Build: its [plan](../../plan/2026-12-29-live-voice.md). Picked (29 Dec 2026): a voice key, never a phone, the bar in the chat, soft ticks. | Picked |
 | [Plugin card and voices](2026-12-29-plugin-card-and-voices/index.html) | The card that asks before a plugin is added: its icon, one line, and what it can do; and the list of every voice, language first. Picked (29 Dec 2026): both as drawn, the list opening on "Any language". The refusal reads "Don’t add", since "Not now" would ask again later. | Picked |
 | [Recording privacy](2026-12-28-recording-privacy/index.html) | Whose voices the pendant keeps, and audio or words only: Settings, onboarding, waiting voices, and the message when someone says yes | [Picked](2026-12-28-recording-privacy/README.md) |
