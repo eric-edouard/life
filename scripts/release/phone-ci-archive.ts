@@ -467,13 +467,17 @@ const runCompileCommand = async (
   });
   const reader = child.stderr.getReader();
   let tail = "";
+  let reason: string | undefined;
   const drain = (async () => {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) {
         return;
       }
-      tail = (tail + new TextDecoder().decode(value)).slice(-8192);
+      const text = tail + new TextDecoder().decode(value);
+      // Read whole lines before trimming: cleanup noise must not push the summary out.
+      reason = checkReason(text.slice(0, text.lastIndexOf("\n") + 1)) ?? reason;
+      tail = text.slice(-8192);
     }
   })().catch(() => undefined);
   const end = (): boolean => killGroup(child.pid, "SIGKILL");
@@ -503,8 +507,7 @@ const runCompileCommand = async (
     if (code === LAUNCH_FAILED_EXIT) {
       await Promise.race([drain, Bun.sleep(200)]);
       throw new LaunchCheckFailed(
-        checkReason(tail) ??
-          `the command's 1 MB launch check failed (exit ${code})`
+        reason ?? `the command's 1 MB launch check failed (exit ${code})`
       );
     }
     if (code !== 0) {

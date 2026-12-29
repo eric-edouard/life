@@ -345,13 +345,13 @@ await runCompileCommand([${JSON.stringify(command)}], ${JSON.stringify(dir)});
     });
   });
 
-  it("exit 65 carries only the speed summary, even after noisy build output", async () => {
+  it("exit 65 carries only the speed summary, even between noisy build and cleanup output", async () => {
     await withScratchDir("life-slow-", async (dir) => {
       const reason =
         "Chat too slow: 450000000000 instructions, over 2x good (166000000000). Main thread: 40 Rows.lookup";
       const command = await script(
         join(dir, "slow"),
-        `#!/bin/sh\nprintf '%20000s\\n' x >&2\necho '${reason}' >&2\necho 'unrelated output' >&2\nexit 65\n`
+        `#!/bin/sh\nprintf '%20000s\\n' x >&2\necho '${reason}' >&2\nprintf '%20000s\\n' y >&2\nexit 65\n`
       );
       const hub = github("success");
       await expect(away(dir, command, hub).run()).rejects.toThrow(
