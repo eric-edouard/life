@@ -26,7 +26,7 @@ import XCTest
             NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Sending", "Thinking")
         ).firstMatch
         appears(thinking, "thinking indicator for 1-line bubble")
-        let bubble1 = app.staticTexts[oneLine].firstMatch
+        let bubble1 = text("Tuesday?")
         appears(bubble1, "1-line bubble")
         comesToRest(bubble1)
         let bubble1End = bubble1.frame.maxY
@@ -86,7 +86,7 @@ import XCTest
         holdSlowAnswers()
         send(tenLines)
         appears(thinking, "thinking indicator for 10-line bubble")
-        let bubble10 = app.staticTexts[tenLines].firstMatch
+        let bubble10 = text("calmer one")
         appears(bubble10, "10-line bubble")
         comesToRest(bubble10)
         let bubble10End = bubble10.frame.maxY
@@ -114,6 +114,7 @@ import XCTest
     private func send(_ words: String) {
         field.tap()
         appears(app.keyboards.firstMatch, "keyboard")
+        Thread.sleep(forTimeInterval: 0.3)
         field.typeText(words)
         app.buttons["Send"].tap()
     }
