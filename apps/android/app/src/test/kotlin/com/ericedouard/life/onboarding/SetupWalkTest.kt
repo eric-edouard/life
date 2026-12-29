@@ -249,7 +249,8 @@ class SetupWalkTest {
         val done = walk(steps())
         assertTrue(listOf(SetupPage.Awake, SetupPage.Backup, SetupPage.Google, SetupPage.Chats).all { it in done.dayPages })
         assertTrue(done.phoneDayPages.all { it.isPhonePage })
-        val unread = SetupWalk(list = SetupWalk.StepList.Unread, phone = allPhone)
+        // SetupScreen leaves the interview to the thread after the walk.
+        val unread = SetupWalk(list = SetupWalk.StepList.Unread, phone = allPhone - "interview")
         assertTrue(unread.dayPages.all { it.isPhonePage })
     }
 
