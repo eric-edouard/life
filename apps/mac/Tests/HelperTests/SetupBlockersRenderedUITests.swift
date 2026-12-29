@@ -14,19 +14,28 @@ internal struct SetupBlockersRenderedUITests {
     internal func shareProgress() async throws {
         let helper: FakeHelper = .init()
         let progress: SetupProgress = .init { args in
-            if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+            if args == ["settings", "setup-report", "status"] { return (0, #""off""#, "") }
             return (args.contains("set") && helper.refuses ? 1 : 0, "", "")
         }
         let page: Page = try .init(info: ["started": false], step: .computer, progress: progress)
         defer { page.close() }
         await page.show { progress.isReady }
         let disclosure = "Runs from Start until your phone is paired."
+        #expect(!progress.isOn && page.says(disclosure))
+        #expect(page.setupSharing == progress.isOn)
+        try await page.captureSwitch("mac-1-default-off")
+
+        progress.set(true)
+        await page.settle { progress.isOn }
         #expect(progress.isOn && page.says(disclosure))
+        #expect(page.setupSharing == progress.isOn)
+        try await page.captureSwitch("mac-1-sharing-on")
 
         progress.set(false)
         await page.settle { !progress.isSaving }
         #expect(!progress.isOn && page.says(disclosure))
-        try await page.capture("mac-1-sharing-off")
+        #expect(page.setupSharing == progress.isOn)
+        try await page.captureSwitch("mac-1-sharing-off")
 
         progress.set(true)
         await page.settle { progress.isOn }
@@ -38,7 +47,8 @@ internal struct SetupBlockersRenderedUITests {
         await page.settle { progress.failed }
         #expect(page.button("Turn off") != nil && page.says("Sharing is paused."))
         #expect(!progress.isOn && page.says(disclosure))
-        try await page.capture("mac-1-turn-off-failed")
+        #expect(page.setupSharing == progress.isOn)
+        try await page.captureSwitch("mac-1-turn-off-failed")
     }
 
     @Test("rendered-ai-cards-say-what-a-tap-does-and-a-failed-setup-is-never-in-use")
@@ -438,6 +448,12 @@ internal final class Page {
     }
 
     func button(_ title: String) -> AnyObject? { RenderedSetupHarness.findButton(named: title, in: hosting) }
+    var setupSharing: Bool? {
+        let control = RenderedSetupHarness.accessibilityTree(of: hosting).first { $0.accessibilityRole?() == .checkBox }
+        let value: Any? = control?.accessibilityValue?()
+        return (value as? NSNumber)?.boolValue
+    }
+
     func buttonCount(_ title: String) -> Int {
         RenderedSetupHarness.accessibilityTree(of: hosting).filter { element in
             element.accessibilityRole?() == .button
@@ -465,13 +481,24 @@ internal final class Page {
         [element.accessibilityLabel?(), element.accessibilityTitle?()].compactMap { $0 }.joined()
     }
 
+    // AppKit’s bitmap cache keeps a switch’s initial thumb position after its accessibility value changes.
+    func captureSwitch(_ name: String) async throws {
+        guard ProcessInfo.processInfo.environment["LIFE_CAPTURE_SETUP_DIR"] != nil else { return }
+        let fresh = NSHostingView(rootView: SetupView(setup: setup))
+        window.contentView = fresh
+        defer { window.contentView = hosting }
+        try await capture(name, view: fresh)
+    }
+
     /// Writes the page in light and dark when `LIFE_CAPTURE_SETUP_DIR` names a folder outside the repo.
-    func capture(_ name: String) async throws {
+    func capture(_ name: String, view: NSView? = nil) async throws {
         guard let dir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_SETUP_DIR"] else { return }
         for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             window.appearance = NSAppearance(named: appearance)
             await settle { true }
-            try RenderedSetupHarness.savePNG(of: hosting, to: URL(filePath: dir).appending(path: "\(name)-\(look).png"))
+            if let view { await RenderedSetupHarness.pump(view) }
+            try RenderedSetupHarness.savePNG(
+                of: view ?? hosting, to: URL(filePath: dir).appending(path: "\(name)-\(look).png"))
         }
         window.appearance = nil
     }
