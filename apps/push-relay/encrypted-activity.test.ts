@@ -456,3 +456,63 @@ test("budget long counters, odd token lengths, escapes and varied multilingual t
   }
   console.info({ largestRelay, largestApple });
 });
+
+test("the shipping composer removes agents once, even when escaped text still exceeds its threshold", () => {
+  const device = pair();
+  for (const voice of [true, false]) {
+    for (const text of ["界".repeat(300), "\u0001".repeat(300)]) {
+      const push = sample("update", voice, text);
+      expect(push.state.agents).toEqual([]);
+      expect(push.state.agentCount).toBe(3);
+      expect(size(push.state) > 3200).toBe(text.startsWith("\u0001"));
+      const packet = seal(push, device, 2, true);
+      const restored = receiver(id, true)(packet, device);
+      expect(restored).toEqual(push.state);
+      const result = measure(push, packet, 512);
+      console.info({ voice, postRemoval: size(push.state), ...result });
+      expect(result.packedRelay).toBeLessThanOrEqual(4096);
+      expect(result.after[1]).toBeLessThanOrEqual(4096);
+    }
+  }
+});
+
+test("older conversion and direct Apple composition keep the same spoken lead", () => {
+  const device = pair();
+  for (const text of ["Spoken test", "界".repeat(300)]) {
+    const current = sample("update", true, text);
+    const lead = current.state.lead;
+    if (!("heyLife" in lead)) {
+      throw new Error("expected spoken lead");
+    }
+    const older = RelayPush.parse({
+      kind: "heyLife.activity",
+      event: "update",
+      state: lead.heyLife.state,
+    });
+    const bodyOf = (push: RelayPush) =>
+      z
+        .object({
+          aps: z
+            .object({ "content-state": z.record(z.string(), z.unknown()) })
+            .passthrough(),
+        })
+        .parse(JSON.parse(apnsRequestOf(push, "example.test").body));
+    const legacy = bodyOf(older);
+    const direct = bodyOf(current);
+    const converted = legacy.aps["content-state"];
+    const baseline = direct.aps["content-state"];
+    expect(baseline.lead).toEqual(lead);
+    expect(converted.phase).toEqual(lead.heyLife.state.phase);
+    expect(converted.asked).toEqual(text);
+    expect(converted.lead !== undefined).toBe(text.length < 300);
+    expect(baseline.phase !== undefined).toBe(text.length < 300);
+    const packet = seal(current, device, 1, true);
+    const restored = receiver(id, true)(packet, device);
+    expect(restored.lead).toEqual(baseline.lead);
+    console.info({
+      olderApple: size(legacy),
+      directApple: size(direct),
+      encryptedApple: size({ aps: { ...direct.aps, "content-state": packet } }),
+    });
+  }
+});

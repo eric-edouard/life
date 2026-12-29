@@ -132,3 +132,23 @@ The 12 simulated version combinations delivered only where all participants
 used the same format. Current senders expose words even to a rejecting relay.
 This rules out switching readers and senders independently. No real network,
 Keychain access or widget execution is part of that matrix.
+
+### Composer versus wire
+
+The larger schema examples above retain agents by construction. They are
+wire-only counterexamples. The real composer in both v1.7.0 and this
+checkout checks size once. It drops the agents array's contents but keeps
+the count, without checking size again. Synthetic update input with 300
+escaped control characters in each words field left 3,807 typed and 3,922
+spoken bytes after removal. With a 512-character token the baseline relay
+bodies already exceed its limit at 4,423 and 4,538. Direct Apple bodies
+fit at 3,897 and 4,012. The compressed trial preserved those exact states
+and used 427 and 483 Apple bytes. These exercise the composer, without
+claiming a real dictation produces that input.
+
+For short spoken updates both forms fit alongside one another. With 300
+three-byte characters in both fields the old conversion kept the older
+shape alone and direct current composition kept the current shape alone.
+The same spoken lead survived encryption. No threshold changed. The Kit
+test compares decoded state and the entire presentation including the tap
+link with the existing typed answer. Apple delivery is still untested.
