@@ -1,7 +1,7 @@
 import {
   redact,
   redactSpokenSecrets,
-  redactSpokenTurns,
+  redactVoiceMemoryTurns,
 } from "../../core/redact";
 import type { Unit } from "../../records/unit";
 import type { VoiceKind } from "../../voice-server/voice-server-speakers";
@@ -292,7 +292,7 @@ export function voiceLines(
   inConversation?: string,
   asked: ReadonlySet<string> = new Set()
 ): SourceLine[] {
-  const safe = redactSpokenTurns(
+  const safe = redactVoiceMemoryTurns(
     turns.map((t) => jobs.get(t.jobId)?.[t.turnIndex]?.text ?? "")
   );
   return turns.flatMap((t, i) => {
@@ -324,7 +324,7 @@ export function voiceLines(
             `${UNKNOWN}${t.name}`)
           : unnamed,
         ...(isRecognized ? { voiceMatch: true } : {}),
-        text: `${ownerConfirmed || isAsked ? "" : heardAs(kind)}${redact(safe[i] ?? "")}`,
+        text: `${ownerConfirmed || isAsked ? "" : heardAs(kind)}${safe[i] ?? ""}`,
         voice: turn.speakerId ?? "speaker",
       },
     ];

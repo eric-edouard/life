@@ -200,3 +200,28 @@ export function redactSpokenTurns(texts: readonly string[]): string[] {
   }
   return texts.map((text) => text.split("\n").map(protectLine).join("\n"));
 }
+
+// These complete utterances have no open slot for an opaque value before or after a label.
+const PIN_REQUEST =
+  /^(?:(?:can|could|would) you )?(?:please )?pin (?:a|the|this|that) (?:map|message|post|chat|location|note)(?: for me)?(?: please)?[.!?]?$/i;
+const TRANSIT_TOKEN =
+  /^(?:the|this|that) (?:bus|train|subway|metro|tram|turnstile) (?:uses|takes|accepts) a token[.!?]?$/i;
+const TOKEN_BUDGET =
+  /^(?:(?:the|my|our|your) )?token budget(?: is (?:low|high|tight|limited|exhausted))?[.!?]?$/i;
+
+/** Memory and its quote checks keep stricter masking than freeform speech. Never undo a cross-turn mask. */
+export function redactVoiceMemoryTurns(texts: readonly string[]): string[] {
+  return redactSpokenTurns(texts).map((text, i) => {
+    if (text === texts[i] && /\b(?:pin|token)\b/i.test(text)) {
+      const phrase = text.replaceAll(/[ \t]+/g, " ").replaceAll(/^ | $/g, "");
+      if (
+        PIN_REQUEST.test(phrase) ||
+        TRANSIT_TOKEN.test(phrase) ||
+        TOKEN_BUDGET.test(phrase)
+      ) {
+        return text;
+      }
+    }
+    return redact(text);
+  });
+}
