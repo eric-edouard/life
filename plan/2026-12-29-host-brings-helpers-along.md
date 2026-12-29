@@ -23,11 +23,17 @@ helper reaches it with nobody opening or clicking anything there, and one that c
 
 ## Decisions
 
-1. **No step can hold the loop.** Every satellite command Life.app runs is bounded (60 s, its process group ended), so
-   the next tick always comes. A failed step logs its name and exit code publicly, never output.
+1. **No step can hold the loop.** The status read is bounded (60 s, its process group ended), so the next tick always
+   comes. Restarting the collector is never cut off, since ending it between removal and start would leave this Mac with
+   none: it runs beside the loop, one at a time, each of its launchctl calls has its own short limit, and it always
+   goes on to the start, even when the removal was slow or failed. A failed one is tried again a minute later. It is a
+   process of its own, so Life quitting does not end it. A failed step logs its name and exit code publicly, never output.
 2. **The collector notices a silent app.** launchd keeps the collector running and it hears the host's version every 5
    minutes. An update is overdue when it has been due for 30 minutes and the app has reported nothing about that version
-   in the last 30 (a live app reports at least every 15). Then:
+   in the last 30. A live app reports at least every 15: at each failed try, and while a download or its unpacking
+   really advances (`updating` again, at most every 5 minutes), so a long download is never taken for silence and a
+   stalled one is. A gap of over 10 minutes between two of the collector's own looks (sleep) starts the 30 minutes over.
+   Then:
    - Life is not running: open it in the background with the existing `--by-machine` argument, no window. At most once
      per 30 minutes, three times per version; then `needsClick`.
    - Life is running: never quit or signal it (he may be using it, or it may be installing). Report `needsClick`.
@@ -35,7 +41,8 @@ helper reaches it with nobody opening or clicking anything there, and one that c
    update: the collector he left running says this Mac is still a helper, and Disconnect or Pause stops it.
 3. **It survives restarts.** Every app launch reinstalls the collector, so due time and openings are kept in one file by
    pairing and target. Another pairing or target starts over. A report counts only while recent, so an old `available`
-   can't hide a dead app.
+   can't hide a dead app, and only from this pairing: the app's report now carries the pairing's `clientId`, and one
+   without it or from another counts as none (it is a passing status, so there is nothing to convert).
 4. **The host never names an address.** The first draft let the heartbeat carry the feed; the review refused it, since
    SECURITY.md rules it out and it would let a host point a helper at any server. Each Mac keeps its own feed: GitHub's
    releases for everyone, a maintainer's private one set once per Mac (done on his one helper). A helper without it
@@ -46,11 +53,15 @@ a sleeping Mac (it catches up when it wakes).
 
 ## Proof
 
-- Swift: a satellite command that hangs is ended and the next tick follows the version; one that works is unchanged.
+- Swift: a status read that hangs is ended and the next tick follows the version; a slow collector restart neither stops
+  the loop nor is ended; progress repeats `updating` at most every 5 minutes, and no progress repeats nothing.
+- Collector restart: a removal that times out or fails still ends in a start, also with Life gone meanwhile.
 - Collector, time and app presence injected: absent and overdue opens once; recent report, not yet due, paused,
   unpaired, asleep or current never does; running and silent reports `needsClick` and opens nothing; the third failure
   reports `needsClick`; a collector restart keeps the count; a stale report, a new target and a re-pairing each behave as
-  above; an interrupted installation (a stale `updating`) becomes overdue.
+  above; an interrupted installation (a stale `updating`) becomes overdue; a 45-minute download that advances does not
+  and one that stalls does; a night asleep gives the app its 30 minutes; a recent report of an earlier pairing about the
+  same version is ignored.
 - Live: the next promoted version reaches the MacBook with no hand on it. Then, with Life quit there before an update,
   the collector opens it and it updates.
 
