@@ -4,8 +4,8 @@ import XCTest
     deinit { /* FlowTest tears down the app. */  }
 
     func testTypeClearStartAndEnd() {
-        app.launchEnvironment["E2E_LIVE_VOICE"] = "1"
-        launch("MSFocus", extraArguments: ["-e2eKeepAnimations", "YES"])
+        app.launchArguments = ["-liveVoiceDemo", "composer", "-catalogScheme", "dark", "-e2eKeepAnimations", "YES"]
+        app.launch()
 
         appears(field, "Life composer")
         let talk = app.buttons["Talk with Life"].firstMatch

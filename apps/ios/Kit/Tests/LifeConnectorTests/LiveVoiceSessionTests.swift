@@ -148,8 +148,7 @@ struct LiveVoiceSessionTests {
         let session = LiveVoiceSession(muteHeartbeatInterval: .milliseconds(60))
 
         var threadRefreshes = 0
-        var quietOpened = false
-        var quietClosed = false
+        var playbackEvents: [Bool] = []
         session.onThreadChanged = { threadRefreshes += 1 }
 
         // Fail the first attempt of n=1 so we prove retry of the exact same `n`.
@@ -159,14 +158,12 @@ struct LiveVoiceSessionTests {
             greets: true,
             network: network,
             audio: audio,
-            openQuietStretch: {
-                await MainActor.run { quietOpened = true }
-                return { await MainActor.run { quietClosed = true } }
-            }
+            onPlaybackChanged: { playbackEvents.append($0) }
         )
 
         await waitUntil { audio.started }
-        #expect(quietOpened)
+        // No quiet range opened before Life's voice plays (pendant keeps his own words).
+        #expect(playbackEvents.isEmpty)
         #expect(session.phase == .starting)
 
         // Mic opens at tap and buffers sound BEFORE `ready` arrives.
@@ -236,13 +233,13 @@ struct LiveVoiceSessionTests {
         #expect(keepalive.pcm == nil)
         #expect(keepalive.text == nil)
 
-        // End stops audio, closes quiet stretch, notifies server, and ignores late sound.
+        // End stops audio, notifies server, and ignores late sound.
         session.end()
         await waitUntil {
-            session.phase == .idle && audio.stopped && quietClosed && network.endedConversations == ["lv_1"]
+            session.phase == .idle && audio.stopped && network.endedConversations == ["lv_1"]
         }
         #expect(audio.stopped)
-        #expect(quietClosed)
+        #expect(playbackEvents == [true, false])
         #expect(network.endedConversations == ["lv_1"])
         #expect(session.problem == nil)
 
@@ -310,31 +307,32 @@ struct LiveVoiceSessionTests {
         let network = FakeLiveVoiceNetwork()
         let audio = FakeLiveVoiceAudio()
         let session = LiveVoiceSession(goodbyeDrainCap: .seconds(10))
-        var quietClosed = false
+        var playbackEvents: [Bool] = []
 
         session.start(
             greets: false, network: network, audio: audio,
-            openQuietStretch: { { await MainActor.run { quietClosed = true } } })
+            onPlaybackChanged: { playbackEvents.append($0) })
         await waitUntil { audio.started }
         network.emit(.ready(conversation: "lv_bye", speed: 1.0))
         await waitUntil { session.phase == .active }
 
         network.emit(.sound(pcm: Data([0x01, 0x02, 0x03, 0x04])))
         await waitUntil { audio.playedChunks.count == 1 }
+        #expect(playbackEvents == [true])
 
-        // Goodbye closes mic and quiet stretch at once, but keeps bar open while sound plays.
+        // Goodbye closes mic at once, but keeps bar open and playback quiet range active while sound plays.
         network.emit(.ended(reason: .goodbye, message: nil))
         await waitUntil { session.phase == .draining }
         #expect(session.isOpen)
         #expect(audio.captureStopped)
         #expect(!audio.stopped)
-        await waitUntil { quietClosed }
-        #expect(quietClosed)
+        #expect(playbackEvents == [true])
 
-        // Once the queued sound finishes playing, the bar closes cleanly.
+        // Once the queued sound finishes playing, playback quiet closes and the bar closes cleanly.
         audio.finishAllPlayback()
         await waitUntil { session.phase == .idle }
         #expect(audio.stopped)
+        #expect(playbackEvents == [true, false])
         #expect(session.problem == nil)
         network.finishStream()
     }
@@ -401,25 +399,25 @@ struct LiveVoiceSessionTests {
         network.finishStream()
     }
 
-    @Test("microphone refusal sets micDenied and closes quiet stretch")
+    @Test("microphone refusal sets micDenied and never opens playback quiet range")
     @MainActor
     func micPermissionDenied() async {
         let network = FakeLiveVoiceNetwork()
         let audio = FakeLiveVoiceAudio()
         audio.shouldDenyPermission = true
         let session = LiveVoiceSession()
-        var quietClosed = false
+        var playbackEvents: [Bool] = []
 
         session.start(
             greets: false,
             network: network,
             audio: audio,
-            openQuietStretch: { { await MainActor.run { quietClosed = true } } }
+            onPlaybackChanged: { playbackEvents.append($0) }
         )
 
         await waitUntil { session.phase == .idle && session.problem == .micDenied }
         #expect(session.problem == .micDenied)
-        #expect(quietClosed)
+        #expect(playbackEvents.isEmpty)
         network.finishStream()
     }
 

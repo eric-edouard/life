@@ -374,7 +374,9 @@ struct RootView: View {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
             thread.onLiveVoiceAct = { [life, library, sync] in
                 guard UIApplication.shared.applicationState == .active else { return }
-                life.startLiveVoice(greets: true, library: library, onQuietClosed: { sync.run() })
+                life.startLiveVoice(greets: true, library: library) { from, to in
+                    await sync.perform(.playbackQuiet(from: from, to: to))
+                }
             }
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
@@ -1468,7 +1470,9 @@ struct RootView: View {
     }
 
     private func startLiveVoice(greets: Bool) {
-        life.startLiveVoice(greets: greets, library: library, onQuietClosed: { sync.run() })
+        life.startLiveVoice(greets: greets, library: library) { from, to in
+            await sync.perform(.playbackQuiet(from: from, to: to))
+        }
     }
 
     private func readForTap(pushId: String? = nil, entryId: Int? = nil) {

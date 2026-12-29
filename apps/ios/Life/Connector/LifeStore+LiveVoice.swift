@@ -31,7 +31,7 @@ extension LifeStore {
     func startLiveVoice(
         greets: Bool,
         library: LibraryStore?,
-        onQuietClosed: (@MainActor @Sendable () -> Void)? = nil
+        onPlaybackQuietPiece: (@MainActor (Date, Date) async -> Void)? = nil
     ) {
         #if DEBUG
             if let demo = liveVoiceDemoDriver {
@@ -42,12 +42,13 @@ extension LifeStore {
         guard liveVoiceInfo != nil, let target = pairedTarget, let connector = api as? MCPLifeAPI else { return }
         let network = MCPLiveVoiceNetwork(api: connector, target: target)
         let audio = LiveVoiceAudioIO()
+        let playbackQuiet = LiveVoiceQuietStretch(library: library, onPiece: onPlaybackQuietPiece)
         liveVoiceSession.start(
             greets: greets,
             network: network,
             audio: audio,
-            openQuietStretch: {
-                await LiveVoiceQuietStretch.open(library: library, onClosed: onQuietClosed)
+            onPlaybackChanged: { isPlaying in
+                playbackQuiet.setPlaying(isPlaying)
             }
         )
     }

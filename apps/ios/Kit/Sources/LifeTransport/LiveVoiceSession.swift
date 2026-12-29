@@ -94,7 +94,8 @@ public final class LiveVoiceSession {
     @ObservationIgnored private let goodbyeDrainCap: Duration
     @ObservationIgnored private var network: (any LiveVoiceNetwork)?
     @ObservationIgnored private var audio: (any LiveVoiceAudio)?
-    @ObservationIgnored private var closeQuietStretch: (@Sendable () async -> Void)?
+    @ObservationIgnored private var onPlaybackChanged: (@MainActor (Bool) -> Void)?
+    @ObservationIgnored private var isReportingPlayback = false
 
     @ObservationIgnored private var conversationID: String?
     @ObservationIgnored private var speed: Double = 1.0
@@ -120,11 +121,13 @@ public final class LiveVoiceSession {
     }
 
     /// Starts a live voice conversation. Opens the microphone at the tap and buffers sound until `ready`.
+    /// `onPlaybackChanged` is called only while Life's voice is actually playing (`true` / `false`) so the phone
+    /// can reserve `.playback` quiet ranges without excluding the owner's own words from the pendant.
     public func start(
         greets: Bool = false,
         network: any LiveVoiceNetwork,
         audio: any LiveVoiceAudio,
-        openQuietStretch: (@Sendable () async -> (@Sendable () async -> Void)?)? = nil
+        onPlaybackChanged: (@MainActor (Bool) -> Void)? = nil
     ) {
         guard phase == .idle else { return }
         generation += 1
@@ -139,6 +142,7 @@ public final class LiveVoiceSession {
         step = nil
         pendingPlaybackCount = 0
         isMicAboveNoiseFloor = false
+        isReportingPlayback = false
         drainMessage = nil
         conversationID = nil
         speed = 1.0
@@ -149,16 +153,10 @@ public final class LiveVoiceSession {
         isPosting = false
         self.network = network
         self.audio = audio
+        self.onPlaybackChanged = onPlaybackChanged
 
         streamTask = Task { [weak self] in
             guard let self else { return }
-            let closeQuiet = await openQuietStretch?()
-            guard self.generation == gen else {
-                await closeQuiet?()
-                return
-            }
-            self.closeQuietStretch = closeQuiet
-
             do {
                 try await audio.start(
                     onPCM: { [weak self] chunk, rms in
@@ -254,6 +252,7 @@ public final class LiveVoiceSession {
             guard phase == .active, !pcm.isEmpty else { return }
             let epoch = playbackEpoch
             pendingPlaybackCount += 1
+            syncPlaybackQuiet()
             level = Self.pcmLevel(pcm)
             audio?.play(pcm24k: pcm, speed: speed) { [weak self] in
                 self?.playbackChunkFinished(generation: gen, epoch: epoch)
@@ -261,6 +260,7 @@ public final class LiveVoiceSession {
         case .interrupted:
             playbackEpoch += 1
             pendingPlaybackCount = 0
+            syncPlaybackQuiet()
             audio?.interruptPlayback()
             if !isMicAboveNoiseFloor { level = 0 }
         case .asked:
@@ -286,6 +286,7 @@ public final class LiveVoiceSession {
     private func playbackChunkFinished(generation gen: Int, epoch: Int) {
         guard self.generation == gen, self.playbackEpoch == epoch else { return }
         pendingPlaybackCount = max(0, pendingPlaybackCount - 1)
+        syncPlaybackQuiet()
         if pendingPlaybackCount == 0 {
             if !isMicAboveNoiseFloor { level = 0 }
             if phase == .draining {
@@ -294,6 +295,13 @@ public final class LiveVoiceSession {
                 end(sendToServer: false, message: message, generation: gen)
             }
         }
+    }
+
+    private func syncPlaybackQuiet() {
+        let active = pendingPlaybackCount > 0
+        guard active != isReportingPlayback else { return }
+        isReportingPlayback = active
+        onPlaybackChanged?(active)
     }
 
     private func beginGoodbyeDrain(message: String?, generation gen: Int) {
@@ -308,11 +316,6 @@ public final class LiveVoiceSession {
         muteTask?.cancel()
         muteTask = nil
         audio?.stopCapture()
-
-        if let closeQuiet = closeQuietStretch {
-            closeQuietStretch = nil
-            Task { await closeQuiet() }
-        }
 
         let cap = goodbyeDrainCap
         drainTask?.cancel()
@@ -449,17 +452,21 @@ public final class LiveVoiceSession {
         let conv = conversationID
         let net = network
         let aud = audio
-        let closeQuiet = closeQuietStretch
+        let notifyPlayback = onPlaybackChanged
 
         conversationID = nil
         network = nil
         audio = nil
-        closeQuietStretch = nil
+        onPlaybackChanged = nil
         pendingPCM = Data()
         pendingTexts = []
         needsKeepalive = false
         isPosting = false
         pendingPlaybackCount = 0
+        if isReportingPlayback {
+            isReportingPlayback = false
+            notifyPlayback?(false)
+        }
         isMicAboveNoiseFloor = false
         phase = .idle
         speaker = .idle
@@ -470,7 +477,6 @@ public final class LiveVoiceSession {
         if let problem { self.problem = problem }
 
         await aud?.stop()
-        await closeQuiet?()
         if notifyServer, let conv, let net {
             await net.end(conversation: conv)
         }
