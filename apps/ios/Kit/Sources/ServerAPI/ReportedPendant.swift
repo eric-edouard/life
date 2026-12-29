@@ -308,7 +308,7 @@ public enum ElsewhereMemory {
 /// Core state machine for `ReportedPendantStore`, kept in Kit so store-level races (local connect
 /// forgetting in-memory + disk state, in-flight read discarded on local connect, background relaunch)
 /// are directly unit-tested.
-@MainActor public final class ReportedPendantTracker {
+@preconcurrency @MainActor public final class ReportedPendantTracker {
     public let viewer: ReportedPendant.Viewer
     public private(set) var reports: PendantReports
     public private(set) var pairingKey: String?
@@ -376,7 +376,7 @@ public enum ElsewhereMemory {
     public func refreshOnce(
         pairingKey nextKey: String?,
         isConnectedHere: Bool,
-        fetch: @Sendable () async -> PendantReports
+        fetch: () async -> PendantReports
     ) async -> Bool {
         syncPairing(nextKey)
         guard !isConnectedHere, let nextKey else { return false }
