@@ -4016,5 +4016,17 @@
     "before": ["sha256:2767394bbff6f898"],
     "key": "tool:save_owner_words_to_memory",
     "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:42f39b6113078ce0"],
+    "before": ["sha256:9a402563bc7e4ef2"],
+    "key": "const:HEADERS",
+    "ruling": "29 Dec 2026 (#6433, 8a504ac8a): assistant pairing page serves DM Sans locally, tightening CSP in apps/server/src/host/connector/connector-http.ts to style-src 'self'; font-src 'self' (dropping Google Fonts)."
+  },
+  {
+    "after": null,
+    "before": ["\"dictation\""],
+    "key": "const:PHONE_DICTATION",
+    "ruling": "29 Dec 2026 (#6440, bd708bf3a): removed phone dictation quiet ranges in apps/voice-server/src/store/quiet-ranges.ts so dictation is treated as ordinary speech."
   }
 ]
