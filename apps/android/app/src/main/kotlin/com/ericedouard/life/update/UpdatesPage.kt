@@ -216,19 +216,9 @@ private fun Choices(app: App) {
             }
             choice("Skip this version", Action.Skip, isPrimary = false)
         }
-        updates.isPhonesTurn && status?.isDeferred != true -> {
-            if (!app.hasNewVersion && !updates.isLooking) {
-                Pill("Check for updates", primary = false, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
-                    app.viewModelScope.launch {
-                        updates.check()
-                        app.laterVersion.read()
-                    }
-                }
-            }
-        }
         updates.canAccept -> {
             choice(if (!updates.phoneNeedsUpdate) "Update" else "Update computer", Action.Update, isPrimary = !updates.isPhonesTurn)
-            if (status?.isDeferred == false) choice("Later", Action.Later, isPrimary = false)
+            if (!updates.isPhonesTurn && status?.isDeferred == false) choice("Later", Action.Later, isPrimary = false)
         }
         else -> {
             if (!updates.isLooking) {

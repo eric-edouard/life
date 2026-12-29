@@ -228,7 +228,7 @@ struct UpdatesPage: View {
 
         switch updates.coordination {
         case .phoneFirst:
-            return "Update this \(DestinationCopy.device) first"
+            return "Updates for both devices"
         case .phoneOnly:
             return updates.phone?.advice == .updatePhone
                 ? "Update this \(DestinationCopy.device) to reconnect Life"
@@ -329,7 +329,8 @@ struct UpdatesPage: View {
 
         switch updates.coordination {
         case .phoneFirst:
-            return "Then your computer. \(phoneStoreInstruction)"
+            return updates.canChoose
+                ? "You can update your computer here. \(phoneStoreInstruction)" : phoneStoreInstruction
         case .phoneOnly:
             return phoneStoreInstruction
         case .computerFirst:
@@ -614,36 +615,36 @@ struct UpdatesPage: View {
                             .disabled(isPhoneOffline)
                         }
                     }
-                } else if updates.coordination == .phoneFirst || updates.coordination == .phoneOnly
-                    || updates.isTwoDeviceStepTwo
-                {
-                    if let title = phoneStoreTitle, let url = phoneStoreURL {
+                } else {
+                    let showPhone =
+                        updates.coordination == .phoneFirst || updates.coordination == .phoneOnly
+                        || updates.isTwoDeviceStepTwo
+                    if showPhone, let title = phoneStoreTitle, let url = phoneStoreURL {
                         ActionPill(title: title) {
                             updates.markPhoneHandoffOpened(expectedBuild: updates.phone?.pilotBuild)
                             openURL(url)
                         }
                     }
-                    ActionPill(title: "Check again", isFilled: phoneStoreURL == nil) { passiveRefresh() }
-                        .disabled(isPhoneOffline)
-                } else if updates.canChoose, let status = updates.status {
-                    let buttonTitle =
-                        updates.coordination == .computerOnly ? "Update" : "Update computer"
-                    ActionPill(title: buttonTitle) {
-                        Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
-                    }
-                    .disabled(isPhoneOffline)
-                    if status.deferred != true {
-                        ActionPill(title: UICopy.later, isFilled: false) {
-                            Task { await updates.choose(.later, status: status, for: paired, exchange: exchange) }
+                    if updates.canChoose, let status = updates.status {
+                        let buttonTitle =
+                            updates.coordination == .computerOnly ? "Update" : "Update computer"
+                        ActionPill(title: buttonTitle, isFilled: !showPhone || phoneStoreURL == nil) {
+                            Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
                         }
                         .disabled(isPhoneOffline)
+                        if !showPhone, status.deferred != true {
+                            ActionPill(title: UICopy.later, isFilled: false) {
+                                Task { await updates.choose(.later, status: status, for: paired, exchange: exchange) }
+                            }
+                            .disabled(isPhoneOffline)
+                        }
+                    } else {
+                        ActionPill(
+                            title: "Check for updates",
+                            isFilled: false
+                        ) { explicitCheck() }
+                        .disabled(updates.checkingNow || isPhoneOffline)
                     }
-                } else {
-                    ActionPill(
-                        title: "Check for updates",
-                        isFilled: false
-                    ) { explicitCheck() }
-                    .disabled(updates.checkingNow || isPhoneOffline)
                 }
             }
             .frame(maxWidth: .infinity)

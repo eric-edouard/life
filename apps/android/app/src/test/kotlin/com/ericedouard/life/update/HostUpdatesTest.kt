@@ -304,6 +304,23 @@ class HostUpdatesTest {
         assertFalse(updates.canAccept)
     }
 
+    @Test fun anOlderPhoneCanStillCheckAndAcceptOnlyALiveComputerOffer() = runBlocking {
+        offered = "0.19.0"
+        val current = status("current", more = """"capabilities":["check"]""")
+        updates.hear(current, VersionFit.PhoneTooOld)
+        assertTrue(updates.isPhonesTurn)
+        assertFalse(updates.canAccept)
+        updates.check()
+        assertEquals(listOf(current.answer(Action.Check)), sent)
+        val offer = status("available")
+        updates.hear(offer, VersionFit.PhoneTooOld)
+        assertTrue(updates.canAccept)
+        updates.choose(Action.Update, current)
+        assertEquals(1, sent.size)
+        updates.choose(Action.Update, offer)
+        assertEquals(offer.answer(Action.Update), sent.last())
+    }
+
     @Test fun theComputerGoesFirstUnlessItNeedsANewerPhone() = runBlocking {
         offered = "0.19.0"
         updates.hear(status("available"))
@@ -311,7 +328,7 @@ class HostUpdatesTest {
         assertEquals("Step 1 of 2" to "Life 2.0.0 is ready", updates.turnOfTwo to updates.says().headline)
         updates.hear(status("available"), VersionFit.PhoneTooOld)
         assertEquals(Next.PhoneFirst, updates.next)
-        assertEquals("Update this phone first", updates.says().headline)
+        assertEquals("Updates for both devices", updates.says().headline)
         updates.hear(status("updated", "2.0.0"))
         assertEquals("Step 2 of 2" to "Your computer is done", updates.turnOfTwo to updates.says().headline)
 

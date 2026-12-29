@@ -535,9 +535,14 @@ import SwiftUI
             // The computer's update status, as the run last wrote it: a screen walks through an update live.
             case "/host-update":
                 let status = held.dir.appending(path: "host-update.json")
-                guard request.httpMethod != "POST" else { return Reply(status: 202) }
+                if request.httpMethod == "POST" {
+                    let body = request.httpBody ?? Data(request.httpBodyStream.flatMap(Self.read) ?? Data())
+                    log(["hostUpdate": Self.object(body) ?? [:]])
+                    return Reply(status: 202)
+                }
                 guard let body = Self.contents(of: status) else { return Reply(status: 404) }
-                return Reply(headers: ["content-type": "application/json", "Life-Protocol": "1-1"], chunks: [body])
+                let range = UserDefaults.standard.string(forKey: "e2eHostProtocol") ?? "1-1"
+                return Reply(headers: ["content-type": "application/json", "Life-Protocol": range], chunks: [body])
             // Backup from the phone: the folders the server's test wrote, then a made-up key, never logged.
             case "/backup":
                 return Self.contents(of: held.fixtures.appending(path: "wire/life/backup.json")).map {
