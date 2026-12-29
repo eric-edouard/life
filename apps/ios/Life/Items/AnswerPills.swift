@@ -122,9 +122,10 @@ struct AnswerPills: View {
     private func pillWithCaption(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
         let isDisabled = disabled.contains(answer.id)
         let effectiveKind: PillStyle.Kind = active != nil ? (answer.id == active ? .filled : .quiet) : kind
+        let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
         let caption = captionContent(for: answer, isDisabled: isDisabled)
         return VStack(spacing: Metrics.Spacing.xs) {
-            pill(answer, effectiveKind, isPrimarySlot: isPrimarySlot)
+            pill(answer, effectiveKind, size: pillSize)
             if let caption {
                 caption
                     .font(.threadCaption)
@@ -161,12 +162,11 @@ struct AnswerPills: View {
         return nil
     }
 
-    private func pill(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
+    private func pill(_ answer: Answer, _ kind: PillStyle.Kind, size pillSize: PillStyle.Size) -> some View {
         let isDisabled = disabled.contains(answer.id)
         let isBusy = answer.id == busy
         let isConfirmed = answer.id == confirmed?.id
         let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
-        let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
         return answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed)
             .identified(identify(answer.id))
             .disabled(isDisabled || isDimmed)
