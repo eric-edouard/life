@@ -337,7 +337,12 @@ struct DraftAnswerBar: View {
 
 extension View {
     /// Gone from sight and from reach, its room kept: what stands around it stays put.
-    func heldOutOfSight(_ isHeld: Bool) -> some View {
-        opacity(isHeld ? 0 : 1).disabled(isHeld).accessibilityHidden(isHeld)
+    /// Uses `hidden()` rather than `opacity(0)` so Liquid Glass pills inside `GlassEffectContainer` actually vanish.
+    @ViewBuilder func heldOutOfSight(_ isHeld: Bool) -> some View {
+        if isHeld {
+            hidden().disabled(true).accessibilityHidden(true)
+        } else {
+            self
+        }
     }
 }

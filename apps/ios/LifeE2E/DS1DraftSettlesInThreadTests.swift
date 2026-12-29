@@ -15,7 +15,7 @@ import XCTest
         let sendFrame: CGRect = send.frame
         send.tap()
         XCTAssertFalse(saying("Sending…").exists, "no Sending… text pops in")
-        XCTAssertEqual(send.frame.minY, sendFrame.minY, accuracy: 1, "Send keeps its place while spinning")
+        XCTAssertEqual(send.frame.midY, sendFrame.midY, accuracy: 1, "Send keeps its place while spinning")
         XCTAssertEqual(last.frame.minY, resting, accuracy: 1, "the draft stays put while it goes")
         step(1)  // Life has sent it.
         rowSays(Self.settled)
