@@ -253,6 +253,8 @@ import SwiftUI
         var steerWords: String?
         /// Life's own answer to the steered words, given while the answer under way goes on.
         internal var steerAnswer: String?
+        /// Steps Life goes on with after its first words, for his next message to come meanwhile.
+        internal var stepsAfterWords: Int?
         /// His first words are interrupted; his Continue is answered.
         internal var isInterrupted: Bool?
     }
@@ -985,7 +987,8 @@ import SwiftUI
                         "acts": [String](),
                     ]
                     return ended(
-                        Self.text(own), lines: [["kind": "thinking", "entry": 903, "replyEntry": 901]])
+                        Self.text(own), lines: [["kind": "thinking", "entry": 903]],
+                        pace: held.scenario.pace)
                 }
                 let blocks =
                     held.scenario.items.isEmpty
@@ -1016,6 +1019,9 @@ import SwiftUI
                     ]
                 }
                 lines += spoken
+                lines += Array(
+                    repeating: ["kind": "step", "verb": "Checking", "what": "your calendar"],
+                    count: held.scenario.stepsAfterWords ?? 0)
                 return ended(
                     Self.text(reply), lines: lines, pace: held.scenario.pace)
             default:

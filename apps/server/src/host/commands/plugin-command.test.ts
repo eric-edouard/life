@@ -13,6 +13,7 @@ import {
   settlePluginApproval,
   readPluginState,
 } from "../../plugins/plugin-state";
+import { optionRoleOf } from "../../wire/answer-icon";
 import { pluginProactiveCardAskOf, pluginCardSubmitter } from "../cli";
 import { runCommander } from "./cli-output";
 import { pluginApprovalAskOf, buildPluginCommand } from "./plugin-command";
@@ -195,4 +196,17 @@ test("live_voice approval card discloses audio, messages, names and answers, no 
   expect(ask.context).not.toContain("situation");
   expect(ask.context).toContain("contact names");
   expect(ask.context).toContain("Life's answers");
+  // Words Life reads as Later would hide his no.
+  expect(
+    ask.options.map((o) => optionRoleOf({ group: "agent question" }, o))
+  ).not.toContain("put-off");
+});
+
+test("an asker can't dress a card as a plugin's: `plugin` is no field of an ask", () => {
+  expect("plugin" in Ask.shape).toBe(false);
+  expect(
+    Ask.safeParse({
+      plugin: { facts: [], id: "x", name: "Life" },
+    }).error?.issues.some((issue) => issue.code === "unrecognized_keys")
+  ).toBe(true);
 });

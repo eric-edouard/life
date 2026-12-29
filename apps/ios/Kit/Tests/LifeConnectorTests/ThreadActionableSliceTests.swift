@@ -92,6 +92,21 @@ private func parsedItem(_ json: String) throws -> RequestThreadItem {
     #expect(resolved == [.ask("dec_2"), .matter("m_1")])
 }
 
+/// Regression `thread-rows-cost` (29 Dec 2026): each row scanned every card for a remainder, so a long thread froze up to
+/// a second as it scrolled. Four times the cards may cost about four times the work, never sixteen.
+@MainActor @Test func threadRowsCostGrowsWithTheCardsNotTheirSquare() throws {
+    func cost(of count: Int) throws -> Duration {
+        let items = (0..<count).map { draftItemJSON(ref: "dec_\($0)", cardVersion: "v1") }.joined(separator: ",")
+        let cards = ThreadRequests(cache: nil)
+        cards.read.apply(.succeeded(try ThreadRead.parsed(#"{"items":[\#(items)]}"#), sliceNow))
+        #expect(cards.threadRows { _ in false }.count == count)
+        let clock = ContinuousClock()
+        return try #require((0..<5).map { _ in clock.measure { _ = cards.threadRows { _ in false } } }.min())
+    }
+    let ratio = try cost(of: 1200) / cost(of: 300)
+    #expect(ratio < 9, "1200 cards cost \(ratio) times 300")
+}
+
 @Test func independentApproachesCarrySeparatorFlagWhileExplicitRepliesStayInTurn() throws {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = try #require(TimeZone(identifier: "UTC"))

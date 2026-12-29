@@ -344,6 +344,7 @@ struct AskActionsSection: View {
         let suppressesSignInPick: Bool =
             showsOuterSignInPicks && recommendsSignIn
             && SiteSignIn.Flow.suppressesCardRecommendation(pickCount: signInPicks.count)
+        let isPluginCard = requestForOwner.plugin != nil
         let pick: String? =
             !allowRecommendation || suppressesSignInPick
             ? nil
@@ -388,7 +389,7 @@ struct AskActionsSection: View {
             option.id == AppPillID.skip || option.label.caseInsensitiveCompare(UICopy.skip) == .orderedSame
         }
 
-        let hasSomethingElse = ask.isAnswerable && requestForOwner.takesSomethingElse
+        let hasSomethingElse = !isPluginCard && ask.isAnswerable && requestForOwner.takesSomethingElse
         let activeComposerOption: String? = {
             guard let edit = cards.draftEdit(), edit.ref == ask.ref, case .answeringCard(let option, _) = edit.kind
             else { return nil }
@@ -419,9 +420,9 @@ struct AskActionsSection: View {
             active: activeComposerOption,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
-            hasLater: !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
+            hasLater: !isPluginCard && !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
             laterEffect: laterEffect,
-            isOneRow: look.isYesNo,
+            isOneRow: !isPluginCard && look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
             busyStatus: busyStatus,
             confirmed: (isConfirmed ? tappedPill : picked).map { id in
@@ -429,6 +430,7 @@ struct AskActionsSection: View {
                 if id == AppPillID.donePicks || id == AppPillID.somethingElse {
                     return (id: id, label: GlanceCopy.done)
                 }
+                if let outcome = requestForOwner.plugin?.outcome(of: id) { return (id: id, label: outcome) }
                 let option = requestForOwner.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
                 // A command he approved is not "Done" until the computer says so: the card's header says how it goes.

@@ -34,8 +34,11 @@ extension Toast {
 /// a visual has them under the visual instead, for its picture (`VisualWithActions`); one with none that could be drawn is
 /// all words again, so the row is here, once.
 struct AnswerWithActions<Answer: View>: View {
-    /// The settled entry; nil while Life still writes, so the row waits for the whole answer.
-    let entry: ThreadEntry?
+    let entry: ThreadEntry
+    /// While Life still writes, the row waits for the whole answer.
+    var isSettled = true
+    /// Keeps the row's room before the answer settles: his next message stands under these words, and must not move.
+    var keepsRoom = false
     /// What the answer shows; one that shows nothing has nothing to copy or reply to.
     let parts: [AnswerPart]
     @ViewBuilder let answer: Answer
@@ -44,10 +47,15 @@ struct AnswerWithActions<Answer: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             answer
-                .environment(\.visualActions, VisualActions(entry: entry))
+                .environment(\.visualActions, VisualActions(entry: isSettled ? entry : nil))
                 .onPreferenceChange(FailedVisuals.self) { failedVisuals = $0 }
-            if let entry, !parts.isEmpty, failedVisuals >= parts.count(where: \.isVisual) {
-                WordsActions(entry: entry, parts: parts).appears(Motion.fade)
+            if isSettled || keepsRoom, !parts.isEmpty, failedVisuals >= parts.count(where: \.isVisual) {
+                WordsActions(entry: entry, parts: parts)
+                    .opacity(isSettled ? 1 : 0)
+                    .disabled(!isSettled)
+                    .accessibilityHidden(!isSettled)
+                    .motion(Motion.standard, value: isSettled)
+                    .appears(Motion.fade)
             }
         }
     }

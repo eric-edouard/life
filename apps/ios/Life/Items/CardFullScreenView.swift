@@ -155,7 +155,7 @@ struct CardFullScreenView: View {
 
     private var topRightMeta: String? {
         if let walk { return walk.counter }
-        guard let ask else { return nil }
+        guard let ask, ask.requestForOwner?.plugin == nil else { return nil }
         if let deadline = ask.requestForOwner?.deadline {
             return "Due \(deadline.relativeDay(now: life.now()))"
         }
@@ -310,7 +310,17 @@ struct CardFullScreenView: View {
             showsDraftPill: !isEvidencePresentation,
             stackSpacing: cardForSpacing?.draft == nil ? Metrics.Spacing.xl : Metrics.Spacing.l,
             trailing: { CardMoreMenu(items: moreItems) },
-            content: { if let ask { askContextPane(ask) } else { paneWithoutAsk } },
+            content: {
+                if let ask {
+                    if let plugin = cardForSpacing?.plugin {
+                        pluginPane(ask, plugin: plugin)
+                    } else {
+                        askContextPane(ask)
+                    }
+                } else {
+                    paneWithoutAsk
+                }
+            },
             actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } },
             draftPill: { jump in NewMessagesPill(waiting: .draft, action: jump) }
         )
@@ -333,7 +343,9 @@ struct CardFullScreenView: View {
     /// Top-right ••• menu items (Drop, "No reply needed") while the card is open and not queued or being hand-edited.
     /// A draft's own ••• is its answer bar's (`DraftAnswerBar`): none up here.
     private func overflowMenuItems(for ask: RequestThreadItem, card: RequestForOwner?) -> [CardMoreMenu.Item] {
-        guard let card, card.draft == nil, ask.isAnswerable, !cards.isQueued(ask.ref), !isEditingThisDraft else {
+        guard let card, card.plugin == nil, card.draft == nil, ask.isAnswerable, !cards.isQueued(ask.ref),
+            !isEditingThisDraft
+        else {
             return []
         }
         let look = AskLook(requestForOwner: card)
@@ -453,6 +465,21 @@ struct CardFullScreenView: View {
 
     // MARK: Editorial Content (Duo two-pane contract: context & proof left; draft & answers right)
 
+    /// A plugin's approval: its tile, the question and its plain rows, never the ordinary card's context.
+    private func pluginPane(_ ask: RequestThreadItem, plugin: RequestForOwner.PluginCard) -> some View {
+        let question = (ask.requestForOwner?.question ?? ask.question).trimmingCharacters(in: .whitespacesAndNewlines)
+        let isQueued = cards.isQueued(ask.ref)
+        return PluginCardContent(
+            plugin: plugin,
+            headline: question.isEmpty ? plugin.name : question,
+            state: itemState(of: ask, outcome: outcome(of: ask)),
+            stateLine: isQueued
+                ? UICopy.queued : ask.isAnswerable ? nil : ThreadRequestPresentation.settledSummary(for: ask)
+        )
+        .accessibilityValue(isQueued ? UICopy.queued : "")
+        .motion(Motion.standard, value: ask.state)
+    }
+
     /// Left pane on iPhone Duo open landscape (and top of the single column in portrait/folded):
     /// question, metadata, context, and supporting proof.
     @ViewBuilder private func askContextPane(_ ask: RequestThreadItem) -> some View {
@@ -469,15 +496,30 @@ struct CardFullScreenView: View {
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isInteractive = ask.isAnswerable && !isQueued && !isAnswered && !action.isRunning
 
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                matterLink(of: ask)
-                AskHeader(
-                    requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
-                    line: stateBadgeLine(of: ask, look: look, outcome: outcome),
-                    ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
-                )
+        let matterLine: AskHeader.MatterLine? = ask.matterLink(keptRequest: keptRequest, fallbackName: "").map {
+            matter in
+            let source = zoomID(zoomScope, "matter-\(matter.id)")
+            let displayName = matter.name.isEmpty ? "a matter" : matter.name
+            let pageTitle = matter.name.isEmpty ? GlanceCopy.matter : matter.name
+            return AskHeader.MatterLine(name: displayName, zoomSource: source) {
+                door?.open(
+                    .matter(
+                        MatterPresentation(
+                            matterId: matter.id, title: pageTitle,
+                            origin: life.pairedOrigin?.absoluteString,
+                            client: life.pairedClientID,
+                            pairing: cards.pairing)),
+                    zoom: .from(source))
             }
+        }
+
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            AskHeader(
+                requestForOwner: card, keptRequest: keptRequest, look: look, title: title, matter: matterLine,
+                state: state,
+                line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
+            )
             .arrivesAfterLoading(1)
 
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -586,40 +628,6 @@ struct CardFullScreenView: View {
         .accessibilityValue(isQueued ? UICopy.queued : "")
         .motion(Motion.standard, value: ask.state)
         .motion(Motion.standard, value: action.isRunning)
-    }
-
-    /// The matter it belongs to, over its title: under the draft stand only its answers and what came of them (the owner,
-    /// 29 Dec 2026).
-    @ViewBuilder private func matterLink(of ask: RequestThreadItem) -> some View {
-        if let matter = ask.matterLink(keptRequest: keptRequest, fallbackName: GlanceCopy.matter) {
-            let source = zoomID(zoomScope, "matter-\(matter.id)")
-            Button {
-                door?.open(
-                    .matter(
-                        MatterPresentation(
-                            matterId: matter.id, title: matter.name,
-                            origin: life.pairedOrigin?.absoluteString,
-                            client: life.pairedClientID,
-                            pairing: cards.pairing)),
-                    zoom: .from(source))
-            } label: {
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Text(matter.name)
-                        .font(.line)
-                        .multilineTextAlignment(.leading)
-                        .accessibleLineLimit(1)
-                    Glyph(.fold, size: 12)
-                        .rotationEffect(.degrees(90))
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(Palette.muted)
-                .frame(minHeight: Metrics.tapTarget)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open matter \(matter.name)")
-            .pageZoomSource(source)
-        }
     }
 
     /// Right pane on iPhone Duo open landscape (and directly below context in portrait/folded):

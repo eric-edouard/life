@@ -213,6 +213,15 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         return current
     }
 
+    /// Each stopped card's ref to the first of `cards` that holds what was left unsent.
+    public static func remainderByParent(_ cards: some Sequence<Self>) -> [String: String] {
+        Dictionary(
+            cards.compactMap { card in
+                (card.requestForOwner ?? card.asked)?.remainderOf.map { ($0, card.ref) }
+            }
+        ) { first, _ in first }
+    }
+
     /// What his Undo does, when it has one.
     public var undoLine: String? { closed?.undo.map { $0.line ?? "" } }
 
@@ -757,6 +766,8 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     /// The broken setup he switched off himself, by ref: a line that ends this way was not fixed.
     public let setupTurnedOff: Set<String>?
     private let byRef: [String: RequestThreadItem]
+    /// Each stopped card's ref to the card holding what was left unsent. Built once: every row asks for it as it draws.
+    private let remainderByParent: [String: String]
 
     private enum CodingKeys: String, CodingKey {
         case items, earlier, nextEntries, version, matchedEntryId, deleted, mainSession, promptSuggestion,
@@ -790,10 +801,12 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         }
         (self.cards, self.entries) = (cards, entries)
         byRef = Dictionary(cards.map { ($0.ref, $0) }) { first, _ in first }
+        remainderByParent = RequestThreadItem.remainderByParent(cards)
     }
 
     public var parties: [Party] { cards.flatMap { $0.requestForOwner?.parties ?? [] } }
     public func ask(_ ref: String) -> RequestThreadItem? { byRef[ref] }
+    public func remainderChild(of ref: String) -> String? { remainderByParent[ref] }
     /// What waits on him right now, still answerable: the app's badge counts only these, never every open request.
     public var waiting: [RequestThreadItem] {
         cards.filter { $0.isAnswerable && $0.requestForOwner?.isWaitingOnOwner == true }
