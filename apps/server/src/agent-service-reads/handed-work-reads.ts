@@ -5,12 +5,28 @@ import { z } from "zod";
 import { parseJsonWith } from "../core/json";
 import { requestedWorkSince } from "../core/settings";
 import { ASK_TOLD } from "../events/events";
+import type { HandedAskKey } from "../memory/ledger/ledger-store";
 import type { SelectedEvent } from "./agent-service-read";
 import { handedCountOf, lastSweptEnd, readCursor } from "./agent-service-read";
 import { isHisOwn } from "./wake-policy";
 
 // What Life owes on work handed on from his thread (`handed_work`): where its result goes, the result and its delivery,
 // one stored record per handed ask (a cursor). Written by `agent-service/store/handed-results.ts` alone.
+
+/** One indexed handoff lookup per older ask, in one statement. */
+export const handedEntriesOfAsks = (db: Database, keys: HandedAskKey[]) =>
+  new Map(
+    db
+      .query<{ id: string; entry: number | null }, [string]>(
+        `select value ->> 'id' as id,
+      (select entry_id from handed_work where assignment_id = value ->> 'assignment' and handed_at = value ->> 'at') as entry
+      from json_each(?)`
+      )
+      .all(JSON.stringify(keys))
+      .flatMap(({ id, entry }) =>
+        entry === null ? [] : [[id, entry] as const]
+      )
+  );
 
 /** A handed ask's result, as the assignment it reports to reads it. */
 export interface HandedResult {

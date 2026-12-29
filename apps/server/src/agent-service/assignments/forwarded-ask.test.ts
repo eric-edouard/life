@@ -2,10 +2,10 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { handedEntriesOfAsks } from "../../agent-service-reads/handed-work-reads";
 import { ASK_TOLD } from "../../events/events";
 import {
   forwardedAskReceiptOf,
-  handedEntryOfAsk,
   screenOf,
   threadEntryScreenOf,
 } from "../store/forwarded-ask-reads";
@@ -47,8 +47,12 @@ test("store reads return ask receipt, handed entry id, and entry screen", () => 
     rowid: 1,
   });
   expect(forwardedAskReceiptOf(db, "ask_missing")).toBeNull();
-  expect(handedEntryOfAsk(db, "asg_1", "2026-12-20T00:01:00Z")).toBe(7);
-  expect(handedEntryOfAsk(db, "asg_1", "2026-12-20T00:02:00Z")).toBeUndefined();
+  expect(
+    handedEntriesOfAsks(db, [
+      { id: "first", assignment: "asg_1", at: "2026-12-20T00:01:00Z" },
+      { id: "missing", assignment: "asg_1", at: "2026-12-20T00:02:00Z" },
+    ])
+  ).toEqual(new Map([["first", 7]]));
   expect(threadEntryScreenOf(db, 7)).toBe('{"tab":"messaging"}');
   expect(threadEntryScreenOf(db, 99)).toBeUndefined();
 });

@@ -152,6 +152,34 @@ export const readLedgerAsksByIds = (ids: readonly string[]): LedgerEntry[] =>
       .map((row) => LedgerEntry.parse(JSON.parse(row.line)));
   });
 
+export interface HandedAskKey {
+  id: string;
+  assignment: string;
+  at: string;
+}
+
+/** Before 28 Nov 2026 a forwarded ask kept its entry only on the handoff at its own instant. */
+export function entriesOfAsks(
+  asks: readonly LedgerEntry[],
+  readHanded?: (keys: HandedAskKey[]) => Map<string, number>
+) {
+  const entries = new Map<string, number>();
+  const missing: HandedAskKey[] = [];
+  for (const { id, after, at } of asks) {
+    if (typeof after.entry === "number") {
+      entries.set(id, after.entry);
+    } else if (typeof after.to === "string") {
+      missing.push({ id, assignment: after.to, at });
+    }
+  }
+  if (missing.length && readHanded) {
+    for (const [id, entry] of readHanded(missing)) {
+      entries.set(id, entry);
+    }
+  }
+  return entries;
+}
+
 /** Narrow ledger query for a single ask by `id`. */
 export function readLedgerAskById(
   id: string,

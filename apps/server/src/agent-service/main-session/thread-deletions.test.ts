@@ -30,9 +30,16 @@ import {
   INSTRUCTIONS,
   instructionsNow,
 } from "../../memory/matters/instructions";
-import { CORRECTIONS } from "../../memory/store/memory-paths";
+import {
+  OWNER_REQUESTS,
+  SubmittedRequestEvent,
+} from "../../memory/owner-requests/submitted-request-events";
+import { readOpenSubmittedRequest } from "../../memory/owner-requests/submitted-requests";
+import { CORRECTIONS, LEDGER } from "../../memory/store/memory-paths";
 import * as push from "../../phone-push/voice-server-push";
 import { Correction } from "../../records/correction";
+import { LedgerEntry } from "../../records/ledger-entry";
+import { draftCardFixture } from "../../test-data/draft-card-fixture";
 import {
   conversation,
   pageFixture,
@@ -43,7 +50,10 @@ import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../voice-server/voice-store";
 import { turnRef } from "../../voice-server/voice-turns";
-import { openAgentServiceStore } from "../store/agent-service-writes";
+import {
+  openAgentServiceStore,
+  recordHandedWork,
+} from "../store/agent-service-writes";
 import { readOwedRemovals } from "../store/thread-push-queue";
 import {
   askedOf,
@@ -343,6 +353,74 @@ test("agent-service-deleted-question-waiter: his deletion of the ask a question 
   deleted(["thread:7"]);
   applyThreadDeletions(agentService.db);
   expect(await asked.reply).toBeNull();
+});
+
+test("deleting an entry withdraws a draft whose forwarded ask records the entry only in handed work", async () => {
+  const db = openAgentServiceStore();
+  const answersAsk = "entry_000000000073";
+  const assignment = "asg_1";
+  try {
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words) values (?, 'Check the folder')",
+      [AT]
+    );
+    recordHandedWork(db, {
+      ask: answersAsk,
+      assignment,
+      at: AT,
+      entry: 1,
+      kind: "other",
+    });
+    appendJsonl(LEDGER, LedgerEntry, [
+      {
+        after: { to: assignment },
+        at: AT,
+        id: answersAsk,
+        kind: "ask",
+        result: "ok",
+        schemaVersion: 1,
+        target: "agent",
+        via: "session",
+        why: "Check the folder",
+      },
+    ]);
+    const { state: _state, ...card } = draftCardFixture("dec_000000000073", {
+      answersAsk,
+      assignment,
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+    });
+    setSystemTime(new Date(card.at));
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      SubmittedRequestEvent.parse(card),
+    ]);
+    const ask = { refs: ["thread:1"], said: "delete that ask" };
+    const preview = await deleteFromMemoryAndTodoItems(
+      ask,
+      deletionThreadReads
+    );
+    if (!("askAgain" in preview)) {
+      throw new Error("expected preview");
+    }
+    await deleteFromMemoryAndTodoItems(
+      { ...ask, confirm: preview.confirm },
+      deletionThreadReads
+    );
+    expect(preview.reaches.cards).toEqual([card.id]);
+    expect(readCorrections().at(-1)).toMatchObject({
+      shown: [`draft:${card.id}`],
+    });
+    expect(() => readOpenSubmittedRequest(card.id, new Date(card.at))).toThrow(
+      "withdrawn"
+    );
+  } finally {
+    db.close();
+    setSystemTime();
+    rmSync(OWNER_REQUESTS, { force: true });
+    rmSync(LEDGER, { force: true });
+  }
 });
 
 test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes it alone, and the tick blanks it and its files' names", async () => {

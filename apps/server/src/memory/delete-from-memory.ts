@@ -50,6 +50,7 @@ import {
 } from "./index/memory-reads";
 import { readUnitQuoteDaysIndexed } from "./index/memory-store";
 import {
+  entriesOfAsks,
   readLedgerAsksByIds,
   readLedgerForTodoPrefix,
 } from "./ledger/ledger-store";
@@ -107,6 +108,7 @@ export interface DeletionCopy {
  * goes (`holding`), and the words of one entry he still sees (`entryWords`), none when it is not there.
  */
 export interface DeletionThreadReads {
+  handedEntries?: Parameters<typeof entriesOfAsks>[1];
   entryWords: (entry: number) => string | undefined;
   holding: (holds: HoldsDeleted) => DeletionCopy[];
   reminderWords: (id: string) => string | undefined;
@@ -691,17 +693,16 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       includeOwnerComposedMessages: true,
     });
     const ids = cards.flatMap((d) => d.answersAsk ?? []);
-    const asks = ids.length ? readLedgerAsksByIds(ids) : [];
+    const asks = entriesOfAsks(
+      ids.length ? readLedgerAsksByIds(ids) : [],
+      thread.handedEntries
+    );
     return { cards, asks };
   };
   const cardsOf = ({ cards, asks }: ReturnType<typeof readCards>) =>
     cardsReachedOf(cards, {
       asks: new Set(
-        asks.flatMap(({ id, after }) =>
-          typeof after.entry === "number" && entries.has(after.entry)
-            ? [id]
-            : []
-        )
+        [...asks].flatMap(([id, entry]) => (entries.has(entry) ? [id] : []))
       ),
       matters: goneMatters,
       refs: reachedRefs,

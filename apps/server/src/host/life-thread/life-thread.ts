@@ -12,6 +12,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { handedEntriesOfAsks } from "../../agent-service-reads/handed-work-reads";
 import { readMainSessionActivity } from "../../agent-service-reads/main-session-activity";
 import { projectMainSessionForWire } from "../../agent-service-reads/main-session-status";
 import { entriesHeldByMainTurn } from "../../agent-service-reads/main-turn-hold";
@@ -1396,6 +1397,17 @@ export const deletionThreadReads: DeletionThreadReads = {
       true
     );
     return read.state === "ok" ? read.value : undefined;
+  },
+  handedEntries: (keys) => {
+    const read = readAgentServiceStore(
+      (db) => handedEntriesOfAsks(db, keys),
+      new Map<string, number>(),
+      true
+    );
+    if (read.state !== "ok") {
+      throw new Error("Cannot check the thread entries of forwarded asks.");
+    }
+    return read.value;
   },
   holding: threadEntriesHolding,
   reminderWords: (id) => {

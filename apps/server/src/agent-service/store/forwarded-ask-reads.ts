@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { askFilePathOf, askFilesOf } from "../../agent-service-reads/ask-files";
+import { handedEntriesOfAsks } from "../../agent-service-reads/handed-work-reads";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
@@ -9,7 +10,10 @@ import { notDone, Refused } from "../../core/refused";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { hasDeletedSince } from "../../memory/corrections/corrections";
-import { readLedgerAskById } from "../../memory/ledger/ledger-store";
+import {
+  entriesOfAsks,
+  readLedgerAskById,
+} from "../../memory/ledger/ledger-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { MainSessionScreen } from "../../wire/main-session-wire";
@@ -33,18 +37,6 @@ export const askIdsReceivedBy = (db: Database, assignmentId: string) =>
     )
     .all(assignmentId, ASK_TOLD)
     .map((r) => r.event_id);
-
-/** Thread entry id recorded in `handed_work` when `assignmentId` received handed work at `handedAt`. */
-export const handedEntryOfAsk = (
-  db: Database,
-  assignmentId: string,
-  handedAt: string
-) =>
-  db
-    .query<{ entryId: number }, [string, string]>(
-      "select entry_id as entryId from handed_work where assignment_id = ? and handed_at = ?"
-    )
-    .get(assignmentId, handedAt)?.entryId;
 
 /** When he last gave assignment `id` words of his own (`handed_work`): after a Discard, they ask for a draft again. */
 export const lastToldAtOf = (db: Database, id: string) =>
@@ -113,15 +105,6 @@ export const isSuperseded = (
     Date.parse(a.instruction?.at ?? a.at) < Date.parse(ownerWorkSince() ?? ""));
 
 /**
- * His thread entry told ask `a` came from: `after.entry`, else, for an ask told before it was kept (28 Nov 2026), the
- * work `forwardOwnerAskToAgent` handed at the ask's own instant. ponytail: drop the second once no such ask stays open (from 2027).
- */
-const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
-  typeof a.after.entry === "number"
-    ? a.after.entry
-    : handedEntryOfAsk(db, String(a.after.to), a.at);
-
-/**
  * His words through Ask Life that the main session told an agent (`forward_owner_ask_to_agent`), as that agent reads them through its
  * agent tool server (`read_forwarded_owner_ask`): only one received on assignment `s` (its `ask.told` event there). Verbatim, as data,
  * with his thread entry they came from (`entry`, for `read_assignment_origin_conversation`) and his screen then (`screen`), when kept,
@@ -152,7 +135,9 @@ export function readForwardedOwnerAsk(
   ) {
     throw notDone(`no told ask ${ask} was received here.`);
   }
-  const entry = entryOfAsk(db, a);
+  const entry = entriesOfAsks([a], (keys) => handedEntriesOfAsks(db, keys)).get(
+    a.id
+  );
   const asked = entry === undefined ? undefined : shownEntryOf(db, entry);
   if (entry !== undefined && !asked) {
     throw notDone(`no told ask ${ask} was received here.`);
