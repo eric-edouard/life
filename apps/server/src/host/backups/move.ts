@@ -1,4 +1,11 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
@@ -6,7 +13,7 @@ import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 import { z } from "zod";
 
 import { clock, HOUR, MIN, SECOND } from "../../core/clock";
-import { onceReleased, readJson } from "../../core/files";
+import { onceReleased, readJson, whileBusy } from "../../core/files";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { held } from "../../core/lock";
 import { log } from "../../core/log";
@@ -48,8 +55,10 @@ import {
   collectMoveHandoff,
   snapshotMoveHandoff,
 } from "./move-handoff";
-import type { ActiveHostLease, LeasePlatform, ParkedState } from "./move-lease";
+import type { LeasePlatform, ParkedState } from "./move-lease";
 import {
+  ActiveHostLease,
+  leasePathOf,
   clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
@@ -94,6 +103,28 @@ export class MoveError extends Error {
     this.code = code;
     this.lease = lease;
   }
+}
+
+/** Discovery tolerates a broken lease. A claim must distinguish it from a missing one. */
+export function readLeaseForClaim(
+  repository: string
+): ActiveHostLease | undefined {
+  const path = leasePathOf(repository);
+  let lease: ActiveHostLease | undefined;
+  try {
+    whileBusy(() => {
+      const file = lstatSync(path, { throwIfNoEntry: false });
+      if (!file) return;
+      if (!file.isFile()) throw new Error("Invalid lease file");
+      lease = ActiveHostLease.parse(JSON.parse(readFileSync(path, "utf8")));
+    });
+  } catch {
+    throw new MoveError(
+      "restore_failed",
+      "Life couldn’t verify which computer is active. Check that the backup folder has finished syncing and try again."
+    );
+  }
+  return lease;
 }
 
 export interface DiscoveredMoveSource {
@@ -830,7 +861,19 @@ export async function resumeMove(
       version: 1,
     };
   }
-  const lease = readActiveHostLease(parked.repository);
+  const lease = readLeaseForClaim(parked.repository);
+  // A restore can claim the lease, then roll back local data if clearing the marker fails.
+  if (
+    lease?.hostId === hostId &&
+    lease.state === "active" &&
+    (lease.lifeSnapshotId !== parked.lifeSnapshotId ||
+      lease.voiceSnapshotId !== parked.voiceSnapshotId)
+  ) {
+    throw new MoveError(
+      "parked_damaged",
+      "This copy doesn’t match the active backup. Restore from the backup to continue."
+    );
+  }
   if (isLeaseOwnedElsewhere(lease, hostId, rawParked?.parkedAt)) {
     throw new MoveError(
       "active_elsewhere",

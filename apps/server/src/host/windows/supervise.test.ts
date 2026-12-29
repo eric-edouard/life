@@ -14,6 +14,7 @@ import {
   lifeUrlOf,
   openLifeWindow,
   quitOf,
+  readStartupSetupState,
   startupPageOf,
   startupSetupOpenerOf,
 } from "./supervise";
@@ -1562,6 +1563,22 @@ test("a Life that can't start takes the update that repairs it, never during a t
   await supervisor.stop();
   await supervisor.reconcile();
   expect(tries).toBe(2);
+});
+
+test("windows-move-parked-routing: damaged marker routes a paired install to Move", () => {
+  const dir = mkdtempSync(join(tmpdir(), "parked-"));
+  try {
+    mkdirSync(join(dir, "move-parked.json"));
+    expect(
+      startupPageOf({
+        ...readStartupSetupState(dir),
+        started: true,
+        phonePaired: true,
+      })
+    ).toEqual({ open: true, step: "move" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("windows-move-parked-routing: lifeUrlOf and startupSetupOpenerOf.onReconcile route a parked PC to #move", async () => {

@@ -66,3 +66,11 @@ the key before the data swap on failure. Exercise fresh and parked hosts, failed
 fixtures. A failed unpark can leave the cloud lease on this computer. A crash or persistent write failure can prevent
 local recovery. This assumes quiescent writers and does not defend against a same-user path swap. No stored format
 change. Revert the code for rollback. Signed upgrades, reboot and OS-bound credential portability remain unverified.
+
+### Restart after a failed unpark
+
+The parked marker keeps writers stopped on restart even if its contents are damaged. Resume checks both snapshot
+IDs on a local active lease. Restore checks the observed lease again before publishing the key, even with takeover.
+Never undo a competing lease. Missing files still allow initial setup. These checks cover visible changes in one
+repository, not concurrent claims after the last read or offline copies. Revert the code without changing stored data.
+Track desktop setup separately because its active-host warning can also appear on a same-computer retry.
