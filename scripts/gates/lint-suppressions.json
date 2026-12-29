@@ -651,7 +651,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/agent-service/main-session/matter-conversation.test.ts": {

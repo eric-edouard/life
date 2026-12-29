@@ -21,12 +21,10 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
         /** The day it starts, in its own zone; null when the line above is of the same day. */
         val day: LocalDate?
 
-        /** `response` is the exchange its answer is drawn from: null when a later ask shows the answer of both. */
         @Immutable
         data class Turn(
             val entry: ThreadEntry,
             val origin: ThreadEntry?,
-            val response: ThreadEntry?,
             override val day: LocalDate?,
             val isAnsweredAbove: Boolean = false,
             val isUnderItsQuestions: Boolean = false,
@@ -36,14 +34,13 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
             /** A late reply, a notice of Life's own, or an answer sitting directly under its question block has no bubble of his. */
             val hasQuestion: Boolean get() = origin == null && entry.isAsked && !isAnsweredAbove
 
-            val hasPressStep get() = isPendingPress && response?.pressStep != null
+            val hasPressStep get() = isPendingPress && entry.pressStep != null
 
             /** Whether anything of Life's stands under his words. With nothing there, his next words follow them closely. */
-            fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || response != null && (
-                isWorking || hasPressStep || !response.answer.isNullOrBlank() || response.phase == ThreadEntry.Phase.Failed || response.phase == ThreadEntry.Phase.Stopped ||
-                    live?.runs?.isNotEmpty() == true || live?.isCutOff == true || response.handed.any { it.standing != null } ||
-                    response.memoryReceipt?.isEmpty == false
-                )
+            fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || isWorking || hasPressStep ||
+                !entry.answer.isNullOrBlank() || entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped ||
+                live?.runs?.isNotEmpty() == true || live?.isCutOff == true || live?.faceID != null || entry.handed.any { it.standing != null } ||
+                entry.memoryReceipt?.isEmpty == false
         }
 
         data class Card(val card: RequestThreadItem, override val day: LocalDate?) : Line {
@@ -59,7 +56,7 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
         var next = turnAt + 1
         while (next < lines.size) {
             val turn = (lines[next] as? Line.Turn)?.takeIf { it.isUnderItsQuestions } ?: break
-            if (turn.response?.id == workingId || turn.entry.id == workingId) return true
+            if (turn.entry.id == workingId) return true
             next += 1
         }
         return false
@@ -81,28 +78,15 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
 
         /** `entries` oldest first; `late` gives the replies that came later to an entry of Life's. */
         fun of(entries: List<ThreadEntry>, late: Map<Int, List<ThreadEntry>>, cards: List<RequestThreadItem>, zone: ZoneId): ThreadTimeline {
-            val turns = (entries.map { Line.Turn(it, null, it, null) } +
-                entries.flatMap { origin -> origin.entry?.let { late[it] }.orEmpty().map { Line.Turn(it, origin, it, null) } })
+            val turns = (entries.map { Line.Turn(it, null, null) } +
+                entries.flatMap { origin -> origin.entry?.let { late[it] }.orEmpty().map { Line.Turn(it, origin, null) } })
                 .sortedBy { it.entry.at }.toMutableList()
-            // Where the answer of each entry is drawn: an ask that shares it moves it below itself.
-            val answers = mutableMapOf<Int, Int>()
-            for (index in turns.indices) {
-                val turn = turns[index]
-                if (turn.origin != null) continue
-                turn.entry.entry?.let { answers[it] = index }
-                val shared = turn.entry.replyEntry ?: continue
-                val previous = answers[shared]?.takeIf { it < index } ?: continue
-                val response = turns[previous].response ?: continue
-                turns[previous] = turns[previous].copy(response = null)
-                turns[index] = turn.copy(response = response.copy(handed = response.handed + turn.entry.handed))
-                answers[shared] = index
-            }
             for (index in 1 until turns.size) {
                 if (turns[index].origin != null || turns[index - 1].origin != null) continue
                 val asked = turns[index].entry.answersQuestionsOf ?: continue
                 val above = turns[index - 1]
                 val isAnsweredAbove = above.entry.entry == asked ||
-                    (above.isAnsweredAbove && above.entry.answersQuestionsOf == asked && above.response?.phase != ThreadEntry.Phase.Answered)
+                    (above.isAnsweredAbove && above.entry.answersQuestionsOf == asked && (above.entry.phase != ThreadEntry.Phase.Answered || above.entry.replyEntry != null))
                 val isUnderItsQuestions = above.entry.entry == asked ||
                     (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
                 turns[index] = turns[index].copy(isAnsweredAbove = isAnsweredAbove, isUnderItsQuestions = isUnderItsQuestions)
@@ -140,7 +124,7 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
         }
 
         private fun Line.Turn.listedRefs(): Set<String> {
-            val answer = response?.takeIf { it.phase == ThreadEntry.Phase.Answered }?.answer ?: return emptySet()
+            val answer = entry.takeIf { it.phase == ThreadEntry.Phase.Answered }?.answer ?: return emptySet()
             return AnswerPart.of(answer).flatMap { ((it as? AnswerPart.Block)?.block as? LifeBlock.Items)?.refs.orEmpty() }.toSet()
         }
 

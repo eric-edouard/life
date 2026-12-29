@@ -199,7 +199,9 @@ export async function settleMainSessionAnswer(
   const words = await heard.text();
   // A reaction has no text of its own. A spoken notification needs a settled preview.
   const text =
-    state.words[0]?.isSpoken && heard.reaction && !words.trim()
+    (state.followUps.get(entry) ?? state.words[0])?.isSpoken === true &&
+    heard.reaction &&
+    !words.trim()
       ? `Life replied with ${heard.reaction}.`
       : words;
   if (!(text.trim() || heard.reaction)) {
@@ -208,7 +210,7 @@ export async function settleMainSessionAnswer(
   const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
   return {
     answer: {
-      acts: state.acts,
+      acts: entry === state.entry ? state.acts : [],
       entry,
       kind: "reply",
       ...(heard.reaction ? { reaction: heard.reaction } : {}),
