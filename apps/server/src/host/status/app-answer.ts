@@ -9,7 +9,11 @@ import { readStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { isBackupKeyUnsaved } from "../backups/backup";
-import { isMoveInProgress, isMoveParked } from "../backups/move-lease";
+import {
+  checkHostTakeover,
+  isMoveInProgress,
+  isMoveParked,
+} from "../backups/move-lease";
 import { readMoveReceipt } from "../backups/move-receipt";
 import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
@@ -139,7 +143,7 @@ export const hasExportableRecordings = (): boolean => {
 export function appAnswer() {
   const current = settings();
   const agentService = isOn("agentService");
-  const moveParked = isMoveParked();
+  const moveParked = checkHostTakeover().stopped || isMoveParked();
   const moveSuppressed = moveParked || isMoveInProgress();
   const phonePaired = hasPairedPhone();
   return {

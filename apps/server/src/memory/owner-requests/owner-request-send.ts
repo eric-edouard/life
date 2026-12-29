@@ -4,6 +4,7 @@ import type { z } from "zod";
 
 import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
+import { checkHostTakeover } from "../../core/host-lease";
 import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
 import { cardMoved, notSent, Refused } from "../../core/refused";
@@ -275,7 +276,9 @@ async function sendInTurn(
     const hold =
       !stored.draft || draftVersionOf(stored.draft) !== named
         ? DRAFT_CHANGED
-        : heldNow?.();
+        : checkHostTakeover().stopped
+          ? "Another computer took over Life."
+          : heldNow?.();
     if (!stored.draft || hold !== undefined) {
       return {
         ended: appendOutcome(d, {

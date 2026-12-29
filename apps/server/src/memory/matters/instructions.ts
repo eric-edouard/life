@@ -7,6 +7,7 @@ import { digest } from "../../core/hash";
 import { readAppendedMatching } from "../../core/jsonl";
 import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { notDone } from "../../core/refused";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import type { MatterNow } from "../../records/matter-event";
@@ -72,6 +73,26 @@ export const EFFECT_LABELS: Record<Effect, string> = {
   "send-on-ask": "Send when I ask",
   sensitive: "Handle with care",
 };
+/** The effects that decide whether the main session may send on his ask. */
+const SEND_CONTROLS: ReadonlySet<unknown> = new Set<Effect>([
+  "ask-before-send",
+  "send-on-ask",
+]);
+
+/** Refuses a worker's write that sets `effect` to, or touches in lines `ids`, a send control: whether Life sends on his ask is set through the main session or his own app. */
+export function refuseSendControl(ids: readonly string[], effect?: string) {
+  if (
+    SEND_CONTROLS.has(effect) ||
+    readInstructions().some(
+      (i) => ids.includes(i.id) && SEND_CONTROLS.has(i.effect?.kind)
+    )
+  ) {
+    throw notDone(
+      "only the main session or the owner's own app changes when Life sends on the owner's ask."
+    );
+  }
+}
+
 /** A line with no effect: his words alone, which a model follows. */
 export const NO_EFFECT_LABEL = "Life follows this";
 

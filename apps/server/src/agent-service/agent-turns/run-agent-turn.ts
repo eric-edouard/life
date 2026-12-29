@@ -13,6 +13,7 @@ import {
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
+import { checkHostTakeover } from "../../core/host-lease";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -457,6 +458,14 @@ export async function runAgentTurn(
   agentService: AgentService,
   options: RunAgentTurnOptions
 ): Promise<RunAgentTurnResult> {
+  if (checkHostTakeover().stopped) {
+    return {
+      isMoot: true,
+      kind: "refused",
+      reason: "cancelled",
+      why: "Another computer took over Life.",
+    };
+  }
   const { db } = agentService;
   const { context } = options;
   const controller = new AbortController();

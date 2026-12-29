@@ -660,7 +660,12 @@ test("your move: Mark step done closes the matter only after the last open step,
     expect(laterUntilOf("move:matter_000000000081/obs_newer")).toBe(laterUntil);
     expect(laterUntilOf("move:matter_000000000082/obs_newer")).toBe(undefined);
     await answerRequest(move, { options: ["start"] });
-    expect(started).toEqual(["The garden fence is painted"]);
+    expect(started).toEqual([""]);
+    await answerRequest(move, {
+      note: "Focus on the gate first",
+      options: ["start"],
+    });
+    expect(started).toEqual(["", "Focus on the gate first"]);
     await expect(
       answerRequest({ ...move, options: [{ id: "done" }] } as never, {
         options: ["start"],

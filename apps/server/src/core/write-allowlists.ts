@@ -65,7 +65,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
 /**
  * His connector's tools that write (each definition in `host/http/tools/` whose `access` is not `read`, on or off; a
  * test in `host/http/tools/connector-tools.test.ts` checks this mirror exactly): the send guard refuses them to an agent on any server but
- * its agent service door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
+ * its agent service door, where each write rests on a checked quote of his words, so an agent never writes as him unchecked. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
  */
 export const CONNECTOR_WRITES = [
   "act_in_chat",

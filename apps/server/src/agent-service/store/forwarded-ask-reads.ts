@@ -5,7 +5,7 @@ import { askFilePathOf, askFilesOf } from "../../agent-service-reads/ask-files";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
-import { notDone } from "../../core/refused";
+import { notDone, Refused } from "../../core/refused";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { hasDeletedSince } from "../../memory/corrections/corrections";
@@ -24,6 +24,15 @@ export const forwardedAskReceiptOf = (db: Database, ask: string) =>
       "select assignment_id, rowid from event where name = ? and event_id = ?"
     )
     .get(ASK_TOLD, ask);
+
+/** Told ask ids received by assignment `assignmentId`, newest first. */
+export const askIdsReceivedBy = (db: Database, assignmentId: string) =>
+  db
+    .query<{ event_id: string }, [string, string]>(
+      "select event_id from event where assignment_id = ? and name = ? order by rowid desc"
+    )
+    .all(assignmentId, ASK_TOLD)
+    .map((r) => r.event_id);
 
 /** Thread entry id recorded in `handed_work` when `assignmentId` received handed work at `handedAt`. */
 export const handedEntryOfAsk = (
@@ -62,6 +71,14 @@ export const isTappedEntry = (db: Database, entryId: number) =>
       )
       .get(entryId)?.askKey ?? null
   );
+
+/** Whether thread entry `entryId` came from a pendant button press (its standing order approves no deletion and is never quoted as his own words). */
+export const isPressEntry = (db: Database, entryId: number) =>
+  db
+    .query<{ ok: number }, [string]>(
+      "select 1 as ok from cursor where name = ?"
+    )
+    .get(`thread_press:${entryId}`) !== null;
 
 /** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
 export const screenOf = (stored: string | null | undefined) => {
@@ -103,7 +120,7 @@ const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
  * the files he attached there (`files`, by path) and what Life added when it handed them on (`context`, its words, not his).
  */
 export function readForwardedOwnerAsk(
-  { db }: AgentService,
+  { db }: Pick<AgentService, "db">,
   s: Pick<AssignmentRow, "id">,
   ask: string
 ) {
@@ -157,4 +174,20 @@ export function readForwardedOwnerAsk(
     matter: typeof a.after.matter === "string" ? a.after.matter : undefined,
     words: a.instruction.quote,
   };
+}
+
+/** Told ask `ask` as assignment `s` may read it, or undefined when it may not (deleted, superseded, an earlier subject's). */
+export function forwardedOwnerAskOrNone(
+  db: Database,
+  s: Pick<AssignmentRow, "id">,
+  ask: string
+) {
+  try {
+    return readForwardedOwnerAsk({ db }, s, ask);
+  } catch (error) {
+    if (error instanceof Refused) {
+      return undefined;
+    }
+    throw error;
+  }
 }

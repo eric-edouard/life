@@ -2,6 +2,7 @@ import { readOpenMeaningWaitsNow } from "../../agent-service-reads/meaning-wait-
 import { clock, isMeasuredCopy, MIN, SECOND } from "../../core/clock";
 import { fileAt, foldersOf, onFileChange } from "../../core/file-trigger";
 import { writeJson } from "../../core/files";
+import { checkHostTakeover } from "../../core/host-lease";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -641,8 +642,11 @@ async function listen(
       return { cursor: page.cursor };
     },
   });
-  // A commit changed apps/server/src/ or prompts/, or his sources changed: exit, the app starts it again (old code lost a request on 15 Oct by reading a renamed prompt).
+  // A commit changed apps/server/src/ or prompts/, or his sources changed, or another computer took over: exit so the supervisor stops this host.
   while (readRunning(LIFE_CODE_DIR) === running) {
+    if (checkHostTakeover().stopped) {
+      break;
+    }
     let result: { cursor: string } | { error: string };
     let failure: ReturnType<typeof errorOf> | undefined;
     const outcome = await pollJob.run();

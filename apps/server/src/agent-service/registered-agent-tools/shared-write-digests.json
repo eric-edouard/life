@@ -1,7 +1,8 @@
 {
   "apply_owner_instruction": {
-    "agentTool": "fe1d7eb99dc04e4a",
-    "connector": "8ba036a387b05df2"
+    "agentTool": "ed810eb3ebf227a3",
+    "connector": "8ba036a387b05df2",
+    "worker": "bfb0ec916f2f1a0f"
   },
   "ask_owner_to_unlock_host": {
     "agentTool": "dfc4c779e5785c48",
@@ -9,21 +10,24 @@
     "worker": "dfc4c779e5785c48"
   },
   "change_design": {
-    "agentTool": "40323c86555efd5b",
-    "connector": "4143b4771a25e043"
+    "agentTool": "eee1b15d65b414a2",
+    "connector": "4143b4771a25e043",
+    "worker": "4f95778c2233a4f2"
   },
   "change_directory_entry": {
-    "agentTool": "f1fb18d371ee1417",
-    "connector": "10a0d336a5985bd4"
+    "agentTool": "3b5a73812c215087",
+    "connector": "10a0d336a5985bd4",
+    "worker": "2bbbb6d2dfbce349"
   },
   "change_local_chat_state": {
-    "agentTool": "f6d177468bebce3e",
-    "connector": "9d3e30fcf5d27411",
-    "worker": "a879eb2cb0064a82"
+    "agentTool": "925edb45cdf66c30",
+    "connector": "da56666865fb30b9",
+    "worker": "7ca7f061936bca31"
   },
   "change_registered_agent": {
-    "agentTool": "2acfc3f3ec94822d",
-    "connector": "12c8c8e4311bfa5e"
+    "agentTool": "93a2f49a8af28efe",
+    "connector": "12c8c8e4311bfa5e",
+    "worker": "004e25858043378b"
   },
   "change_setting": {
     "agentTool": "eb5a23b6c83b3343",
@@ -31,24 +35,29 @@
     "worker": "2551f482262fe2af"
   },
   "change_todo_item": {
-    "agentTool": "8d95c3db8b22a856",
-    "connector": "b244df689160f40a"
+    "agentTool": "657672726d7837af",
+    "connector": "b244df689160f40a",
+    "worker": "dcbf56e56b17d41e"
   },
   "correct_memory": {
-    "agentTool": "2999da10249b892a",
-    "connector": "4343b3aedebbb1d2"
+    "agentTool": "1d6078ef5cd8c878",
+    "connector": "4343b3aedebbb1d2",
+    "worker": "e3b40b1e8e8bdd7d"
   },
   "delete_from_memory": {
-    "agentTool": "8b5d8a5cea122a16",
-    "connector": "cddaccde380c0d48"
+    "agentTool": "39b282df522d4446",
+    "connector": "cddaccde380c0d48",
+    "worker": "1675113415d7858d"
   },
   "open_mac_setup_step": {
-    "agentTool": "987780b52283b1b3",
-    "connector": "d1891c64fdd1d989"
+    "agentTool": "5aa05a61462aa4c7",
+    "connector": "d1891c64fdd1d989",
+    "worker": "df0af6789e449c45"
   },
   "remove_or_restore_life_appointment": {
-    "agentTool": "531ed5759a60de21",
-    "connector": "a2e7521598ca77c6"
+    "agentTool": "4617b693e1ee986b",
+    "connector": "a2e7521598ca77c6",
+    "worker": "fe42c7cc2532cde2"
   },
   "request_owner_face_id": {
     "agentTool": "72b22f01fe0f4013",
@@ -60,8 +69,9 @@
     "connector": "1e2eb4e70157e2ab"
   },
   "save_owner_words_to_memory": {
-    "agentTool": "755ff10f3e5e80c2",
-    "connector": "4ebba6404f1d5132"
+    "agentTool": "b9fdf1713334c27f",
+    "connector": "4ebba6404f1d5132",
+    "worker": "a0c0c8c417ac31ce"
   },
   "submit_request_for_owner": {
     "agentTool": "bd1dfa4e39bc342a",

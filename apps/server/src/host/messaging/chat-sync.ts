@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { clock, MIN, realTime } from "../../core/clock";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { fileAt, foldersOf, onFileChange } from "../../core/file-trigger";
+import { checkHostTakeover } from "../../core/host-lease";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -531,6 +532,9 @@ export function joinInvitedPortals(
   >,
   tried: Set<string>
 ): void {
+  if (checkHostTakeover().stopped) {
+    return;
+  }
   const gate = readPortalJoins(deps.portalJoins);
   if (gate.failedWhy !== null) {
     return;
