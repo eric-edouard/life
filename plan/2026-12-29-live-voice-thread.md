@@ -1,4 +1,4 @@
-# The voice is part of the Life chat [PLANNED]
+# The voice is part of the Life chat [IMPLEMENTING]
 
 Created: 2026-12-29
 Updated: 2026-12-29
@@ -39,25 +39,26 @@ Life gets it on the spoken line, as data, only when it differs:
 
 `MainSessionAsk` gains `reading` (8,000 characters at most), only beside `input: "live"`. His words stay last but for this line, which is about them. The names the voice listens for start with "Life" and "Ask Life".
 
-**2. What the voice is told at the start.** Its prompt, the time, up to 6 recent exchanges, each whole, newest kept first within 20,000 characters, and up to 100 names. No situation: `extractSituationSections` and its read go.
+**2. What the voice is told at the start.** Its prompt, the time, up to 6 recent exchanges, each whole, newest kept first within 20,000 characters, and up to 100 names. An exchange about something he hid stays out, his own asks included: the Life chat shows him those, a provider must not get them. An earlier voice exchange shows with what he said. No situation: `extractSituationSections` and its read go.
 The prompt (`live-voice.v2`) says facts come from Life alone, and what a `[Chat]` line is.
 
-**3. News from the chat.** Life → plugin, a notification: `liveVoice.context {conversation, text}`. Every 3 seconds the gateway asks the store for its newest entry change (one indexed read); only when it moved does it read the thread
-(`readLifeConversation`, so deletions, hidden sources and held entries apply). It passes on what was answered or posted since the start, once each, in `speechWordsOf`'s plain words, the words and the answer both, 4,000 characters an entry at most.
-Left out: what this conversation asked or said itself. The voice says nothing by itself for it: it can answer about it, and mention it at a natural moment. In the Gemini plugin: `clientContent`, `turnComplete: false`, the text behind `[Chat]`.
+**3. News from the chat.** Life → plugin, a notification: `liveVoice.context {conversation, text}`. Every 3 seconds the gateway reads the newest 20 entries' `id`, `ask_key`, `answered_at` and `deleted_at` by primary key, no new index; only when they changed does it read the thread
+(`readLifeConversation`, so deletions and held entries apply, and anything he hid is left out as above). It passes on what was answered or posted since the start, once each, in `speechWordsOf`'s plain words, the words and the answer both, 4,000 characters an entry at most.
+Left out: what this conversation asked or said itself, told by its key in the store (`live:<conversation>:`), never by the ids its calls return: a row can be read before its call returns. The voice says nothing by itself for it: it can answer about it, and mention it at a natural moment. In the Gemini plugin: `clientContent`, `turnComplete: false`, the text behind `[Chat]`.
 
 **4. His screen.** A new route, `POST /live-voice/screen {conversation, screen}`, 204, 409 once ended, for his paired phone or Mac app over the Mac link like its neighbours. `screen` is `MainSessionScreen`. The phone sends it once the
 conversation is ready, then whenever it differs, looked at every second while the conversation runs. The latest one goes with each live ask. A computer without the route answers 404: the phone stops sending for that conversation. The provider never gets it.
 
 **5. What the voice said by itself.** Plugin → Life, a notification at the end of a turn: `liveVoice.exchanged {conversation, heard, said}`, each 8,000 characters at most. The plugin sends it when he said something, the voice
-spoke, and the turn held no question to Life, no telling of Life's answer and no goodbye. Cut off, `said` is what was spoken until then.
+spoke, and the turn held no question to Life, no telling of Life's answer and no goodbye. Cut off, `said` is what was spoken until then, sent before the plugin forgets it, once.
 
 - The gateway hands it to the agent service on a path of its own behind the local key (`/live-voice-exchange`), never through `ask_life`. At most 200 a conversation; more are dropped and logged.
 - Stored as one entry: `kind: "voice_exchange"`, `words` null, `answer` what the voice said, `heard` in `cursor` (`voice_exchange:<id>`), key `live:<conversation>:said:<n>`. With no `words`, none of the readers that give his words authority (an act, a send, a deletion, a memory) can take it for one.
-- It starts no turn and no push, and nothing of it waits for a running turn.
-- Life hears of it with his next ask, in "since his last ask": `{voiceAnswered: {entry, heard, said}}`, and a fresh session with its carried exchanges.
+- It starts no turn and no push, and nothing of it waits for a running turn (`entriesHeldByMainTurn`).
+- `said` comes from a provider: Life's own blocks are cut from it before it is stored, and the readers of questions and visuals skip the kind.
+- Life hears of it with his next ask, in "since his last ask": `{voiceAnswered: {entry, heard, said}}`, and a fresh session with its carried exchanges, both under the caps a normal exchange has. Never as Life speaking first.
 - On the wire: `voiceExchange: {heard}`. An app that doesn't know it shows what the voice said as Life's words.
-- Deleting works as for any entry, clears `heard` too, and a deletion by words finds it by `heard`.
+- Deleting works as for any entry, clears `heard` too, and a deletion finds and previews it by `heard` (`undeletedThreadEntriesOf`, `isEntryHolding`, `entryWords`).
 
 **On screen.** His words in his bubble, the voice's answer as Life's text, and under it one quiet muted line with the voice icon: "Answered by the voice". Same type and place as the answer's other quiet lines. No button.
 
