@@ -640,8 +640,10 @@ test("web-address-change: replay a lost reservation, repair a healthy single-nam
     expect(readWebAddressState().pendingName).toBe("garden");
     return Promise.resolve({ name: "garden", address });
   });
-  using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() =>
-    Promise.resolve(new Response("[]"))
+  using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(() => Promise.resolve(new Response("[]")), {
+      preconnect: globalThis.fetch.preconnect,
+    })
   );
   using settingsSpy = spyOn(
     await import("../../core/settings"),
@@ -766,8 +768,10 @@ test("a cert with a missing TLS key is treated as uncovered so address replaceme
     address,
     name: "garden",
   });
-  using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() =>
-    Promise.resolve(new Response("[]"))
+  using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(() => Promise.resolve(new Response("[]")), {
+      preconnect: globalThis.fetch.preconnect,
+    })
   );
   using _settingsSpy = spyOn(
     await import("../../core/settings"),
@@ -1126,13 +1130,18 @@ describe("claimPendingTransfer", () => {
     );
     writePrivate(certPath, cert.stdout.toString());
     let calls = 0;
-    using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(() => {
-      calls += 1;
-      if (calls === 1) {
-        return Promise.reject(new Error("certspotter down"));
-      }
-      return Promise.resolve(new Response("[]"));
-    });
+    using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(
+        () => {
+          calls += 1;
+          if (calls === 1) {
+            return Promise.reject(new Error("certspotter down"));
+          }
+          return Promise.resolve(new Response("[]"));
+        },
+        { preconnect: globalThis.fetch.preconnect }
+      )
+    );
     const base = Date.now() + 2 * 86_400_000;
     setSystemTime(new Date(base));
     try {

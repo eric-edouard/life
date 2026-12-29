@@ -317,7 +317,7 @@ test("an agent he stopped is never told of", async () => {
 test("refused agent starts back off immediately from the first refusal (15 s -> 1 m -> 5 m -> 15 m)", async () => {
   const t = setup();
   const s = t.agentService;
-  const id = await t.waiting(MIN);
+  await t.waiting(MIN);
   const tries = refusing(t.fake.runtime, () => ({}));
   advance(MIN);
   // First refusal runs once; rapid ticks 2 s later are held during the 15 s backoff window.

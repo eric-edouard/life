@@ -223,6 +223,10 @@ export function checkHostTakeover(
     },
     machineDir
   );
-  log("host.taken_over", { platform: lease.platform });
+  log("run.error", {
+    error: "Another computer took over Life.",
+    platform: lease.platform,
+    step: "host.taken_over",
+  });
   return { lease, reason: "taken_over", stopped: true };
 }
