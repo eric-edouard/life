@@ -364,7 +364,7 @@ export function insertVoiceExchangeEntry(
   db: Database,
   e: { at: string; heard: string; key: string; said: string }
 ) {
-  const said = e.said.replaceAll(/`{3,}|~{3,}/g, "").trim();
+  const said = e.said.replaceAll(/[`~]{3,}/g, "").trim();
   if (said === "") return;
   writing(db, () => {
     const added = runWrite(

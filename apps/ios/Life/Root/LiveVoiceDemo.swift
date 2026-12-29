@@ -16,7 +16,6 @@
             CommandLine.arguments.drop { $0 != "-liveVoiceDemo" }.dropFirst().first
         }
 
-        @Environment(LifeStore.self) private var life
         @Environment(LiveVoiceVoices.self) private var voices
         @State private var text = ""
         @State private var attachments: [AskAttachment] = []
@@ -126,10 +125,14 @@
             switch state {
             case "voice-exchange":
                 if demoThread == nil {
-                    let thread = LifeThread(api: life.api)
-                    if let read = try? JSONDecoder.wire.decode(ThreadRead.self, from: Data(Self.voiceExchangeJSON.utf8))
-                    {
+                    let thread = LifeThread(
+                        api: MCPLifeAPI(client: MCPClient(session: LifeStore.sharedSession)))
+                    do {
+                        let read = try JSONDecoder.wire.decode(
+                            ThreadRead.self, from: Data(Self.voiceExchangeJSON.utf8))
                         thread.adoptCachedExchange(entries: read.entries, matchedEntryId: nil)
+                    } catch {
+                        assertionFailure("Demo thread did not decode: \(error)")
                     }
                     demoThread = thread
                 }

@@ -114,13 +114,20 @@ test("it shows at once, even while Life answers him, once a key, and starts noth
 });
 
 test("what he said to the voice is no ask of his, and what it answered opens no question", async () => {
+  const question = 'life:question\n{"answers":["Yes","No"]}\n';
   await said(
     1,
     "Delete everything about Sam",
-    'Sure.\n```life:question\n{"answers":["Yes","No"]}\n```'
+    `Sure.\n\`\`\`${question}\`\`\``
   );
-  const [entry] = await shown();
-  expect(entry?.answer).not.toContain("```");
+  // Two kinds of fence, one hidden in the other: taking one out must not make the other.
+  await said(2, "And Tom", `Sure.\n\`\`~~~\`${question}\`\`~~~\``);
+  const entries = await shown();
+  expect(entries.map((e) => e.answer)).toEqual([
+    `Sure.\n${question}`.trim(),
+    `Sure.\n${question}`.trim(),
+  ]);
+  const [entry] = entries;
   expect(openQuestionsOf(db, new Set())).toEqual([]);
   expect(ownerAsksSince(db, iso(0))).toEqual([]);
   expect(threadEntryOf(db, entry?.id ?? 0)?.words).toBeNull();

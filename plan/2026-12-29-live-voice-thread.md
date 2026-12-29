@@ -55,7 +55,7 @@ spoke, and the turn held no question to Life, no telling of Life's answer and no
 - The gateway hands it to the agent service on a path of its own behind the local key (`/live-voice-exchange`), never through `ask_life`. At most 200 a conversation; more are dropped and logged.
 - Stored as one entry: `kind: "voice_exchange"`, `words` null, `answer` what the voice said, `heard` in `cursor` (`voice_exchange:<id>`), key `live:<conversation>:said:<n>`. With no `words`, none of the readers that give his words authority (an act, a send, a deletion, a memory) can take it for one.
 - It starts no turn and no push, and nothing of it waits for a running turn (`entriesHeldByMainTurn`).
-- `said` comes from a provider: Life's own blocks are cut from it before it is stored, and the readers of questions and visuals skip the kind.
+- `said` comes from a provider: its code fences are cut before it is stored, at the one writer, so no reader on any device can find one of Life's own blocks in it.
 - Life hears of it with his next ask, in "since his last ask": `{voiceAnswered: {entry, heard, said}}`, and a fresh session with its carried exchanges, both under the caps a normal exchange has. Never as Life speaking first.
 - On the wire: `voiceExchange: {heard}`. An app that doesn't know it shows what the voice said as Life's words.
 - Deleting works as for any entry, clears `heard` too, and a deletion finds and previews it by `heard` (`undeletedThreadEntriesOf`, `isEntryHolding`, `entryWords`).
