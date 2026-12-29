@@ -35,8 +35,9 @@ import XCTest
         let noAnswer = element(AID.askAnswer(cardRef, "no-answer"))
         let stripTopY = workPillFrame.minY - 64
         let stripBottomY = workPillFrame.maxY + 12
+        let targetMidY = workPillFrame.minY - 12
         var placedInStrip = false
-        for step in 0..<18 {
+        for step in 0..<20 {
             if noAnswer.exists {
                 let midY = noAnswer.frame.midY
                 if midY >= stripTopY && midY <= stripBottomY {
@@ -44,19 +45,17 @@ import XCTest
                     break
                 }
                 if midY < stripTopY {
-                    // Overshot slightly upward: nudge down into the strip.
-                    let delta = min(0.22, Double((stripTopY + 24 - midY) / screenHeight))
+                    let delta = max(0.05, min(0.18, Double((targetMidY - midY) * 0.65 / screenHeight)))
                     dragVertical(from: 0.40, to: 0.40 + delta)
                 } else {
-                    // Below the strip: nudge up.
-                    let delta = min(0.30, Double((midY - (stripTopY + 24)) / screenHeight))
-                    dragVertical(from: 0.55, to: 0.55 - delta)
+                    let delta = max(0.05, min(0.20, Double((midY - targetMidY) * 0.65 / screenHeight)))
+                    dragVertical(from: 0.58, to: 0.58 - delta)
                 }
             } else {
-                dragVertical(from: 0.28, to: 0.78)
+                dragVertical(from: 0.30, to: 0.72)
             }
-            Thread.sleep(forTimeInterval: 0.45)
-            if step == 17 && noAnswer.exists {
+            Thread.sleep(forTimeInterval: 0.4)
+            if step == 19 && noAnswer.exists {
                 let midY = noAnswer.frame.midY
                 placedInStrip = midY >= stripTopY - 20 && midY <= stripBottomY + 20
             }

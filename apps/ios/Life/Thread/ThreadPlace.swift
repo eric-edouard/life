@@ -65,15 +65,17 @@ import UIKit
     func setOpenInlineCards(_ ids: Set<UUID>) { openInlineCards = ids }
 
     /// True while any open inline card's answer band sits in the floating pills' bottom strip.
-    var hasOpenCardAnswersInBottomStrip: Bool {
-        openInlineCards.contains { id in
+    func hasOpenCardAnswersInBottomStrip(top: CGFloat? = nil, viewportHeight: CGFloat? = nil) -> Bool {
+        let viewportTop = Double(top ?? self.top)
+        let height = Double(viewportHeight ?? self.viewportHeight)
+        return openInlineCards.contains { id in
             guard let frame = rows[id], frame.height > 0 else { return false }
             let bandMinY = max(frame.minY, frame.maxY - CGFloat(ThreadPillOverlap.answerBandHeight))
             return ThreadPillOverlap.overlaps(
                 bandMinY: Double(bandMinY),
                 bandMaxY: Double(frame.maxY),
-                viewportTop: Double(top),
-                viewportHeight: Double(viewportHeight)
+                viewportTop: viewportTop,
+                viewportHeight: height
             )
         }
     }

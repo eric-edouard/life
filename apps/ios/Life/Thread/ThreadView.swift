@@ -504,6 +504,7 @@ struct ThreadView: View, Equatable {
         let isScrolledFarUp: Bool
         let isUnreadAbove: Bool?
         let isUnreadOnScreen: Bool
+        let hidesFloatingPills: Bool
     }
 
     /// Draws earlier turns before he meets the oldest one drawn: at rest, and in a fling that nears it first; never under
@@ -607,7 +608,7 @@ struct ThreadView: View, Equatable {
                             place.placed(item.turnID, at: frame)
                             if item.turnID == unread?.first { followUnread(unread, firstDrawn: first) }
                             if case .request = item {
-                                let hidePills = place.hasOpenCardAnswersInBottomStrip
+                                let hidePills = place.hasOpenCardAnswersInBottomStrip()
                                 if thread.hidesFloatingPills != hidePills { thread.hidesFloatingPills = hidePills }
                                 return
                             }
@@ -751,11 +752,14 @@ struct ThreadView: View, Equatable {
             // As the composer grows, `containerSize` shrinks a pass before `contentInsets` make room. Until they do, the
             // pinned turn keeps its height, or the scroll view is too short for a moment and lets it drop.
             let insetHeight = fullHeight - geometry.contentInsets.top - geometry.contentInsets.bottom
+            let resolvedViewportHeight = max(visibleHeight, insetHeight)
             return ScrollMetrics(
                 isAtBottom: atBottom, screensAbove: above, visibleHeight: visibleHeight,
-                viewportHeight: max(visibleHeight, insetHeight),
+                viewportHeight: resolvedViewportHeight,
                 isScrolledFarUp: scrolledFarUp, isUnreadAbove: isUnreadAbove,
-                isUnreadOnScreen: unread.map { place.isOnScreen($0.first) } ?? false
+                isUnreadOnScreen: unread.map { place.isOnScreen($0.first) } ?? false,
+                hidesFloatingPills: place.hasOpenCardAnswersInBottomStrip(
+                    top: top, viewportHeight: resolvedViewportHeight)
             )
         } action: { before, metrics in
             place.screensAbove = metrics.screensAbove
@@ -784,8 +788,9 @@ struct ThreadView: View, Equatable {
                 holdsAnswerRoom: thread.isWorking && answerRoom.hasRoom
             )
             if next != scrollState { scrollState = next }
-            let hidePills = place.hasOpenCardAnswersInBottomStrip
-            if thread.hidesFloatingPills != hidePills { thread.hidesFloatingPills = hidePills }
+            if thread.hidesFloatingPills != metrics.hidesFloatingPills {
+                thread.hidesFloatingPills = metrics.hidesFloatingPills
+            }
             followUnread(unread, firstDrawn: first)
             showEarlierIfNeeded(lines, before: first)
         }
@@ -830,7 +835,7 @@ struct ThreadView: View, Equatable {
             initial: true
         ) { _, ids in
             place.setOpenInlineCards(ids)
-            let hidePills = place.hasOpenCardAnswersInBottomStrip
+            let hidePills = place.hasOpenCardAnswersInBottomStrip()
             if thread.hidesFloatingPills != hidePills { thread.hidesFloatingPills = hidePills }
         }
         // Turns that came in above are drawn; asking his computer for more is left to his scrolling, or a failed read would
