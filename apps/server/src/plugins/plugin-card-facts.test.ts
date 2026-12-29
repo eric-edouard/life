@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { PluginCard } from "../wire/plugin-card";
 import { PluginCapability, PluginMemoryScope } from "./contract";
-import { pluginCardOf, pluginFactsOf } from "./plugin-card";
+import { pluginCardOf, pluginFactsOf } from "./plugin-card-facts";
 
 const ACCENT = ["#", "8A", "B4", "F8"].join("");
 
