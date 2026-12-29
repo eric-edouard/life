@@ -80,6 +80,14 @@ export const isPressEntry = (db: Database, entryId: number) =>
     )
     .get(`thread_press:${entryId}`) !== null;
 
+/** Whether thread entry `entryId` was sent through `ask_life` by a connected assistant (non-owner OAuth app). */
+export const isAssistantEntry = (db: Database, entryId: number) =>
+  db
+    .query<{ ok: number }, [string]>(
+      "select 1 as ok from cursor where name = ?"
+    )
+    .get(`thread_assistant:${entryId}`) !== null;
+
 /** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
 export const screenOf = (stored: string | null | undefined) => {
   if (stored === null || stored === undefined || stored === "") {

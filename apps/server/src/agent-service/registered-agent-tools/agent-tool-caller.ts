@@ -35,6 +35,7 @@ import {
   hisWordsEntryOf,
   hisWordsIn,
   hisWordsOfThisTurn,
+  isAssistantConsentIn,
   isSpokenWords,
   keepAct,
   sendHoldOf,
@@ -46,6 +47,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import {
   askIdsReceivedBy,
   forwardedOwnerAskOrNone,
+  isAssistantEntry,
   isPressEntry,
   isTappedEntry,
 } from "../store/forwarded-ask-reads";
@@ -326,6 +328,14 @@ export function agentToolCallerOf(
         ? (hisWordsEntryOf(agentService, turn?.id, words) ?? undefined)
         : toldWordsOf(agentService, s, words).entry,
     hisWords,
+    isAssistantWords:
+      word === "his"
+        ? (words) => isAssistantConsentIn(agentService, turn?.id, words)
+        : (words) =>
+            isAssistantEntry(
+              agentService.db,
+              toldWordsOf(agentService, s, words, "consent").entry
+            ),
     isMainSession: (agent) =>
       agent !== undefined && agentInRole(agentService.db, "main")?.id === agent,
     isSpoken,

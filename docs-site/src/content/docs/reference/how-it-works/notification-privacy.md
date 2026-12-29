@@ -8,6 +8,8 @@ code:
   - apps/ios/LifeWire/Sources/LifeWire/Models/NotificationWording.swift
   - apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift
   - apps/ios/NotificationService/NotificationService.swift
+  - apps/ios/NotificationContent/NotificationChatMessageView.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/SystemChatNotices.kt
   - apps/ios/Widgets/LifeActivityWidget.swift
   - apps/push-relay/WIRE.md
   - apps/push-relay/apns-request.ts
@@ -17,7 +19,10 @@ code:
   - apps/server/src/agent-service/main-session/thread-pushes.ts
   - apps/server/src/agent-service/store/thread-push-queue.ts
   - apps/server/src/core/push-id.ts
+  - apps/server/src/host/http/live-activity-routes.ts
   - apps/server/src/host/http/tools/owner-request-tools.ts
+  - apps/server/src/host/messaging/message-notify.ts
+  - apps/server/src/host/messaging/chat-notification-read.ts
   - apps/server/src/host/open-requests/open-requests.ts
   - apps/server/src/host/owner-requests/owner-request-push.ts
   - apps/server/src/phone-push/voice-server-push.ts
@@ -29,7 +34,7 @@ code:
 
 Sends only opaque IDs in standard pushes so the phone fetches text over an encrypted link; iPhone Live Activities send plain text.
 
-Standard push notifications for iPhone and Android pass through Apple or Google and Life's push relay, so they carry no message text: only a device token, notification type, priority level and an opaque 16-character ID. The phone fetches the actual text directly from the owner's computer over an end-to-end encrypted link. If the computer is unreachable, the phone shows a generic fallback string.
+Standard push notifications for iPhone and Android pass through Apple or Google and Life's push relay, so they carry no message text: only a device token, notification type, priority level and an opaque 16-character ID (including incoming message notifications, which hash the chat reference). The phone fetches the actual text directly from the owner's computer over an end-to-end encrypted link. If the computer is unreachable, the phone shows a generic fallback string.
 
 One exception applies on iPhone: Live Activities for requests the owner started via “Hey Life” or typed in the app send readable status text through the push relay and Apple, including active agent task titles, steps and providers. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the computer, and Life stops sending their text. If the phone is offline, this happens when it reconnects.
 
