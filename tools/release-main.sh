@@ -1,16 +1,18 @@
 #!/bin/zsh
-# release-main.sh [tick [phone|tests]|status|now mac|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]:
+# release-main.sh [tick [phone|tests]|status|now mac/phone|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]:
 # the owner's own Mac, iPhone and relays follow main, with no one at the keys. Its checkout ($REPO) stays on the main
 # branch. Production (tools/promote.sh) is only for public releases.
 # Two lanes, each its own LaunchAgent (every 2 min) and lock, so an iPhone build never holds the Mac: `tick` is the
 # computer lane (Mac app, push relay, web relay), `tick phone` the phone's. The phone goes at once, at most every
-# 15 min; the computer lane once origin/main has rested 10 min, or work has waited 15 min under a steady stream of
+# 60 min after a delivered build (the owner, 29 Dec 2026: each one takes a Mac from other work) and 15 after a try that
+# delivered none; the computer lane once origin/main has rested 10 min, or work has waited 15 min under a steady stream of
 # landings. It releases what main's new commits touch, one target at a time: the Mac app (build-and-swap.sh, a BUILD_BAD
 # retried once), the phone (OTA), the relays (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps
 # the last sha it released and the last that failed: a failed sha is never retried; routine failures launch a repair
 # builder quietly and only recovery/stopped/repeated-rollback failures mail him (the owner, 25 Dec 2026). Skipped on battery
 # under 20 %, low memory or high swap, or beside another build of the lane.
 # now mac: asks the computer lane for the Mac's update now. It skips the 10 min rest alone, at most every 15 min.
+# now phone: asks the phone lane for one build at once, whatever the last one's age. For the owner's own ask alone.
 # hold is the kill switch: nothing releases until resume; with a target, that one alone. A failed rollback stops its own
 # lane until `resume <target> recovery`. A failure starts one repair builder per target per 6 h (repair, below). Each
 # computer tick also runs the iPhone crash watch (crash_watch).
@@ -38,7 +40,7 @@ lane_stop() {
   for t in ${=LANE_TARGETS[$1]}; do [[ -s $ST/$t.recovery ]] && { print -r -- "held: $(<$ST/$t.recovery)"; return }; done
   return 1
 }
-start_lane() { launchctl kickstart gui/$UID/$LABEL >/dev/null 2>&1 || print "The update job on this Mac did not start: run tools/release-main.sh install." }
+start_lane() { launchctl kickstart gui/$UID/$LABEL$1 >/dev/null 2>&1 || print "The update job on this Mac did not start: run tools/release-main.sh install." }
 # The repair builder's launcher is the promoter's private one (tools/promote.sh): $1 title, $2 role, the brief on stdin;
 # it prints the started thread. Without an executable launcher there, a failure only mails.
 : ${LIFE_RELEASE_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
@@ -109,7 +111,7 @@ status)
   done
   [[ -f $ST/waiting ]] && print -r -- "waiting: $(<$ST/waiting)"
   [[ -f $ST/phone.waiting ]] && print -r -- "phone waiting: $(<$ST/phone.waiting)"
-  [[ -s $ST/mac.now ]] && print -r -- "mac update asked: $(cut -c1-9 $ST/mac.now)"
+  for t in mac phone; do [[ -s $ST/$t.now ]] && print -r -- "$t update asked: $(cut -c1-9 $ST/$t.now)"; done
   launchctl print gui/$UID/$LABEL-phone >/dev/null 2>&1 || print "The iPhone's LaunchAgent is not running: no iPhone release starts (tools/release-main.sh install <mail-to>)"
   print -r -- "main tests: $(cat $ST/tests.status 2>/dev/null || print "no result yet")"
   print -r -- "mac swapped: $(cat $ST/mac.swapped 2>/dev/null || print unknown)"
@@ -124,17 +126,23 @@ install)
   install_lane $LABEL $ST/lock && install_lane $LABEL-phone $ST/phone.lock phone && install_lane $LABEL-tests $ST/tests.lock tests
   exit ;;
 now)
-  [[ $2 == mac ]] || { print "usage: release-main.sh now mac"; exit 1 }
+  t=$2; [[ $t == (mac|phone) ]] || { print "usage: release-main.sh now mac|phone"; exit 1 }
+  lane=computer; who="The Mac"; [[ $t == phone ]] && { lane=phone; who="The iPhone" }
   git -C $REPO fetch -q origin || { print "could not read main: try again"; exit 1 }
   sha=$(git -C $REPO rev-parse origin/main)
-  why=$(lane_stop computer) || { [[ -s $ST/mac.hold ]] && why="held: $(<$ST/mac.hold)" } || { [[ -s "$PARKED" ]] && why="this Mac is parked for migration" }
-  [[ -n $why ]] && { print -r -- "The Mac will not update: $why"; exit 1 }
-  [[ $(cat $ST/mac.failed 2>/dev/null) == $sha ]] && { print "The Mac's update to ${sha:0:9} failed; it goes again at main's next commit."; exit 1 }
-  git -C $REPO merge-base --is-ancestor $sha $(cat $ST/mac.released 2>/dev/null) 2>/dev/null && { print "The Mac already has ${sha:0:9}."; exit 0 }
-  # Landings that change nothing in the Mac app never restart Life: no update is promised for them.
-  files=$(git -C $REPO diff --no-renames --name-only "$(cat $ST/mac.released 2>/dev/null)" $sha 2>/dev/null) && [[ ! -e $ST/mac.again ]] &&
-    { [[ -z $files ]] || ! touches mac <<<"$files" } && { print "The Mac already has the newest Life."; exit 0 }
-  print $sha >$ST/mac.now; say "mac update asked at ${sha:0:9}"
+  why=$(lane_stop $lane) || { [[ -s $ST/$t.hold ]] && why="held: $(<$ST/$t.hold)" } || { [[ $t == mac && -s "$PARKED" ]] && why="this Mac is parked for migration" }
+  [[ -n $why ]] && { print -r -- "$who will not update: $why"; exit 1 }
+  [[ $(cat $ST/$t.failed 2>/dev/null) == $sha ]] && { print "$who's update to ${sha:0:9} failed; it goes again at main's next commit."; exit 1 }
+  git -C $REPO merge-base --is-ancestor $sha $(cat $ST/$t.released 2>/dev/null) 2>/dev/null && { print "$who already has ${sha:0:9}."; exit 0 }
+  # Landings that change nothing in that app promise no update.
+  files=$(git -C $REPO diff --no-renames --name-only "$(cat $ST/$t.released 2>/dev/null)" $sha 2>/dev/null) && [[ $t == phone || ! -e $ST/mac.again ]] &&
+    { [[ -z $files ]] || ! touches $t <<<"$files" } && { print "$who already has the newest Life."; exit 0 }
+  print $sha >$ST/$t.now; say "$t update asked at ${sha:0:9}"
+  if [[ $t == phone ]]; then
+    start_lane -phone
+    print "Building ${sha:0:9} for the iPhone now, or right after the build already running. Follow it with tools/release-main.sh status."
+    exit 0
+  fi
   wait=$(( $(cat $ST/mac.swap-at 2>/dev/null || print 0) + 900 - $(date +%s) ))
   # Life's menu shows the first line alone, so a job that did not start says so first.
   start_lane
@@ -173,7 +181,7 @@ resume)
   for t in $RELEASE_TARGETS; do [[ -s $ST/$t.hold ]] && print -r -- "$t stays held: $(<$ST/$t.hold) (tools/release-main.sh resume $t)"; done
   exit 0 ;;
 tick) ;;
-*) print "usage: release-main.sh [tick [phone|tests]|status|now mac|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]"; exit 1 ;;
+*) print "usage: release-main.sh [tick [phone|tests]|status|now mac/phone|hold [target] <reason>|resume [target [recovery]]|install <mail-to>]"; exit 1 ;;
 esac
 
 # The crash watch (the owner, 19 Dec 2026: "there should never be a crash"), every 5 min, held or busy: each new or
@@ -345,13 +353,14 @@ HEAD=$(git rev-parse origin/main)
 if [[ $LANE == computer ]]; then
   [[ $(cut -d' ' -f1 $ST/main.seen 2>/dev/null) == $HEAD ]] || print "$HEAD $(date +%s)" >$ST/main.seen
   SEEN=$(cut -d' ' -f2 $ST/main.seen)
-  # An asked Mac update is dropped only once a release or a failure holds its commit; every wait keeps it.
-  if [[ -s $ST/mac.now ]]; then
-    for f in released failed; do
-      [[ -s $ST/mac.$f ]] && git merge-base --is-ancestor $(<$ST/mac.now) $(<$ST/mac.$f) && { rm -f ${ST:?}/mac.now; break }
-    done
-  fi
 fi
+# An asked update is dropped once a release or a failure holds its commit; every wait keeps it.
+for t in ${=LANE_TARGETS[$LANE]}; do
+  [[ -s $ST/$t.now ]] || continue
+  for f in released failed; do
+    [[ -s $ST/$t.$f ]] && git merge-base --is-ancestor $(<$ST/$t.now) $(<$ST/$t.$f) && { rm -f ${ST:?}/$t.now; break }
+  done
+done
 
 # The PRs merged since a sha: "#n title", most recent first. A train's PR lists the PRs it
 # landed. Each long step below has a time limit (`timeout` signals its whole tree); a timeout fails like any error.
@@ -361,8 +370,8 @@ prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
 # the restored one, which would hold every target (22 Dec 2026). Only a clear "offline" counts.
 phone_offline() { [[ $(timeout 10 tailscale status --json 2>/dev/null | jq -r .Self.Online 2>/dev/null) == false ]] }
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
-# silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 15 min
-# after its last build began, even a failed one.
+# silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 60 min
+# after a delivered build began, 15 after any other, unless the owner asked (phone.now).
 DUE=(); HELD=(); NOW=$(date +%s)
 for t in ${=LANE_TARGETS[$LANE]}; do
   # Before the silent step below, so a held or parked target keeps the last sha it released.
@@ -382,8 +391,9 @@ for t in ${=LANE_TARGETS[$LANE]}; do
   if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
     HELD+=("mac waits for open agent turns, the night or the running heavy job"); continue
   fi
-  if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 900 )); then
-    HELD+=("phone waits 15 min since the last phone build"); continue
+  gap=900; [[ -e $ST/phone.shipped ]] && gap=3600
+  if [[ $t == phone && -s $ST/phone.at && ! -s $ST/phone.now ]] && (( NOW - $(<$ST/phone.at) < gap )); then
+    HELD+=("phone waits $(( gap / 60 )) min since the last phone build"); continue
   fi
   if [[ $t == phone ]] && phone_offline; then
     HELD+=("phone waits: this Mac is offline in Tailscale (is a VPN on?)"); continue
@@ -537,8 +547,10 @@ release_mac() {
     fi
 }
 release_phone() {
-    # The 15 minutes count from a build's start, whether it succeeds: a broken main never rebuilds at each landing.
-    date +%s >$ST/phone.at
+    # The wait counts from a build's start, whether it succeeds: a broken main never rebuilds at each landing.
+    date +%s >$ST/phone.at; rm -f ${ST:?}/phone.shipped
+    # The ask is spent by the build that holds it, so a failing one never loops. One for a newer commit stays.
+    [[ -s $ST/phone.now ]] && git merge-base --is-ancestor $(<$ST/phone.now) $HEAD && rm -f ${ST:?}/phone.now
     titles=$(prs $from)
     news=$(print -r -- $titles | plain_notes $ST/phone.notes-error) ||
       say "phone notes: the plain words failed, the titles stand in: $(tail -1 $ST/phone.notes-error)"
@@ -554,7 +566,7 @@ release_phone() {
     # Whole lines only: `bun run` echoes the notes into this output. No pipe: an early match would break it.
     has_line() { [[ $'\n'$out$'\n' == *$'\n'$1$'\n'* ]] }
     if (( phone_rc == 0 )) && [[ -n $link ]]; then
-      print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
+      print $HEAD >$ST/phone.released; : >$ST/phone.shipped; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
       rm -f $ST/phone.nomac
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       where=$(print -r -- $out | sed -n 's/^PHONE_COMPILED //p')
