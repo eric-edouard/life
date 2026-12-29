@@ -25,7 +25,7 @@ Each code works once for 5 minutes. Too many wrong tries cancel it; tap to get a
 
 Life treats a connected assistant as you. Connect only an assistant you trust with your computer.
 
-- Can do: search and read your memory and chats, save to memory, report your answers to drafts and most cards, close or reopen matters, confirm most deletions from memory, change settings, start agents with full access to your computer, and ask Life in your name. Through Ask Life, it can also send a message without a second approval or publish a page.
+- Can do: search and read your memory and chats, save to memory, report your answers to drafts and most cards, close or reopen matters, preview memory deletions (confirming sends a card to your Life app), change settings, start agents with full access to your computer, and ask Life in your name. Through Ask Life, it can also send a message without a second approval or publish a page.
 - Cannot do: approve a plugin or its action, control your screen, unlock your Mac, approve administrator commands or website sign-ins, or pair devices.
 
 The instruction **Always ask before sending**, in **Settings**, **Automation**, **Instructions**, stops the direct send. A connected assistant can still approve a draft, or change the instruction.

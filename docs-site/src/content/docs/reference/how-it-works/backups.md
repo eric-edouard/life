@@ -10,6 +10,7 @@ code:
   - apps/ios/Life/Export/BackupStore.swift
   - apps/mac/Sources/LifeApp/SetupSteps/BackupStep.swift
   - apps/mac/Sources/LifeApp/SetupSteps/MoveStep.swift
+  - apps/server/src/core/host-lease.ts
   - apps/server/src/host/backups/backup.ts
   - apps/server/src/host/backups/export.ts
   - apps/server/src/host/backups/import-data.ts
