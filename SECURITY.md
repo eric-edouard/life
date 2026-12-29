@@ -5,19 +5,20 @@ agents that act for him. This page says what it protects and what it does not.
 
 ## Where the data is
 
-- Everything Life derives lives on the owner's Mac: the data root (`truth/`, `memory/`) is a local git repository with
+- Life stores memory on the owner’s Mac or Windows PC. The data root (`truth/`, `memory/`) is a local git repository with
   no remote. The nightly refuses to commit to a repository that has one.
-- Raw data stays in its own app (Messages, Mail, WhatsApp, Notes, the voice server), opened read-only. The one copy Life
-  keeps is the archive (`~/Library/Application Support/Life/archive/`): phone call history, messages deleted for everyone and old note
-  versions.
+- Life reads sources such as Messages, Mail, WhatsApp and Notes. Local copies include the archive of call history,
+  deleted messages and old notes, as well as recordings in the voice server. [What leaves the Mac](#what-leaves-the-mac)
+  covers both hosts, including AI processing, cloud speech and readable Live Activity text sent through the push relay.
 - The owner's claude.ai and ChatGPT exports are kept whole as export copies in `imports/` of his data (outside its
   git), the assistant's replies included; they are read as data, never as his words.
   While one is imported, its conversation files are also unpacked in Life's state (`LIFE_STATE_DIR/imports`, this account
   only, out of exports and backups), removed when the import ends. A .zip that points outside its folder, holds a link or
   states an absurd size is refused (`sources/assistants/assistants-unpack.ts`).
-- A deletion he asks for (`delete_from_memory`) is a marker in `memory/corrections.jsonl`: what he deleted stops being
-  read anywhere, but the words themselves stay where their sources hold them (the app's own store, the archive, the voice server)
-  and in his data repo's git history and backups.
+- Deleting from memory (`delete_from_memory`) appends a marker to `memory/corrections.jsonl`. Life filters the
+  selected records when reading memory. Originals, archive entries, voice data, git history and backups can still
+  contain the words. Restoring a snapshot made before the marker can make the records visible again. Life does
+  not recall copies already sent to other services.
 - The preview binds the requested items, dependent copies and matches left alone. A phrase cut hides its cited
   derivatives. Matching words alone in an instruction, thread entry, quiet line or matter event are shown as
   `retained` IDs. They remain readable unless selected. A whole deletion also reaches copies of the whole text.

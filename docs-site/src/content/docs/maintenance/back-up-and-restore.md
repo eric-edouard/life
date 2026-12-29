@@ -39,6 +39,8 @@ Life has no export to other apps. Your memory is stored as text files on your co
 
 ## Restore
 
+A backup can bring back items you deleted from memory after Life made that backup. See [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
+
 Install Life, choose your backup folder and enter your recovery key. On a Mac, setup can take the key from iCloud Keychain. Setup restores the newest complete backup. Restoring an older one needs the command line. After restoring, sign back in to your AI provider, messaging networks, Google, 1Password and paired devices. To move to a new computer, see [Move to a new computer](move-to-a-new-computer.md).
 
 ## Privacy and security

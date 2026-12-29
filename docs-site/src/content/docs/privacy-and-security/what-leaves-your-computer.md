@@ -3,6 +3,8 @@ title: What leaves your computer
 description: External services that receive data from Life, what each receives, its default state and how to turn it off.
 code:
   - SECURITY.md
+  - apps/server/src/host/processes/voice.ts
+  - apps/push-relay/apns-request.ts
   - apps/server/src/core/redact.ts
   - apps/server/src/core/developer-reporting.ts
   - apps/server/src/models/providers/*.ts
@@ -10,7 +12,7 @@ code:
   - apps/ios/Kit/Sources/LifeNavigation/Navigation/PrivacyFacts.swift
 ---
 
-Your memory stays on your computer. Life sends parts of it to the services below. Each table says what a service receives and how to stop it. On your phone, **Settings**, **Privacy** shows what Life holds from each source and which companies receive something now.
+Life stores your memory on your computer and sends parts of it to other services. Each table says what a service receives and how to stop it. On your phone, **Settings**, **Privacy** shows what Life holds from each source and which services your settings allow.
 
 <!-- visual: what-leaves -->
 
@@ -18,13 +20,15 @@ Your memory stays on your computer. Life sends parts of it to the services below
 
 | Service | Receives | Default | Turn it off |
 | --- | --- | --- | --- |
-| The AI provider you choose, such as Claude, ChatGPT or OpenRouter | Text from your sources, your questions, files, and what agents read | Off until you choose one | Choose another provider, or turn off the feature that uses it |
+| The AI provider you choose, such as Claude, ChatGPT or OpenRouter | Questions, messages, emails, notes, photos and PDF pages from chats, files agents read, and location, sleep and workout details if connected | Off until you choose one | Choose another provider, or turn off the feature that uses it |
 | An assistant you connect, such as ChatGPT or Claude | The memory, chats, files and other results it asks for | Off until you connect one | **Revoke** it in **Settings**, **Security**, **Connected apps** |
 | Transcription by Microsoft, through OpenRouter | Recordings, and up to 100 spelling hints: your **Custom words**, then names and nicknames of people Life knows | Off | Set **Speech to text** to **On your computer**. On iPhone, also set **“Hey Life” questions** |
 
-Life removes payment card numbers, IBANs and labelled secrets from the text it prepares for AI. The filter matches known patterns. It can miss a secret written another way. It does not check images, PDFs or files an agent opens.
+Cloud transcription costs extra. **Cloud** can send whole recordings. **Cloud for some languages** sends parts that Life identifies as needing cloud transcription. It can misidentify a language. These settings also apply when your iPhone asks your computer to finish dictation. **“Hey Life” questions** has its own setting. If you choose cloud speech there, Life can send audio from the greeting to the end of the recording block even when other speech stays local.
 
-How long a provider keeps your data depends on the provider. With OpenRouter, Life asks for hosts that keep nothing, unless you accept a model marked **May keep a copy** or **Couldn’t check**.
+Life looks for and removes payment card numbers, IBANs and labelled secrets from the text it prepares for AI. The filter matches known patterns. It can miss a secret written another way. It does not check images, PDFs or files an agent opens.
+
+How long a provider keeps your data depends on the provider. For OpenRouter models marked **Keeps no data**, Life requests zero data retention. The provider still receives the content to process it. Check the retention label before choosing a model. **May keep a copy** and **Couldn’t check** give you less certainty.
 
 ## Messages and accounts
 

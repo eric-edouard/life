@@ -7,9 +7,11 @@ code:
   - apps/server/src/memory/corrections/**
   - apps/server/src/host/acts/deletion-door.ts
   - apps/server/src/host/backups/backup.ts
+  - apps/server/src/host/backups/restore.ts
+  - apps/server/src/core/restic.ts
 ---
 
-Deleting something from Life's memory hides it everywhere Life reads memory. It does not erase the original, Life's archive, the version history or your backups.
+Deleting something from Life’s memory hides the records you confirm when Life reads memory. It does not erase the original, Life's archive, the version history or your backups.
 
 ## Delete from memory
 
@@ -21,7 +23,7 @@ After that:
 - Matching instructions are hidden, and matching lines in your conversation with Life are cleaned up shortly after.
 - Life tries to remove linked to-dos. If that fails, they stay in your to-do app.
 
-The list can miss a copy worded differently. Search for it again afterwards.
+An offline device can still show the old content until it refreshes. The list can miss a copy worded differently. Search for it again afterwards.
 
 ## What remains
 
@@ -31,7 +33,10 @@ The list can miss a copy worded differently. Search for it again afterwards.
 | Life's archive of messages and past recordings on your computer | No option yet |
 | New pendant recordings | **Settings** → **Pendant** → **Recording privacy**. See [Choose what Life keeps](../voice-and-recordings/record-and-replay.md#choose-what-life-keeps) |
 | Older versions of the memory on your computer | No option yet |
-| Encrypted backups | They expire, or delete the backup folder |
+| Copies already sent to another service | Check that service’s deletion and retention options |
+| Encrypted backups | Memory snapshots expire on the schedule below. Backups of original voice recordings have no automatic expiry. |
+
+Restoring a backup made before you deleted something can bring it back. The backup contains only the deletions recorded by the time it was made.
 
 Life keeps 14 daily, 8 weekly and 24 monthly backups. Cleanup runs weekly. An interrupted backup, or one made for a computer move, can stay longer.
 
