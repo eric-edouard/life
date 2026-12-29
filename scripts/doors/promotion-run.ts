@@ -53,7 +53,7 @@ const runSchema = z.object({
   id: z.number(),
   path: z.string(),
   repository: z.object({ [FULL_NAME]: z.string() }),
-  [RUN_ATTEMPT]: z.number().int().positive().default(1),
+  [RUN_ATTEMPT]: z.number().int().positive(),
   status: z.string(),
 });
 /** GitHub's jobs as the hosted proof reads them, with each job's id: an early repair reads a failed job's own log. */
@@ -575,7 +575,8 @@ const verifyFromGitHub = async (args: string[]): Promise<0 | 1> => {
       ".nameWithOwner",
     ]).stdout.trim();
   const io: GhReader = {
-    gh: (ghArgs: string[]) => commandOf(["gh", ...ghArgs]),
+    gh: (ghArgs, timeoutMs) =>
+      commandOf(["gh", ...ghArgs], undefined, undefined, timeoutMs),
     repository,
   };
   const run = Number(runArg);
