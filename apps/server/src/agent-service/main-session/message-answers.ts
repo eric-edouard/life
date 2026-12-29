@@ -45,10 +45,10 @@ export function messageAnswers(
       }
       at(entry).hear(u);
     },
-    /** The entry Life's newest words or work are on, or the newest open one when that got an answer of its own: the turn's end is told there. */
-    last(): { entry: number; heard: Heard } {
+    /** Where the turn's end is told: the entry Life's newest words or work are on, or his newest open one when that got an answer of its own, or when the turn failed (what Life had said before stays). */
+    last(isOk: boolean): { entry: number; heard: Heard } {
       const open = openOf();
-      const entry = open.includes(last) ? last : (open.at(-1) ?? first);
+      const entry = isOk && open.includes(last) ? last : (open.at(-1) ?? first);
       return { entry, heard: at(entry) };
     },
     /** What Life had said on `entry` before it went on with a later one. */

@@ -9,6 +9,7 @@ import { setSettings } from "../../core/settings";
 import * as corrections from "../../memory/corrections/corrections";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   flush,
@@ -459,13 +460,18 @@ describe("steer history", () => {
 // so words he had read jumped under it. Each holds what Life began to say after it came, until his next one.
 describe("message order", () => {
   /** Asks `words` and keeps what its phone hears of Life's words. */
-  const ask = (words: string) => {
+  const ask = (words: string, left?: AbortSignal) => {
     const heard: string[] = [];
-    const end = askLife(t.agentService, { key: words, words }, (l) => {
-      if (l.kind === "words") {
-        heard.push(l.text);
-      }
-    });
+    const end = askLife(
+      t.agentService,
+      { key: words, words },
+      (l) => {
+        if (l.kind === "words") {
+          heard.push(l.text);
+        }
+      },
+      left
+    );
     return { end, heard };
   };
   const refOf = () => t.fake.said[0]?.ref ?? "";
@@ -535,10 +541,11 @@ describe("message order", () => {
   });
 
   test("one answered on its own gives the turn back to the message before it", async () => {
+    const phone = new AbortController();
     const one = ask("One");
     await flush();
     says("m1", "Looking.");
-    const two = ask("Two");
+    const two = ask("Two", phone.signal);
     await flush();
     call("answer");
     const turn = openTurn(
@@ -546,12 +553,16 @@ describe("message order", () => {
       agentInRole(t.agentService.db, "main")?.id ?? ""
     )?.id;
     await answerFollowUp(t.agentService, turn, 2, "At 14:20.");
+    // Its answer in hand, his phone closes that call.
+    phone.abort();
     call("answer", "completed");
     says("m2", "Found it.");
     t.fake.exit(refOf());
     await Promise.all([one.end, two.end]);
     expect(stored()[1]).toBe("At 14:20.");
     expect(stored()[0]).toContain("Found it.");
+    // He had both: the turn's end owes no push of the one already answered.
+    expect(readUnsentThreadPushes(t.agentService.db)).toEqual([]);
   });
 
   test("a turn that fails keeps what it had said, and fails on his newest", async () => {
@@ -561,6 +572,17 @@ describe("message order", () => {
     const two = ask("Two");
     await flush();
     call("a");
+    t.fake.exit(refOf(), false, { why: "boom" });
+    expect(await one.end).toMatchObject({ kind: "reply", text: "The first." });
+    expect(await two.end).toMatchObject({ kind: "error" });
+  });
+
+  test("a turn that fails before a word on his newest keeps what it had said", async () => {
+    const one = ask("One");
+    await flush();
+    says("m1", "The first.");
+    const two = ask("Two");
+    await flush();
     t.fake.exit(refOf(), false, { why: "boom" });
     expect(await one.end).toMatchObject({ kind: "reply", text: "The first." });
     expect(await two.end).toMatchObject({ kind: "error" });

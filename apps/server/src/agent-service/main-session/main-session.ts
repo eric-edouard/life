@@ -736,7 +736,7 @@ async function runMainAsk(
             ranModel?.includes(":") === true
               ? ranModel.slice(0, ranModel.indexOf(":"))
               : a.runtime;
-          const last = answers.last();
+          const last = answers.last(end.ok);
           const settled = await settleMainSessionAnswer(
             end,
             last.heard,
@@ -807,9 +807,11 @@ async function runMainAsk(
                 continue;
               }
               if (on !== last.entry) {
+                // One answered on its own was told then.
+                const isOpen = isEntryOpen(txDb, on);
                 storeEnd(txDb, on, own, settled.storedError);
                 // He left this one, and is there for the one that holds the answer: one push still tells him.
-                if (own.kind === "reply" && !isTold) {
+                if (isOpen && own.kind === "reply" && !isTold) {
                   isTold = owePushIfAway(txDb, on, "thread.answered");
                 }
               }
