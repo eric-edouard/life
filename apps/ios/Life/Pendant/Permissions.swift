@@ -185,7 +185,9 @@ final class PermissionsStore {
                     .alert, .sound, .badge,
                 ])
                 // The Focus prompt follows his Allow when he chose quiet during a Focus.
-                if PhoneServices.permissions.contains(.focus), isAllowed, pick == 0, INFocusStatusCenter.default.authorizationStatus == .notDetermined {
+                if PhoneServices.permissions.contains(.focus), isAllowed, pick == 0,
+                    INFocusStatusCenter.default.authorizationStatus == .notDetermined
+                {
                     _ = await INFocusStatusCenter.default.requestAuthorization()
                 }
             case .location:

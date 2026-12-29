@@ -546,7 +546,13 @@ public actor Uploader {
                 state.nextPage = fragment.last + 1
                 try save(state, for: device)
                 span = Self.windowMillis
-            } else if free.kept.isEmpty, let last = complete.map(\.page).max(), last + 1 > state.nextPage {
+            } else if free.kept.isEmpty,
+                // The newest quiet second waits: speech on the next page would keep it (`SpeechPolicy.paddingMillis`),
+                // and "Hey" was lost there (29 Dec 2026).
+                let last = complete.filter({ $0.end <= end.advanced(by: -SpeechPolicy().paddingMillis) })
+                    .map(\.page).max(),
+                last + 1 > state.nextPage
+            {
                 state.nextPage = last + 1
                 try save(state, for: device)
                 span = Self.windowMillis
