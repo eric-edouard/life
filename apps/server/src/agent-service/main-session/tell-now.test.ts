@@ -561,6 +561,8 @@ test("tell-now-past-hour: an hour already gone is never kept", async () => {
   reply(null, TOLD, "08:00");
   await prepareFirstMessage(at("09:00"));
   expect(readPreparedFirstMessage()?.tell).toBeNull();
+  await prepareFirstMessage(at("21:00"));
+  expect(readPreparedFirstMessage()?.tell).toBeNull();
 });
 
 test("tell-now-after-midnight: an hour that comes again tonight is still ahead", async () => {
@@ -568,6 +570,16 @@ test("tell-now-after-midnight: an hour that comes again tonight is still ahead",
   await run("17:47");
   expect(told()).toHaveLength(1);
   expect(push).toHaveBeenCalledTimes(1);
+});
+
+test("tell-now-across-midnight: held past midnight, it is still told before its hour", async () => {
+  reply(null, TOLD, "00:59");
+  badUntil = dayStart("2026-12-17", undefined, "00:05").getTime();
+  await run("23:30");
+  badUntil = undefined;
+  setSystemTime(dayStart("2026-12-17", undefined, "00:06"));
+  await tick();
+  expect(told()).toHaveLength(1);
 });
 
 test("tell-now-requests-only: agents that work only when asked never keep Life's own word from him", async () => {
