@@ -68,7 +68,6 @@
           "apps/server/src/core/gog.ts",
           "apps/server/src/core/hash.ts",
           "apps/server/src/core/helper-environment.ts",
-          "apps/server/src/core/host-lease.ts",
           "apps/server/src/core/imessage-automation.ts",
           "apps/server/src/core/jsonl.ts",
           "apps/server/src/core/lock.ts",
