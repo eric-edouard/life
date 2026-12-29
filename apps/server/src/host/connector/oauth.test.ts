@@ -556,7 +556,7 @@ test("Life for Android, paired by the QR, may read and answer the computer's upd
         android: () => undefined,
         dir,
         enabled: () => true,
-        now: clock,
+        now: () => clock().getTime(),
         paired: isPairedOwnersApp,
         pilot: () => undefined,
       })
