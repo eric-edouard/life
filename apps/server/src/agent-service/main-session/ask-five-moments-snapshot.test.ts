@@ -526,7 +526,8 @@ describe("Ask Life 5-moment historical snapshot suite (exact context + tools, ze
         openUpdating,
         { pollMs: 10, waitSeconds: 2 }
       );
-      expect(afterWait).toContain("Use the side gate code 4421.");
+      expect(afterWait).toContain("Use the side gate code [secret removed].");
+      expect(afterWait).not.toContain("4421");
       expect(afterWait).not.toContain(FUTURE_CANARY.turnText);
     } finally {
       server.close();
