@@ -1,10 +1,11 @@
 import { iso } from "../../core/clock";
+import { redactVoiceMemoryTurns, SECRET_LINE_REMOVED } from "../../core/redact";
 import type { Unit } from "../../records/unit";
 import type { TranscriptTurn } from "../../voice-server/voice-server-transcript";
 import type { VoiceTurn } from "../../voice-server/voice-turns";
 import { turnRef } from "../../voice-server/voice-turns";
 import type { Deletions } from "../corrections/deletions";
-import { isCut, isGone } from "../corrections/deletions";
+import { deletedWordsOf, isCut, isGone } from "../corrections/deletions";
 
 // A recording read cut to a span of instants, such as a call's exact one (`fetch`'s `at` and `until`, life#875): the
 // turns that overlap it (`turnsOverlapping`), kept to visible capture words wholly inside.
@@ -60,36 +61,57 @@ export function spanOf(within: Within, unit?: Unit): Within {
 export const isEmptySpan = ({ at, until }: Within) =>
   Boolean(at && until && at >= until);
 
-/**
- * Keep visible words wholly inside the span, even if cached turn bounds have moved. The playback clip cannot prove
- * which words are visible. Filtered text can have different offsets, so never project a turn he deleted or cut.
- */
-export function clipTurns(
+/** Mask over complete visible turns before clipping. Only page rows go to the renderer. */
+export function pageTranscript(
   shown: VoiceTurn[],
-  said: Map<string, TranscriptTurn[]>,
-  span: Within,
-  deletions: Deletions
+  jobs: Map<string, TranscriptTurn[]>,
+  span: Within | null,
+  deletions: Deletions,
+  lead: VoiceTurn[],
+  hasOlder: boolean
 ) {
-  for (const t of shown) {
-    const turn = said.get(t.jobId)?.[t.turnIndex];
-    if (!turn) {
-      continue;
-    }
+  const full = [...lead, ...shown].map((t) => {
+    const turn = jobs.get(t.jobId)?.[t.turnIndex];
     const ref = turnRef(t.jobId, t.turnIndex, t.at);
+    if (!turn || isGone(ref, deletions)) return "";
+    if (!span) return deletedWordsOf(ref, turn.text, deletions);
     const timing = turn.captureTiming;
-    if (
-      timing?.text === "" ||
-      isGone(ref, deletions) ||
-      isCut(ref, deletions)
-    ) {
-      turn.text = "";
-    } else {
-      turn.text =
-        timing?.at && timing.words.length
-          ? wordsWithin(timing, span)
-          : NOT_TIMED;
+    return !isCut(ref, deletions) && timing?.at && timing.words.length
+      ? timing.text
+      : "";
+  });
+  const safe = redactVoiceMemoryTurns(full);
+  // A prompt could precede the entire silent lead. Never fetch unbounded history.
+  const first = hasOlder ? full.findIndex((text) => text.trim() !== "") : -1;
+  if (first >= lead.length) safe[first] = SECRET_LINE_REMOVED;
+
+  const page = new Map<string, TranscriptTurn[]>();
+  for (const [i, t] of shown.entries()) {
+    const turn = jobs.get(t.jobId)?.[t.turnIndex];
+    if (!turn) continue;
+    const index = i + lead.length;
+    const original = full[index] ?? "";
+    let text = safe[index] ?? "";
+    if (span) {
+      const timing = turn.captureTiming;
+      if (
+        isCut(turnRef(t.jobId, t.turnIndex, t.at), deletions) ||
+        timing?.text === ""
+      )
+        continue;
+      if (!timing || original === "") text = NOT_TIMED;
+      else {
+        const clip = wordsWithin(timing, span);
+        // Offsets belong to the capture, never to the shorter redacted string.
+        if (!clip || text === original) text = clip;
+        else if (clip !== original.trim()) text = SECRET_LINE_REMOVED;
+      }
     }
+    const rows = page.get(t.jobId) ?? [];
+    rows[t.turnIndex] = { speakerId: turn.speakerId, text };
+    page.set(t.jobId, rows);
   }
+  return page;
 }
 
 interface Timed {
