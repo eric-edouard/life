@@ -343,7 +343,11 @@ export function createAddressActions({ command, draw, json, leave, S }) {
     S.webRefused = "";
     S.webCheck = name === "" ? null : { status: "checking" };
     if (name !== "") {
-      timer = Number(setTimeout(() => check(name), CHECK_AFTER_MS));
+      timer = Number(
+        setTimeout(() => {
+          void check(name);
+        }, CHECK_AFTER_MS)
+      );
     }
     draw();
   }
