@@ -93,7 +93,7 @@ class LiveVoiceMotionStrips {
     @Test fun stripFirstLetterTyped() = withPairedApp { app ->
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            LifeTheme(Design(), hasHaptics = { false }) {
+            LifeTheme(Design.builtIn, hasHaptics = { false }) {
                 Box(Modifier.width(360.dp).background(Brand.current.page).padding(vertical = 8.dp).testTag("strip")) {
                     AskField(app, AskedFrom(tab = THREAD_TAB))
                 }
@@ -127,7 +127,7 @@ class LiveVoiceMotionStrips {
     ) { app ->
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            LifeTheme(Design(), hasHaptics = { false }) {
+            LifeTheme(Design.builtIn, hasHaptics = { false }) {
                 Box(Modifier.width(360.dp).background(Brand.current.page).padding(vertical = 8.dp).testTag("strip")) {
                     AskField(app, AskedFrom(tab = THREAD_TAB))
                 }
@@ -158,7 +158,7 @@ class LiveVoiceMotionStrips {
     ) { app ->
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            LifeTheme(Design(), hasHaptics = { false }) {
+            LifeTheme(Design.builtIn, hasHaptics = { false }) {
                 Box(Modifier.width(360.dp).background(Brand.current.page).padding(vertical = 8.dp).testTag("strip")) {
                     AskField(app, AskedFrom(tab = THREAD_TAB))
                 }
@@ -195,7 +195,7 @@ class LiveVoiceMotionStrips {
             ),
         )
         rule.setContent {
-            LifeTheme(Design(), hasHaptics = { false }) {
+            LifeTheme(Design.builtIn, hasHaptics = { false }) {
                 Box(Modifier.width(360.dp).background(Brand.current.page).padding(16.dp).testTag("strip")) {
                     Column(Modifier.fillMaxWidth().background(Brand.current.tint, RoundedCornerShape(Brand.panel))) {
                         LiveVoiceBar(state = barState, onToggleMute = {}, onEnd = {})
