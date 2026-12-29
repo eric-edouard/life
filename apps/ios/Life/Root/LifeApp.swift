@@ -564,13 +564,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
                 spokenCancelled: { thread.spokenCancelHeyLife(ask: $0) },
-                dismissHeld: { [weak self] id in
-                    if let ask = thread.heyLife.shown, ask.id == id {
+                dismiss: { [weak self] id, why in
+                    // A false alarm leaves a button pressed during it to the recording, which releases it (`releasesPress`).
+                    if why == "held", let ask = thread.heyLife.shown, ask.id == id {
                         self?.resolveButtons(liveOnly: true) { start in
                             ask.wakes.contains { SpokenAskState.Wake.isSame($0.start, start) } ? false : nil
                         }
                     }
-                    thread.dismissHeldHeyLife(ask: id)
+                    thread.dismissHeyLife(ask: id, why: why)
                 },
                 checking: { thread.checkingHeyLife(ask: $0, $1, $2) },
                 send: { words, ask, speechEnd in

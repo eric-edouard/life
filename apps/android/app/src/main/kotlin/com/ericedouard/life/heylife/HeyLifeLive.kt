@@ -111,6 +111,9 @@ class HeyLifeLiveCoordinator(
     private var verifyJob: Job? = null
     private var speculativeTimerJob: Job? = null
     private var speculativeVerify: SpeculativeVerify? = null
+
+    /** The wake's end and how many checks in a row heard no "Hey Life" while he talks (`HeyLifeRun.noWakes` on iOS). */
+    private var noWakes: Pair<Long, Int>? = null
     private var requestEndJob: Job? = null
     private var activeAskId: String? = null
     private var closedThroughMs: Long? = null
@@ -402,6 +405,31 @@ class HeyLifeLiveCoordinator(
             coveredFullPadding = coveredFullPadding,
             job = deferred,
         )
+        if (isContinuation) return
+        val wakeEndMs = current.wakeEndMs
+        scope.launch {
+            deferred.join()
+            if (deferred.isCancelled || speculativeVerify?.job !== deferred) return@launch
+            heardWhileTalking(deferred.await()?.verdict ?: return@launch, askId, activePairing, wakeEndMs)
+        }
+    }
+
+    /** Two checks in a row with no "Hey Life" close a false alarm while he still talks; a recording that holds one asks. */
+    private fun heardWhileTalking(verdict: HeyLifeVerified, askId: String, activePairing: String, wakeEndMs: Long) {
+        val current = session.state ?: return
+        if (pairingId() != activePairing || current.id != askId || current.wakeEndMs != wakeEndMs) return
+        if (current.phase != SpokenAskState.Phase.Listening || current.sent != null) return
+        if (verdict.why != NO_WAKE) {
+            noWakes = null
+            return
+        }
+        val count = (noWakes?.takeIf { it.first == wakeEndMs }?.second ?: 0) + 1
+        noWakes = wakeEndMs to count
+        if (count < FALSE_ALARM_AT) return
+        noWakes = null
+        session.dismiss(askId, activePairing)
+        _state.value = session.state
+        cancelJobs()
     }
 
     private fun armSilenceClock(askId: String, activePairing: String) {
@@ -628,7 +656,7 @@ class HeyLifeLiveCoordinator(
                     if (!isActive || pairingId() != activePairing) return@launch
                     when {
                         err.status == 503 && err.code == "held" -> {
-                            session.dismissHeld(askId, activePairing)
+                            session.dismiss(askId, activePairing)
                             _state.value = session.state
                             cancelJobs()
                             return@launch
@@ -659,7 +687,7 @@ class HeyLifeLiveCoordinator(
                     if (!isActive || pairingId() != activePairing) return@launch
                     when {
                         e.status == 503 && e.code == "held" -> {
-                            session.dismissHeld(askId, activePairing)
+                            session.dismiss(askId, activePairing)
                             _state.value = session.state
                             cancelJobs()
                             return@launch
@@ -681,6 +709,12 @@ class HeyLifeLiveCoordinator(
             val current = session.state ?: return@launch
             if (current.id != askId || current.phase != SpokenAskState.Phase.Transcribing || current.sent != null) return@launch
             if (isQuiet(snap.fromMs, snap.toMs)) return@launch
+            if (verdict.why == NO_WAKE) {
+                session.dismiss(askId, activePairing)
+                _state.value = session.state
+                cancelJobs()
+                return@launch
+            }
             val sentWords = session.onVerdict(askId, verdict, activePairing)
             publish(session.state)
             if (sentWords == null) return@launch
@@ -757,6 +791,8 @@ class HeyLifeLiveCoordinator(
 
     companion object {
         private const val NO_NEWS_AFTER_MS = 180_000L
+        private const val NO_WAKE = "no_wake"
+        private const val FALSE_ALARM_AT = 2
         const val SPEECH_PADDING_MS = 1_000L
     }
 }
