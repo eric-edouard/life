@@ -18,6 +18,9 @@ export const syntaxOfChannel = (channel?: string): FormattingSyntax =>
     ? "whatsapp"
     : "markdown";
 
+export const isMailChannel = (channel: string): boolean =>
+  channel === "mail" || channel === "gmail";
+
 export type InlineNode =
   | { kind: "text"; text: string }
   | { kind: "bold"; children: InlineNode[]; delim: string }
