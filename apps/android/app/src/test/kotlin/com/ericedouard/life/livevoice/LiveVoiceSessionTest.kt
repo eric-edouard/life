@@ -11,11 +11,12 @@ import java.io.IOException
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +25,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class LiveVoiceSessionTest {
 
     private class FakeAudio(var startResult: AudioStartResult = AudioStartResult.Started) : LiveVoiceAudio {
@@ -181,150 +181,169 @@ class LiveVoiceSessionTest {
         assertEquals(SettingControl.Kind.Voice, view.setting("plugin.gemini-live.voice")?.control?.kind)
     }
 
-    @Test fun fullScriptWithBargeInMuteLateSoundLostPostAndSilence() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val transport = ScriptedTransport()
-        val audio = FakeAudio()
-        var refreshes = 0
-        var activeEvents = mutableListOf<Boolean>()
-        var now = 1_000L
+    @Test fun fullScriptWithBargeInMuteLateSoundLostPostAndSilence() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val audio = FakeAudio()
+            var refreshes = 0
+            val activeEvents = mutableListOf<Boolean>()
+            var now = 1_000L
+            val nextTick = java.util.concurrent.atomic.AtomicReference<CompletableDeferred<Unit>?>(null)
 
-        val session = LiveVoiceSession(
-            scope = backgroundScope,
-            transport = transport,
-            audio = audio,
-            onRefreshThread = { refreshes++ },
-            onActiveChanged = { activeEvents += it },
-            ioDispatcher = dispatcher,
-            nowMs = { now },
-            sleepMs = { ms -> now += ms; kotlinx.coroutines.delay(ms) },
-        )
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                onRefreshThread = { refreshes++ },
+                onActiveChanged = { activeEvents += it },
+                ioDispatcher = Dispatchers.Unconfined,
+                nowMs = { now },
+                sleepMs = {
+                    val gate = CompletableDeferred<Unit>()
+                    nextTick.set(gate)
+                    gate.await()
+                },
+            )
 
-        // Presence refresh works, and transient errors change nothing.
-        session.refreshAvailability()
-        assertTrue(session.state.value.isAvailable)
-        transport.checkError = LifeError.Unreachable
-        session.refreshAvailability()
-        assertTrue(session.state.value.isAvailable)
-        transport.checkError = null
+            suspend fun tick(advanceMs: Long = 50L) {
+                now += advanceMs
+                nextTick.getAndSet(null)?.complete(Unit)
+                yield()
+            }
 
-        // Tap starts mic immediately and buffers audio before `ready`.
-        session.start(greets = true)
-        assertEquals(1, audio.startedCount)
-        assertEquals(LiveVoiceState.Phase.Connecting, session.state.value.phase)
-        audio.emitMic(ByteArray(LiveVoiceSession.MIN_PCM_POST_BYTES) { 1 })
-        runCurrent()
-        transport.awaitOpen()
-        assertEquals(true, transport.lastGreets)
+            // Presence refresh works, and transient errors change nothing.
+            session.refreshAvailability()
+            assertTrue(session.state.value.isAvailable)
+            transport.checkError = LifeError.Unreachable
+            session.refreshAvailability()
+            assertTrue(session.state.value.isAvailable)
+            transport.checkError = null
 
-        // Lost reply on first post retries the SAME n = 1 once and succeeds.
-        transport.failNextInputOnce = true
-        transport.emit(LiveVoiceEvent.Ready("lv_1", 1.15))
-        advanceTimeBy(200)
-        runCurrent()
-        assertEquals(LiveVoiceState.Phase.Active, session.state.value.phase)
-        assertEquals(1.15, audio.lastSpeed!!, 0.001)
-        assertEquals(2, transport.posted.size)
-        assertEquals(1, transport.posted[0].n)
-        assertEquals(1, transport.posted[1].n)
-        assertEquals(LiveVoiceSession.MIN_PCM_POST_BYTES, transport.posted[1].pcmSize)
+            // Tap starts mic immediately and buffers audio before `ready`.
+            session.start(greets = true)
+            assertEquals(1, audio.startedCount)
+            assertEquals(LiveVoiceState.Phase.Connecting, session.state.value.phase)
+            audio.emitMic(ByteArray(LiveVoiceSession.MIN_PCM_POST_BYTES) { 1 })
+            transport.awaitOpen()
+            assertEquals(true, transport.lastGreets)
 
-        // Owner words, ask, step, Life words, sound, and barge-in interruption.
-        transport.emit(LiveVoiceEvent.Heard("Did Nora answer about dinner?"))
-        assertEquals(LiveVoiceState.Speaker.Owner, session.state.value.speaker)
-        assertEquals("Did Nora answer about dinner?", session.state.value.words)
+            // Lost reply on first post retries the SAME n = 1 once and succeeds.
+            transport.failNextInputOnce = true
+            transport.emit(LiveVoiceEvent.Ready("lv_1", 1.15))
+            yield()
+            assertEquals(LiveVoiceState.Phase.Active, session.state.value.phase)
+            assertEquals(1.15, audio.lastSpeed!!, 0.001)
+            assertEquals(2, transport.posted.size)
+            assertEquals(1, transport.posted[0].n)
+            assertEquals(1, transport.posted[1].n)
+            assertEquals(LiveVoiceSession.MIN_PCM_POST_BYTES, transport.posted[1].pcmSize)
 
-        transport.emit(LiveVoiceEvent.Asked(1, "Did Nora answer about dinner?"))
-        assertEquals(1, refreshes)
-        transport.emit(LiveVoiceEvent.Step(1, "Reading your messages"))
-        transport.emit(LiveVoiceEvent.Said("Let me look."))
-        assertEquals(LiveVoiceState.Speaker.Life, session.state.value.speaker)
-        assertEquals("Let me look.", session.state.value.words)
+            // Owner words, ask, step, Life words, sound, and barge-in interruption.
+            transport.emit(LiveVoiceEvent.Heard("Did Nora answer about dinner?"))
+            assertEquals(LiveVoiceState.Speaker.Owner, session.state.value.speaker)
+            assertEquals("Did Nora answer about dinner?", session.state.value.words)
 
-        val pcmDown = Base64.getDecoder().decode("AAA=")
-        transport.emit(LiveVoiceEvent.Sound(pcmDown))
-        assertEquals(1, audio.playedChunks.size)
+            transport.emit(LiveVoiceEvent.Asked(1, "Did Nora answer about dinner?"))
+            assertEquals(1, refreshes)
+            transport.emit(LiveVoiceEvent.Step(1, "Reading your messages"))
+            transport.emit(LiveVoiceEvent.Said("Let me look."))
+            assertEquals(LiveVoiceState.Speaker.Life, session.state.value.speaker)
+            assertEquals("Let me look.", session.state.value.words)
 
-        // Barge-in flushes playback immediately.
-        val flushesBefore = audio.flushCount
-        transport.emit(LiveVoiceEvent.Interrupted)
-        assertEquals(flushesBefore + 1, audio.flushCount)
+            val pcmDown = Base64.getDecoder().decode("AAA=")
+            transport.emit(LiveVoiceEvent.Sound(pcmDown))
+            assertEquals(1, audio.playedChunks.size)
 
-        transport.emit(LiveVoiceEvent.Answered(1))
-        assertEquals(2, refreshes)
+            // Barge-in flushes playback immediately.
+            val flushesBefore = audio.flushCount
+            transport.emit(LiveVoiceEvent.Interrupted)
+            assertEquals(flushesBefore + 1, audio.flushCount)
 
-        // Typed text goes to POST /live-voice/input as `text`.
-        assertTrue(session.sendText("Nguyen, with a y"))
-        advanceTimeBy(100)
-        runCurrent()
-        assertEquals("Nguyen, with a y", transport.posted.last().text)
-        assertEquals(2, transport.posted.last().n)
+            transport.emit(LiveVoiceEvent.Answered(1))
+            assertEquals(2, refreshes)
 
-        // Mute drops mic PCM and sends empty heartbeat every 3 s across 25 s of silence with `alive`.
-        session.toggleMute()
-        assertTrue(session.state.value.isMuted)
-        val countBeforeSilence = transport.posted.size
-        repeat(5) {
-            transport.emit(LiveVoiceEvent.Alive)
-            advanceTimeBy(5_000)
-            runCurrent()
+            // Typed text goes to POST /live-voice/input as `text`.
+            assertTrue(session.sendText("Nguyen, with a y"))
+            tick(50L)
+            assertEquals("Nguyen, with a y", transport.posted.last().text)
+            assertEquals(2, transport.posted.last().n)
+
+            // Mute drops mic PCM and sends empty heartbeat every 3 s across 25 s of silence with `alive`.
+            session.toggleMute()
+            assertTrue(session.state.value.isMuted)
+            val countBeforeSilence = transport.posted.size
+            repeat(9) {
+                transport.emit(LiveVoiceEvent.Alive)
+                tick(3_000L)
+            }
+            assertTrue("Still active after 25+ s of silence", session.state.value.isLive)
+            val heartbeats = transport.posted.drop(countBeforeSilence)
+            assertTrue("Mute heartbeats sent", heartbeats.size >= 8)
+            assertTrue("Heartbeats carry neither pcm nor text", heartbeats.all { it.pcmSize == null && it.text == null })
+
+            // Ended with message closes cleanly and shows message once; late sound after end is dropped.
+            transport.emit(LiveVoiceEvent.Ended("goodbye", "Ended."))
+            yield()
+            assertFalse(session.state.value.isLive)
+            assertEquals("Ended.", session.state.value.notice)
+            val playedAtEnd = audio.playedChunks.size
+            transport.emit(LiveVoiceEvent.Sound(pcmDown))
+            assertEquals("Late sound must not play after end", playedAtEnd, audio.playedChunks.size)
+            assertEquals(listOf(true, false), activeEvents)
+            transport.closeStream()
+        } finally {
+            scope.cancel()
         }
-        assertTrue("Still active after 25 s of silence", session.state.value.isLive)
-        val heartbeats = transport.posted.drop(countBeforeSilence)
-        assertTrue("Mute heartbeats sent", heartbeats.size >= 7)
-        assertTrue("Heartbeats carry neither pcm nor text", heartbeats.all { it.pcmSize == null && it.text == null })
-
-        // Ended with message closes cleanly and shows message once; late sound after end is dropped.
-        transport.emit(LiveVoiceEvent.Ended("goodbye", "Ended."))
-        runCurrent()
-        assertFalse(session.state.value.isLive)
-        assertEquals("Ended.", session.state.value.notice)
-        val playedAtEnd = audio.playedChunks.size
-        transport.emit(LiveVoiceEvent.Sound(pcmDown))
-        assertEquals("Late sound must not play after end", playedAtEnd, audio.playedChunks.size)
-        assertEquals(listOf(true, false), activeEvents)
-        transport.closeStream()
     }
 
-    @Test fun micPermissionRefusedShowsHelpAndDoesNotOpenStream() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val transport = ScriptedTransport()
-        val audio = FakeAudio(startResult = AudioStartResult.PermissionRefused)
-        val session = LiveVoiceSession(
-            scope = backgroundScope,
-            transport = transport,
-            audio = audio,
-            ioDispatcher = dispatcher,
-        )
+    @Test fun micPermissionRefusedShowsHelpAndDoesNotOpenStream() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val audio = FakeAudio(startResult = AudioStartResult.PermissionRefused)
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
 
-        session.start()
-        assertFalse(session.state.value.isLive)
-        assertTrue(session.state.value.isPermissionRefused)
-        assertEquals(LiveVoiceSession.PERMISSION_NOTICE, session.state.value.notice)
+            session.start()
+            assertFalse(session.state.value.isLive)
+            assertTrue(session.state.value.isPermissionRefused)
+            assertEquals(LiveVoiceSession.PERMISSION_NOTICE, session.state.value.notice)
+        } finally {
+            scope.cancel()
+        }
     }
 
-    @Test fun systemEndStopsPlaybackAndNotifiesServer() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val transport = ScriptedTransport()
-        val audio = FakeAudio()
-        val session = LiveVoiceSession(
-            scope = backgroundScope,
-            transport = transport,
-            audio = audio,
-            ioDispatcher = dispatcher,
-        )
+    @Test fun systemEndStopsPlaybackAndNotifiesServer() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val transport = ScriptedTransport()
+            val audio = FakeAudio()
+            val session = LiveVoiceSession(
+                scope = scope,
+                transport = transport,
+                audio = audio,
+                ioDispatcher = Dispatchers.Unconfined,
+                sleepMs = { CompletableDeferred<Unit>().await() },
+            )
 
-        session.start()
-        runCurrent()
-        transport.awaitOpen()
-        transport.emit(LiveVoiceEvent.Ready("lv_sys", 1.0))
-        runCurrent()
+            session.start()
+            transport.awaitOpen()
+            transport.emit(LiveVoiceEvent.Ready("lv_sys", 1.0))
+            yield()
 
-        audio.triggerSystemEnd()
-        runCurrent()
-        assertFalse(session.state.value.isLive)
-        assertEquals(listOf("lv_sys"), transport.endedConversations)
-        assertNull(session.state.value.notice)
-        transport.closeStream()
+            audio.triggerSystemEnd()
+            yield()
+            assertFalse(session.state.value.isLive)
+            assertEquals(listOf("lv_sys"), transport.endedConversations)
+            assertNull(session.state.value.notice)
+            transport.closeStream()
+        } finally {
+            scope.cancel()
+        }
     }
 }
