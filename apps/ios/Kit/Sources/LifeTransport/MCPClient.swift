@@ -567,9 +567,8 @@ public struct MCPClient: Sendable {
             // Life's own words. A gateway's page is no refusal: the message may have arrived.
             case let status
             where path.hasPrefix("plugin-chat")
-                && ([400, 403, 405, 409].contains(status)
-                    || status == 503
-                        && answer.value(forHTTPHeaderField: "content-type")?.hasPrefix("text/plain") == true):
+                && ((400..<500).contains(status) || status == 503)
+                && answer.value(forHTTPHeaderField: "content-type")?.lowercased().hasPrefix("text/plain") == true:
                 throw MCPError.refused(words(data))
             // His sign-in, admin and vault refusals are Life's own words (`sign-in-routes.ts`, `admin-routes.ts`,
             // `vault-routes.ts`, `backup-routes.ts`, `computer-sign-in-routes.ts`): never secrets.
