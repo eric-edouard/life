@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import Intents
 @testable import LifeWire
 import Testing
 import UniformTypeIdentifiers
@@ -19,15 +20,17 @@ struct ChatMessageCommunicationTests {
     }
 
     private func picture(width: Int, height: Int) throws -> Data {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(
             CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                space: try #require(CGColorSpace(name: CGColorSpace.sRGB)),
+                space: space,
                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         let data = NSMutableData()
         let file = try #require(
             CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
-        CGImageDestinationAddImage(file, try #require(context.makeImage()), nil)
+        let image = try #require(context.makeImage())
+        CGImageDestinationAddImage(file, image, nil)
         #expect(CGImageDestinationFinalize(file))
         return data as Data
     }
@@ -46,8 +49,8 @@ struct ChatMessageCommunicationTests {
 
     @Test("iOS is given no number, address or chat id")
     func nothingPersonal() throws {
-        let sender = try #require(
-            ChatMessageNotification.intent("Hello", from: try payload(), picture: nil).sender)
+        let intent = ChatMessageNotification.intent("Hello", from: try payload(), picture: nil)
+        let sender = try #require(intent.sender)
         #expect(sender.personHandle?.value == "0123456789abcdef" && sender.personHandle?.type == .unknown)
         #expect(sender.contactIdentifier == nil && sender.customIdentifier == "0123456789abcdef")
     }
@@ -73,7 +76,8 @@ struct ChatMessageCommunicationTests {
 
     @Test("a wide picture becomes one small square; what is no picture becomes none")
     func square() throws {
-        let data = try #require(NotificationFace.square(try picture(width: 900, height: 600)))
+        let wide = try picture(width: 900, height: 600)
+        let data = try #require(NotificationFace.square(wide))
         let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         #expect(image.width == image.height && image.width <= NotificationFace.pixels)
