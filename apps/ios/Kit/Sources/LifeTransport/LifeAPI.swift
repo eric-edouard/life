@@ -370,6 +370,15 @@ public struct MCPLifeAPI: LifeAPI {
         try await decodeWire(
             try await client.call("read_people_and_organization_pictures", ["ids": ids]), as: PersonPictures.self)
     }
+    /// The notification extension's: from the Life its push was read with.
+    public func readPeopleAndOrganizationPictures(
+        _ ids: [String], for target: PairingTarget, timeout: TimeInterval
+    ) async throws -> PersonPictures {
+        try await decodeWire(
+            try await client.call(
+                "read_people_and_organization_pictures", ["ids": ids], for: target, timeout: timeout),
+            as: PersonPictures.self)
+    }
     public func readMatter(_ id: String, for target: PairingTarget) async throws -> String {
         try await client.call("read_matter", ["id": id], for: target)
     }

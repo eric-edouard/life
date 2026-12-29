@@ -274,6 +274,8 @@ targets:
         LifeBundleID: $(PHONE_BUNDLE_ID)
         # Asked at his first alarm (`ReminderAlarms.swift`).
         NSAlarmKitUsageDescription: Life rings the reminders you asked to be alarms, through silent mode and Focus.
+        # What the notification extension makes of a chat's message, for iOS to draw its picture in front.
+        NSUserActivityTypes: [INSendMessageIntent]
         # remote-notification: the server's silent push when a transcript or summary is ready.
         UIBackgroundModes: [audio, bluetooth-central, processing, remote-notification]
         # What Life is doing, on the Lock Screen and the Dynamic Island (`LifeActivityHost`): started by the app in
@@ -294,6 +296,8 @@ targets:
         aps-environment: development
         # Life's pushes at the level urgent (`levelOf`, owner-request-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
+        # A chat message's notification shows the chat's picture in front (`ChatMessageNotification.communication`).
+        com.apple.developer.usernotifications.communication: true
         com.apple.developer.healthkit: true
         # Background delivery for sleep observer queries (`AppleHealthReader`); provisioned with HealthKit.
         com.apple.developer.healthkit.background-delivery: true
@@ -359,6 +363,8 @@ targets:
     platform: iOS
     sources:
       - NotificationService
+      # The hues of a face with no picture (`ChatFace`).
+      - Shared/Palette.swift
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.

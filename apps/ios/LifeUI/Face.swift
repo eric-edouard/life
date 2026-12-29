@@ -88,19 +88,15 @@ public struct Face: View {
         }
     }
 
-    /// One of the face hues for a name, the same on every launch (a sum, not Swift's seeded hash).
-    static func hue(of name: String) -> Color { Palette.faceHues[hueIndex(of: name)].color }
-
-    private static func hueIndex(of name: String) -> Int {
-        name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % Palette.faceHues.count
-    }
+    /// One of the face hues for a name.
+    static func hue(of name: String) -> Color { Palette.faceHues[Palette.faceHueIndex(of: name)].color }
 
     /// A hue for each of these ids, each its own while there are enough: an id keeps its hue unless one before it has it.
     public static func distinctHues(of ids: [String]) -> [String: Color] {
         let count = Palette.faceHues.count
         var taken: [String: Int] = [:]
         for id in ids where taken[id] == nil {
-            let first = hueIndex(of: id)
+            let first = Palette.faceHueIndex(of: id)
             let free = (0..<count).lazy.map { (first + $0) % count }.first { !taken.values.contains($0) }
             taken[id] = free ?? first
         }

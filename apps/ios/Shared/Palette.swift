@@ -74,6 +74,11 @@ extension Palette {
         ("teal", token(dark: 0x6cd0c4, light: 0x126e66)), ("sky", token(dark: 0x86c5f0, light: 0x1f5f8b)),
         ("orchid", token(dark: 0xc59bf0, light: 0x6a3ba6)), ("silver", token(dark: 0xc4c7cf, light: 0x555963)),
     ]
+
+    /// Which of them a name has, the same on every launch (a sum, not Swift's seeded hash).
+    public static func faceHueIndex(of name: String) -> Int {
+        name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % faceHues.count
+    }
 }
 
 extension Palette {

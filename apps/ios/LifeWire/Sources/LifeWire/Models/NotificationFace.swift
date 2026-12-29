@@ -6,7 +6,7 @@ import UserNotifications
 
 /// The picture on a card's notification, of the one person or organization it concerns (`concernedParty`): a plain
 /// attachment beside Life's words. Never a communication notification (`INSendMessageIntent`): iOS would make the
-/// person the sender of words Life wrote. Only a picture already on the phone is used, so it never makes one wait.
+/// person the sender of words Life wrote. A chat's own message is one (`ChatMessageNotification.communication`). Only a picture already on the phone is used, so it never makes one wait.
 public enum NotificationFace {
     /// The pictures' own size, and the most this ever decodes: the extension has little memory.
     static let pixels = 216
@@ -25,14 +25,29 @@ public enum NotificationFace {
         return faced
     }
 
+    /// A picture's file (`PictureCache` keeps them) as one small square, for iOS to cut round; nil when it isn't one.
+    public static func square(_ picture: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(picture as CFData, nil),
+            let image = image(of: source, isRound: false)
+        else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
     /// The picture filling a square, a person's cut round. An organization's stays square: iOS rounds its corners.
     static func image(at file: URL, isRound: Bool) -> CGImage? {
+        CGImageSourceCreateWithURL(file as CFURL, nil).flatMap { image(of: $0, isRound: isRound) }
+    }
+
+    private static func image(of source: CGImageSource, isRound: Bool) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: pixels,
         ]
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-            let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+        guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
             let space = CGColorSpace(name: CGColorSpace.sRGB)
         else { return nil }
         let side = min(picture.width, picture.height)

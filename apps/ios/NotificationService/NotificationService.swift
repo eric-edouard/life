@@ -31,7 +31,9 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         let original: UNNotificationContent
         let life: URL?
         let client: String?
-        let received = ContinuousClock.now
+        var received = ContinuousClock.now
+        /// Its words are Life's already: a chat message still waiting for its picture.
+        var isWritten = false
     }
     /// The push waiting for its words, behind `lock`: the read and iOS's time limit end on any thread.
     private let lock = NSLock()
@@ -64,39 +66,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             pending = Pending(deliver: contentHandler, original: fallback, life: paired, client: clientID)
         }
         if kind == "chat.message" || request.content.categoryIdentifier == ChatMessageNotification.unreadCategory {
-            Task {
-                var read: String?
-                var isRefused = false
-                do {
-                    read = try await Self.readWithRetry {
-                        try await Self.api.readChatNotification(
-                            pushId: pushId, chat: nil, for: target, timeout: Self.readBudgetSeconds)
-                    }
-                } catch {
-                    switch MCPError.of(error) {
-                    case .refused, .alreadyRemoved: isRefused = true
-                    default: break
-                    }
-                }
-                deliver { original in
-                    if isRefused {
-                        return original.silencedChatRefusal(life: paired, client: clientID)
-                    }
-                    guard let read else {
-                        return original.stamped(life: paired, client: clientID)
-                    }
-                    let payload: ChatMessageNotificationPayload
-                    do {
-                        payload = try ChatMessageNotificationPayload.parsed(read)
-                    } catch {
-                        return original.stamped(life: paired, client: clientID)
-                    }
-                    let written = original.written(
-                        byChatMessage: payload, raw: read, life: paired, client: clientID)
-                    return NotificationFace.adding(
-                        ChatMessageNotification.face(of: payload), to: written, from: AppGroup.pictures)
-                }
-            }
+            Task { await writeChatMessage(pushId: pushId, life: paired, client: clientID, target: target) }
             return
         }
         if request.content.categoryIdentifier == CalendarNotification.category {
@@ -147,6 +117,78 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
     }
 
+    /// A chat message's push: its words first, held for iOS's time limit to deliver, then the chat's picture in front of
+    /// them. Neither a slow picture nor a refusal by iOS loses the words.
+    private func writeChatMessage(pushId: String, life: URL, client: String, target: PairingTarget) async {
+        let read: String
+        do {
+            read = try await Self.readWithRetry {
+                try await Self.api.readChatNotification(
+                    pushId: pushId, chat: nil, for: target, timeout: Self.readBudgetSeconds)
+            }
+        } catch {
+            let error = MCPError.of(error)
+            switch error {
+            case .refused, .alreadyRemoved:
+                recordChat("notification.fallback", ["reason": "refused"])
+                deliver { $0.silencedChatRefusal(life: life, client: client) }
+            default:
+                recordChat("notification.fallback", ["reason": "unread", "kind": error.kind])
+                deliver { $0.stamped(life: life, client: client) }
+            }
+            return
+        }
+        let payload: ChatMessageNotificationPayload
+        do {
+            payload = try .parsed(read)
+        } catch {
+            recordChat("notification.fallback", ["reason": "unreadable"])
+            deliver { $0.stamped(life: life, client: client) }
+            return
+        }
+        hold { $0.written(byChatMessage: payload, raw: read, life: life, client: client) }
+        let (picture, origin) = await Self.picture(of: payload, for: target)
+        let received = lock.withLock { pending?.received }
+        deliver { written in
+            do {
+                let shown = try ChatMessageNotification.communication(written, from: payload, picture: picture)
+                recordChat("notification.written", ["picture": origin, "front": "yes"], since: received)
+                return shown
+            } catch {
+                recordChat(
+                    "notification.written", ["picture": origin, "front": "refused \((error as NSError).code)"],
+                    since: received)
+                return NotificationFace.adding(
+                    ChatMessageNotification.face(of: payload), to: written, from: AppGroup.pictures)
+            }
+        }
+    }
+
+    /// The chat's picture and where it came from: the phone's copy, else Life's (never kept here: `PictureCache` alone
+    /// keeps them, with its rule for hidden people), else its initial.
+    private static func picture(of payload: ChatMessageNotificationPayload, for target: PairingTarget) async -> (
+        Data, String
+    ) {
+        if let id = payload.chatPicture?.oneID, Party.Picture.isID(id) {
+            let kept = FileManager.default.contents(atPath: Party.Picture.file(id, in: AppGroup.pictures).path)
+            if let square = kept.flatMap(NotificationFace.square) { return (square, "phone") }
+            do {
+                let sent = try await api.readPeopleAndOrganizationPictures([id], for: target, timeout: pictureSeconds)
+                if let square = sent.pictures.first(where: { $0.id == id }).flatMap({ NotificationFace.square($0.data) }
+                ) {
+                    return (square, "life")
+                }
+            } catch {
+                return (
+                    ChatFace.drawn(name: payload.name, isGroup: payload.isGroup), "initial \(MCPError.of(error).kind)"
+                )
+            }
+        }
+        return (ChatFace.drawn(name: payload.name, isGroup: payload.isGroup), "initial")
+    }
+    /// A banner waits no longer than this for a picture.
+    private static let pictureSeconds: TimeInterval = 4
+
     /// Per-attempt read budget inside iOS's ~28 s extension window: gives a cold Mac Link dial room to land instead of
     /// falling back at `MCPClient`'s 10 s default.
     private static let readBudgetSeconds: TimeInterval = 20
@@ -176,6 +218,12 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         with card: OwnerRequestNotification?, life: URL?, client: String?, badge: Int?, timedOut: Bool = false
     ) {
         guard let held = take() else { return }
+        if card == nil, held.isWritten {
+            // Out of time on the picture alone: the words are there.
+            recordChat("notification.written", ["picture": "timedOut", "front": "no"], since: held.received)
+            held.deliver(held.original)
+            return
+        }
         if card == nil {
             AppEvents.record(
                 "notification.fallback",
@@ -208,6 +256,23 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         AppEvents.record(
             "notification.fallback",
             ["push": push, "ms": ms, "reason": failure == nil ? "empty" : "unread", "kind": failure ?? "none"])
+    }
+
+    /// How a chat message's push went: ids and counts only, never words or names (`bun run events notification`).
+    private func recordChat(_ event: String, _ fields: [String: String], since: ContinuousClock.Instant? = nil) {
+        guard let received = since ?? lock.withLock({ pending?.received }) else { return }
+        let ms = String(Int((ContinuousClock.now - received) / .milliseconds(1)))
+        AppEvents.record(event, fields.merging(["push": "chat", "ms": ms]) { _, own in own })
+    }
+
+    /// Keeps the push as `write` makes it, still undelivered.
+    private func hold(_ write: (UNNotificationContent) -> UNNotificationContent) {
+        lock.withLock {
+            guard let held = pending else { return }
+            pending = Pending(
+                deliver: held.deliver, original: write(held.original), life: held.life, client: held.client,
+                received: held.received, isWritten: true)
+        }
     }
 
     /// Delivers the push as `write` makes it of what came, once; the time limit delivers it as it came.
