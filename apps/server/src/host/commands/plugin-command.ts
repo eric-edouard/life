@@ -242,7 +242,7 @@ export function buildPluginCommand(slot: ExitSlot): Command {
         }
         const requestId = await requestPluginApproval(info, "enable");
         writeLine(
-          `pending approval (request ${requestId}) — tap Allow on your phone, or re-run with --yes`
+          `pending approval (request ${requestId}) — answer it on your phone, or re-run with --yes`
         );
         return 0;
       }),

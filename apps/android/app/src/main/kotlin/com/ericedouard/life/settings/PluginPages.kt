@@ -1,7 +1,5 @@
 package com.ericedouard.life.settings
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.os.LocaleList
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -53,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -81,14 +78,12 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
-import java.io.File
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
@@ -343,7 +338,6 @@ internal fun PluginVoicePickerBody(
     onOpenLanguages: (List<VoiceLanguageOption>, String?) -> Unit,
 ) {
     val brand = Brand.current
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val isDark = isSystemInDarkTheme()
@@ -357,31 +351,19 @@ internal fun PluginVoicePickerBody(
         mutableStateOf(PluginVoiceCache.get(view.readFrom, pluginId))
     }
     var loadError by remember(pluginId) { mutableStateOf<String?>(null) }
-    var playingId by remember { mutableStateOf<String?>(null) }
-    var loadingSampleId by remember { mutableStateOf<String?>(null) }
-    var playError by remember { mutableStateOf<String?>(null) }
-    var activePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    var activeSampleFile by remember { mutableStateOf<File?>(null) }
-    var playJob by remember { mutableStateOf<Job?>(null) }
+    val sample = remember(scope) { VoiceSamplePlayer(scope) }
 
-    fun stopSample() {
-        playJob?.cancel()
-        playJob = null
-        loadingSampleId = null
-        playingId = null
-        runCatching { activePlayer?.stop() }
-        runCatching { activePlayer?.release() }
-        activePlayer = null
-        runCatching { activeSampleFile?.delete() }
-        activeSampleFile = null
+    fun togglePlay(voice: LiveVoiceVoice) {
+        val current = api() ?: return
+        sample.toggle(voice.id) { withContext(Dispatchers.IO) { current.readLiveVoiceSample(voice.id) } }
     }
 
     DisposableEffect(Unit) {
-        val stopper: () -> Unit = { scope.launch(Dispatchers.Main.immediate) { stopSample() } }
+        val stopper: () -> Unit = { scope.launch(Dispatchers.Main.immediate) { sample.stop() } }
         PluginVoiceCache.registerSampleStopper(stopper)
         onDispose {
             PluginVoiceCache.clearSampleStopper(stopper)
-            stopSample()
+            sample.stop()
         }
     }
 
@@ -517,7 +499,7 @@ internal fun PluginVoicePickerBody(
                         }
                     }
 
-                    playError?.let { Said(it, isProblem = true) }
+                    sample.problem?.let { Said(it, isProblem = true) }
 
                     if (filteredVoices.isEmpty()) {
                         Column(
@@ -530,7 +512,7 @@ internal fun PluginVoicePickerBody(
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             BasicText(
-                                "No voice like that in ${languageDisplayName(filter.language, displayLocale)}",
+                                if (filter.language == null) "No voice like that" else "No voice like that in ${languageDisplayName(filter.language, displayLocale)}",
                                 style = body(brand.muted).copy(textAlign = TextAlign.Center),
                             )
                             if (filter.hasActiveChips) {
@@ -550,8 +532,8 @@ internal fun PluginVoicePickerBody(
                         ) {
                             items(filteredVoices, key = { it.id }) { voice ->
                                 val isSelected = selectedId == voice.id
-                                val isPlaying = playingId == voice.id
-                                val isLoading = loadingSampleId == voice.id
+                                val isPlaying = sample.playingId == voice.id
+                                val isLoading = sample.loadingId == voice.id
                                 val subtitle = remember(voice) { voiceSubtitle(voice) }
                                 VoicePickerRow(
                                     voice = voice,
@@ -560,49 +542,13 @@ internal fun PluginVoicePickerBody(
                                     isPlaying = isPlaying,
                                     isLoading = isLoading,
                                     accent = accent,
-                                    onPlayToggle = {
-                                        if (isPlaying || isLoading) {
-                                            stopSample()
-                                            return@VoicePickerRow
-                                        }
-                                        stopSample()
-                                        val current = api() ?: return@VoicePickerRow
-                                        playError = null
-                                        loadingSampleId = voice.id
-                                        playJob = scope.launch {
-                                            try {
-                                                val wav = withContext(Dispatchers.IO) { current.readLiveVoiceSample(voice.id) }
-                                                val tmp = withContext(Dispatchers.IO) {
-                                                    File.createTempFile("voice-sample-", ".wav", context.cacheDir).apply { writeBytes(wav) }
-                                                }
-                                                val player = MediaPlayer().apply {
-                                                    setAudioAttributes(
-                                                        AudioAttributes.Builder()
-                                                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                                                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                                            .build(),
-                                                    )
-                                                    setDataSource(tmp.absolutePath)
-                                                    setOnCompletionListener { stopSample() }
-                                                    setOnErrorListener { _, _, _ -> stopSample(); true }
-                                                    prepare()
-                                                    start()
-                                                }
-                                                activeSampleFile = tmp
-                                                activePlayer = player
-                                                loadingSampleId = null
-                                                playingId = voice.id
-                                            } catch (_: Throwable) {
-                                                stopSample()
-                                                playError = "Could not play this voice."
-                                            }
-                                        }
-                                    },
+                                    onPlayToggle = { togglePlay(voice) },
                                     onSelect = {
                                         if (setting != null && !isSelected) {
                                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                             model.change(setting, JsonPrimitive(voice.id))
                                         }
+                                        togglePlay(voice)
                                     },
                                 )
                             }

@@ -5,6 +5,13 @@ import { PluginCapability, PluginMemoryScope } from "./contract";
 import { pluginCardOf, pluginFactsOf } from "./plugin-card";
 
 describe("plugin card", () => {
+  test("a manifest that repeats itself is said once", () => {
+    const rows = pluginFactsOf({
+      capabilities: Array.from({ length: 10 }, () => "live_voice" as const),
+    });
+    expect(rows).toEqual(pluginFactsOf({ capabilities: ["live_voice"] }));
+  });
+
   test("a voice plugin's rows, as drawn", () => {
     const card = pluginCardOf(
       {

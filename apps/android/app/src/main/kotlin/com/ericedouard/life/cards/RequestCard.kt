@@ -231,16 +231,19 @@ fun RequestCard(
             onDone()
         }
     }
-    val pluginCard = card?.plugin
-    if (pluginCard != null) {
+    val pluginCard = ask.pluginCard
+    if (pluginCard != null && !ask.isAnswerable && doneTick == null) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            PluginCardSummary(pluginCard, question = ask.question ?: ask.title ?: pluginCard.name)
+            Line(closedLine(ask, state, given, clock))
+        }
+        return
+    }
+    if (pluginCard != null && card != null) {
         Column(
             Modifier.holdsHeight(isHeld).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (!ask.isAnswerable && doneTick == null) {
-                Line(closedLine(ask, state, given, clock))
-                return@Column
-            }
             if (queued.any { it.request.ref == ask.ref }) {
                 if (ask.ref in saving) return@Column Line(CardLine("Saving…"))
                 Line(CardLine("Goes when your computer is back. If anything changed by then, Life shows you again before closing."))

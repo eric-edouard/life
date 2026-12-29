@@ -71,11 +71,12 @@ export function pluginFactsOf(
 ): PluginFact[] {
   const {
     dataDir,
-    memoryRead = [],
+    memoryRead: memoryReadGiven = [],
     network = [],
     secrets = [],
   } = info.permissions ?? {};
-  const receives = (info.capabilities ?? []).flatMap(
+  const memoryRead = [...new Set(memoryReadGiven)];
+  const receives = [...new Set(info.capabilities)].flatMap(
     (capability) => CAPABILITY_FACTS[capability]
   );
   const reaches = [

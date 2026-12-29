@@ -215,6 +215,7 @@ struct PluginVoicePage: View {
                         voice: voice,
                         isSelected: selectedVoiceID?.lowercased() == voice.id.lowercased(),
                         isPlaying: player.playingVoiceID == voice.id,
+                        isLoading: player.playingVoiceID == voice.id && player.isLoading,
                         accent: accent,
                         onPlayToggle: { togglePlay(voice) },
                         onSelect: { select(voice) }
@@ -327,6 +328,8 @@ private struct VoicePickerRow: View {
     let voice: LiveVoiceVoice
     let isSelected: Bool
     let isPlaying: Bool
+    /// Its sample is on its way; a tap still stops it.
+    let isLoading: Bool
     let accent: Color
     let onPlayToggle: () -> Void
     let onSelect: () -> Void
@@ -338,12 +341,18 @@ private struct VoicePickerRow: View {
                 Haptics.play(.light)
                 onPlayToggle()
             } label: {
-                Glyph(isPlaying ? .stop : .play, size: isPlaying ? 14 : 18)
-                    .foregroundStyle(isPlaying ? accent : Palette.fg)
-                    .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                    .glassEffect(Glass.bar.interactive(), in: .circle)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                    .contentShape(.rect)
+                Group {
+                    if isLoading {
+                        Spinner(size: .small)
+                    } else {
+                        Glyph(isPlaying ? .stop : .play, size: isPlaying ? 14 : 18)
+                    }
+                }
+                .foregroundStyle(isPlaying ? accent : Palette.fg)
+                .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                .glassEffect(Glass.bar.interactive(), in: .circle)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isPlaying ? "Stop \(voice.name)" : "Play \(voice.name)")
@@ -452,6 +461,7 @@ struct VoiceLanguageSheet: View {
 @MainActor @Observable
 private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
     private(set) var playingVoiceID: String?
+    private(set) var isLoading = false
     @ObservationIgnored private var audioPlayer: AVAudioPlayer?
     @ObservationIgnored private var lease: AudioSessionOwner.Lease?
     @ObservationIgnored private var fetchTask: Task<Void, Never>?
@@ -463,6 +473,7 @@ private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
     ) {
         stop()
         playingVoiceID = voiceID
+        isLoading = true
         fetchTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
@@ -485,6 +496,7 @@ private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
                 player.delegate = self
                 self.audioPlayer = player
                 player.play()
+                self.isLoading = false
             } catch {
                 if !Task.isCancelled, self.playingVoiceID == voiceID {
                     self.stop()
@@ -500,6 +512,7 @@ private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
         audioPlayer?.stop()
         audioPlayer = nil
         playingVoiceID = nil
+        isLoading = false
         if let activeLease = lease {
             lease = nil
             Task { await AudioSessionOwner.shared.releaseAsync(activeLease) }

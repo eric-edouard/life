@@ -202,32 +202,17 @@ internal fun PluginCardRowContent(
     }
 }
 
-/** Full-screen plugin approval card: large tile, question headline, description, plain fact rows, and primary + quiet option. */
+/** What a plugin's card says, open or settled: large tile, question headline, description and plain fact rows. */
 @Composable
-internal fun PluginCardFullContent(
-    card: RequestForOwner,
-    plugin: PluginCard,
-    options: List<Option>,
-    primaryOption: Option?,
-    isAnyBusy: Boolean,
-    activeTappedId: String?,
-    busyStatusFor: (Option) -> String?,
-    confirmedLabelFor: (Option) -> String?,
-    isHiddenOption: (String) -> Boolean,
-    labelFor: (Option) -> String,
-    failureLine: CardLine?,
-    onTap: (Option) -> Unit,
-) {
+internal fun PluginCardSummary(plugin: PluginCard, question: String) {
     val brand = Brand.current
     val accent = pluginAccentColor(plugin.appearance)
-    val headlineText = card.question.ifBlank { card.title.ifBlank { plugin.name } }
-
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(12.dp))
         PluginTile(plugin.appearance, size = 76.dp, cornerRadius = 22.dp, iconSize = 38.dp)
         Spacer(Modifier.height(22.dp))
         BasicText(
-            headlineText,
+            question,
             modifier = Modifier.semantics { heading() },
             style = headline(brand.ink),
         )
@@ -263,6 +248,29 @@ internal fun PluginCardFullContent(
                 }
             }
         }
+    }
+}
+
+/** Full-screen plugin approval card: large tile, question headline, description, plain fact rows, and primary + quiet option. */
+@Composable
+internal fun PluginCardFullContent(
+    card: RequestForOwner,
+    plugin: PluginCard,
+    options: List<Option>,
+    primaryOption: Option?,
+    isAnyBusy: Boolean,
+    activeTappedId: String?,
+    busyStatusFor: (Option) -> String?,
+    confirmedLabelFor: (Option) -> String?,
+    isHiddenOption: (String) -> Boolean,
+    labelFor: (Option) -> String,
+    failureLine: CardLine?,
+    onTap: (Option) -> Unit,
+) {
+    val brand = Brand.current
+
+    Column(Modifier.fillMaxWidth()) {
+        PluginCardSummary(plugin, card.question.ifBlank { card.title.ifBlank { plugin.name } })
         Spacer(Modifier.height(32.dp))
         val primary = primaryOption ?: options.firstOrNull { it.id == "allow" } ?: options.firstOrNull()
         val secondary = options.filter { it != primary }
