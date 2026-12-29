@@ -15,11 +15,12 @@ on:
   workflow_dispatch:
     inputs:
       group:
-        description: Check group to run (all, linux = static + voice + application, static, voice, application, apple, windows, mac-e2e)
+        description: Check group to run (all, all-without-apple, linux = static + voice + application, static, voice, application, apple, windows, mac-e2e)
         default: all
         type: choice
         options:
           - all
+          - all-without-apple
           - linux
           - static
           - voice
@@ -737,7 +738,7 @@ jobs:
       !cancelled() && needs.plan.result == 'success' &&
       (needs.static.result == 'success' || needs.static.result == 'skipped') &&
       startsWith(github.ref, 'refs/heads/promote/') &&
-      (inputs.group == '' || inputs.group == 'all')
+      (inputs.group == '' || inputs.group == 'all' || inputs.group == 'all-without-apple')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

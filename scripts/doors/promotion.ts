@@ -47,6 +47,8 @@ import {
   cancelRun,
   failedJobsOf,
   findRun,
+  isNonSwiftProvenFor,
+  isSwiftPrimaryPending,
   isSwiftQueuedFor,
   isSwiftStarved,
   isUnpassed,
@@ -425,9 +427,20 @@ const dispatchHostedRun = async (
     );
   }
   const priorRun = Math.max(latestRun, state.run ?? 0);
+  const receipt = io.hasSwiftMac
+    ? await readSwiftReceipt(io.common, candidate)
+    : undefined;
+  const isSwiftExhausted =
+    receipt?.outcome === "unproven" ||
+    (state.swift?.candidate === candidate &&
+      receipt === undefined &&
+      io.now() - state.swift.requestedAt >= SWIFT_WAIT_MS);
+  const group =
+    io.hasSwiftMac && !isSwiftExhausted ? "all-without-apple" : "all";
   const started = startRunOn(io, {
     branch: state.branch ?? "",
     candidate,
+    group,
     push:
       state.pinned === undefined
         ? undefined
@@ -596,11 +609,14 @@ const askOwnMacForSwift = async (
 ): Promise<{ isWaiting: boolean; state: PromotionState }> => {
   const candidate = state.candidate ?? "";
   const isStarved = isSwiftStarved(jobs);
+  const isPrimary = !isStarved && isSwiftPrimaryPending(jobs);
   const isQueuedTooLong =
-    !isStarved && isSwiftQueuedFor(jobs, io.now(), SWIFT_QUEUE_GRACE_MS);
+    !isStarved &&
+    !isPrimary &&
+    isSwiftQueuedFor(jobs, io.now(), SWIFT_QUEUE_GRACE_MS);
   if (
     !io.hasSwiftMac ||
-    (!isStarved && !isQueuedTooLong) ||
+    (!isStarved && !isPrimary && !isQueuedTooLong) ||
     (await readSwiftReceipt(io.common, candidate)) !== undefined
   ) {
     return { isWaiting: false, state };
@@ -612,9 +628,11 @@ const askOwnMacForSwift = async (
     };
   }
   await io.log(
-    isStarved
-      ? `GitHub gave ${shortOf(candidate)}'s Swift checks no Mac: asking the owner's own`
-      : `GitHub kept ${shortOf(candidate)}'s Swift checks queued: asking the owner's own early`
+    isPrimary
+      ? `Static passed for ${shortOf(candidate)}: asking the owner's Mac for Swift checks`
+      : isStarved
+        ? `GitHub gave ${shortOf(candidate)}'s Swift checks no Mac: asking the owner's own`
+        : `GitHub kept ${shortOf(candidate)}'s Swift checks queued: asking the owner's own early`
   );
   return {
     isWaiting: true,
@@ -722,6 +740,19 @@ const followHostedRun = async (
       await withdrawSpare(io, state.candidate);
     }
     return runLocal(io, await save(io, { ...state, phase: "local" }));
+  }
+  if (isNonSwiftProvenFor(runData, jobs, spare)) {
+    const asked = await askOwnMacForSwift(io, state, jobs);
+    const isSwiftAlive =
+      asked.isWaiting || settled.receipt?.outcome === "passed";
+    if ((asked.isWaiting || spare === "waiting") && isSwiftAlive) {
+      return asked.state;
+    }
+    await withdrawSpare(io, state.candidate);
+    await io.log(
+      `own Mac did not prove ${shortOf(state.candidate ?? "")}'s Swift checks: falling back to GitHub`
+    );
+    return dispatchHostedRun(io, asked.state);
   }
   // Passed jobs are kept, so a starved Mac costs only its own job.
   if (verdict.isUnstarted) {

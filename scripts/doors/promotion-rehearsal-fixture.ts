@@ -109,6 +109,9 @@ interface Run {
 }
 
 const JOBS_BY_GROUP: Record<string, string[]> = {
+  "all-without-apple": JOBS.filter(
+    (name: string): boolean => name !== "iOS & macOS Swift checks (macOS)"
+  ),
   apple: ["Plan checks", "iOS & macOS Swift checks (macOS)"],
   application: ["Plan checks", "Server & script tests (Linux)"],
   "mac-e2e": ["Plan checks", "Mac packaged onboarding & Codex proof"],

@@ -773,4 +773,28 @@ describe("hosted macOS runner concurrency slot allocation", () => {
       `mac_packaged_concurrency=${MAC_PROMOTE_PACKAGED_SLOT_GROUP}\n`
     );
   });
+
+  it("all-without-apple plans Linux, Windows, and Mac packaged without apple", async () => {
+    const cli = await runPlanCli([
+      "--event",
+      "workflow_dispatch",
+      "--group",
+      "all-without-apple",
+      "--ref",
+      "refs/heads/promote/v1.7.7",
+      "--title",
+      "Promote v1.7.7 · 1 change",
+    ]);
+    expect(cli.code).toBe(0);
+    const matrixLine = cli.output
+      .split("\n")
+      .find((line) => line.startsWith("matrix="));
+    const parsed = z
+      .array(z.object({ group: z.string() }))
+      .parse(JSON.parse((matrixLine ?? "").slice("matrix=".length)));
+    expect(parsed.map((e) => e.group)).toEqual(["voice", "application"]);
+    expect(cli.output).toContain("has_static=true\n");
+    expect(cli.output).toContain("windows=true\n");
+    expect(cli.output).toContain("mac_packaged=true\n");
+  });
 });
