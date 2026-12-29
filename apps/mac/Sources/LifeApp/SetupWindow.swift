@@ -15,7 +15,7 @@ import os
 enum SetupWindow {
     /// The window and its model, kept between openings: opening setup again brings back the same one, with its place in the
     /// steps.
-    @MainActor private static var window: NSWindow?
+    @MainActor private(set) static var window: NSWindow?
     @MainActor private(set) static var setup: Setup?
     @MainActor private static var closing: (any NSObjectProtocol)?
 
@@ -71,6 +71,7 @@ enum SetupWindow {
         if !isOpen {
             isFirstRun =
                 !isHelper
+                && effectiveStep == nil
                 && (supervisor.info.map { Setup.needsSetup($0) }
                     ?? !UserDefaults.standard.bool(forKey: Setup.reachedEnd))
         }
@@ -85,9 +86,6 @@ enum SetupWindow {
                 pageID: effectiveStep, permissionRow: isHelper ? nil : permissionRow)
             setup.onEnd = { ended($0, supervisor: supervisor) }
             setup.onBackupKey = {
-                if let key = setup.backupKey {
-                    Keychain.saveSyncedBackupKey(key, place: setup.folder?.name ?? "Backup")
-                }
                 if !isOpen { showUnsavedKey(supervisor: supervisor) }
             }
             setup.onPrepareMove = {
@@ -112,7 +110,7 @@ enum SetupWindow {
     @MainActor @discardableResult
     static func showUnsavedKey(supervisor: Supervisor) -> Bool {
         guard setup?.backupKey != nil else { return false }
-        show(supervisor: supervisor, step: SetupStep.backup.rawValue)
+        show(supervisor: supervisor, step: nil)
         return true
     }
 
@@ -158,7 +156,7 @@ enum SetupWindow {
 
     @MainActor
     private static func finishNatively(_ closingState: Setup.ClosingState, supervisor: Supervisor, window: NSWindow) {
-        guard isFirstRun, OverviewWindow.window == nil else {
+        guard isFirstRun, setup?.endedFirstRun == true, OverviewWindow.window == nil else {
             window.close()
             OverviewWindow.show(supervisor: supervisor)
             return

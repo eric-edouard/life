@@ -7,7 +7,8 @@ import SwiftUI
 /// a still arc. Under Reduce Motion nothing turns: the arc rests.
 struct WorkRing: View {
     let work: AgentWork
-    var diameter: Spinner.Size = .workPill
+    /// `.pillRow` is too small for its provider's mark: the ring alone.
+    let diameter: Spinner.Size
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -29,7 +30,9 @@ struct WorkRing: View {
             if turns { Spinner(size: diameter).foregroundStyle(Palette.ai) }
             AgentRing(
                 provider: work.runsOn?.driver, progress: progress,
-                end: work.endedAt == nil ? nil : work.isDone ? .done : .stopped, size: diameter.rawValue, hasArc: !turns
+                end: work.endedAt == nil ? nil : work.isDone ? .done : .stopped, size: diameter.rawValue,
+                hasArc: !turns,
+                hasMark: diameter != .pillRow
             )
         }
         .animation(Motion.toast, value: progress)

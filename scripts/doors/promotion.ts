@@ -53,16 +53,19 @@ import {
   PROMOTION_GROUPS,
   readJobs,
   readRun,
-  settledByOwnMac,
+  MAC_PACKAGED_LABEL,
+  settledByOutsideProof,
   STATIC_JOB_LABEL,
   startRunOn,
+  SWIFT_JOB_LABEL,
   verifyRunOf,
   writeRunEvidence,
 } from "./promotion-run";
+import { followSpare, withdrawSpare } from "./promotion-spare";
 import type { PromotionState } from "./promotion-state";
 import { evidenceDirOf, readState, save, shortOf } from "./promotion-state";
 import { readSwiftReceipt, SWIFT_WAIT_MS } from "./promotion-swift";
-import { hasVersionTag } from "./promotion-version";
+import { hasVersionTag, promotionThreadTitleOf } from "./promotion-version";
 
 const MINUTE = 60_000;
 const DEFAULT_INTERVAL_MINUTES = 10;
@@ -73,7 +76,6 @@ const RUN_LOOKUP_MINUTES = 10;
 const RUN_LOOKUP_MS: number = RUN_LOOKUP_MINUTES * MINUTE;
 const UNCERTAIN_WRITE_MINUTES = 30;
 const UNCERTAIN_WRITE_MS: number = UNCERTAIN_WRITE_MINUTES * MINUTE;
-const TITLE_SHA = 9;
 const MAX_PUBLISH_RETRIES = 2;
 const MAX_RERUNS = 6;
 const JSON_INDENT = 2;
@@ -222,6 +224,7 @@ const repinAfterHotfix = async (
   if (state.phase === "hosted") {
     deleteBranch(io, state.branch);
   }
+  await withdrawSpare(io, state.candidate);
   const isRecheck =
     state.repair !== undefined || state.autofixedFrom !== undefined;
   return save(io, {
@@ -382,7 +385,7 @@ const requestApproval = async (
   const thread = await io
     .agent(
       approvalBriefOf(io, { base, candidate, token, ...scope }),
-      `Approve Life promotion ${candidate.slice(0, TITLE_SHA)}`,
+      promotionThreadTitleOf(pending, "approve test changes"),
       "approve"
     )
     .catch((error: unknown): string => `failed: ${String(error)}`);
@@ -643,6 +646,7 @@ const failEarlyOrWait = async (
       "check"
     );
   }
+  await followSpare(io, state, hosted);
   const asked = await askOwnMacForSwift(io, state, hosted.jobs);
   return asked.state.unreadableSince === undefined
     ? asked.state
@@ -683,7 +687,8 @@ const followHostedRun = async (
       runUrl,
     });
   }
-  const settled = await settledByOwnMac(io, io.common, {
+  const spare = await followSpare(io, state, { jobs, run: runData });
+  const settled = await settledByOutsideProof(io, io.common, {
     isFullRun: true,
     jobs,
     run: runData,
@@ -704,14 +709,31 @@ const followHostedRun = async (
   });
   if (verdict.problems.length === 0) {
     deleteBranch(io, state.branch);
+    if (spare !== "accepted") {
+      await withdrawSpare(io, state.candidate);
+    }
     return runLocal(io, await save(io, { ...state, phase: "local" }));
   }
   // Passed jobs are kept, so a starved Mac costs only its own job.
   if (verdict.isUnstarted) {
-    // With another job starved too, GitHub is asked again at once, while the own Mac's answer can still count for Swift.
+    // Waits while each starved job has an answer outside this run, or one still coming. Else GitHub is asked again at
+    // once, while the own Mac's answer can still count for Swift.
     const asked = await askOwnMacForSwift(io, state, jobs);
-    if (asked.isWaiting && jobs.filter(isUnpassed).length === 1) {
+    const isAnswered: Record<string, boolean> = {
+      [MAC_PACKAGED_LABEL]: spare !== "none",
+      [SWIFT_JOB_LABEL]:
+        asked.isWaiting || settled.receipt?.outcome === "passed",
+    };
+    if (
+      (asked.isWaiting || spare === "waiting") &&
+      jobs
+        .filter(isUnpassed)
+        .every((j: JobRecord): boolean => isAnswered[j.name] === true)
+    ) {
       return asked.state;
+    }
+    if (spare !== "accepted") {
+      await withdrawSpare(io, state.candidate);
     }
     const reruns = (state.reruns ?? 0) + 1;
     if (reruns > MAX_RERUNS) {

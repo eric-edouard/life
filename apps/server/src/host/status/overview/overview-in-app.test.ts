@@ -7,7 +7,11 @@ import type { Browser } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
-import { ActivityPage, Overview } from "../../../wire/overview";
+import {
+  ActivityPage,
+  Overview,
+  OverviewSatellite,
+} from "../../../wire/overview";
 import { HEADERS, text } from "../../connector/connector-http";
 import { overviewForPairedComputer } from "../overview-words";
 import { overviewFileOf } from "./overview-page";
@@ -22,6 +26,21 @@ const FIXTURE = overviewForPairedComputer(
 const ACTIVITY = ActivityPage.parse(
   JSON.parse(readFileSync(join(FIXTURES, "activity.json"), "utf-8"))
 );
+
+const satellite = OverviewSatellite.parse({
+  clientId: "helper",
+  collects: ["Photos"],
+  health: "ok",
+  hostComputer: { shape: "laptop" },
+  isSleeping: false,
+  lastSynced: null,
+  line: "Photos",
+  missingPermissions: [],
+  name: "Office Mac",
+  paused: false,
+  state: "awake",
+  status: "Connected",
+});
 
 const browser: Browser | null = await chromium
   .launch({ channel: "chrome", headless: true })
@@ -42,6 +61,7 @@ testWithBrowser(
       );
     }
     let overviewStatus = 200;
+    let shown = FIXTURE;
     let activityReads = 0;
     let keyUnsavedReads = 0;
     const authHeadersSeen: (string | null)[] = [];
@@ -53,7 +73,7 @@ testWithBrowser(
         if (overviewStatus !== 200) {
           return text("err", overviewStatus);
         }
-        return Response.json(FIXTURE, { headers: HEADERS });
+        return Response.json(shown, { headers: HEADERS });
       })
       .get("/status/overview/activity", () => {
         activityReads += 1;
@@ -236,7 +256,29 @@ testWithBrowser(
         .waitFor();
       await page.locator(".panel .close").click();
 
-      // 7. Activity opens in place, makes a bounded number of reads, and returns cleanly.
+      // 7. A connected computer -> Copy app link -> the same menu bar note; no link is ever asked for here.
+      shown = { ...FIXTURE, satellite };
+      await page.goto(`${server.url.origin}/overview?in=app`);
+      await page.locator("[data-node='__satellite__']").click();
+      await page
+        .locator(".panel .app-link button", { hasText: "Copy app link" })
+        .click();
+      await page
+        .locator(".panel .app-link .status", {
+          hasText:
+            "On Studio Mac, click the L in the menu bar, then Add a computer.",
+        })
+        .waitFor();
+      expect(
+        await page.locator("button", { hasText: "Copy key" }).count()
+      ).toBe(0);
+      await page.locator(".panel .close").click();
+      shown = FIXTURE;
+      await page.goto(`${server.url.origin}/overview?in=app`);
+      await page.waitForSelector("h1:has-text('7 things need you')");
+      activityReads = 0;
+
+      // 8. Activity opens in place, makes a bounded number of reads, and returns cleanly.
       await page.locator("header button", { hasText: "Activity" }).click();
       await page.waitForSelector(".activity:not([hidden])");
       await page.waitForTimeout(300);
@@ -466,4 +508,73 @@ testWithBrowser(
     }
   },
   20_000
+);
+
+testWithBrowser(
+  "local overview copies one app link and distinguishes clipboard refusal from creation failure",
+  async () => {
+    if (!browser) {
+      throw new Error(
+        "Chrome is required to run overview-in-app.test.ts in CI"
+      );
+    }
+    const link = "life://pair?token=made-up&host=office";
+    let requests = 0;
+    const app = new Hono()
+      .get("/status/overview", () => Response.json({ ...FIXTURE, satellite }))
+      .post("/overview/satellite/app-link", () => {
+        requests += 1;
+        return requests === 3 ? text("err", 500) : Response.json({ link });
+      })
+      .get("*", (c) => overviewFileOf(c.req.path) ?? text("not found", 404));
+    const server = Bun.serve({
+      fetch: app.fetch,
+      hostname: "127.0.0.1",
+      port: 0,
+    });
+    const page = await browser.newPage({
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+    try {
+      await page.goto(`${server.url.origin}/overview#local`);
+      await page.locator("[data-node='__satellite__']").click();
+      const copy = page.getByRole("button", { name: "Copy app link" });
+      await copy.click();
+      await page
+        .getByText("Copied. Now open Life on Office Mac and click Paste link.")
+        .waitFor();
+      expect(requests).toBe(1);
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        link
+      );
+
+      const wroteDuringClick = await copy.evaluate(
+        (button: HTMLButtonElement) => {
+          let started = false;
+          navigator.clipboard.write = () => {
+            started = true;
+            return Promise.reject(
+              new DOMException("Denied", "NotAllowedError")
+            );
+          };
+          button.click();
+          return started;
+        }
+      );
+      expect(wroteDuringClick).toBe(true);
+      await page
+        .getByText(
+          "Life made a link but couldn’t copy it. Click again for a new one."
+        )
+        .waitFor();
+      expect(requests).toBe(2);
+      await copy.click();
+      await page.getByText("Life couldn’t make a link right now.").waitFor();
+      expect(requests).toBe(3);
+    } finally {
+      await page.close();
+      await server.stop(true);
+    }
+  },
+  15_000
 );

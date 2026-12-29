@@ -83,29 +83,29 @@ class GoldenFlowsE2ETest {
         see("Scan the code")
 
         withSetup("power" to "needed", "backup" to "needed").use { life ->
-            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor())
+            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor(laterPages = listOf(SetupPage.Health.id, SetupPage.Notifications.id)))
             see("Let’s switch on your day")
-            see("Start with the night")
+            see("Continue")
             waitUntil("settings and integrations loaded") {
                 val model = Store.of(context).settingsModel
                 model.view != null && model.integrations != null
             }
 
-            tap("Start with the night")
-            see("Keep your computer awake")
+            tap("Continue")
+            see("Allow location")
 
-            tap("Later")
-            see("Keep a spare copy")
+            tap("Not now")
+            see("Do you wear a pendant?")
 
             val persisted = Store.of(context).setup.cursor
-            assertTrue("deferred Awake step should be recorded", SetupPage.Awake.id in persisted.laterPages)
-            assertEquals("walk cursor should advance to Backup", SetupPage.Backup.id, persisted.page)
+            assertTrue("deferred location should be recorded", SetupPage.Place.id in persisted.laterPages)
+            assertEquals("walk cursor should advance to pendant", SetupPage.Pendant.id, persisted.page)
 
             // Relaunch without resetting pairing or SetupStore to verify resume skips intro and deferred step.
             relaunch()
-            see("Keep a spare copy")
+            see("Do you wear a pendant?")
             assertFalse("resumed walk must not return to intro", device.hasObject(By.textContains("Let’s switch on your day")))
-            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Keep your computer awake")))
+            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Allow location")))
         }
     }
 
@@ -162,12 +162,10 @@ class GoldenFlowsE2ETest {
             relaunch()
             see("That is all.")
             see("1 new message")
-            // Above what his agents are on, never over it.
-            assertTrue(
-                "the pill stands clear of the agents' one",
-                device.wait(Until.findObject(By.text("1 new message")), WAIT_MILLIS).visibleBounds.bottom <=
-                    device.wait(Until.findObject(By.desc("2 agents working")), WAIT_MILLIS).visibleBounds.top,
-            )
+            // Over the field, and what his agents are on up in the session pill: neither covers the other.
+            val news = find(By.text("1 new message"), "1 new message").visibleBounds
+            assertTrue("the pill stands clear of the field", news.bottom <= find(By.clazz("android.widget.EditText"), "the field").visibleBounds.top)
+            assertTrue("his agents stand at the top", find(By.descEndsWith("2 agents working"), "2 agents working").visibleBounds.bottom < news.top)
             // Away with the pill up: nothing is read meanwhile.
             device.pressHome()
             Thread.sleep(1_500)
@@ -181,6 +179,27 @@ class GoldenFlowsE2ETest {
             relaunch()
             see("That is all.")
             assertFalse("read once, read for good", device.hasObject(By.text("1 new message")))
+        }
+    }
+
+    @Test fun multiSelectSomethingElseAnswersWithoutTicks() {
+        val question = MadeUpDay.card(
+            "dec_paint", "09:55", "Pick colours", "Which colours?", "",
+            options = listOf(MadeUpDay.option("red", "Red"), MadeUpDay.option("blue", "Blue")),
+            recommended = "red",
+            more = buildJsonObject { put("multiSelect", true) },
+        )
+        MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(question)))).use { life ->
+            launch(life = life)
+            scrollTo("Something else")
+            tap("Something else")
+            write("Green instead")
+            tapIcon("Send")
+            waitUntil("card answer") { life.answers.isNotEmpty() }
+            val answer = life.answers.single()
+            assertTrue("dec_paint" in answer && "Green instead" in answer)
+            assertTrue("\"red\"" !in answer && "\"blue\"" !in answer)
+            waitUntilGone(By.desc("Back to the answers"))
         }
     }
 
@@ -299,7 +318,7 @@ class GoldenFlowsE2ETest {
         }
     }
 
-    /** Golden flow `core-delegate`: active agent delegation pill renders on the thread and opens Working on with running/subtask/finished rows. */
+    /** Golden flow `core-delegate`: the session pill holds his agents: closed their count, open each one, and a tap opens its matter. */
     @Test fun agentDelegationRendersWorkCard() {
         MadeUpLife(
             mapOf(
@@ -308,10 +327,9 @@ class GoldenFlowsE2ETest {
             ),
         ).use { life ->
             launch(life = life)
-            see("2 agents working")
-            tapIcon("2 agents working")
+            tapSpokenEnd("2 agents working")
 
-            see("Working on")
+            find(By.desc("Change model"), "Change model")
             see("Car for Saturday")
             see("Comparing the last two quotes")
             see("Step 4 of 5")
@@ -319,8 +337,17 @@ class GoldenFlowsE2ETest {
             see("Just finished")
             see("Gym membership")
 
-            tapIcon("Back")
-            see("2 agents working")
+            device.pressBack()
+            tapSpokenEnd("2 agents working")
+            see("Just finished")
+
+            // The link to his agents, from another tab with a page left over the thread: both go, and the pill stands open.
+            tapRow("Car for Saturday")
+            waitUntilGone(By.text("Just finished"))
+            follow("life://open?screen=messaging")
+            follow("life://open?screen=agent-work")
+            see("Just finished")
+            find(By.desc("Change model"), "Change model")
         }
     }
 
@@ -359,7 +386,7 @@ class GoldenFlowsE2ETest {
                 "FULL_CONTEXT_ONLY_ON_PAGE: Ask them to leave the spare spokes and receipt in the pannier bag.",
             options = listOf(
                 MadeUpDay.option("called", "Called"),
-                MadeUpDay.option("no-answer", "No answer"),
+                MadeUpDay.option("no_answer", "No answer"),
             ),
             recommended = "called",
             more = buildJsonObject {
@@ -390,17 +417,13 @@ class GoldenFlowsE2ETest {
         MadeUpLife(
             mapOf(
                 "read_life_conversation" to thread,
-                "read_agent_work" to agentWorkFixture(),
                 "answer_request_for_owner" to """{"ref":"dec_call_bikes","kind":"agent question"}""",
             ),
         ).use { life ->
             launch(life = life)
-            see("2 agents working")
-            val workPill = find(By.desc("2 agents working"), "agent work pill")
-            val workBounds = workPill.visibleBounds
-            val stripTopY = workBounds.top - 48
-            val stripBottomY = workBounds.bottom + 12
-            val targetMidY = workBounds.centerY()
+            val stripBottomY = find(By.clazz("android.widget.EditText"), "the field").visibleBounds.top
+            val stripTopY = stripBottomY - device.displayWidth / 5
+            val targetMidY = (stripTopY + stripBottomY) / 2
 
             // Scroll up until the call card's "No answer" button stands in the bottom pill strip.
             val cx = device.displayWidth / 2
@@ -436,18 +459,16 @@ class GoldenFlowsE2ETest {
                 device.hasObject(By.textContains("FULL_CONTEXT_ONLY_ON_PAGE")),
             )
 
-            // Both floating pills must be gone while the card's answers sit under them.
-            waitUntilGone(By.desc("2 agents working"))
+            // The jump button must be gone while the card's answers sit under them.
             waitUntilGone(By.desc("Scroll to bottom"))
 
-            // Scroll up slightly so the answers leave the strip (still > 1 screen above bottom): both pills return.
+            // Scroll up slightly so the answers leave the strip (still > 1 screen above bottom): the jump button returns.
             repeat(4) {
                 val btn = device.findObject(By.text("No answer"))
                 if (btn != null && btn.visibleBounds.bottom < stripTopY - 40) return@repeat
                 device.swipe(cx, (h * 0.65f).toInt(), cx, (h * 0.38f).toInt(), 30)
                 device.waitForIdle()
             }
-            see("2 agents working")
             assertTrue(
                 "Scroll to bottom pill must return once answers scroll clear",
                 device.wait(Until.hasObject(By.desc("Scroll to bottom")), WAIT_MILLIS),
@@ -473,14 +494,13 @@ class GoldenFlowsE2ETest {
                 }
                 device.waitForIdle()
             }
-            waitUntilGone(By.desc("2 agents working"))
             waitUntilGone(By.desc("Scroll to bottom"))
 
             val noAnswerBtn = find(By.text("No answer"), "No answer button")
             val bounds = noAnswerBtn.visibleBounds
             device.click(bounds.centerX(), bounds.centerY())
             waitUntil("answer_request_for_owner sent for call card") {
-                life.answers.any { it.contains("dec_call_bikes") && it.contains("no-answer") }
+                life.answers.any { it.contains("dec_call_bikes") && it.contains("no_answer") }
             }
             assertFalse("tapping No answer must not open Working on", device.hasObject(By.text("Working on")))
             assertFalse("tapping No answer must not jump to bottom", device.hasObject(By.textContains("Errand 15")))
@@ -505,6 +525,12 @@ class GoldenFlowsE2ETest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
         dismissSystemDialogs()
+    }
+
+    /** A link while the app is open: the activity there takes it. */
+    private fun follow(link: String) {
+        context.startActivity(Intent(context, MainActivity::class.java).setData(link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        device.waitForIdle()
     }
 
     private fun relaunch(link: String? = null) {
@@ -532,6 +558,8 @@ class GoldenFlowsE2ETest {
     private fun tap(words: String) = click(By.text(words), words)
 
     private fun tapIcon(name: String) = click(By.desc(name), name)
+
+    private fun tapSpokenEnd(words: String) = click(By.descEndsWith(words), words)
 
     private fun tapRow(words: String) = click(By.textStartsWith(words), words)
 

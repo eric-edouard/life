@@ -109,10 +109,13 @@ describe("main session HTTP", (): void => {
       .get();
     expect(reactionRow?.reactions).toContain('"by":"owner","with":"❤️"');
     expect(t.fake.said).toHaveLength(1);
+    // A Stop ahead of its ask is taken: that ask, arriving after it, never runs. One of an ask that ended says so.
     expect(await (await post({ key: "k-none", stop: true })).json()).toEqual({
-      done: false,
-      why: "Life is not answering anything now.",
+      done: true,
     });
+    const crossed = await post({ key: "k-none", words: "Book the plumber" });
+    expect(await crossed.text()).toContain("You stopped this.");
+    expect(t.fake.said).toHaveLength(1);
   });
   // The owner's ruling of 19 Dec 2026: what Siri hands over is his ask of the main session, off with `phone.siri`.
   it("a Siri ask runs the main session's turn on his words, told it came through Siri; refused, asking nothing, while his Siri setting is off", async (): Promise<void> => {
@@ -276,6 +279,7 @@ describe("main session HTTP", (): void => {
       await (await post({ key: "entry_112233445566", stop: true })).json()
     ).toEqual({
       done: false,
+      ended: true,
       why: "Life is not answering anything now.",
     });
   });

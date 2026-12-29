@@ -29,7 +29,10 @@ import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.items
+import com.ericedouard.life.settings.networks.estimateHistory
+import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.text
+import com.ericedouard.life.shell.PageFrame
 
 private const val SOURCES = "sources"
 private const val UNREAD = "Life can’t say what it reads now."
@@ -206,4 +209,22 @@ private fun Source(app: App, view: SettingsView, source: DataSource) {
         SwitchRow("Hide what it already knows", isOn = source.isHidden) { change { model.hide(it, source, view, onHidden = clearHidden) } }
     }
     keys.mapNotNull(model::refusal).distinct().forEach { Said(it, isProblem = true) }
+}
+
+internal data object HistoryPage : SettingsPlace {
+    @Composable
+    override fun Content(app: App) {
+        PageFrame(app, "History") { padding ->
+            HistoryPageContent(
+                padding = padding,
+                model = app.store.settingsModel,
+                isOffline = app.isLifeReached == false,
+                estimate = { iso ->
+                    val api = app.store.api() ?: throw IllegalStateException("Not connected")
+                    api.estimateHistory(iso)
+                },
+                onClose = { app.pages.back() },
+            )
+        }
+    }
 }

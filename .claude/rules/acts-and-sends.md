@@ -60,9 +60,12 @@ Models return JSON that zod validates; every quote is checked against its source
   main session or a worker on his words), is never written again until his Undo. Its push carries an opaque id only.
   An event written from words he deletes is removed only when every message or fact it rests on went whole (never a
   cut), no other read of the meeting holds, and it reads exactly as Life would write it at the reading's own time
-  (`readDeletedEvents`; his decision of 24 Dec 2026): edited, moved, confirmed or unsure, it stays.
+  (`readDeletedEvents`; his decision of 24 Dec 2026): edited, moved, confirmed or unsure, it stays. A plan clearly
+  cancelled later in a chat (`memory-arrival-appointment.v4`, quote-checked against Life's upcoming `held` appointments;
+  his go of 29 Dec 2026) removes only the event Life itself wrote (`lifeOutput=appointments` and `lifeAppointment`
+  verified before writing `removed` and deleting), overridden by a newer owner Undo (`restored`).
 - His reminders are Life's own (23 Dec 2026): set, changed, stopped and answered by the main session on his words (`change_reminder`),
-  answered by his tap in either owner app (Undo on phone only), rung by code (`agent-service.md`); one for an event or a good moment once a read-only turn judged it (a timed one may be skipped by one, on proof it is done) (`settle_reminder`, no other act). An item goes to Apple Reminders or Google Tasks
+  answered by his tap in either owner app (Undo included), rung by code (`agent-service.md`); one for an event or a good moment once a read-only turn judged it (a timed one may be skipped by one, on proof it is done) (`settle_reminder`, no other act). An item goes to Apple Reminders or Google Tasks
   only when he names that app or says "my list".
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
   alone (`answer_request_for_owner`, his token only: `addEventByHisWord`, `host/owner-requests/owner-request-event-calendar.ts`), never retried, marked
@@ -145,7 +148,9 @@ Models return JSON that zod validates; every quote is checked against its source
 - Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else
-  the next heal removes it, and with no network listed the registration leaves the homeserver. A `--fail` heals at once.
+  the next heal removes it, and with no network listed the registration leaves the homeserver. On a Mac the running
+  Life applies a change made by hand within seconds (`applyPortalJoins`, `watch.bridges`), a `--fail` after a heal that stopped partway included; on Windows the
+  command heals at once.
 
 ## Life sends only a card's draft
 
@@ -165,7 +170,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   branch on a network's name; checked when asked and again before the send.
 - It sends only on his pick of that option alone through `answer_request_for_owner` with his app's token (never a paired agent, a
   session's command or the agent service), by `answerSubmittedRequest` alone, or on his explicit ask (below). Never on silence, never with his words added, never
-  retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
+  retried: `not sent:` opens the card again for his new answer, and its row and page say so with Try again on every device
+  (`notSent`, `failedSend`); `may have gone:` stays answered.
 - Send on his ask (his ruling of 21 Dec 2026, "let's make use judgment the default and ship it"): the main session alone
   (Ask Life, Hey Life, Siri), on an active owner turn, may ask its own card with `sendNow`, `said` quoting his words of
   that very turn (`hisWordsOfThisTurn`: no earlier ask, no fallback). The card is delivered silently and its one plain
@@ -260,7 +266,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   what he said from that wake to that send then open no entry, and what he said after it is asked on its own; with `press`, his phone only, a pendant press's id, time and turns under its key `press:<id>`, beside `screen` alone); with `opened` alone, his phone only, his app opened on the thread (a cold launch or back from the background, his field and thread at rest: `LifeThread.opened`): writes at most one entry in his day (`ownerDayAt`: from his first opening or ask after a rest, not midnight),
   Life's first message (`speakFirstOnOpen`), prepared by a call with no tools (`prepareFirstMessage`), its records re-read
   first and refused when closed, deleted or changed since; no turn, no push, no act; with `reminder` alone, either owner app for Done,
-  Later and Stop, only his phone for Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
+  Later, Stop and Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
   answered with the reminder as it now stands; with `due` (a ring his phone sounded itself) it is first rung here if it
   was not; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
 - `change_directory_entry`; `delete_from_memory` (his own phone or Mac app, or the main session or a worker through the agent tool server on his words: preview, then the write on its digest; a connected assistant may preview, while its confirm submits a plain confirmation card answered only in his own phone or Mac app; an instruction by its `ins_…`; a saved line on his phone's token only). Plugin install/enable approvals and plugin action cards are answered only in his own phone or Mac app (`isOwnersApp`), never by a connected assistant or agent.
@@ -282,7 +288,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   through `callProviderSetup`), or turns on T3's OpenRouter instance `pi` and no other (his ask of 24 Dec 2026; it runs on
   the key his computer's Pi holds, never Life's memory key), asked once and never retried: a lost answer is `unsure`, never a failure; a second tap is
   refused while one runs or once the count he saw changed; one `owner-changes.jsonl` line
-- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17, 19 & 23 Dec 2026: signs in to a messaging network that needs it, adding its bridge first where it isn't yet, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never accepts app keys, and installs nothing for a network that waits for them; never swaps a working login), `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
+- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17, 19 & 23 Dec 2026: signs in to a messaging network that needs it, adding its bridge first where it isn't yet, through `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`; phone-code, QR, 2FA password, LINE email/password + PIN, and non-persistent WebView cookie steps for Instagram, Messenger and LinkedIn; never accepts app keys, and installs nothing for a network that waits for them; never swaps a working login), `remove_messaging_network` (his yes of 29 Dec 2026: owner app only with `confirmed: true`, removes a bridged network's bridge files and config while keeping saved messages in the archive), `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/connector/oauth.ts`, never phone authority, never an agent or another
   paired app), and `manage_connected_life` (Connected Lives invite, join, trust/instructions, pause/resume, and confirmed disconnect, `host/http/tools/peer-connector-tools.ts`), an owner app (`isOwnersApp`)
 - `open_mac_setup_step` (his token, or the main session or a worker through the agent tool server on his words): opens one Mac step's pane on his Mac

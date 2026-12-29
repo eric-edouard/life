@@ -21,13 +21,16 @@ extension OutsideThreadDoor {
                 let hasPendantAbove = path(of: selectedTab)
                     .dropFirst(settingsIdx + 1)
                     .contains { if case .pendant = $0.what { true } else { false } }
-                guard hasPendantAbove else { return false }
-                keepPages(settingsIdx + 1, in: selectedTab)
-                openRaw(.settingsPage(targetPath), animated: false, zoom: .system, closed: closed)
+                if hasPendantAbove {
+                    keepPages(settingsIdx + 1, in: selectedTab)
+                } else if SettingsColumnRow.macPath(targetPath) == targetPath {
+                    return false
+                }
+                openSettingsStep(targetPath, closed: closed)
                 return true
             }
             ensureSettingsOpen(animated: animated, zoom: zoom)
-            openRaw(.settingsPage(targetPath), animated: false, zoom: .system, closed: closed)
+            openSettingsStep(targetPath, closed: closed)
             return true
         default:
             return false
@@ -44,7 +47,7 @@ extension OutsideThreadDoor {
             return true
         case .settingsPage(let path):
             replaceRaw(with: .settings(nil))
-            openRaw(.settingsPage(path), animated: false, zoom: .system)
+            openSettingsStep(path)
             return true
         default:
             return false
@@ -61,7 +64,7 @@ extension OutsideThreadDoor {
             ensureSettingsOpen(animated: false, zoom: .system)
         }
         if let path {
-            openRaw(.settingsPage(path), animated: false, zoom: .system)
+            openSettingsStep(path)
         }
     }
 
@@ -89,7 +92,7 @@ extension OutsideThreadDoor {
             if let index = settingsHomeIndex {
                 keepPages(index + 1, in: selectedTab)
             }
-            openRaw(.settingsPage(path), animated: false, zoom: .system)
+            openSettingsStep(path)
         case .computerBackup:
             open(.computerBackup, zoom: .system)
         case .finishAtComputer(let step):
@@ -154,7 +157,27 @@ extension OutsideThreadDoor {
             keepPages(index + 1, in: selectedTab)
         }
         for step in steps {
-            openRaw(.settingsPage(step), animated: false, zoom: .system)
+            openSettingsStep(step)
+        }
+    }
+
+    /// Opens `step` over the Settings pages shown, where `SettingsColumnRow.macPages` says it lands.
+    private func openSettingsStep(_ step: SettingsPath, closed: (() -> Void)? = nil) {
+        guard let home = settingsHomeIndex else {
+            openRaw(
+                .settingsPage(SettingsColumnRow.macPath(step)), animated: false, zoom: .system, closed: closed)
+            return
+        }
+        let shown = path(of: selectedTab).enumerated().dropFirst(home + 1)
+            .compactMap { index, shown -> (index: Int, page: SettingsPath)? in
+                if case .settingsPage(let page) = shown.what { (index, page) } else { nil }
+            }
+        let pages = shown.map(\.page)
+        let next = SettingsColumnRow.macPages(pages, adding: step)
+        let kept = zip(pages, next).prefix { $0 == $1 }.count
+        if kept < pages.count { keepPages(shown[kept].index, in: selectedTab) }
+        for page in next.dropFirst(kept) {
+            openRaw(.settingsPage(page), animated: false, zoom: .system, closed: closed)
         }
     }
 }

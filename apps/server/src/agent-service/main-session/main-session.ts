@@ -45,7 +45,9 @@ import {
   encodeStoredFailure,
   errorAnswerOf,
   hisOwnWordsOf,
+  NO_ANSWER,
   ownerPressWordsOf,
+  PENDANT_PAUSED,
   presentPrePromptRefusal,
   QUESTION_CLOSED,
   SPOKEN_CANCELLED,
@@ -53,6 +55,7 @@ import {
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
+import { closeTurnToolAccess } from "../agent-turns/active-turns";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
 import { standingAgentOf, standingPlaceOf } from "../assignments/role-agents";
@@ -77,12 +80,14 @@ import { isAssistantEntry } from "../store/forwarded-ask-reads";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import { oweThreadPush } from "../store/thread-push-queue";
 import {
+  askKeySpentAt,
   latestRootThreadEntryOf,
   linkThreadEntryTurn,
   markFromNotification,
   markRequestClosed,
   recordThreadEntryProgress,
   replaceUnclaimedPress,
+  spendAskKey,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
@@ -117,6 +122,8 @@ import { messageAnswers } from "./message-answers";
 import { storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
+  askEntryOf,
+  questionWrittenAt,
   cancelWakeEntry,
   dropWakeRest,
   endEntryWith,
@@ -339,12 +346,12 @@ const NOTHING = { refs: [], text: "" };
 
 /**
  * How his message `entry` ends with a turn whose end is told on another of his messages (`ran`): with what Life had said
- * on it (`left`), else with no words of its own beside that one's answer, or the same failure.
+ * on it (`left`), else that the pendant was paused, else with no words of its own beside that one's answer, or the same failure.
  */
 const endOfMessage = (
   entry: number,
   ran: MainSessionAnswer,
-  { isUnsure }: Pick<FollowUp, "isUnsure">,
+  { isPendantPaused, isUnsure }: Pick<FollowUp, "isPendantPaused" | "isUnsure">,
   left: { refs: string[]; text: string }
 ): MainSessionAnswer => {
   if (left.text) {
@@ -358,8 +365,15 @@ const endOfMessage = (
       ran.action
     );
   }
-  return isUnsure
-    ? errorAnswerOf(entry, UNSURE)
+  if (isPendantPaused === true) {
+    return { acts: [], entry, kind: "reply", refs: [], text: PENDANT_PAUSED };
+  }
+  if (isUnsure) {
+    return errorAnswerOf(entry, UNSURE);
+  }
+  // That his pendant was paused answers the press alone, never what else he asked.
+  return ran.text === PENDANT_PAUSED
+    ? errorAnswerOf(entry, NO_ANSWER)
     : { acts: [], entry, kind: "reply", replyEntry: ran.entry, ...NOTHING };
 };
 
@@ -429,6 +443,7 @@ const wordsOf = (
     ask.fromConnectedAssistant === true || isAssistantEntry(db, entry),
   isLive: ask.input === "live",
   isSpoken: ask.spoken !== undefined || ask.input === "live",
+  isPendantPaused: ask.press?.isPaused === true,
   isPress: ask.press !== undefined,
   isTap:
     (ask.press !== undefined && ask.words === "") ||
@@ -497,6 +512,7 @@ const steerOf =
       catalog: next.catalog,
       say,
       isUnsure: false,
+      isPendantPaused: words.isPendantPaused,
       isSpoken: words.isSpoken,
       isUndecided: true,
       words: words.text,
@@ -712,8 +728,10 @@ async function runMainAsk(
       assignmentId: s.id,
       cause: MAIN_ASK,
       context: {
-        awaitEnd: (run, { ref }) =>
-          endOfMainTurn(runtime, { ...run, ref: ref ?? "" }, stopped.promise),
+        awaitEnd: (run, { ref, turn }) =>
+          endOfMainTurn(runtime, { ...run, ref: ref ?? "" }, stopped.promise, {
+            onLate: () => closeTurnToolAccess(db, turn),
+          }),
         entry,
         mode: "ask",
         onDispatched: () => {
@@ -758,7 +776,13 @@ async function runMainAsk(
             [last.entry, settled.answer],
           ]);
           for (const [on, followUp] of [
-            [entry, { isUnsure: false }] as const,
+            [
+              entry,
+              {
+                isPendantPaused: state.words[0]?.isPendantPaused,
+                isUnsure: false,
+              },
+            ] as const,
             ...state.followUps,
           ]) {
             if (!ends.has(on)) {
@@ -1077,17 +1101,62 @@ const stopPhaseOf = (
   return "streaming";
 };
 
+/** Why a Stop did nothing: its ask had already ended. */
+export const ALREADY_ENDED = "Life is not answering anything now.";
+
 /**
- * His Stop of the exact queued, opening, or running ask kept under `key` (a late Stop leaves the next ask alone). Why
- * not, when nothing matching runs.
+ * Whether his Stop spent `ask`'s key before Life had it. Only a question's key is used again, by a later tap on it, so
+ * there the Stop holds for what he wrote up to it.
+ */
+const isStoppedAhead = (db: AgentService["db"], ask: Ask) => {
+  const stoppedAt =
+    ask.key === undefined ? undefined : askKeySpentAt(db, ask.key);
+  return (
+    stoppedAt !== undefined &&
+    !(
+      isQuestionAskKey(ask.key ?? null) &&
+      ask.wroteAt !== undefined &&
+      Date.parse(ask.wroteAt) > Date.parse(stoppedAt)
+    )
+  );
+};
+
+/**
+ * His Stop, tapped at `stoppedAt`, of the exact ask kept under `key` (a late Stop leaves the next ask alone): running, it
+ * ends; opened and never begun (a restart), its entry ends; not here yet, or only being screened, its key is spent, so it
+ * never starts. Why not, when it had already ended.
  */
 export async function stopMainSession(
   agentService: AgentService,
-  key: string
-): Promise<"Life is not answering anything now." | undefined> {
-  const h = asksOf.get(agentService.db)?.get(key);
+  key: string,
+  stoppedAt = clock().toISOString()
+): Promise<typeof ALREADY_ENDED | undefined> {
+  const { db } = agentService;
+  if (isQuestionAskKey(key)) {
+    const written = questionWrittenAt(db, key);
+    if (written !== null && Date.parse(written) > Date.parse(stoppedAt)) {
+      return ALREADY_ENDED;
+    }
+  }
+  const h = asksOf.get(db)?.get(key);
   if (!h || h.phase === "settled") {
-    return "Life is not answering anything now.";
+    const e = askEntryOf(db, key);
+    if (!e) {
+      const previous = askKeySpentAt(db, key);
+      if (
+        previous === undefined ||
+        Date.parse(previous) < Date.parse(stoppedAt)
+      ) {
+        spendAskKey(db, key, stoppedAt);
+      }
+      return undefined;
+    }
+    if (e.deleted_at !== null || e.answered_at !== null) {
+      return ALREADY_ENDED;
+    }
+    endEntryWith(db, e.id, STOPPED, true, true);
+    void postLiveActivities(db);
+    return undefined;
   }
   if (!h.abort.signal.aborted) {
     const now = clock().getTime();
@@ -1245,6 +1314,9 @@ export function askLife(
     }
     return Promise.resolve(stored);
   }
+  if (stored === undefined && isStoppedAhead(agentService.db, ask)) {
+    return Promise.resolve({ kind: "error", what: STOPPED });
+  }
   const hearers = new Set([hear]);
   left?.addEventListener("abort", () => {
     hearers.delete(hear);
@@ -1276,12 +1348,10 @@ export function askLife(
         settings().voice?.pressInstruction ??
         String(settingDefinitionOf("voice.pressInstruction")?.default);
       if (existingEntry !== undefined) {
-        replaceUnclaimedPress(
-          agentService.db,
-          existingEntry,
-          ask.words ?? "",
-          ask.isPartlyUnconfirmed === true
-        );
+        replaceUnclaimedPress(agentService.db, existingEntry, ask.words ?? "", {
+          isHeld: ask.isPartlyUnconfirmed === true,
+          isPendantPaused: ask.press.isPaused === true,
+        });
       }
     }
     const entry = existingEntry ?? openEntry(agentService.db, ask);
@@ -1369,6 +1439,10 @@ export function askLife(
       if (recheckedStored?.kind !== undefined) {
         clearScreening();
         return recheckedStored;
+      }
+      if (isStoppedAhead(agentService.db, ask)) {
+        clearScreening();
+        return { kind: "error", what: STOPPED };
       }
       const recheckedWake =
         recheckedStored === undefined

@@ -29,14 +29,53 @@ import UIKit
             Fresh(range: NSRange(location: before, length: length - before), begins: begins, sweep: ends - begins))
     }
 
+    /// Notes words that landed at once, however many: in within one sweep.
+    mutating func landed(_ range: NSRange, at now: CFTimeInterval) {
+        guard range.length > 0 else { return }
+        let sweep = min(Double(range.length) * RevealInk.glyphDelay, RevealInk.sweep)
+        fresh = [Fresh(range: range, begins: now, sweep: sweep)]
+    }
+
     /// The mask over `view` as its words now stand, their layout already made; nil once all are in.
     mutating func layer(for view: UITextView, at now: CFTimeInterval) -> CALayer? {
-        fresh.removeAll { $0.ends + RevealInk.fade <= now }
-        guard !fresh.isEmpty, let manager = view.textLayoutManager, let content = manager.textContentManager
+        guard let manager = view.textLayoutManager, let content = manager.textContentManager
         else { return nil }
+        let inset = view.textContainerInset
         let scale = max(view.traitCollection.displayScale, 1)
-        // Past the edges, for what a glyph draws outside its line.
-        let whole = view.bounds.insetBy(dx: -RevealInk.overhang, dy: -RevealInk.overhang)
+        let area = view.isScrollEnabled ? view.bounds.union(CGRect(origin: .zero, size: view.contentSize)) : view.bounds
+        return layer(in: area, at: now) { words in
+            guard let from = content.location(content.documentRange.location, offsetBy: words.range.location),
+                let to = content.location(from, offsetBy: words.range.length),
+                let range = NSTextRange(location: from, end: to)
+            else { return [] }
+            var lines: [CGRect] = []
+            manager.enumerateTextSegments(in: range, type: .standard, options: .rangeNotRequired) { _, frame, _, _ in
+                // On whole pixels, so words side by side leave no seam.
+                let frame = frame.offsetBy(dx: inset.left, dy: inset.top)
+                let edges = [frame.minX, frame.minY, frame.maxX, frame.maxY].map { ($0 * scale).rounded() / scale }
+                let line = CGRect(x: edges[0], y: edges[1], width: edges[2] - edges[0], height: edges[3] - edges[1])
+                // TextKit names the text's last line twice, and a hole cut twice in the steady words is filled again.
+                if line.width > 0, line.height > 0, line != lines.last { lines.append(line) }
+                return true
+            }
+            return lines
+        }
+    }
+
+    mutating func layer(for field: UITextField, at now: CFTimeInterval) -> CALayer? {
+        layer(in: field.bounds, at: now) { words in
+            guard let from = field.position(from: field.beginningOfDocument, offset: words.range.location),
+                let to = field.position(from: from, offset: words.range.length),
+                let range = field.textRange(from: from, to: to)
+            else { return [] }
+            return field.selectionRects(for: range).map(\.rect).filter { !$0.isEmpty }
+        }
+    }
+
+    private mutating func layer(in area: CGRect, at now: CFTimeInterval, segments: (Fresh) -> [CGRect]) -> CALayer? {
+        fresh.removeAll { $0.ends + RevealInk.fade <= now }
+        guard !fresh.isEmpty else { return nil }
+        let whole = area.insetBy(dx: -RevealInk.overhang, dy: -RevealInk.overhang)
         let mask = CALayer()
         (mask.frame, mask.bounds.origin) = (whole, whole.origin)
         let steady = CAShapeLayer()
@@ -44,19 +83,7 @@ import UIKit
         let path = CGMutablePath()
         path.addRect(whole)
         for words in fresh {
-            guard let from = content.location(content.documentRange.location, offsetBy: words.range.location),
-                let to = content.location(from, offsetBy: words.range.length),
-                let range = NSTextRange(location: from, end: to)
-            else { continue }
-            var lines: [CGRect] = []
-            manager.enumerateTextSegments(in: range, type: .standard, options: .rangeNotRequired) { _, frame, _, _ in
-                // On whole pixels, so words side by side leave no seam.
-                let edges = [frame.minX, frame.minY, frame.maxX, frame.maxY].map { ($0 * scale).rounded() / scale }
-                let line = CGRect(x: edges[0], y: edges[1], width: edges[2] - edges[0], height: edges[3] - edges[1])
-                // TextKit names the text's last line twice, and a hole cut twice in the steady words is filled again.
-                if line.width > 0, line.height > 0, line != lines.last { lines.append(line) }
-                return true
-            }
+            let lines = segments(words)
             let width = lines.reduce(0) { $0 + $1.width }
             var passed: CGFloat = 0
             for line in lines {

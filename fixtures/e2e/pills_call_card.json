@@ -85,7 +85,7 @@
             "takes": null
           },
           {
-            "id": "no-answer",
+            "id": "no",
             "label": "No answer",
             "outgoing": false,
             "takes": null

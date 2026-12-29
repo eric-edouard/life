@@ -119,7 +119,7 @@ const captureOf = async (page: Page, name: string): Promise<void> => {
 
 /** Setup's own AI step on a computer already set up, as a reload finds it: opened from outside it is AI accounts. */
 const stayOnAiStep = async (page: Page): Promise<void> => {
-  await page.locator("h2.q", { hasText: "AI accounts" }).waitFor();
+  await page.locator("h2.q, [data-ai]").first().waitFor();
   await page.evaluate(() => {
     sessionStorage.setItem("step", "ai");
     sessionStorage.setItem("explicitStep", "ai");
@@ -138,6 +138,10 @@ test.skipIf(browser === null)(
     page.on("pageerror", (error) => {
       errors.push(error.stack ?? error.message);
     });
+    // The made-up data copy is already set up, so the real read moves on from this step as soon as it lands.
+    await page.route("**/app", (route) =>
+      route.fulfill({ json: { started: false } })
+    );
     await page.goto(setup.url);
     await page.locator("h2.q", { hasText: "Welcome to Life" }).waitFor();
     expect(errors).toEqual([]);
@@ -756,7 +760,7 @@ for (const [id, name] of [
       if (!browser) {
         return;
       }
-      const page = await newSetupPage(browser);
+      const page = await newSetupPage(browser, undefined, "ai");
       let engine = "";
       let state = "waiting_on_user";
       const waiting = "Sample account needs its sign-in.";
@@ -790,13 +794,14 @@ for (const [id, name] of [
           }
           await route.fulfill({
             body:
-              args[0] === "sign-in" && args[2] !== "install"
-                ? "exit: 1"
-                : "{}\nexit: 0",
+              args[1] === "folders"
+                ? "[]\nexit: 0"
+                : args[0] === "sign-in" && args[2] !== "install"
+                  ? "exit: 1"
+                  : "{}\nexit: 0",
           });
         });
-        await page.goto(setupPageUrlOf(setup.url, "ai"));
-        await stayOnAiStep(page);
+        await page.goto(setup.url);
         await page.locator(`[data-ai="${id}"]`).click();
         if (id === "openrouter") {
           await page.locator("#go", { hasText: "Continue with" }).click();
@@ -816,6 +821,9 @@ for (const [id, name] of [
         expect(said.split(why).length - 1).toBe(1);
         await captureOf(page, `windows-f1-${id}-later`);
         await later.click();
+        await page.locator("[data-skip-sources]").waitFor();
+        await page.reload();
+        await page.locator("[data-skip-sources]").click();
         await page.locator("h2.q", { hasText: "Now your phone" }).waitFor();
         await page.locator("[data-pair-later]:visible").first().click();
         await page.locator("h2.q", { hasText: "Life is running" }).waitFor();
@@ -1542,7 +1550,6 @@ test.skipIf(!browser)(
         "permission to send mail"
       );
       await page.locator("[data-skip-sources]").click();
-      await passMessaging(page);
       await page.locator("h2.q", { hasText: "Life is running" }).waitFor();
       expect(googleStarts).toEqual([]);
 
@@ -2944,11 +2951,18 @@ test.skipIf(!browser)(
       args[2] === "backfillFrom" ? saving.promise : Promise.resolve(undefined)
     );
     try {
+      // Without this, Retry can still be rising in while a poll redraws the step.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator("#go:enabled", { hasText: "Continue" }).click();
       await passMessaging(page);
-      const again = page.getByRole("button", { name: "Check again" });
+      const again = page.getByRole("button", { name: "Retry", exact: true });
       await again.waitFor();
       await captureOf(page, "windows-p2-far-reading");
+      const recheck = page.waitForRequest((req) =>
+        req.url().includes("/integrations")
+      );
+      await again.click();
+      await recheck;
       ai.howFarBack = {
         choices: ["2026-12-01", "2026-06-01", "2025-01-01"].map((from, i) => ({
           from,
@@ -2957,7 +2971,6 @@ test.skipIf(!browser)(
           pick: i === 0,
         })),
       };
-      await again.click();
       await page.getByText("Sample range 2").click();
       await page.locator("#go:enabled").click();
       await page.locator(".opts[inert]").waitFor();
@@ -4127,6 +4140,8 @@ test.skipIf(!browser)(
     const webGate = Promise.withResolvers<void>();
     try {
       page.setDefaultTimeout(4000);
+      // Without this, `before` can be read while the step still rises in.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.route("**/app", (route) =>
         route.fulfill({ json: { phonePaired: true, started: true } })
       );
@@ -4184,6 +4199,7 @@ test.skipIf(!browser)(
     const page = await newSetupPage(browser);
     const calls: string[][] = [];
     let started = false;
+    let failFolders = false;
     try {
       page.setDefaultTimeout(4500);
       await page.route("**/app", (route) =>
@@ -4201,6 +4217,10 @@ test.skipIf(!browser)(
         const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
         calls.push(args);
         if (args[0] === "init") started = true;
+        if (args[1] === "folders" && failFolders)
+          return route.fulfill({ body: "denied\nexit: 1" });
+        if (args[1] === "folders")
+          return route.fulfill({ body: "[]\nexit: 0" });
         return route.fulfill({ body: "{}\nexit: 0" });
       });
       await page.goto(setup.url);
@@ -4208,6 +4228,18 @@ test.skipIf(!browser)(
       await page.locator("#name").fill("Sample Owner");
       await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator("[data-defer-ai]").click();
+      await page.locator("[data-skip-sources]").waitFor();
+      await page.reload();
+      await page.locator("[data-skip-sources]").click();
+      await page.locator(".foot [data-pair-later]").waitFor();
+      await page.reload();
+      await page.locator(".foot [data-pair-later]").waitFor();
+      failFolders = true;
+      await page.locator("#back").click();
+      await page.getByText(/Check drive access/).waitFor();
+      failFolders = false;
+      await page.locator("[data-refresh-folders]").click();
+      await passMessaging(page);
       await page.locator(".foot [data-pair-later]").waitFor();
       expect(await page.locator("[data-pair-later]").count()).toBe(1);
       expect(
@@ -4240,6 +4272,122 @@ test.skipIf(!browser)(
           )
         )
       ).toBe(false);
+    } finally {
+      await page.close();
+    }
+  },
+  15000
+);
+
+for (const cursor of ["sources", "backup", "recovery"]) {
+  const standalone = cursor !== "recovery";
+  test.skipIf(!browser)(
+    standalone
+      ? `Standalone backup resumes from ${cursor}`
+      : "Restart during first-run key recovery continues to Pair",
+    async () => {
+      if (!browser) return;
+      const page = await newSetupPage(
+        browser,
+        undefined,
+        standalone ? cursor : "backup"
+      );
+      let pending = !standalone;
+      let verified = false;
+      try {
+        page.setDefaultTimeout(4500);
+        await page.route("**/app", (route) =>
+          route.fulfill({
+            json: {
+              started: true,
+              phonePaired: false,
+              backupKeyUnsaved: pending,
+            },
+          })
+        );
+        await page.route("**/settings", (route) =>
+          route.fulfill({ json: { aiDeferred: true } })
+        );
+        await page.route("**/integrations", (route) =>
+          route.fulfill({ json: [] })
+        );
+        await page.route("**/run", (route) => {
+          const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+          let out = "{}";
+          if (args[0] === "backup") {
+            if (args[1] === "folders") out = JSON.stringify([DRIVE]);
+            if (args[1] === "start") pending = true;
+            if (args[1] === "start" || args[1] === "unsaved-key")
+              out = "sample-recovery-key";
+            if (args[1] === "key-saved") {
+              pending = false;
+              verified = true;
+            }
+            if (args[1] === "check") out = JSON.stringify({ ready: verified });
+          }
+          return route.fulfill({ body: `${out}\nexit: 0` });
+        });
+        await page.goto(
+          standalone ? setupPageUrlOf(setup.url, "backup") : setup.url
+        );
+        if (standalone) {
+          await page.locator('[data-bk][role="radio"]').click();
+          await page.locator("#go:enabled").click();
+        }
+        await page.getByText("sample-recovery-key").waitFor();
+        await page.locator("#go:enabled", { hasText: "I saved it" }).click();
+        if (standalone) {
+          await page.locator("#go", { hasText: "Show Life" }).waitFor();
+          await page.goto(setup.url);
+          await page
+            .locator(
+              cursor === "sources"
+                ? "[data-skip-sources]"
+                : ".foot [data-pair-later]"
+            )
+            .waitFor();
+        } else {
+          await page.locator(".foot [data-pair-later]").waitFor();
+        }
+        expect(pending).toBe(false);
+      } finally {
+        await page.close();
+      }
+    },
+    15000
+  );
+}
+
+test.skipIf(!browser)(
+  "Resume past completed History skips Backup with one click",
+  async () => {
+    if (!browser) return;
+    const page = await newSetupPage(browser, undefined, "far");
+    try {
+      page.setDefaultTimeout(3500);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: true, phonePaired: false } })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: { aiDeferred: true, backfillFrom: "2026-10-01" },
+        })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", (route) => {
+        const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+        return route.fulfill({
+          body: `${args[1] === "folders" ? JSON.stringify([DRIVE]) : "{}"}\nexit: 0`,
+        });
+      });
+      await page.goto(setup.url);
+      await page.locator('[data-bk][role="radio"]').waitFor();
+      await page.locator("#skip").click();
+      const pairLater = page.locator(".foot [data-pair-later]");
+      await pairLater.waitFor();
+      expect(await pairLater.isVisible()).toBe(true);
     } finally {
       await page.close();
     }

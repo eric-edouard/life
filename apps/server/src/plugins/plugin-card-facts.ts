@@ -12,6 +12,7 @@ const CAPABILITY_FACTS: Record<PluginCapability, readonly PluginFact[]> = {
       title: "Suggests actions",
     },
   ],
+  pill: [{ icon: "tool", title: "Shows a status in the top pill" }],
   annotations: [{ icon: "tool", title: "Adds notes to what Life shows" }],
   chat: [
     {
@@ -45,7 +46,7 @@ const CAPABILITY_FACTS: Record<PluginCapability, readonly PluginFact[]> = {
 };
 
 /** A host as he knows it: Google by name, any other as it is. */
-const reachNameOf = (host: string): string =>
+export const reachNameOf = (host: string): string =>
   host === "googleapis.com" || host.endsWith(".googleapis.com")
     ? "Google"
     : host;

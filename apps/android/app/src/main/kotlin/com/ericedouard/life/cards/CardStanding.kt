@@ -113,12 +113,14 @@ fun submitOwnWords(
     words: String,
     card: RequestForOwner,
     isRunning: Boolean,
+    option: String? = null,
     submit: (AnswerRequest) -> Boolean,
 ): Boolean {
     if (isRunning) return false
     val trimmed = words.trim()
     if (trimmed.isEmpty()) return false
-    val request = card.answer(trimmed) ?: return false
+    val request = card.answer(trimmed, option) ?: return false
+    if (option != null && request.options != listOf(option)) return false
     return submit(request)
 }
 
@@ -178,7 +180,7 @@ private fun RequestForOwner.isOneTapHere(
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
-    (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME) &&
+    (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME || option.takes == Option.Takes.NOTE) &&
         !option.signsIn && !option.runsAdmin && !option.showsComputer && !option.adds &&
         !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) &&
@@ -267,6 +269,13 @@ fun RequestForOwner.offered(
 fun RequestForOwner.isUnsure(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): Boolean =
     oneTapOptions.any { option -> answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } == true }
 
+/** Its row's words for a Send that did not go: none while a newer answer of his runs, went or may have gone, for Life's record
+ * may not have reached this phone yet. */
+fun RequestForOwner.notSentLine(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): String? =
+    notSent?.line?.takeUnless {
+        state?.isRunning == true || state is ActionState.Succeeded || isSentInPart(state, given) || isUnsure(state, given, unsureSends)
+    }
+
 /** The web address of the chat this draft goes into, for him to look there: never a guessed one, nor an `sms:` one, which on Android
  * is another chat than the computer's Messages. */
 val RequestForOwner.chatAddress: String?
@@ -279,7 +288,9 @@ fun openLine(
 ): CardLine? {
     val line = liveLine(state, given, card, clock, isTapMayBeLost = isTapMayBeLost)
     val sent = card?.let { unsureSends[it.ref] }?.takeIf { it.cardVersion == card.cardVersion }
-    if (card == null || sent == null || state?.isRunning == true || (given != null && card.isSend(given))) return line
+    if (card == null || sent == null || state?.isRunning == true || (given != null && card.isSend(given))) {
+        return line ?: card?.notSent?.takeIf { it.wrote == null && state?.isRunning != true }?.let { CardLine(it.line, isProblem = true) }
+    }
     val chat = card.draft?.channel?.let(NetworkName::of) ?: "the chat"
     return CardLine(listOfNotNull("Your send may have gone. Check $chat before sending again.", line?.words).joinToString(" "), isProblem = true)
 }
@@ -354,6 +365,8 @@ fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: Answ
     !option.outgoing -> option.label
     sendBlock(state, given) != null -> "Send anyway"
     state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) && DraftDelivery.of(state, isTapMayBeLost = isTapMayBeLost) == DraftDelivery.NotSent -> "Try again"
+    // After a restart, or from another device: Life's own record of it.
+    (state == null || state == ActionState.Idle) && notSent?.canRetry == true && notSent.wrote == null -> "Try again"
     draft?.replacesMessage != null -> "Approve edit"
     else -> option.label
 }

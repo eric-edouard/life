@@ -37,7 +37,7 @@
   "connector": ["maclink"],
   "dictation": ["connector", "ui"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
-  "files": ["answers", "connector", "shell", "toasts", "ui"],
+  "files": ["answers", "connector", "pluginchat", "shell", "toasts", "ui"],
   "health": ["onboarding", "settings", "ui"],
   "heylife": ["connector", "spokenask"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
@@ -126,14 +126,23 @@
     "thread",
     "ui"
   ],
-  "pluginchat": ["connector", "shell", "thread", "ui"],
-  "press": ["connector", "spokenask", "thread"],
+  "pluginchat": [
+    "connector",
+    "dictation",
+    "files",
+    "messaging",
+    "shell",
+    "thread",
+    "ui"
+  ],
+  "press": ["connector", "pendant", "spokenask", "thread"],
   "push": [
     "answers",
     "cards",
     "connector",
     "pairing",
     "pendant",
+    "press",
     "settings",
     "shell",
     "spokenask",
@@ -251,7 +260,7 @@
     "update"
   ],
   "signin": ["answers", "connector", "settings", "shell", "toasts", "ui"],
-  "spokenask": ["connector", "pendant", "thread", "ui"],
+  "spokenask": ["connector", "thread", "ui"],
   "thread": [
     "answers",
     "blocks",
@@ -265,6 +274,7 @@
     "pairing",
     "pendant",
     "pluginchat",
+    "press",
     "push",
     "screen",
     "settings",

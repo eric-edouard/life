@@ -17,6 +17,8 @@ struct ThreadTurnQuestion: View {
     var isFromPendant = false
     /// The photos and files that went with his words, over them.
     var files: [ThreadFile] = []
+    /// Where `files` load their bytes from (`.ask` keeps copies on phone; `.pluginChat` never does).
+    var fileSource: SentFiles.Source = .ask
     /// Life's question these words answer, over the bubble when it stands further up.
     var answers: String?
     var state = State.sent
@@ -28,10 +30,12 @@ struct ThreadTurnQuestion: View {
     var heyLifeSend: (() -> Void)?
     /// His tap stops listening and cancels the local ask before Life has an entry for it.
     var heyLifeCancel: (() -> Void)?
-    /// Per-ask stop progress or failure on an accepted "Hey Life" bubble.
-    var stopState: LifeThread.StopState?
+    /// He stopped this accepted "Hey Life" ask and Life has not ended it yet.
+    var isStopping = false
     /// His tap stops this exact accepted "Hey Life" ask while Life is working on it.
     var stop: (() -> Void)?
+    /// His tap lets go of an ask still waiting for a connection: it is never sent.
+    var dropWaiting: (() -> Void)?
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
@@ -152,7 +156,7 @@ struct ThreadTurnQuestion: View {
     /// His files, then his words: one question, which a failed one's tap asks again and Life's reaction marks.
     private var asked: some View {
         VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
-            if !files.isEmpty { SentFiles(files: files) }
+            if !files.isEmpty { SentFiles(files: files, source: fileSource) }
             if !words.isEmpty || about != nil { question }
         }
         // Only a failed question is a button: a disabled one would dim his words.
@@ -197,6 +201,7 @@ struct ThreadTurnQuestion: View {
                     Text("Waiting for a connection")
                 }
                 .font(.threadCaption).foregroundStyle(Palette.muted)
+                if let dropWaiting { QuietChip("Don’t send", action: dropWaiting) }
             }
         }
         .padding(isCentered ? .horizontal : .leading, catalog.number("owner.inset"))
@@ -204,7 +209,7 @@ struct ThreadTurnQuestion: View {
     }
 
     @ViewBuilder private var spokenFoot: some View {
-        let showsStop = stop != nil || stopState != nil
+        let showsStop = stop != nil || isStopping
         let caption = HStack(spacing: Metrics.Spacing.xs) {
             Glyph(.wave, size: 12)
             Text("From the pendant").italic()
@@ -220,19 +225,13 @@ struct ThreadTurnQuestion: View {
                     : AnyLayout(HStackLayout(alignment: .center, spacing: Metrics.Spacing.s))
                 layout {
                     caption
-                    if stopState == .stopping {
+                    if isStopping {
                         QuietChip("Stopping…", isBusy: true) {}
                             .accessibilityLabel("Stopping")
                     } else if let stop {
                         QuietChip(GlanceCopy.stop, action: stop)
                             .accessibilityHint("Stops this voice request")
                     }
-                }
-                if case .failed(let why) = stopState {
-                    Text(why)
-                        .font(.meta)
-                        .foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(isCentered ? .center : .trailing)
                 }
             } else {
                 caption

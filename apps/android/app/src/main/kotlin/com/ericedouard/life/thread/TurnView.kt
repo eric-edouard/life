@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
@@ -67,7 +68,13 @@ import com.ericedouard.life.blocks.QuestionTurn
 import com.ericedouard.life.blocks.QuestionWorkingState
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
+import com.ericedouard.life.files.ThreadFile
+import java.io.File
 import com.ericedouard.life.pageOf
+import com.ericedouard.life.pendant.PendantKind
+import com.ericedouard.life.pendant.PendantProblem
+import com.ericedouard.life.pendant.RecordingState
+import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
@@ -130,9 +137,13 @@ internal fun Turn(
         suppressesWorkingLine(line, timeline, timelineIndex, app.thread)
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
         val liveReaction = app.thread.live[entry.id]?.reaction
-        if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction, onQuestionHeight)
+        if (line.hasQuestion) {
+            Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction, showPressLine = line.hasPressLine, onHeight = onQuestionHeight)
+        } else if (line.hasPressLine) {
+            PressLine()
+        }
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
-        else if (line.showsLife(app.thread.live[entry.id], app.thread.working?.id == entry.id)) {
+        else if (line.showsLife(app.thread.live[entry.id], app.thread.working?.id == entry.id || app.thread.isStopping(entry.id))) {
             Answer(
                 entry, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking, line.hasPressStep,
                 voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn,
@@ -187,10 +198,71 @@ internal fun dayName(day: LocalDate, today: LocalDate, pattern: String, locale: 
     else -> day.format(DateTimeFormatter.ofPattern(pattern, locale))
 }
 
+/** Shared owner bubble with optional sent files, used by both the Life thread and the side chat. */
 @Composable
-private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: String?, onHeight: ((Int) -> Unit)? = null) {
+internal fun OwnerMessageBubble(
+    text: String,
+    modifier: Modifier = Modifier,
+    files: List<ThreadFile> = emptyList(),
+    loadFile: (suspend (ThreadFile) -> File?)? = null,
+    onOpenFile: ((ThreadFile) -> Unit)? = null,
+    cacheFilePictures: Boolean = true,
+    bubbleModifier: Modifier = Modifier,
+    header: (@Composable (Modifier) -> Unit)? = null,
+    overlay: (@Composable androidx.compose.foundation.layout.BoxScope.() -> Unit)? = null,
+    above: (@Composable () -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
+) {
     val brand = Brand.current
     val design = LocalDesign.current
+    Column(
+        modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.End,
+    ) {
+        above?.invoke()
+        if (files.isNotEmpty() && loadFile != null) {
+            SentFiles(files = files, loadFile = loadFile, open = onOpenFile, cachePictures = cacheFilePictures)
+        }
+        if (text.isNotEmpty() || header != null) {
+            Box {
+                val bubble = Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint).then(bubbleModifier)
+                val inset = Modifier.padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp)
+                if (header == null) BasicText(text, bubble.then(inset), style = questionStyle())
+                else ReplyBubble(bubble) {
+                    header(Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = if (text.isEmpty()) 4.dp else 0.dp))
+                    if (text.isNotEmpty()) BasicText(text, inset, style = questionStyle())
+                }
+                overlay?.invoke(this)
+            }
+        }
+        below?.invoke()
+    }
+}
+
+@Composable
+private fun PressLine() {
+    val muted = Brand.current.muted
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_pendant), contentDescription = null, Modifier.size(16.dp), tint = muted)
+        BasicText(PressWording.PRESSED, style = small(muted))
+    }
+}
+
+@Composable
+private fun Question(
+    entry: ThreadEntry,
+    app: App,
+    isLatest: Boolean,
+    reaction: String?,
+    showPressLine: Boolean = false,
+    onHeight: ((Int) -> Unit)? = null,
+) {
+    val brand = Brand.current
     val haptics = LocalHapticFeedback.current
     val copy = copier()
     var isMenuOpen by remember { mutableStateOf(false) }
@@ -198,25 +270,20 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         isMenuOpen = true
     }
-    Column(
-        Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp).reportHeight(onHeight),
-        verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End,
-    ) {
-        if (entry.files.isNotEmpty()) SentFiles(entry.files, app.tray) { app.pages.open(FilePage(it)) }
-        val about = entry.about
-        val words = about?.own(entry.words) ?: entry.words
-        if (words.isNotEmpty() || about != null) Box {
-            val bubble = Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint)
-                .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
-                .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } }
-            val inset = Modifier.padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp)
-            if (about == null) BasicText(words, bubble.then(inset), style = questionStyle())
-            else ReplyBubble(bubble) {
-                ReplyHeader(about, Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = if (words.isEmpty()) 4.dp else 0.dp)) {
-                    app.pages.open(pageOf(about.ref))
-                }
-                if (words.isNotEmpty()) BasicText(words, inset, style = questionStyle())
-            }
+    val about = entry.about
+    val words = about?.own(entry.words) ?: entry.words
+    OwnerMessageBubble(
+        text = words,
+        header = if (about == null) null else { inset -> ReplyHeader(about, inset) { app.pages.open(pageOf(about.ref)) } },
+        modifier = Modifier.reportHeight(onHeight),
+        files = entry.files,
+        loadFile = app.tray::onPhone,
+        onOpenFile = { app.pages.open(FilePage(it)) },
+        cacheFilePictures = true,
+        bubbleModifier = Modifier
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
+            .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } },
+        overlay = {
             // Life's reaction badge on the bubble's top-start corner (row A079, `ThreadTurnQuestion.swift`).
             androidx.compose.animation.AnimatedVisibility(
                 visible = reaction != null,
@@ -236,13 +303,16 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
                 DropdownMenuItem({ Text("Edit and ask again") }, item { app.write(entry.words) })
                 if (entry.canAskAgain && !isLatest) DropdownMenuItem({ Text("Try again") }, item { app.thread.askAgain(entry.id) })
             }
-        }
-        if (entry.isSpoken || entry.isFromWake) Caption(R.drawable.ic_wave, "From the pendant")
-        if (entry.phase == ThreadEntry.Phase.Waiting) {
-            Caption(R.drawable.ic_clock, app.thread.waitsFor(entry))
-            Pill("Don’t send", primary = false) { app.thread.drop(entry.id) }
-        }
-    }
+        },
+        above = { if (showPressLine) PressLine() },
+        below = {
+            if ((entry.isSpoken || entry.isFromWake) && entry.pressId == null) Caption(R.drawable.ic_wave, "From the pendant")
+            if (entry.phase == ThreadEntry.Phase.Waiting) {
+                Caption(R.drawable.ic_clock, app.thread.waitsFor(entry))
+                Pill("Don’t send", primary = false) { app.thread.drop(entry.id) }
+            }
+        },
+    )
 }
 
 @Composable
@@ -312,7 +382,12 @@ private fun Answer(
     val written = beingWritten(live, entry)
     SideEffect(drawn)
     val isWorking = app.thread.working?.id == entry.id || hasPressStep
+    val isStopping = entry.phase == ThreadEntry.Phase.Sending && app.thread.isStopping(entry.id)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (entry.isTimedOutPress && entry.answer.isNullOrBlank() && live == null) {
+            QuietNote(PressWording.HEARD_NOTHING)
+            return@Column
+        }
         written?.runs?.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
         if (!isWorking && written?.runs?.isNotEmpty() == true) UnderWordsRoom()
         if (live != null) {
@@ -329,15 +404,23 @@ private fun Answer(
             InlineFaceIDRow(live, app.store.answers::confirmInline)
         } else if (written == null && !entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest, timeline, timelineIndex)
+        } else if (written == null && entry.isPendantPaused && entry.phase != ThreadEntry.Phase.Failed && entry.phase != ThreadEntry.Phase.Stopped) {
+            BasicText(PressWording.PAUSED_LINE, style = body(Brand.current.ink))
         }
+        if (entry.isPendantPaused && entry.phase != ThreadEntry.Phase.Failed && entry.phase != ThreadEntry.Phase.Stopped) {
+            PausedResumeControl(entry.id, app)
+        }
+        val showsWork = isWorking && !entry.isPendantPaused
         val hidesWorking = suppressesWorking && live?.hasStreamedContent != true
-        if ((isWorking || live?.isCutOff == true) && !hidesWorking) {
-            if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
+        if (isStopping) {
+            ShimmerText("Stopping…", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        } else if ((showsWork || live?.isCutOff == true) && !hidesWorking) {
+            if (showsCompactingLine(isWorking = showsWork, isCompacting = app.thread.isCompacting, live = live)) {
                 CompactingLine()
             } else {
-                ShimmerText(
-                    text = entry.pressStep ?: live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.comesAfter(words = live?.runs?.sumOf { it.length } ?: 0),
+                WorkingStepLine(
+                    text = live?.line ?: entry.progress?.let { stepLineText(it.verb, it.what) } ?: entry.pressStep ?: "Thinking…",
+                    modifier = Modifier.comesAfter(words = live?.runs?.sumOf { it.length } ?: 0),
                 )
             }
         }
@@ -379,6 +462,50 @@ private fun Answer(
 @Composable
 private fun UnderWordsRoom() = UnderWords(Modifier.padding(top = 4.dp).alpha(0f).clearAndSetSemantics {}) {
     IconButton({}, enabled = false) {}
+}
+
+@Composable
+private fun PausedResumeControl(entryId: String, app: App) {
+    val pendantStatus by app.store.pendant.status.collectAsStateWithLifecycle()
+    val chosen by app.store.pendant.chosen.collectAsStateWithLifecycle()
+    val holdsHere = chosen != null &&
+        app.store.pendant.kind == PendantKind.Limitless &&
+        pendantStatus.link.isUp &&
+        !app.store.isPendantElsewhere()
+    if (!holdsHere) return
+    var askedHere by remember(entryId) { mutableStateOf(false) }
+    when (val recording = pendantStatus.recording) {
+        RecordingState.Paused -> {
+            Pill(PressWording.RESUME_RECORDING, primary = true) {
+                askedHere = true
+                app.store.pendant.recordingAsked.trySend(true)
+            }
+        }
+        is RecordingState.Asked -> if (recording.toRecord) {
+            BasicText(
+                "Resuming…",
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = body(Brand.current.muted),
+            )
+        }
+        is RecordingState.Failed -> if (recording.toRecord) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Failure(PendantProblem.RecordingUnconfirmed(isHere = true).means)
+                Pill(PressWording.RESUME_RECORDING, primary = true) {
+                    askedHere = true
+                    app.store.pendant.recordingAsked.trySend(true)
+                }
+            }
+        }
+        RecordingState.Recording -> if (askedHere) {
+            BasicText(
+                PressWording.RECORDING_AGAIN,
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = small(Brand.current.ok),
+            )
+        }
+        RecordingState.Unknown -> Unit
+    }
 }
 
 @Composable
@@ -429,7 +556,7 @@ private fun SettledWords(
                 val line = if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
                     "Compacting…"
                 } else {
-                    live?.line ?: target?.progress?.let { step(it.verb, it.what) } ?: "Thinking…"
+                    live?.line ?: target?.progress?.let { stepLineText(it.verb, it.what) } ?: "Thinking…"
                 }
                 QuestionWorkingState(
                     line = line,
@@ -535,7 +662,49 @@ internal fun shareAnswerText(context: Context, words: String): Boolean {
     }
 }
 
-private fun step(verb: String, what: String) = if (what.isEmpty()) verb else "$verb $what"
+/** Formats a server `{verb, what}` step into the thread's live working line; empty falls back to "Thinking…". */
+internal fun stepLineText(verb: String?, what: String? = null): String {
+    val v = verb?.trim().orEmpty()
+    if (v.isEmpty()) return "Thinking…"
+    val w = what?.trim().orEmpty()
+    return if (w.isEmpty()) v else "$v $w"
+}
+
+/** Shared live working step line (`ShimmerText` + polite live region), used by Life's thread and the side chat. */
+@Composable
+internal fun WorkingStepLine(text: String, modifier: Modifier = Modifier) {
+    ShimmerText(
+        text = text.ifBlank { "Thinking…" },
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/** Shared settled answer row (Markdown, Stopped note, Failure reason, Try again), used by the side chat. */
+@Composable
+internal fun ThreadAnswerRow(
+    text: String,
+    isStopped: Boolean,
+    isFailed: Boolean,
+    failureReason: String?,
+    canRetry: Boolean,
+    onTryAgain: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (text.isNotBlank()) {
+            MarkdownWords(text, isAnswer = true, isLive = false)
+        }
+        when {
+            isStopped -> {
+                QuietNote("Stopped")
+                if (canRetry) Pill("Try again", primary = false, onClick = onTryAgain)
+            }
+            isFailed -> {
+                Failure(failureReason?.trim()?.ifEmpty { null } ?: "Couldn't get a reply.")
+                if (canRetry) Pill("Try again", primary = false, onClick = onTryAgain)
+            }
+        }
+    }
+}
 
 internal fun showsCompactingLine(isWorking: Boolean, isCompacting: Boolean, live: LiveAnswer?): Boolean =
     isWorking && isCompacting && live?.isCutOff != true &&

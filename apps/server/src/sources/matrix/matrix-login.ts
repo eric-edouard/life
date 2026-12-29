@@ -2,9 +2,11 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { MIN } from "../../core/clock";
+import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
 import type { StoreShape } from "../../core/sqlite";
 import { thrownErrorOf } from "../../core/thrown-error";
+import { NETWORKS } from "../shared/networks";
 import {
   BRIDGES,
   configOf,
@@ -131,7 +133,14 @@ export async function readBlock(bridge: string) {
   try {
     return bridgeBlockOf(bridge, await readLogins(bridge));
   } catch (error) {
-    return `${bridge} bridge not answering: ${thrownErrorOf(error).message}`;
+    log("run.error", {
+      bridge,
+      error: thrownErrorOf(error).message,
+      step: "bridge.reach",
+    });
+    // He reads it on the card his Send left: its cause is the log's.
+    const label = NETWORKS.find((n) => n.name === bridge)?.label ?? bridge;
+    return `${label} isn't connected right now`;
   }
 }
 

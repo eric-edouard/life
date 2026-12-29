@@ -16,6 +16,8 @@ final class OnboardingStore {
     private(set) var record = Onboarding.read(.standard)
     /// Set aside while the computer doesn't answer: until the next launch, nothing kept.
     var isPutOff = false
+    /// Setup opened again from Settings. Never kept: the next launch opens the app.
+    var isAgain = false
     let permissions = PermissionsStore()
     /// Where onboarding and pendant pairing get stuck, for Life's developer.
     @ObservationIgnored let reporter: OnboardingReporter
@@ -132,14 +134,23 @@ final class OnboardingStore {
     }
 
     /// His "Open Life" at the end of the day: setup never shows again for this computer.
-    func completeFlow() { change { $0.hasCompletedFlow = true } }
+    func completeFlow() {
+        isAgain = false
+        change { $0.hasCompletedFlow = true }
+    }
+
+    /// His tap on Settings' "Set up your phone".
+    func reopen() {
+        change { $0.reopen() }
+        isAgain = true
+    }
 
     /// A pairing began it, `Onboarding.begin` deciding what that means here. The end-to-end flows never meet it.
     func begin() {
         #if DEBUG
             if E2E.isOn { return }
         #endif
-        isPutOff = false
+        (isPutOff, isAgain) = (false, false)
         change { $0.begin(on: life.pairedComputer) }
     }
 

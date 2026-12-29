@@ -22,12 +22,16 @@ const stepSchema = z.object({
   id: z.string().optional(),
   if: z.string().optional(),
   run: z.string().optional(),
+  "timeout-minutes": z.number().optional(),
   with: z.record(z.string(), z.unknown()).optional(),
 });
 
 const portableWorkflowSchema = z.object({
   jobs: z.object({
-    check: z.object({ steps: z.array(stepSchema) }),
+    check: z.object({
+      steps: z.array(stepSchema),
+      "timeout-minutes": z.string(),
+    }),
     compare: z.object({ steps: z.array(stepSchema) }),
     failed: z.object({ steps: z.array(stepSchema) }),
     plan: z.object({
@@ -189,6 +193,20 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     );
   });
 
+  // Regression case swift-cache-timeout-trap: main's uncached Swift check ran out of its job's 30 minutes, which cancels
+  // the job, so it never saved the cache the next one needed (29 Dec 2026).
+  it("gives an uncached Swift check time to end and save its build cache", async () => {
+    const { jobs } = portableWorkflowSchema.parse(
+      YAML.parse(await Bun.file(".github/workflows/portable.yml").text())
+    );
+    expect(jobs.check["timeout-minutes"]).toBe(
+      expr("matrix.group == 'apple' && 55 || 30")
+    );
+    // A step out of time is a failure, which promotion repairs as broken code, and leaves its builds writing.
+    const runChecks = jobs.check.steps.find((step) => step.id === "run-checks");
+    expect(runChecks?.["timeout-minutes"]).toBeUndefined();
+  });
+
   // Regression case hosted-mac-base-recheck: a failed Mac check took a second Mac for 30 minutes (23 Dec 2026).
   it("rechecks the base of failed Linux and Windows groups, never of a Mac group", async () => {
     const { jobs } = portableWorkflowSchema.parse(
@@ -329,11 +347,18 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
     const windowsStageGroup = expr(
       "github.ref == 'refs/heads/main' && 'mac-slot-main' || format('unbounded-{0}-windows-t3', github.run_id)"
     );
+    // Regression case: trial-build-never-holds-release-slot (29 Dec 2026): a replaced trial build, waiting for an
+    // approval nobody could give any more, held the slot of the owner's own signed update for an hour.
+    const releaseGroup = expr(
+      "contains(github.ref, '-rc.') && github.ref || 'mac-slot-release'"
+    );
+    expect(audit.staticLiteralGroups).toContain(releaseGroup);
     const literalGroups = audit.staticLiteralGroups.filter(
-      (group) => group !== windowsStageGroup
+      (group) => group !== windowsStageGroup && group !== releaseGroup
     );
     audit.nonPromoteMacGroups.delete(windowsStageGroup);
-    expect(audit.staticLiteralGroups).toHaveLength(8);
+    audit.nonPromoteMacGroups.delete(releaseGroup);
+    expect(audit.staticLiteralGroups).toHaveLength(9);
     expect(literalGroups).toHaveLength(7);
     for (const group of literalGroups) {
       expect(group).not.toContain("${{");
@@ -349,6 +374,7 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "release-cache.yml:warm-mac",
       "release.yml:rehearse-recovery",
       "release.yml:release",
+      "release.yml:window",
       "windows-t3-isolation.yml:mac",
     ]);
     // Regression case: windows-t3-staged-on-linux (28 Dec 2026: 1.6.0's checks and its release both waited for a hosted
@@ -385,8 +411,9 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "mac-slot-phone",
       // Update rehearsals, by hand: one Mac at most.
       "mac-slot-recovery",
-      "mac-slot-release",
       "mac-slot-upgrade",
+      // The Mac app's window: never behind a build that signs.
+      "mac-slot-window",
     ]);
   });
 

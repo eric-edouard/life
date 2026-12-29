@@ -1,7 +1,7 @@
 import XCTest
 
-/// PL2 (A5): floating pills ("Scroll to bottom" and agent-work pill) fade out and stop taking taps while an open
-/// inline call card's answers sit under them, and return once the answers scroll clear. Also verifies the inline call
+/// PL2 (A5): the floating jump button fades out and stops taking taps while an open
+/// inline call card's answers sit under them, and returns once the answers scroll clear. Also verifies the inline call
 /// card shows title, one line, number, and answers (full context stays on the request page). Made-up people only.
 @MainActor internal final class PL2PillsLeaveButtonsFreeTests: FlowTest {
     private let cardRef = "dec_000000000061"
@@ -22,20 +22,13 @@ import XCTest
         XCUIDevice.shared.appearance = light ? .light : .dark
         launch("PL2", extraArguments: ["-e2eKeepAnimations", "YES", "-appearance", light ? "Light" : "Dark"])
 
-        let workPill = element(AID.agentWorkPill)
         let jumpPill = app.buttons["Scroll to bottom"]
-        appears(workPill, "agent work pill at bottom of thread")
-        let workPillFrame = workPill.frame
+        appears(field, "Ask field at bottom of thread")
         let screenHeight = app.frame.height
-        print(
-            "[PL2 \(mode)] INITIAL screenH=\(fmt(screenHeight)) workPill=\(fmtRect(workPillFrame)) jumpExists=\(jumpPill.exists)"
-        )
-
-        // 1. Scroll up until the open call card's "No answer" button enters the bottom pill strip (just above the composer).
-        let noAnswer = element(AID.askAnswer(cardRef, "no-answer"))
-        let stripTopY = workPillFrame.minY - 64
-        let stripBottomY = workPillFrame.maxY + 12
-        let targetMidY = workPillFrame.minY - 12
+        let noAnswer = element(AID.askAnswer(cardRef, "no"))
+        let stripBottomY = field.frame.minY
+        let stripTopY = stripBottomY - 80
+        let targetMidY = stripBottomY - 40
         var placedInStrip = false
         for step in 0..<20 {
             if noAnswer.exists {
@@ -72,30 +65,21 @@ import XCTest
         XCTAssertTrue(cardNumber.exists, "call card phone number must show in chat")
         XCTAssertFalse(fullContextMarker.exists, "full long context must not show inline in chat call card")
 
-        print(
-            "[PL2 \(mode)] FADED noAnswer=\(fmtRect(noAnswer.frame)) workExists=\(workPill.exists) workHittable=\(workPill.isHittable) jumpExists=\(jumpPill.exists) jumpHittable=\(jumpPill.isHittable)"
-        )
         saveShot("pills-faded-\(mode)")
 
-        // Both pills must be faded out and non-hittable while the open card's answers stand in the strip.
-        XCTAssertFalse(workPill.isHittable, "agent work pill must not be hittable over card answers")
+        // The jump button must be faded out and non-hittable while the open card's answers stand in the strip.
         XCTAssertFalse(jumpPill.isHittable, "scroll-to-bottom pill must not be hittable over card answers")
 
-        // 2. Scroll the call card up clear of the bottom strip (still > 1 screen above the bottom): both pills return.
+        // 2. Scroll the call card up clear of the bottom strip (still > 1 screen above the bottom): the jump button returns.
         for _ in 0..<4 {
             if noAnswer.exists && noAnswer.frame.maxY < stripTopY - 40 { break }
             dragVertical(from: 0.65, to: 0.35)
             Thread.sleep(forTimeInterval: 0.45)
         }
         Thread.sleep(forTimeInterval: 0.4)
-        print(
-            "[PL2 \(mode)] RETURNED noAnswer=\(fmtRect(noAnswer.frame)) workExists=\(workPill.exists) workHittable=\(workPill.isHittable) jumpExists=\(jumpPill.exists) jumpHittable=\(jumpPill.isHittable)"
-        )
         saveShot("pills-returned-\(mode)")
 
-        appears(workPill, "agent work pill returns once answers scroll clear")
         appears(jumpPill, "scroll-to-bottom pill returns once answers scroll clear")
-        XCTAssertTrue(workPill.isHittable, "agent work pill must be hittable again when clear")
         XCTAssertTrue(jumpPill.isHittable, "scroll-to-bottom pill must be hittable again when clear")
 
         // 3. Tapping the call card opens the full request page with the full context, then go back.
@@ -122,7 +106,6 @@ import XCTest
         }
         Thread.sleep(forTimeInterval: 0.4)
         XCTAssertTrue(noAnswer.exists, "No answer must still be on screen before point tap")
-        XCTAssertFalse(workPill.isHittable, "agent work pill must be hidden before tapping No answer")
         XCTAssertFalse(jumpPill.isHittable, "scroll-to-bottom pill must be hidden before tapping No answer")
 
         let pointBefore = noAnswer.frame
@@ -131,14 +114,12 @@ import XCTest
         poll("answer_request_for_owner sent for call card No answer") {
             self.calls().contains { call in
                 guard call["tool"] as? String == "answer_request_for_owner",
-                    let args = call["args"] as? [String: Any],
-                    args["ref"] as? String == self.cardRef,
-                    let options = args["options"] as? [String]
+                    call["ref"] as? String == self.cardRef,
+                    let options = call["options"] as? [String]
                 else { return false }
-                return options == ["no-answer"]
+                return options == ["no"]
             }
         }
-        XCTAssertFalse(element(AID.agentWorkPage).exists, "tapping No answer must not open Working on")
         XCTAssertFalse(
             text("Anything else before Friday?").isHittable,
             "tapping No answer must not trigger scroll-to-bottom jump (tapped at \(fmtRect(pointBefore)))"

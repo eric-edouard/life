@@ -72,20 +72,23 @@ extension ComposerOwner {
     }
 
     /// Stable destination identifier for crash-safe dictation recovery, isolating Ask Life, overlays, and each chat.
-    var recoveryTargetKey: String {
+    /// Nil for owners that never write dictation recovery audio to disk.
+    var recoveryTargetKey: String? {
+        guard keepsDictationRecovery else { return nil }
         switch self {
-        case .thread: "composer:thread"
-        case .ask(let id, ref: let ref): "composer:ask:\(ref ?? id.uuidString)"
-        case .voices(let id): "composer:voices:\(id.uuidString)"
-        case .settled(let id): "composer:settled:\(id.uuidString)"
-        case .matter(let id, _): "composer:matter:\(id.uuidString)"
-        case .profile(let id, _): "composer:profile:\(id.uuidString)"
-        case .naming(let id): "composer:naming:\(id)"
+        case .thread: return "composer:thread"
+        case .ask(let id, ref: let ref): return "composer:ask:\(ref ?? id.uuidString)"
+        case .voices(let id): return "composer:voices:\(id.uuidString)"
+        case .settled(let id): return "composer:settled:\(id.uuidString)"
+        case .matter(let id, _): return "composer:matter:\(id.uuidString)"
+        case .profile(let id, _): return "composer:profile:\(id.uuidString)"
+        case .naming(let id): return "composer:naming:\(id)"
         case .chat(let target):
             switch target {
-            case .chat(let chat): "composer:chat:\(chat.description)"
-            case .person(let person): "composer:person:\(person)"
+            case .chat(let chat): return "composer:chat:\(chat.description)"
+            case .person(let person): return "composer:person:\(person)"
             }
+        case .pluginChat: return nil
         }
     }
 }
@@ -106,6 +109,12 @@ struct AskField: View {
     var chat: ChatRef?
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
+    /// Whether the attach menu offers "Current screen".
+    var canCaptureScreen = true
+    /// True uploads picked files to Life immediately; false marks them ready locally to send with the message.
+    var uploadsAttachments = true
+    /// Extra reset token to cancel in-flight dictation (e.g. after deleting a side chat).
+    var resetSuffix = ""
     /// The main chat's field, in front of everything: it takes what he shared from another app.
     var canTakeShares = false
     /// Set once to start listening with no tap; the composer takes it back as it starts.
@@ -170,19 +179,20 @@ struct AskField: View {
 
     private var act: SendKey.Act {
         if reviewsFirst { return .review }
-        return draftEdit.map { $0.isByHand ? .save : .askLife } ?? .send
+        return draftEdit.map { $0.isByHand ? .save : ($0.isAnsweringCard ? .send : .askLife) } ?? .send
     }
-    /// What he writes about in the draft: one of its messages, or what to change.
-    private var draftKey: String? { draftEdit.map { "\($0.ref):\($0.isByHand ? "\($0.bubble)" : "change")" } }
+    /// What he writes about in the draft or card answer: one of its messages, what to change, or which option.
+    private var draftKey: String? { draftEdit?.composerKey }
 
     private var prompt: String {
-        if liveVoiceSession?.isOpen == true {
+        if liveVoiceSession?.isOpen == true, draftEdit == nil {
             return "Type while you talk"
         }
         switch draftEdit?.kind {
         case .byHand: return "Your message"
         case .byWords: return "What should Life change?"
         case .toWrite: return "What should it be about?"
+        case .answeringCard: return "What should Life know?"
         case nil: break
         }
         return contextPrompt
@@ -206,7 +216,8 @@ struct AskField: View {
     private var chromeMotionState: ChromeMotionState {
         ChromeMotionState(
             isLiveVoiceOpen: liveVoiceSession?.isOpen == true,
-            hasDraftEdit: draftEdit != nil,
+            // Lay out the answer bar at its final height before the keyboard starts its single reveal.
+            hasDraftEdit: draftEdit != nil && draftEdit?.isAnsweringCard != true,
             messageTarget: messageTarget,
             givenBackCount: givenBack?.wrappedValue.count ?? 0,
             pendantNoticeID: pendantNotice?.id,
@@ -272,7 +283,9 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: { words, input in
-                    if let session = liveVoiceSession, session.isOpen, attachments.isEmpty, session.sendText(words) {
+                    if draftEdit == nil, let session = liveVoiceSession, session.isOpen, attachments.isEmpty,
+                        session.sendText(words)
+                    {
                         text = ""
                     } else {
                         send(words, input)
@@ -284,12 +297,12 @@ struct AskField: View {
                 liveVoiceProblem: draftEdit == nil ? liveVoiceSession?.problem : nil,
                 dismissLiveVoiceProblem: { liveVoiceSession?.dismissProblem() },
                 translation: translation, act: act,
-                resetKey: "\(cards.pairing):\(draftKey ?? "")",
+                resetKey: "\(cards.pairing):\(draftKey ?? ""):\(resetSuffix)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
                 beganComposing: {
                     switch owner {
-                    case .chat, .naming: return
+                    case .chat, .naming, .pluginChat: return
                     default: break
                     }
                     guard draftEdit == nil, !isWorking, life.isPaired else { return }
@@ -311,7 +324,12 @@ struct AskField: View {
             if let next { frozenLiveBar = next }
         }
         .task(id: isTakingShares) { await takeShares() }
-        .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
+        .onChange(of: draftKey) { _, key in focusDraftEdit(key) }
+        .onKeyPress(.escape, phases: .down) { _ in
+            guard draftEdit != nil else { return .ignored }
+            cancelDraftEdit()
+            return .handled
+        }
     }
 
     private struct FrozenLiveBar: Equatable {
@@ -357,7 +375,7 @@ struct AskField: View {
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             .overlay {
                 AttachMenuButton(
-                    hasCurrentScreen: settings.value?.isComposerScreenCaptureOn == true,
+                    hasCurrentScreen: canCaptureScreen && settings.value?.isComposerScreenCaptureOn == true,
                     onCamera: {
                         door.open(
                             .camera { image in
@@ -417,17 +435,20 @@ struct AskField: View {
         _ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?
     ) -> Bool {
         let currentOwner: ComposerOwner =
-            if case .chat = startOwner {
-                startOwner
-            } else {
-                ComposerOwner.current(door: door, cards: cards, matters: matters, people: people)
+            switch startOwner {
+            case .chat, .pluginChat: startOwner
+            default: ComposerOwner.current(door: door, cards: cards, matters: matters, people: people)
             }
         guard pairing == cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return false
         }
+        if uploadsAttachments {
+            let isChat = if case .chat = startOwner { true } else { false }
+            picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
+        } else {
+            picked.forEach { $0.markReadyLocal() }
+        }
         attachments.append(contentsOf: picked)
-        let isChat = if case .chat = startOwner { true } else { false }
-        picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
         return true
     }
 

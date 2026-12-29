@@ -1,7 +1,12 @@
 package com.ericedouard.life.spokenask
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+
+/** Newest live Limitless page metadata for silence-before-press proof. */
+data class LivePageEnd(val boot: Long, val pageIndex: Long, val endsWithStopSession: Boolean, val hasAudio: Boolean)
 
 /** Ogg Opus window handed to live preview and verified auto-send. */
 class HeyLifeAudioWindow(
@@ -100,8 +105,21 @@ class SpokenAskLiveAudio(
     }
 
     private val covered = MutableStateFlow(0L)
+    private val _latestPageEnd = MutableStateFlow<LivePageEnd?>(null)
+    internal val latestPageEnd: StateFlow<LivePageEnd?> = _latestPageEnd.asStateFlow()
     @Volatile var epoch = 0L
         private set
+
+    internal fun hasCoverage(at: Long): Boolean = covered.value >= at
+
+    /** The newest live Limitless page and how it ends, sound or not. Call it once the page's packets are appended. */
+    fun recordPageEnd(boot: Long, pageIndex: Long, endsWithStopSession: Boolean, hasAudio: Boolean) {
+        synchronized(liveOpusPackets) {
+            val newest = _latestPageEnd.value
+            if (newest != null && newest.boot == boot && pageIndex < newest.pageIndex) return
+            _latestPageEnd.value = LivePageEnd(boot, pageIndex, endsWithStopSession, hasAudio)
+        }
+    }
 
     /** Appends live Opus packets and trims the ring buffer to the bounded volatile window. */
     fun append(packets: List<LiveOpusPacket>, receivedAtMillis: Long) {
@@ -119,6 +137,7 @@ class SpokenAskLiveAudio(
         synchronized(liveOpusPackets) {
             liveOpusPackets.clear()
             covered.value = 0
+            _latestPageEnd.value = null
             epoch++
         }
     }
@@ -127,16 +146,32 @@ class SpokenAskLiveAudio(
         covered.first { it >= at }
     }
 
-    /** Only the contiguous, audible suffix belongs in one timed Ogg. Never join across a redaction. */
-    internal suspend fun contiguousWindow(cutoff: Long, at: Long, pairing: String): HeyLifeAudioWindow? {
+    /** Only the contiguous, audible suffix belongs in one timed Ogg. Never join across a redaction.
+     * When `allowSilenceEnd` is true, silence after the last sound has been proved by the pendant's stop marker and status. */
+    internal suspend fun contiguousWindow(
+        cutoff: Long,
+        at: Long,
+        pairing: String,
+        allowSilenceEnd: Boolean = false,
+        provedPage: LivePageEnd? = null,
+    ): HeyLifeAudioWindow? {
         if (isDictating() || isPlaybackHeard()) return null
         val quiet = pressIntervals().filter { it.pairingId == pairing && it.startMs < at }
         val from = maxOf(cutoff, enabledAt, quiet.maxOfOrNull { it.endMs } ?: cutoff)
         val packets = synchronized(liveOpusPackets) {
+            if (allowSilenceEnd && provedPage != null && _latestPageEnd.value != provedPage) return null
             liveOpusPackets.filter { it.startMs + LIVE_PACKET_MS <= at }
         }
         val last = packets.lastOrNull() ?: return null
-        if (last.startMs < from || at - last.startMs >= 2 * LIVE_PACKET_MS) return null
+        if (last.startMs < from) return null
+        if (allowSilenceEnd) {
+            val page = provedPage ?: return null
+            // Its sound must be on that page, or on the one before when that page only closes. Anything else is a page lost.
+            val holdsLastSound = last.pageIndex == page.pageIndex || !page.hasAudio && last.pageIndex == page.pageIndex - 1
+            if (!page.endsWithStopSession || last.boot != page.boot || !holdsLastSound) return null
+        } else if (at - last.startMs >= 2 * LIVE_PACKET_MS) {
+            return null
+        }
         var first = packets.lastIndex
         while (packets.size - first < (at - cutoff) / LIVE_PACKET_MS) {
             val b = packets[first]

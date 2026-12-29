@@ -148,7 +148,8 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "phone")
         #expect(SetupStep.opened("phone", try setupCatalog()) == nil)
         setup.openPage("pair")
-        #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
+        // Explicit visits never overwrite the durable first-run cursor.
+        #expect(replay.defaults.string(forKey: Setup.keptStep) == "phone")
     }
 
     @Test(
@@ -285,7 +286,8 @@ struct SetupReplayGateway: WebAddressGateway {
         let setup = replay.setup()
         setup.openPage(nil)
         #expect(setup.step == .computer && setup.closingState == nil && !setup.canGoBack)
-        #expect(setup.progressSteps == setup.live)
+        // Sources and messaging share one dot.
+        #expect(setup.progressSteps == setup.live.filter { $0 != .messaging })
         while setup.closingState == nil, setup.step != .pair { setup.advance() }
         #expect(setup.step == .pair)
         setup.advance()
@@ -322,14 +324,14 @@ struct SetupReplayGateway: WebAddressGateway {
     }
 
     @Test(
-        "setup-flow-order: first-run is 5 catalog pages (6 with closing), optional connections stay outside first-run")
+        "setup-flow-order: first run connects apps and offers backup before pairing, answered pages skipped")
     func stepsInOrderSkippedAndKept() async throws {
         let replay = try Replay()
         let setup = replay.setup()
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
-        // Started with FDA granted: "full_disk_access" and "you" are answered; optional connections are deferred outside first-run.
-        #expect(setup.live == [.computer, .ai, .pair])
+        // Started with FDA granted: access is answered, and with nothing connected there is no history to choose.
+        #expect(setup.live == [.computer, .ai, .sources, .messaging, .backup, .pair])
         #expect(setup.step == .computer && !setup.canGoBack)
         setup.advance()
         #expect(setup.step == .ai && setup.canGoBack)
@@ -788,7 +790,12 @@ func replayEverySetupPage() async throws {
     await setup.pick(.claude)
     #expect(setup.aiAnswer == "Continue")
     setup.advance()
-    // D5: Pair directly follows AI.
+    #expect(setup.step == .sources)
+    setup.advance()
+    #expect(setup.step == .messaging)
+    setup.advance()
+    #expect(setup.step == .backup)
+    setup.advance()
     #expect(setup.step == .pair)
     setup.enterPair()
     try await eventually { setup.pairingCode == "fixture-code" }
@@ -1942,7 +1949,7 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
     let replay = try Replay(started: true)
     replay.integrations = [
         try fixtureIntegration("ai", ["howFarBack": ["choices": []]]),
-        try fixtureIntegration("source:notes", ["state": "working"]),
+        try fixtureIntegration("source:notes", ["state": "working", "requirements": []]),
     ]
     await replay.supervisor.refresh()
     defer { replay.supervisor.stop() }
@@ -1950,18 +1957,18 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
     defer { setup.pause() }
     await setup.refresh()
 
-    // Deferred source flow (`sources -> messaging -> far`) uses its own 3-step dots.
+    // Deferred source flow (`sources -> messaging -> far`) groups sources + messaging under one progress dot.
     setup.openPage(SetupStep.sources.rawValue)
     #expect(setup.step == .sources)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
     setup.advance()
     #expect(setup.step == .messaging)
     #expect(setup.canGoBack)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
     setup.advance()
     #expect(setup.step == .far)
     #expect(setup.canGoBack)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
 
     // Opening messaging directly (e.g. Imports -> Older WhatsApp chats...) clears inSourceFlow, hides Back and dots.
     setup.openPage(SetupStep.messaging.rawValue)
@@ -2289,7 +2296,7 @@ func moveProgressStreamingBackAndActiveElsewhereRefresh() async throws {
 }
 
 @MainActor
-@Test("Set up later confirms identity once and goes to pairing without a sign-in")
+@Test("Set up later confirms identity once and goes to connecting apps without a sign-in")
 func freshSetupWithoutAI() async throws {
     let replay = try Replay(started: false)
     let setup = replay.setup(step: .ai)
@@ -2310,5 +2317,5 @@ func freshSetupWithoutAI() async throws {
     #expect(calls.count == 1)
     let args = try #require(calls.first)
     #expect(args.contains("later") && args.contains("sample@example.test"))
-    #expect(setup.step == .pair && replay.streamed.isEmpty)
+    #expect(setup.step == .sources && replay.streamed.isEmpty)
 }

@@ -281,6 +281,15 @@ watch_tests() {
   child check timeout -k 5 60 gh workflow run portable.yml --ref main -f group=linux -f title="$TESTS_TITLE" >/dev/null 2>&1 ||
     say "main tests: the run for ${tip:0:9} did not start"
 }
+# " (v1.7.4)" when $1 is the newest version's own commit, else " (v1.7.4 → next)": names a repair thread for the owner, who
+# can't read a commit id. Empty when the tags can't be read.
+version_step() {
+  local newest
+  newest=$(child check timeout -k 5 30 git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's|refs/tags/||' |
+    grep -E $'\tv[0-9]+\.[0-9]+\.[0-9]+$' | sort -t $'\t' -k 2 -V | tail -1)
+  [[ -n $newest ]] || return 0
+  [[ ${newest%%$'\t'*} == $1 ]] && print -r -- " (${newest##*$'\t'})" || print -r -- " (${newest##*$'\t'} → next)"
+}
 repair_tests() { # reads watch_tests' sha, url and thread; sets thread to the new one
   local started
   started=$(print -r -- "Main's own Linux tests (static, voice, server) are red at $sha: $url
@@ -289,7 +298,8 @@ Thread $thread was started on this over 2 hours ago. Read it first (t3_thread_re
 
 You are the one repair coordinator for main. Group the failures by root cause and fix each on main through a normal
 reviewed PR (CONTRIBUTING.md, docs/workflow.md \"When something goes red\"). First look for an open PR or a newer commit
-that already fixes a cause, and reuse it. Never weaken a check, drop a regression case or change intended behavior. A
+that already fixes a cause, and reuse it. Land with tools/merge-pr.sh as soon as the PR is open: it waits for the one
+required check. Never watch the PR instead, that waits for every slow run. Never weaken a check, drop a regression case or change intended behavior. A
 promotion batch being repaired belongs to the promoter's coordinator: leave its candidate and its claims alone.
 A failure that is only infrastructure (a download, a runner) needs no code: say so.
 
@@ -298,7 +308,7 @@ on a commit holding your fixes, not when a PR merges: a fixed failure can uncove
 those are yours too. If main's tip stays red with nothing new landing, start one more yourself:
   gh workflow run portable.yml --ref main -f group=linux -f title='$TESTS_TITLE'
 Ask the owner only for a decision that is his, by mail, with the options." |
-    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Repair main's Linux tests at ${sha:0:9}" coordinate) && [[ -n $started ]] || {
+    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Repair main's Linux tests$(version_step $sha)" coordinate) && [[ -n $started ]] || {
     say "main tests red at ${sha:0:9}: no repair coordinator could start"; return 1 }
   thread=${started##*$'\n'}
   say "main tests red at ${sha:0:9}: repair coordinator started: $thread"
@@ -323,7 +333,7 @@ normal reviewed PR (CONTRIBUTING.md): the job releases the next head by itself. 
 you verified that version runs. If tools/release-main.sh status says RECOVERY FAILED, first put a working build back,
 then run the resume command it names, never a bare resume. A HELD line is the owner's own hold: leave it. Ask the owner only for a decision that is his (his data, money,
 what the product does), by mail, with the options; otherwise finish it yourself." |
-    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release at ${HEAD:0:9}" coordinate) &&
+    child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release$(version_step $HEAD)" coordinate) &&
     say "$t repair builder started: $started" || { rm -f ${ST:?}/${t:?}.repair-at; say "$t repair builder could not start"; }
 }
 # Each promoted version reaches his Mac as an update he taps (his ruling of 29 Dec 2026): scripts/release/mac-feed.ts
@@ -555,11 +565,11 @@ release_phone() {
     news=$(print -r -- $titles | plain_notes $ST/phone.notes-error) ||
       say "phone notes: the plain words failed, the titles stand in: $(tail -1 $ST/phone.notes-error)"
     [[ -n $news ]] || news=$(print -r -- $titles | sed -E 's/^#[0-9]+ /- /')
-    # 185 min hold every wait inside (phone-ci-archive.ts, phone-archive.ts, heavy.sh). Unset: GitHub's queue 15 min
-    # and compile + launch gate 60, the handoff 15, memory 15, this Mac's own archive 30 + launch gate 25, and signing
-    # 25. With the compile command (LIFE_PHONE_COMPILE): its 40, GitHub's 15, 60 and download 5, one handoff 15, then
-    # signing and export 25 (160 min). A shorter bound kills a build that would deliver.
-    out=$(child "$t" timeout -k 30 11100 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
+    # 201 min hold every wait inside (phone-ci-archive.ts, phone-archive.ts, heavy.sh). Unset: GitHub's queue 15 min
+    # and compile + launch and chat checks 68, the handoff 15, memory 15, this Mac's own archive 30 + launch and chat checks 33, and signing
+    # 25. With the compile command (LIFE_PHONE_COMPILE): its 48, GitHub's 15, 68 and download 5, one handoff 15, then
+    # signing and export 25 (176 min). A shorter bound kills a build that would deliver.
+    out=$(child "$t" timeout -k 30 12060 bun run install:phone --delivery ota --compile-on github --notes="$news" 2>&1 | mask)
     phone_rc=$?
     link=$(print -r -- $out | sed -n 's/^Install page: //p')
     no_mac=$(print -r -- $out | sed -n 's/^PHONE_NO_MAC //p')
@@ -586,6 +596,7 @@ release_phone() {
 Life tries again by itself. No action is needed from you." }
     else
       local outcome=failed reason="build failed"
+      [[ $out =~ 'Chat too slow: [0-9]+ instructions, [^[:cntrl:]]+' ]] && reason=${MATCH:0:510}
       [[ $out == *OTA_* ]] && reason="download verification failed"
       [[ $out == *OTA_ROLLBACK_OK* ]] && outcome=restored
       [[ $out == *OTA_RECOVERY_FAILED* ]] && outcome=recovery

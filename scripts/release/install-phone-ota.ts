@@ -21,7 +21,12 @@ import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
 import { archive as archiveDsyms } from "./dsyms";
-import { REQUIRED_HOST_PR, resolveRequiredHostCommit } from "./ota-host";
+import { retainPhoneBuilds } from "./ota-feeds";
+import {
+  hostReaderOf,
+  REQUIRED_HOST_PR,
+  resolveRequiredHostCommit,
+} from "./ota-host";
 import type { OtaBuild } from "./ota-server";
 import {
   checkOtaServerFolder,
@@ -348,6 +353,17 @@ const OTA_ASSETS: Record<string, string> = {
   "icon-512.png": join(ROOT, "assets/brand/app-icon-512.png"),
 };
 
+const otaHostOf = (repoDir: string) => {
+  const releaseStateDir =
+    process.env.LIFE_RELEASE_STATE ??
+    join(homedir(), ".local/state/life-release");
+  return {
+    infoPlistPath: "/Applications/Life.app/Contents/Info.plist",
+    repoDir,
+    swappedPath: join(releaseStateDir, "mac.swapped"),
+  };
+};
+
 async function ensureLocalOtaServer(opts: {
   origin: string;
   ipaPrefix: string;
@@ -361,17 +377,10 @@ async function ensureLocalOtaServer(opts: {
   const scriptPath = join(opts.otaDir, "serve.ts");
   const configPath = join(opts.otaDir, "config.json");
   const assetsDir = join(opts.otaDir, "assets");
-  const releaseStateDir =
-    process.env.LIFE_RELEASE_STATE ??
-    join(homedir(), ".local/state/life-release");
   const expectedConfig = `${JSON.stringify({
     assetsDir,
     eventsPath: join(opts.otaDir, "events.jsonl"),
-    host: {
-      infoPlistPath: "/Applications/Life.app/Contents/Info.plist",
-      repoDir: opts.repoDir,
-      swappedPath: join(releaseStateDir, "mac.swapped"),
-    },
+    host: otaHostOf(opts.repoDir),
     ipaPrefix: opts.ipaPrefix,
     origin: opts.origin,
     port: opts.localPort,
@@ -534,6 +543,8 @@ export const verifyOtaFeed = async (
       FEED_TIMEOUT_SECONDS,
       "--resolve",
       resolve,
+      "--header",
+      "X-Life-OTA-Probe: 1",
       "--write-out",
       "\n%{http_code}",
       ...flags,
@@ -549,11 +560,7 @@ export const verifyOtaFeed = async (
     throw new Error("download verification failed: wrong build");
   }
   const ipa = `/${APP.ipaPrefix}-${expected.build}.ipa`;
-  const manifest = await read(
-    `/manifest.plist?v=${expected.build}`,
-    "--header",
-    "X-Life-OTA-Probe: 1"
-  );
+  const manifest = await read(`/manifest.plist?v=${expected.build}`);
   const headers = await read(ipa, "--head");
   const length = CONTENT_LENGTH.exec(headers)?.groups?.bytes;
   if (
@@ -826,6 +833,13 @@ async function main() {
   await publishOtaFeed(
     publicDir,
     async (staged) => {
+      await retainPhoneBuilds(
+        publicDir,
+        staged,
+        APP.ipaPrefix,
+        requiredHostCommit,
+        hostReaderOf(otaHostOf(commonRoot))
+      );
       const otaIpa = join(staged, ipaName);
       await cp(exportedIpa, otaIpa);
       ipaBytes = (await stat(otaIpa)).size;

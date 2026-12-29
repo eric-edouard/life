@@ -48,6 +48,8 @@ class MadeUpLife(
     private val onRead: (() -> String)? = null,
     /** What `/live-voice` routes answer; null returns 204. */
     private val liveVoice: ((RecordedRequest) -> MockResponse)? = null,
+    /** Optional dynamic MCP tool override returning (text, isError); null falls back to `says` / fixtures. */
+    private val onTool: ((tool: String, body: String) -> Pair<String, Boolean>?)? = null,
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -99,14 +101,26 @@ class MadeUpLife(
                         .body("""{"id":"file_${request.body!!.sha256().hex()}","size":${request.bodySize}}""").build()
                 }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
+                val bodyText = request.body?.utf8().orEmpty()
                 if (tool == "answer_request_for_owner") {
-                    answers += request.body?.utf8().orEmpty()
+                    answers += bodyText
                     onAnswer?.invoke(request)?.let { return it }
                 }
-                val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
+                onTool?.invoke(tool, bodyText)?.let { (customText, isErr) ->
+                    val answer = buildJsonObject {
+                        put("jsonrpc", "2.0")
+                        put("id", 1)
+                        putJsonObject("result") {
+                            putJsonArray("content") { addJsonObject { put("type", "text"); put("text", JsonPrimitive(customText)) } }
+                            if (isErr) put("isError", true)
+                        }
+                    }
+                    return MockResponse.Builder().addHeader("content-type", "application/json").body(answer.toString()).build()
+                }
+                val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in bodyText
                 if (isOlder) Thread.sleep(OLDER_MILLIS)
-                val isArchived = tool == "read_chat_list" && "\"archived\":true" in request.body?.utf8().orEmpty()
-                val fetched = if (tool == "fetch") says.entries.firstOrNull { (key) -> key.startsWith("fetch ") && "\"${key.removePrefix("fetch ")}\"" in request.body?.utf8().orEmpty() }?.value else null
+                val isArchived = tool == "read_chat_list" && "\"archived\":true" in bodyText
+                val fetched = if (tool == "fetch") says.entries.firstOrNull { (key) -> key.startsWith("fetch ") && "\"${key.removePrefix("fetch ")}\"" in bodyText }?.value else null
                 val text = if (isOlder) older else if (tool == "read_life_conversation" && onRead != null) onRead.invoke() else if (isArchived) says[ARCHIVED_CHATS] else fetched ?: says[tool] ?: fixture(tool)
                 val answer = buildJsonObject {
                     put("jsonrpc", "2.0")

@@ -13,6 +13,16 @@ Each plugin lives in its own immediate subdirectory named after its `PluginId`:
   - `live_voice` supplies two-way spoken conversations with Life (`capabilities: ["live_voice"]` alone, no `events` or `memoryRead`, one enabled at a time). The loader never starts a `live_voice` plugin; the HTTP gateway spawns one subprocess per conversation and stops it at the end.
   - `command` — out-of-process stdio JSON-RPC 2.0 command argv (e.g. `["bun", "server.mjs"]`), with optional `permissions` (`dataDir`, informational `network` metadata such as `["api.example.com"]` — not OS-enforced, `secrets`) and `timeoutMs` (500–60,000 ms, default 10,000 ms).
 
+## Status in the open top pill
+
+Declare `"pill"` in the command’s `capabilities`. Send a JSON-RPC request after initialization and whenever the status changes.
+
+```json
+{"jsonrpc":"2.0","id":"status","method":"host.setPillBlock","params":{"block":{"headline":"18:24","detail":"Focus timer, second round","accent":"ok","progress":0.5}}}
+```
+
+Only `headline` is required (1 to 48 characters). Optional fields are `detail` (1 to 100 characters), `accent` (`default`, `ok`, `ai`, `flag`), `progress` (0 to 1) and `action` (`openChat`, requires the same plugin’s `chat`). Text is literal. Send `{"block":null}` as params to clear it. Each process owns one block, replaced on update and cleared on exit. The owner’s `read_agent_work` includes up to three in `pillBlocks` with host-assigned `pluginId`. No plugin runs on the read path.
+
 ## Files
 
 | File | What it does |
@@ -49,6 +59,7 @@ Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refus
 
 - [examples/plugins/github/README.md](../../../../examples/plugins/github/README.md) — zero-dependency subprocess plugin implementing `source`, `tools`, `actions`, and declarative `settings`.
 - [examples/plugins/gemini-live/README.md](../../../../examples/plugins/gemini-live/README.md) — zero-dependency Bun `live_voice` plugin using Google Gemini Live (`gemini-live-1`).
+- [examples/plugins/chatgpt-live/README.md](../../../../examples/plugins/chatgpt-live/README.md) — zero-dependency Bun `live_voice` plugin using OpenAI Realtime (`gpt-realtime-2.1`).
 
 ## Chat manifest
 

@@ -1,7 +1,7 @@
 {
   "asker": { "name": "owner", "told": "recorded" },
   "changed": {
-    "options": ["no-answer"],
+    "options": ["no"],
     "requestForOwner": "dec_000000000061",
     "state": "answered"
   },

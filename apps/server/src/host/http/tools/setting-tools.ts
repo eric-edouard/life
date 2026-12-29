@@ -3,11 +3,13 @@ import { z } from "zod";
 import { notDone } from "../../../core/refused";
 import { settings } from "../../../core/settings";
 import { readAgentScopeNames } from "../../../memory/identity/read-truth";
+import { readModelPrivacy } from "../../../models/ai-privacy";
 import {
   SettingChange,
   settingDefinitionOf,
 } from "../../../wire/settings/setting-definitions";
 import { isOwnersApp } from "../../connector/tool-call";
+import { estimateHistoryForDate } from "../../integrations/backfill-estimate";
 import { chatFiltersOf } from "../../messaging/chat-filter-change";
 import { readChatMarks } from "../../messaging/chat-marks";
 import {
@@ -34,7 +36,20 @@ export const READ_SETTINGS = connectorTool({
   input: SettingsQuery,
   name: "read_settings",
   run: async (q, caller) => {
-    const view = await readSettingsView(q);
+    const settingsView = await readSettingsView(q);
+    const view =
+      settingsView.aiOverview &&
+      caller.can.isHisRead &&
+      caller.isBudgeted === false &&
+      isOwnersApp(caller)
+        ? {
+            ...settingsView,
+            aiOverview: {
+              ...settingsView.aiOverview,
+              privacy: readModelPrivacy(),
+            },
+          }
+        : settingsView;
     // Compact summary of Life-only chat notification overrides, mutes, draft levels, and filters (`chat-marks.json`).
     let cachedMarks: ReturnType<typeof readChatMarks> | undefined;
     const marksNow = () => {
@@ -251,7 +266,22 @@ export const CHANGE_SETTING = sharedWrite({
   ],
 });
 
-export const SETTING_TOOLS = [READ_SETTINGS];
+export const ESTIMATE_HISTORY = connectorTool({
+  access: "read",
+  input: z
+    .object({
+      from: z.iso
+        .date()
+        .describe("Start date (YYYY-MM-DD) to estimate older history from"),
+    })
+    .strict(),
+  name: "estimate_history",
+  run: ({ from }) => estimateHistoryForDate(from),
+  says: "Estimates time and AI cost for reading older history starting at `from` (YYYY-MM-DD), matching setup's calculation.",
+  surfaces: ["connector"],
+});
+
+export const SETTING_TOOLS = [READ_SETTINGS, ESTIMATE_HISTORY];
 
 // A Mac step opened on his Mac (`openMacSetupStep`), his token only: Mac setup is one of his settings. It never takes a key or a
 // sign-in: those are Mac steps, taken on the Mac.

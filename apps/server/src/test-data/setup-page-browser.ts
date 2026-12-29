@@ -7,9 +7,27 @@ export const PAST_ONE_READ_MS = 900;
 
 export const newSetupPage = async (
   browser: Browser,
-  options?: BrowserContextOptions
+  options?: BrowserContextOptions,
+  initialStep: string | null = null
 ): Promise<Page> => {
   const page = await browser.newPage(options);
+  // Each browser stands for a separate computer. Preserve its cursor across page reloads.
+  let step = initialStep;
+  await page.route("**/setup-cursor", (route) => {
+    if (route.request().method() === "POST") {
+      const body: unknown = route.request().postDataJSON();
+      if (
+        typeof body !== "object" ||
+        body === null ||
+        !("step" in body) ||
+        !(typeof body.step === "string" || body.step === null)
+      ) {
+        return route.fulfill({ status: 400 });
+      }
+      step = body.step;
+    }
+    return route.fulfill({ json: { step } });
+  });
   await page.addInitScript(() => {
     const after = globalThis.setTimeout;
     Object.assign(globalThis, {

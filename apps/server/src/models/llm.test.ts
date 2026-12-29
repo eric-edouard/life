@@ -141,6 +141,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     url: string,
     init: RequestInit
   ) => {
+    expect(init.redirect).toBe("manual");
     const body = JSON.parse(String(init.body));
     for (const forbidden of [
       "tools",
@@ -282,7 +283,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     await expect(ask()).rejects.toThrow("hopper: allmodels: stopped (stop)");
     hostsAsked();
     reply = { ...reply, provider: "Experiential Labs", silent: [] };
-    await expect(ask()).rejects.toThrow("served by Experiential Labs");
+    await expect(ask()).rejects.toThrow("served by an unexpected host");
     // Refused, yet spent: its tokens are in the log, its words never (a model's error keeps its type).
     // Regression case run-error-names-its-kind: a failed run logged only "Error", so no one could tell a missing key from a refusal.
     expect(lastLine()).toContain('"error":"wrong_host"');
@@ -336,7 +337,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     expect(hostsAsked()).toEqual([]);
     process.env.OPENROUTER_API_KEY = "test-key";
     reply = { ...reply, provider: "Refuseless" };
-    await expect(routed()).rejects.toThrow("Refuseless");
+    await expect(routed()).rejects.toThrow("served by an unexpected host");
     expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
     delete process.env.OPENROUTER_API_KEY;
     reply = { finish: "stop", provider: "", status: 200 };
@@ -631,6 +632,7 @@ test("an ephemeral call to an API engine keeps nothing on disk, and is asked onc
       const hosts = [o?.pin ?? "deepinfra/fp8"];
       return Promise.resolve({
         hosts,
+        isCurrent: () => true,
         provider: catalog.providerOfHosts(hosts),
         until: Infinity,
       });

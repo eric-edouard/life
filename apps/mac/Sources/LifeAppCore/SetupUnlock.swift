@@ -114,9 +114,10 @@ extension Setup {
         registeredUnlockThisVisit = false
         unlockDaemonStatus = .notRegistered
         unlockAccessibility = .checking
+        // Nothing brings him back to unlock. An explicit visit keeps no step, so the return record goes on its own.
+        clearPermissionReturnRecord()
         if host.defaults.string(forKey: Self.keptStep) == SetupStep.unlock.rawValue {
             host.defaults.removeObject(forKey: Self.keptStep)
-            host.defaults.removeObject(forKey: Self.returningFromSettings)
         }
     }
 

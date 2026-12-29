@@ -1,34 +1,42 @@
 import Foundation
 
+public struct PluginPillBlock: Decodable, Sendable, Equatable, Identifiable {
+    public let pluginId: String
+    public var id: String { pluginId }
+    public let headline: String
+    public let detail, accent, action: String?
+    public let progress: Double?
+
+    public func opensChat(_ chatID: String?) -> Bool {
+        action == "openChat" && pluginId == chatID
+    }
+}
+
 /// What Life's workers are doing now, besides the main session (`read_agent_work`; glossary, "agent work overview"):
 /// each worker's turn under way, and those that ended in the last ten minutes.
 public struct AgentWorkNow: Decodable, Sendable, Equatable, VersionedRead, ParsedRead, NamesParties {
     public let version: String?
     public let running: [AgentWork]
     public let finished: [AgentWork]
+    public let pillBlocks: [PluginPillBlock]?
     public var parties: [Party] { [] }
 
-    public init(version: String? = nil, running: [AgentWork], finished: [AgentWork]) {
+    public init(
+        version: String? = nil, running: [AgentWork], finished: [AgentWork], pillBlocks: [PluginPillBlock]? = nil
+    ) {
         self.version = version
         self.running = running
         self.finished = finished
+        self.pillBlocks = pillBlocks
     }
 
-    /// Keep a short step or subject intact. The page and VoiceOver keep the full description.
-    public var pillLabel: String? {
-        guard running.count == 1, let work = running.first else { return label }
-        let limit = 20
-        let subjects = [work.doing, work.title].compactMap { $0 }
-            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-            .filter { !$0.isEmpty }
-        if let short = subjects.first(where: { $0.count <= limit }) { return short }
-        guard let title = subjects.last else { return nil }
-        // Keep the subject at the end of requests like “Find a quote for bike repairs”.
-        let tail = title.suffix(limit - 2)
-        guard let space = tail.firstIndex(of: " ") else { return "…" + title.suffix(limit - 1) }
-        return "…" + tail[space...]
+    /// A page has no model row. Its header only makes room for live work.
+    public func pageLabel(isOutOfReach: Bool) -> String? {
+        guard !isOutOfReach, !running.isEmpty else { return nil }
+        return running.count == 1 ? label : "\(running.count) agents"
     }
 
+    /// The session pill's second row: the one agent's step or subject, else how many work.
     public var label: String? {
         switch running.count {
         case 0: nil

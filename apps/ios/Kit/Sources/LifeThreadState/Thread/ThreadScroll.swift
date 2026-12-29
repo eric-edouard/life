@@ -77,8 +77,8 @@ public enum ThreadUnreadPosition {
     }
 }
 
-/// Pure overlap rule for floating bottom pills (scroll-to-bottom and agent-work): when an open inline card's answer
-/// band intersects the bottom strip where those pills float, both fade out and stop taking taps.
+/// Hide the floating jump button when an open inline card’s answer
+/// band intersects the strip above the composer.
 public enum ThreadPillOverlap {
     /// Bottom strip of the visible thread viewport occupied by the floating pills above the composer.
     public static let stripHeight: Double = 112

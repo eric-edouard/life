@@ -58,6 +58,7 @@ import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.agents.AgentsModel
 import com.ericedouard.life.settings.privacy.BACKUP
 import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.privacy.HistoryPage
 import com.ericedouard.life.settings.phone.ComputerAlertsPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
 import com.ericedouard.life.settings.phone.computerState
@@ -97,7 +98,13 @@ data object SettingsPage : SettingsPlace {
 /** What this phone is paired with, and the ways to pair it. */
 data object PairPage : Page {
     @Composable override fun Content(app: App) = PageFrame(app, "Pairing") { padding ->
-        ScrollingColumn(padding) { PairingRoute(app.store.pairing, app.pairing, app::offerPairing, close = { app.pages.closeAll(Tab.Life) }) }
+        ScrollingColumn(padding) {
+            PairingRoute(app.store.pairing, app.pairing, app::offerPairing, close = { app.pages.closeAll(Tab.Life) })
+            val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
+            if (pairing.life == null) {
+                com.ericedouard.life.settings.privacy.BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check)
+            }
+        }
     }
 }
 
@@ -286,7 +293,9 @@ fun App.openSettings(opening: SettingsOpening) {
                 SettingsPath.Phone(PhonePage.Pair) -> PairPage
                 SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
                 SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
-                is SettingsPath.Value -> SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
+                is SettingsPath.Value ->
+                    if (it.key == "backfillFrom") HistoryPage
+                    else SettingDetailPage(store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
                 else -> SettingsPathPage(it)
             },
         )

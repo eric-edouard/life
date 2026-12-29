@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -36,6 +43,26 @@ function writeSubprocessPlugin(
   mkdirSync(pluginDir, { recursive: true });
   writeFileSync(join(pluginDir, "plugin.json"), JSON.stringify(manifest));
   writeFileSync(join(pluginDir, "server.mjs"), scriptSource);
+  const statePath = join(root, "state.json");
+  const prev: unknown = existsSync(statePath)
+    ? JSON.parse(readFileSync(statePath, "utf8"))
+    : null;
+  const disabled =
+    typeof prev === "object" &&
+    prev !== null &&
+    "disabled" in prev &&
+    Array.isArray(prev.disabled)
+      ? prev.disabled
+      : [];
+  const installs =
+    typeof prev === "object" &&
+    prev !== null &&
+    "installs" in prev &&
+    typeof prev.installs === "object" &&
+    prev.installs !== null
+      ? { ...prev.installs, [dirName]: `test-${dirName}` }
+      : { [dirName]: `test-${dirName}` };
+  writeFileSync(statePath, JSON.stringify({ disabled, installs }));
   return pluginDir;
 }
 
@@ -463,7 +490,9 @@ describe("plugin host reverse-RPC (host.setAnnotation / host.deleteAnnotation)",
     const deniedSub = await createSubprocessPlugin(
       deniedManifest,
       deniedDir,
-      join(dataRoot, "no-annot")
+      join(dataRoot, "no-annot"),
+      {},
+      "test-no-annot"
     );
     handles.push(deniedSub.handle);
     const deniedTool = deniedSub.plugin.tools?.[0];
@@ -499,7 +528,9 @@ describe("plugin host reverse-RPC (host.setAnnotation / host.deleteAnnotation)",
     const okSub = await createSubprocessPlugin(
       okManifest,
       okDir,
-      join(dataRoot, "real-annot")
+      join(dataRoot, "real-annot"),
+      {},
+      "test-real-annot"
     );
     handles.push(okSub.handle);
     const okTool = okSub.plugin.tools?.[0];

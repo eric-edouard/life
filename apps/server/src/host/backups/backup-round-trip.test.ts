@@ -9,12 +9,16 @@ import {
   readOrCreateHostId,
   writeActiveHostLease,
 } from "../../core/host-lease";
-import { LIFE_STATE_DIR, selfCommandOf } from "../../core/paths";
+import {
+  LIFE_STATE_DIR,
+  OWNER_DATA_DIR,
+  selfCommandOf,
+} from "../../core/paths";
 import { exec } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import { readBackup } from "../health/backup-status";
-import { backup, startBackup } from "./backup";
+import { backup, saidKeySaved, startBackup } from "./backup";
 import { linesIn } from "./export";
 import { restore } from "./restore";
 
@@ -47,10 +51,21 @@ test.skipIf(!Bun.which("restic"))(
     const newInstall = temp("to");
     try {
       startBackup(folder);
+      const independentKey = join(newInstall, "saved-key");
+      copyFileSync(SECRETS.backupKey, independentKey);
+      saidKeySaved();
+      // The test copy nests state beneath data. The export carries it separately.
+      const lines = Object.fromEntries(
+        Object.entries(linesIn(OWNER_DATA_DIR)).filter(
+          ([p]) => !p.startsWith("state/")
+        )
+      );
       expect(await backup({ staging })).toMatchObject({ state: "ok" });
+      // Simulate losing the original computer. Only the separately saved key survives.
+      rmSync(SECRETS.backupKey);
       const env = {
         ...process.env,
-        RESTIC_PASSWORD_FILE: SECRETS.backupKey,
+        RESTIC_PASSWORD_FILE: independentKey,
         RESTIC_REPOSITORY: join(folder, "Life backup", "restic"),
       };
       const list = () =>
@@ -86,11 +101,11 @@ test.skipIf(!Bun.which("restic"))(
       };
       const r = await restore(restoredExportIn(target), to);
       expect(r.files).toBeGreaterThan(0);
-      const lines = linesIn(join(staging, "data"));
+      expect(readdirSync(staging)).toEqual(["manifest.json"]);
       expect(Object.keys(lines).length).toBeGreaterThan(0);
       expect(linesIn(to.data)).toEqual(lines);
       // The recovery key lives outside the export. Supply it to the restored install.
-      copyFileSync(SECRETS.backupKey, join(to.state, "backup.key"));
+      copyFileSync(independentKey, join(to.state, "backup.key"));
       // Park the original host's lease before the restored install takes over the shared backup folder.
       const priorLease = readActiveHostLease(env.RESTIC_REPOSITORY);
       if (priorLease !== undefined) {

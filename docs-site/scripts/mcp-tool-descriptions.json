@@ -171,6 +171,10 @@
     "group": "Settings and devices",
     "summary": "Read settings and defaults. Setup steps are unavailable to agent pairings."
   },
+  "estimate_history": {
+    "group": "Settings and devices",
+    "summary": "Estimate how long reading older history from a date takes and what it costs. It starts nothing."
+  },
   "read_design_catalog": {
     "group": "Settings and devices",
     "summary": "Read current display settings for thread text, spacing and message bubbles."
@@ -250,6 +254,10 @@
   "reconnect_messaging_network": {
     "group": "Life apps only",
     "summary": "Reconnect a messaging network bridge from your phone or Mac app."
+  },
+  "remove_messaging_network": {
+    "group": "Life apps only",
+    "summary": "Remove a messaging network from Life. Messages Life already has stay."
   },
   "mint_pairing_code": {
     "group": "Life apps only",

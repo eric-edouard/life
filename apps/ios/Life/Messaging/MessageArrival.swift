@@ -51,20 +51,27 @@ extension View {
     }
 
     /// What grows and shrinks where it stands (Life's draft, from its shimmer to ideas to words): its room follows it,
-    /// so the chat glides for the same reason.
-    func glidesToItsHeight() -> some View { modifier(GlidingRoom()) }
+    /// so the chat glides for the same reason. But as `landed` changes: a bubble of it is a message over it now, at its
+    /// full height at once, so its room goes at once too, else everything over it jumps up and glides back.
+    func glidesToItsHeight(landed: Int = 0) -> some View { modifier(GlidingRoom(landed: landed)) }
 }
 
 private struct GlidingRoom: ViewModifier {
+    let landed: Int
     @State private var height: CGFloat?
+    @State private var measuredAt = 0
 
     func body(content: Content) -> some View {
-        FixedRoom(height: height ?? 0, isMeasured: height != nil) {
+        FixedRoom(height: height ?? 0, isMeasured: height != nil && measuredAt == landed) {
             content.onGeometryChange(for: CGFloat.self) {
                 $0.size.height
             } action: { new in
                 // Its first height is taken at once: how it comes is its arrival's.
-                if height == nil { height = new } else { Motion.animate(Motion.turn) { height = new } }
+                if height == nil || measuredAt != landed {
+                    (height, measuredAt) = (new, landed)
+                } else {
+                    Motion.animate(Motion.turn) { height = new }
+                }
             }
         }
     }

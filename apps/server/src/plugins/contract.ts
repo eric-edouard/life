@@ -19,10 +19,27 @@ export const PluginCapability = z.enum([
   "events",
   "live_voice",
   "payments",
+  "pill",
   "source",
   "tools",
 ]);
 export type PluginCapability = z.infer<typeof PluginCapability>;
+
+const pillText = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((text) => text.isWellFormed() && !/[\r\n]/.test(text));
+
+/** One replaceable status per command. The process supplies neither identity nor navigation targets. */
+export const PluginPillBlock = z.strictObject({
+  accent: z.enum(["default", "ok", "ai", "flag"]).optional(),
+  action: z.literal("openChat").optional(),
+  detail: pillText.max(100).optional(),
+  headline: pillText.max(48),
+  progress: z.number().min(0).max(1).optional(),
+});
+export type PluginPillBlock = z.infer<typeof PluginPillBlock>;
 
 export const PluginDomainEventType = z.enum([
   "day.closed",

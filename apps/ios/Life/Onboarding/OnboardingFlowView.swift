@@ -24,6 +24,7 @@ struct OnboardingFlowView: View {
     @State private var isFromDay = false
     /// The day plays once a sitting, however often he goes back into it to set one thing up.
     @State private var hasPlayedDay = false
+    @State private var resumeTask: Task<Void, Never>?
 
     private var flow: OnboardingFlowMachine { onboarding.flow }
     private var isUpdatingPendant: Bool { capture.omiUpdate.state.isRunning }
@@ -47,7 +48,7 @@ struct OnboardingFlowView: View {
         }
         // The computer's own steps play theirs (`FinishAtComputer`).
         .haptic(.success, trigger: walk) { was, now in
-            [.health, .notifications, .place, .past, .pendant, .voice, .chats].contains { now.lights($0, since: was) }
+            SetupPage.phonePages.contains { now.lights($0, since: was) }
         }
         .onAppear(perform: start)
         .task { await onboarding.refresh() }
@@ -59,6 +60,7 @@ struct OnboardingFlowView: View {
         // Its pairing was taken away at the computer: setup starts from the code again (`resume` sees to its own).
         .onChange(of: life.isPaired) { _, isPaired in
             guard !isPaired, !isResuming else { return }
+            onboarding.isAgain = false
             flow.transition(to: .pair, direction: -1) {
                 (visited, showsIntro, isFromDay) = ([], false, false)
                 life.pairOffer = nil
@@ -66,6 +68,8 @@ struct OnboardingFlowView: View {
         }
         .onChange(of: flow.stage) { onboarding.reporter.shown(flow.stage) }
         .onDisappear {
+            resumeTask?.cancel()
+            resumeTask = nil
             capture.leavePairing()
             flow.cancel()
         }
@@ -76,7 +80,7 @@ struct OnboardingFlowView: View {
     private func topBar(_ walk: SetupWalk) -> some View {
         ZStack {
             if case .page(let page) = flow.stage, !isFromDay {
-                DayTrack(page: page, pages: walk.dayPages).transition(Motion.fade)
+                DayTrack(page: page, pages: walk.phoneDayPages).transition(Motion.fade)
             }
             HStack {
                 if canGoBack {
@@ -87,7 +91,7 @@ struct OnboardingFlowView: View {
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(GlanceCopy.back)
+                    .accessibilityLabel(canClose ? "Close" : GlanceCopy.back)
                     .transition(Motion.fade)
                 }
                 Spacer(minLength: 0)
@@ -108,13 +112,16 @@ struct OnboardingFlowView: View {
     }
 
     private var canGoBack: Bool {
-        guard case .page = flow.stage, !isUpdatingPendant else { return false }
-        return isFromDay || visited.count > 1
+        guard case .page = flow.stage else { return canClose }
+        return !isUpdatingPendant && (isFromDay || visited.count > 1)
     }
 
-    /// iPhone's own questions have their own way out, and an update that runs has none.
+    /// Opened again from Settings, its first screen closes it, as on Android.
+    private var canClose: Bool { onboarding.isAgain && showsIntro }
+
+    /// Pages with their own "Not now" button hide the duplicate top-right Later chip, and an active update has none.
     private func canLeave(_ page: SetupPage, _ walk: SetupWalk) -> Bool {
-        (![.health, .notifications, .place].contains(page) || onboarding.wasNotAsked(page))
+        (![.health, .notifications, .place, .recordingPrivacy].contains(page) || onboarding.wasNotAsked(page))
             && walk.standing(page) != .lit && !isUpdatingPendant
     }
 
@@ -125,10 +132,10 @@ struct OnboardingFlowView: View {
         case .page(let page):
             pageView(page, walk).id(page)
         case .day:
-            DayFinale(walk: walk, hasPlayed: $hasPlayedDay, setUp: setUp, finish: finish) { onboarding.isPutOff = true }
-                .onChange(of: walk.canEnd, initial: true) { _, canEnd in
-                    // The computer answered at last: what it still needs comes first.
-                    if canEnd, walk.next(after: visited.last, later: onboarding.later) != nil {
+            DayFinale(walk: walk, hasPlayed: $hasPlayedDay, setUp: setUp, finish: finish)
+                .onChange(of: walk.hasUnresolvedHostVoiceOrPendant) { wasUnresolved, isUnresolved in
+                    // The computer answered late while on the finale: advance to any newly opened pendant/voice/privacy step.
+                    if wasUnresolved, !isUnresolved, walk.next(after: visited.last, later: onboarding.later) != nil {
                         advance(from: visited.last)
                     }
                 }
@@ -139,39 +146,13 @@ struct OnboardingFlowView: View {
         let isLit = walk.standing(page) == .lit
         let leave = { (how: DayLeave) in self.leave(page, how) }
         switch page {
-        case .awake:
-            ComputerMomentPage(
-                words: .init(
-                    title: "Keep your computer awake",
-                    lead: "Choose when your computer stays awake so Life can work at night.",
-                    done: "Sleep settings saved", doneLead: "You can change this in Computer sleep."),
-                step: "power", isLit: isLit, leave: leave
-            ) { _ in NightPicture(isAwake: true) }
-        case .backup: BackupPage(isLit: isLit, leave: leave)
-        case .past: PastPage(isLit: isLit, leave: leave)
-        case .answers:
-            ComputerMomentPage(
-                words: .init(
-                    title: "Let Life answer you",
-                    lead: "Use the plan you already pay for.\nSign in right here.",
-                    done: "Life can answer you", doneLead: "Ask it anything, out loud or in writing."),
-                step: "agents", isLit: isLit, leave: leave
-            ) { AnswerPicture(isAnswered: $0) }
-        case .google:
-            ComputerMomentPage(
-                words: .init(
-                    title: "Mail that becomes a plan",
-                    lead: "Life reads Gmail and your calendar.\nIt drafts, you send.",
-                    done: "Mail and calendar are in", doneLead: "Plans show up by themselves."),
-                step: "google", isLit: isLit, leave: leave
-            ) { _ in MailPicture() }
         case .health: SleepPage(isLit: isLit, leave: leave)
         case .notifications: AlertsPage(isLit: isLit, leave: leave)
         case .place: PlacePage(isLit: isLit, leave: leave)
         case .pendant: DayPendantPage(isLit: isLit, leave: leave)
         case .voice: VoicePage(walk: walk, isLit: isLit, leave: leave)
-        case .chats: ChatsPage(walk: walk, isLit: isLit, leave: leave)
-        case .plate: EmptyView()
+        case .recordingPrivacy: DayRecordingPrivacy(leave: leave)
+        case .awake, .backup, .past, .answers, .google, .chats, .plate: EmptyView()
         }
     }
 
@@ -186,8 +167,10 @@ struct OnboardingFlowView: View {
             flow.reset(to: .pair)
         } else if let page = onboarding.record.page.flatMap(SetupPage.init) {
             isResuming = true
-            Task {
+            resumeTask?.cancel()
+            resumeTask = Task {
                 await resume(at: page)
+                guard !Task.isCancelled else { return }
                 await reveal()
             }
             return
@@ -201,19 +184,20 @@ struct OnboardingFlowView: View {
 
     private func reveal() async { if await flow.pause(.initialReveal) { flow.isVisible = true } }
 
-    /// Back where the app was closed, or on what is left since: read first, so a page still to do isn't passed over. A
-    /// computer that doesn't answer in two seconds holds nothing up; the end waits for it.
+    /// Back where the app was closed, or on what is left since: wait briefly for local permission reads only.
+    /// Saved host cursors are ignored so resume stays phone-only.
     private func resume(at page: SetupPage) async {
         for _ in 0..<20 where !onboarding.canPlaceWalk {
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
+        guard !Task.isCancelled else { return }
         if !life.isPaired {
             flow.reset(to: .pair)
-        } else if onboarding.walk.standing(page) == .open, !onboarding.later.contains(page) {
+        } else if page.isPhonePage, onboarding.walk.standing(page) == .open, !onboarding.later.contains(page) {
             visited = [page]
             flow.reset(to: .page(page))
         } else {
-            flow.reset(to: stage(after: page))
+            flow.reset(to: stage(after: page.isPhonePage ? page : nil))
         }
         Motion.animate(Motion.onboardingStep) { isResuming = false }
     }
@@ -256,6 +240,10 @@ struct OnboardingFlowView: View {
     }
 
     private func goBack() {
+        guard !canClose else {
+            onboarding.isAgain = false
+            return
+        }
         guard !isFromDay else {
             backToDay(-1)
             return

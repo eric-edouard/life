@@ -319,6 +319,157 @@ import XCTest
         appears(saying("Done"), "Green Done after retry", within: 8)
     }
 
+    /// A3 real-screen flow + light/dark pictures (iPhone & Duo flat when LIFE_VISUAL_OUT is set):
+    /// 1) Card at rest has no text field in the card and "I called" is enabled (never greyed).
+    /// 2) Tapping "I called" opens the composer bar ("I called" / "Call the bike shop", placeholder "What should Life know?").
+    /// 3) Typing words, hitting ✕ sets words aside without leaving them in the plain field; re-tapping restores them.
+    /// 4) Sending answers `answer_request_for_owner` with `options: ["called"]`, `note`, `cardVersion`, zero `ask_life` calls.
+    /// 5) Tapping "Something else" on an agent question opens the bar and answers with `options: []`, `note`, zero `ask_life` calls.
+    func testOnePlaceToTypeCallCardAndSomethingElse() throws {
+        executionTimeAllowance = 300
+        let callRef = "dec_000000000096"
+        let plainRef = Self.plainRef
+        let outDir = self.outDir
+        if let outDir, shotPrefix != "folded" {
+            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            if shotPrefix == "duo" {
+                addTeardownBlock { @MainActor in
+                    XCUIDevice.shared.orientation = .portrait
+                    Self.setHingeAngle(0)
+                }
+                Self.setHingeAngle(.pi)
+                XCUIDevice.shared.orientation = .landscapeLeft
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+            for (tag, appearance) in [("light", "Light"), ("dark", "Dark")] {
+                let extra = Self.localeArgs + ["-appearance", appearance]
+                // 1. Card at rest (no text field) + "Something else" bar open on agent question
+                launch("AT1Plain", extraArguments: extra)
+                waitForThreadAndOpen(plainRef, label: "a3-plain-\(tag)")
+                let somethingElse = element(AID.askAnswer(plainRef, "life.something-else"))
+                appears(somethingElse, "Something else button (\(tag))")
+                XCTAssertFalse(saying("Your words").exists, "No 'Your words' field in card")
+                Thread.sleep(forTimeInterval: 0.3)
+                try saveShot("\(shotPrefix)-\(tag)-card-at-rest", into: outDir)
+                somethingElse.tap()
+                appears(saying("What should Life know?"), "Something else composer placeholder (\(tag))", within: 8)
+                Thread.sleep(forTimeInterval: 0.8)
+                try saveShot("\(shotPrefix)-\(tag)-agent-question-bar", into: outDir)
+
+                // 2. Call card with "I called" bar open
+                launch("AT1Plain", extraArguments: extra)
+                waitForThreadAndOpen(callRef, label: "a3-call-\(tag)")
+                let called = element(AID.askAnswer(callRef, "called"))
+                appears(called, "I called button (\(tag))")
+                XCTAssertTrue(called.isEnabled, "I called must never be greyed")
+                called.tap()
+                appears(saying("What should Life know?"), "Call card composer placeholder (\(tag))", within: 8)
+                Thread.sleep(forTimeInterval: 0.8)
+                try saveShot("\(shotPrefix)-\(tag)-call-card-bar", into: outDir)
+            }
+            return
+        }
+
+        // Behavioral E2E flow (no LIFE_VISUAL_OUT):
+        launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Dark"])
+        waitForThreadAndOpen(callRef, label: "a3-call")
+        let called = element(AID.askAnswer(callRef, "called"))
+        appears(called, "I called button")
+        XCTAssertTrue(called.isEnabled, "I called must never be greyed")
+        XCTAssertFalse(saying("Your words").exists, "No 'Your words' text field in card")
+
+        called.tap()
+        let answerField = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@", "What should Life know?")
+        ).firstMatch
+        appears(answerField, "Composer bar for I called", within: 8)
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { answerField.tap() }
+        let closeBar = app.buttons["Back to the answers"].firstMatch
+        appears(closeBar, "Close bar button", within: 5)
+        comesToRest(closeBar)
+        let noAnswer = element(AID.askAnswer(callRef, "no_answer"))
+        let other = element(AID.askAnswer(callRef, "life.something-else"))
+        assertAboveComposer([noAnswer, other], closeBar)
+        if let outDir { try saveShot("folded-dark-call-card-bar", into: outDir) }
+        answerField.typeText("Left a voicemail")
+
+        // ✕ sets words aside; re-tapping "I called" brings them back.
+        closeBar.tap()
+        vanishes(closeBar, "Bar closed after ✕", within: 5)
+        called.tap()
+        appears(closeBar, "Bar reopened on re-tap", within: 5)
+        XCTAssertEqual((answerField.value as? String) ?? "", "Left a voicemail", "Set-aside words must return")
+
+        // Send answers `called` with `note`, zero `ask_life` calls.
+        let sendKey = app.buttons["Send"].firstMatch
+        appears(sendKey, "Send key", within: 5)
+        comesToRest(sendKey)
+        sendKey.tap()
+        poll("answer_request_for_owner called for I called", within: 10) {
+            self.calls().contains { call in
+                call["tool"] as? String == "answer_request_for_owner"
+                    && call["ref"] as? String == callRef
+                    && (call["options"] as? [String]) == ["called"]
+                    && call["note"] as? String == "Left a voicemail"
+            }
+        }
+        XCTAssertFalse(
+            calls().contains { $0["tool"] as? String == "ask_life" },
+            "Card answer must never reach ask_life"
+        )
+
+        // Agent question "Something else" -> zero button movement on tap, options: [], note, zero ask_life calls.
+        launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Light"])
+        waitForThreadAndOpen(plainRef, label: "a3-something-else")
+        let confirm = element(AID.askAnswer(plainRef, "confirm"))
+        let decline = element(AID.askAnswer(plainRef, "decline"))
+        let somethingElse = element(AID.askAnswer(plainRef, "life.something-else"))
+        appears(confirm, "Confirm button")
+        appears(decline, "Keep Thursday button")
+        appears(somethingElse, "Something else button")
+        let confirmRest = confirm.frame
+        let declineRest = decline.frame
+        let somethingElseRest = somethingElse.frame
+        somethingElse.tap()
+        appears(answerField, "Composer bar for Something else", within: 8)
+        Thread.sleep(forTimeInterval: 0.4)
+        assertAboveComposer([decline, somethingElse], closeBar)
+        if somethingElseRest.maxY <= closeBar.frame.minY - 20 {
+            assertSameFrame(
+                confirm.frame, confirmRest, "Confirm button must not shrink or move when Something else is lit")
+            assertSameFrame(decline.frame, declineRest, "Keep Thursday button must not move when Something else is lit")
+            assertSameFrame(somethingElse.frame, somethingElseRest, "Something else button must not move when lit")
+        }
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { answerField.tap() }
+        answerField.typeText("Next Tuesday works")
+        let sendKey2 = app.buttons["Send"].firstMatch
+        appears(sendKey2, "Send key 2", within: 5)
+        sendKey2.tap()
+        poll("answer_request_for_owner called for Something else", within: 10) {
+            self.calls().contains { call in
+                guard call["tool"] as? String == "answer_request_for_owner",
+                    call["ref"] as? String == plainRef,
+                    call["note"] as? String == "Next Tuesday works"
+                else { return false }
+                let opts = call["options"] as? [String] ?? []
+                return opts.isEmpty
+            }
+        }
+        XCTAssertFalse(
+            calls().contains { $0["tool"] as? String == "ask_life" },
+            "Something else must never reach ask_life"
+        )
+    }
+
+    private func assertAboveComposer(_ row: [XCUIElement], _ close: XCUIElement) {
+        // FieldBar has 8 pt above the well and 4 pt above the close button inside it.
+        let top = close.frame.minY - 12
+        for button in row {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertLessThanOrEqual(button.frame.maxY + 8, top, "The answer needs a gap above the composer")
+        }
+    }
+
     private func assertSameFrame(_ actual: CGRect, _ expected: CGRect, _ message: String) {
         XCTAssertEqual(actual.minX, expected.minX, accuracy: 1, "\(message) (minX)")
         XCTAssertEqual(actual.minY, expected.minY, accuracy: 1, "\(message) (minY)")

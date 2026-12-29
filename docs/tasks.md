@@ -272,7 +272,8 @@ permission. Each tool's description says what it is for, within 600 characters (
   in his own sessions). Either paired owner app (`phone` or `macApp`, `isOwnersApp`) can use `act_in_chat`
   (his chat acts, `actInChatByHisWord`, `host/messaging/chat-acts.ts`: unreact, unsend, read, typing), `reconnect_messaging_network`
   (signing in to a network that needs it via `reconnectMessagingNetwork`, `host/bridges/network-sign-in.ts`, its bridge added first
-  where it isn't yet; never takes app keys, never swaps a working login), `mint_pairing_code` (`mintPairingCode`,
+  where it isn't yet; never takes app keys, never swaps a working login), `remove_messaging_network`
+  (removing a bridged network's bridge files with `confirmed: true` via `removeMessagingNetworkFromApp`, keeping archived messages), `mint_pairing_code` (`mintPairingCode`,
   `host/connector/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
   `sleep_host` (`sleepHostNow`, `host/platform/never-sleep.ts`: with his "Are you sure?", never sleep lifted and his computer put to
   sleep; his yes of 21 Dec 2026), `change_ai_account` (`host/http/tools/ai-account-tools.ts`: with his "Are you sure?", one
@@ -302,8 +303,9 @@ permission. Each tool's description says what it is for, within 600 characters (
   On his Mac, `bun life events wait <event> ['<arguments json>'] [--cursor c]` holds it as the owner, hold after hold,
   until there is news (`waitForEvents`), and prints it: how a session of his outside the agent service (a T3 thread's watcher)
   is woken. A card's id in place of the event (`bun life events wait dec_…`) waits on that one card, whoever asked it: his answer, a change he asked,
-  its lapse or withdrawal, at once when it came before the wait (`readCardEvents`). An installed Mac runs `events` and `pair` by hand too:
-  `/Applications/Life.app/Contents/Helpers/life events wait …` (`isHandCommand`). A read with its own cursor: the agent service's agents waiting on the same events wake as before.
+  its lapse or withdrawal, at once when it came before the wait (`readCardEvents`). An installed Mac runs `events`, `pair` and `visual` by hand too:
+  `/Applications/Life.app/Contents/Helpers/life events wait …` (`isHandCommand`). `life visual <file>` draws a card's visual as his phone will,
+  at four card widths and in large text, before it is asked, and names cut or colliding words (`visual-command.ts`). A read with its own cursor: the agent service's agents waiting on the same events wake as before.
   `call.ended`, `payment.booked`, `stay.arrived` and `conversation.recorded` are the agent service's own events, for any paired agent (his yes of 4 Dec
   2026; `channel-events-poll.ts`): the same readers, filter check (`filterRefusalOf`, `wait-filters.ts`) and facts as
   an agent service wake; a call goes once its words are heard, with its turn refs (`fetch` one with `at`/`until`). Their reads

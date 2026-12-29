@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
 import { HEADERS, text } from "../../host/connector/connector-http";
 import type {
   ChatAttachment,
@@ -38,19 +39,22 @@ import {
 import type { IncomingChatFile } from "./plugin-chat-messages";
 import {
   addUpload,
+  budgetViewOf,
   chatPrefix,
   clearChatTmp,
   finishDelete,
+  readBalance,
   readChat,
   readChatPreferences,
   readModels,
   readUploads,
   removeUploads,
+  saveBalance,
   saveChat,
   savePreferences,
   Switches,
 } from "./plugin-chat-record";
-import type { ChatRecord } from "./plugin-chat-record";
+import type { ChatBudget, ChatRecord } from "./plugin-chat-record";
 import { chatFailureOf, chatPrompt, runChatTurn } from "./plugin-chat-turn";
 import type { ChatStep } from "./plugin-chat-turn";
 
@@ -91,6 +95,51 @@ async function modelsFor(p: ChatPlugin, signal?: AbortSignal) {
   const models = await readModels(p, signal);
   catalog = { id: p.installId, models, until: clock().getTime() + 60000 };
   return models;
+}
+let budget:
+  | { asking: boolean; id: string; until: number; value?: ChatBudget }
+  | undefined;
+/**
+ * What is left, as last read. Only an open chat asks (`isOpen`): on the side, one read at a time, at most once a
+ * minute and after each reply. Never a wait.
+ */
+function budgetFor(plugins: ChatPluginReader, p: ChatPlugin, isOpen: boolean) {
+  const key = plugins.readKey(p);
+  if (!key) return undefined;
+  if (isOpen && budget?.id !== p.installId)
+    budget = { asking: false, id: p.installId, until: 0 };
+  const known = budget?.id === p.installId ? budget : undefined;
+  if (isOpen && known && !known.asking && known.until <= clock().getTime()) {
+    known.asking = true;
+    known.until = clock().getTime() + 60000;
+    void refreshBudget(known, p, key);
+  }
+  return known?.value && budgetViewOf(known.value);
+}
+async function refreshBudget(
+  known: NonNullable<typeof budget>,
+  p: ChatPlugin,
+  key: string
+) {
+  let value: ChatBudget | undefined;
+  try {
+    const balance = await readBalance(p, key);
+    // Another plugin took its place meanwhile.
+    if (budget !== known) return;
+    if (balance !== undefined) value = saveBalance(p.installId, balance);
+  } catch (error) {
+    // Unknown is shown as nothing.
+    log("agent-service.runtime", {
+      ok: false,
+      what: "chat plugin balance",
+      why: error instanceof Error ? error.name : "unknown",
+    });
+  } finally {
+    known.asking = false;
+  }
+  if (known.value?.left === value?.left) return;
+  known.value = value;
+  changed();
 }
 async function prepare(
   plugins: ChatPluginReader,
@@ -170,7 +219,7 @@ function scheduleCleanupRetry() {
   retryTimer.unref();
 }
 
-async function state(plugins: ChatPluginReader) {
+async function state(plugins: ChatPluginReader, isOpen = false) {
   const record = readChat();
   const p = plugins.readPlugin(record?.installId);
   if (!p && !record) return null;
@@ -180,6 +229,7 @@ async function state(plugins: ChatPluginReader) {
   const storedModel = displayModelOf({ id: modelId });
   const base = {
     name: record?.name ?? p?.name,
+    pluginId: p?.id,
     model: storedModel,
     switches: last?.switches ?? defaults,
     deletion: record?.deletion ?? null,
@@ -211,8 +261,9 @@ async function state(plugins: ChatPluginReader) {
     }
   }
   if (record?.threadId !== readChat()?.threadId || readChat()?.deletion)
-    return await state(plugins);
+    return await state(plugins, isOpen);
   const currentStep = active && !active.reply ? active.step : undefined;
+  const left = p && budgetFor(plugins, p, isOpen);
   return {
     ...base,
     model:
@@ -226,6 +277,7 @@ async function state(plugins: ChatPluginReader) {
     messages,
     isReplying: !!active,
     ...(currentStep ? { step: currentStep } : {}),
+    ...(left ? { budget: left } : {}),
     unavailable: why,
   };
 }
@@ -254,7 +306,7 @@ function stream(
           const force = seen !== revision;
           if (force || clock().getTime() >= refresh) {
             seen = revision;
-            const chat = await state(plugins);
+            const chat = await state(plugins, true);
             if (!chat) break;
             const line = JSON.stringify({ chat });
             if (force || line !== last) {
@@ -614,6 +666,8 @@ async function send(
         dispatched.resolve(false);
         clearInterval(watch);
         active = undefined;
+        // The reply was just paid for.
+        if (budget) budget.until = 0;
         done.resolve();
         changed();
         settleOwnUploads();
@@ -709,7 +763,7 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
         : new Response(null, { status: 204 });
     }
     if (op === "stream") {
-      const initial = await state(plugins);
+      const initial = await state(plugins, true);
       if (!initial) return new Response(null, { status: 204 });
       return stream(plugins, req.signal, initial);
     }

@@ -16,6 +16,7 @@ import {
   textHashOf,
   vectorOf,
 } from "../../core/embedder";
+import { redact } from "../../core/redact";
 import { settings } from "../../core/settings";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import { VECTORS } from "../store/memory-paths";
@@ -39,7 +40,7 @@ export async function embedQuery(
     return { note: "(by words only: local semantic search is off)" };
   }
   try {
-    const [vector] = await embedder.embed([words], "query");
+    const [vector] = await embedder.embed([redact(words)], "query");
     return { vector };
   } catch (error) {
     return {
@@ -159,7 +160,7 @@ export async function embedNew(
     count = missing.length;
     const vectors = await embedAll(
       embedder,
-      missing.map(([, text]) => text)
+      missing.map(([, text]) => redact(text))
     );
     const next =
       db

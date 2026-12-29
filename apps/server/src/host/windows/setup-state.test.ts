@@ -814,15 +814,28 @@ describe("windows-setup-codex-management", (): void => {
   });
 });
 
-test("windows-answered-page: first-run ends at pair, deferred sources chains messaging, then inline far only when enabled and unpicked, and outside steps stay directly openable", () => {
+test("windows-answered-page: first-run runs computer -> ai -> sources -> messaging -> eligible far -> backup -> pair, standalone Connect apps and Backup never reach pair", () => {
   S.app = { started: true };
   S.ai = "codex";
   S.current = "ai";
-  expect(nextStep()).toBe("pair");
-  expect(live()).toStrictEqual(["computer", "ai", "pair"]);
-  for (const deferred of ["langs", "sources", "far", "backup", "address"]) {
-    expect(live()).not.toContain(deferred);
+  expect(nextStep()).toBe("sources");
+  expect(live()).toStrictEqual([
+    "computer",
+    "ai",
+    "sources",
+    "messaging",
+    "backup",
+    "pair",
+  ]);
+  for (const outside of ["langs", "address", "agents"]) {
+    expect(live()).not.toContain(outside);
   }
+  S.current = "sources";
+  expect(nextStep()).toBe("messaging");
+  S.current = "messaging";
+  expect(nextStep()).toBe("backup");
+  S.current = "backup";
+  expect(nextStep()).toBe("pair");
   S.current = "pair";
   expect(nextStep()).toBeNull();
 
@@ -830,15 +843,30 @@ test("windows-answered-page: first-run ends at pair, deferred sources chains mes
   S.explicitStep = "sources";
   S.current = "sources";
   expect(nextStep()).toBe("messaging");
-  // Messaging -> inline far when a source is enabled and no range has been picked yet.
+  // Messaging -> inline far when reached from Sources, Memory AI is working, a source is connected, and no range is picked.
   S.explicitStep = "messaging";
   S.current = "messaging";
-  S.ints = [{ group: "sources", id: "google", state: "working" }];
+  S.isAfterSources = true;
+  S.ints = [
+    { id: "ai", state: "working" },
+    { group: "sources", id: "google", state: "working" },
+  ];
   expect(nextStep()).toBe("far");
+  // Direct messaging (not from Sources) ends by itself without entering History.
+  S.isAfterSources = false;
+  expect(nextStep()).toBeNull();
+  // Once a range is picked, Connect apps messaging ends without entering History.
+  S.isAfterSources = true;
   S.ints = [
     { group: "sources", id: "google", state: "working" },
-    { id: "ai", howFarBack: { picked: "sample" } },
+    { id: "ai", howFarBack: { picked: "sample" }, state: "working" },
   ];
+  expect(nextStep()).toBeNull();
+  S.isAfterSources = false;
+
+  // Standalone Backup ends by itself and never reaches Pair, regardless of catalog membership.
+  S.explicitStep = "backup";
+  S.current = "backup";
   expect(nextStep()).toBeNull();
 
   // Inline `far` stays live only while active and finishes cleanly afterward.

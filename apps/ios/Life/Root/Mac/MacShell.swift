@@ -22,7 +22,7 @@ extension RootView {
 
     func lifeRoot<Content: View, Phone: View>(content: () -> Content, phone _: () -> Phone) -> some View {
         content()
-            .safeAreaPadding(.top, MainSessionPillHost.desktopTop + MainSessionPill.height)
+            .safeAreaPadding(.top, MainSessionPillHost.desktopTop + Metrics.tapTarget)
             .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
     }
 }
@@ -47,6 +47,7 @@ private struct DesktopPage<BottomBar: View>: View {
                     bottomBar(page)
                 }
             }
+            .toolbar { PageAgentsItem(page: page) }
             .environment(\.pageID, page.id)
             .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
             .toastsUnderHeader()
@@ -607,7 +608,9 @@ private struct MacShell<Root: View, Detail: View>: View {
                         return
                     }
                     guard let top = path.last else { return }
-                    if hasContext, isChat(top), hiddenContext != top.id {
+                    if door.isPluginChatPillOpen {
+                        door.isPluginChatPillOpen = false
+                    } else if hasContext, isChat(top), hiddenContext != top.id {
                         hiddenContext = top.id
                     } else {
                         door.keepPages(path.count - 1, in: tab)

@@ -1,11 +1,14 @@
 package com.ericedouard.life.dictation
 
+import androidx.compose.foundation.text.input.TextFieldState
+import com.ericedouard.life.thread.consumeAside
 import com.ericedouard.life.voice.FileQuietRangeOutbox
 import com.ericedouard.life.voice.QuietRangeEntry
 import com.ericedouard.life.voice.QuietSpan
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -144,6 +147,56 @@ class DictationV1bTest {
             assertEquals(ComposerOwner.Thread, host.owner)
             assertEquals(1, uploadResets)
             assertEquals("m-rec", recovery.pending(nowMs = 1_000L).single().id)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun changingAnswersWhileWritingKeepsTheOriginalTargetAndDisarmsSend() = changeAnswer(false)
+
+    @Test fun retryAfterChangingAnswersKeepsTheOriginalTargetAndDisarmsSend() = changeAnswer(true)
+
+    @Test fun retryAfterReturningFromMatterWritesOnThread() = changeAnswer(true, fromMatter = true)
+
+    @Test fun threadWordsLandBehindAnOpenAnswer() = changeAnswer(false, fromThread = true)
+
+    @Test fun retriedThreadWordsLandBehindAnOpenAnswer() = changeAnswer(true, fromThread = true)
+
+    private fun changeAnswer(failFirst: Boolean, fromMatter: Boolean = false, fromThread: Boolean = false) = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val words = CompletableDeferred<Dictation.Written>()
+            var retry = false
+            val engine = Dictation(
+                scope = scope,
+                begin = { DictationRun(level = { 0f }, finish = { byteArrayOf(1, 2, 3) }) },
+                transcribe = { if (retry) Dictation.Written("Retried", isUnsure = false) else words.await() },
+                isPermissionRefused = { false },
+                sampleEveryMs = Long.MAX_VALUE,
+            )
+            val host = DictationHost(engine, scope) {}
+            val first = if (fromMatter) "matter:m1" else if (fromThread) "thread" else "answer:call:v1:called"
+            val next = if (fromMatter) "thread" else "answer:call:v1:other"
+            host.focus(if (fromMatter) ComposerOwner.Matter("m1", resolved = true) else ComposerOwner.Thread, first, first)
+            engine.start()
+            engine.send(first)
+            host.focus(ComposerOwner.Thread, next, next)
+            if (failFirst) {
+                words.completeExceptionally(java.io.IOException())
+                retry = true
+                engine.fix {}
+            } else words.complete(Dictation.Written("Left a voicemail", isUnsure = false))
+            val landed = engine.state.value.landed!!
+            if (fromThread) {
+                val thread = TextFieldState()
+                val answer = TextFieldState()
+                engine.consumeAside(landed, next, "", { thread }, { answer })
+                assertEquals(if (failFirst) "Retried" else "Left a voicemail", thread.text.toString())
+                assertEquals("", answer.text.toString())
+                assertFalse(engine.claimLanded(landed))
+            }
+            assertEquals(if (fromMatter) next else first, landed.recoveryTarget)
+            assertFalse(engine.shouldSend(landed, Dictation.Target.Composer))
         } finally {
             scope.cancel()
         }

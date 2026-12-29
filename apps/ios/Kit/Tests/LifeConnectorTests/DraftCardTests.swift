@@ -204,6 +204,43 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
             == .busy(option: "mine"))
 }
 
+/// failed-send-forgotten (29 Dec 2026): after a restart nothing said that his Send had been refused. Life's own record says
+/// it, with Try again, and gives way to anything newer.
+@Test func aSendLifeSaysDidNotGoStaysOnTheCard() throws {
+    func notSent(_ canRetry: Bool, wrote: String = "null") throws -> RequestForOwner.NotSent {
+        try JSONDecoder.wire.decode(
+            RequestForOwner.NotSent.self,
+            from: Data(
+                #"{"at":"2026-12-29T18:34:22Z","canRetry":\#(canRetry),"reason":"WhatsApp isn't connected right now","wrote":\#(wrote)}"#
+                    .utf8))
+    }
+    func bar(
+        _ notSent: RequestForOwner.NotSent?, action: ActionState<ActionProof> = .idle, tapped: String? = nil,
+        isRedrafting: Bool = false, laterUntil: Date? = nil, isAnswerable: Bool = true
+    ) -> DraftBarState {
+        .of(
+            action: action, tapped: tapped, send: "send", isRedrafting: isRedrafting, laterUntil: laterUntil,
+            isAnswerable: isAnswerable, notSent: notSent)
+    }
+    let line = "Not sent: WhatsApp isn't connected right now"
+    let failed = try notSent(true)
+    #expect(bar(failed) == .notSent(line) && bar(failed).controls.contains(.tryAgain))
+    // Another tap could not work: why, with no Try again.
+    #expect(try bar(notSent(false)) == .open(failure: line))
+    // Someone wrote first: the card says who, as when it happens.
+    #expect(
+        try bar(notSent(true, wrote: #"{"at":"2026-12-29T18:34:20Z","by":"Ben","text":"Wait"}"#)) == .open(failure: nil)
+    )
+    // His next tap, his Later, Life's rewrite and a settled card all come before it.
+    #expect(bar(failed, action: .running(steps: [], limit: nil), tapped: "send") == .sending)
+    let unsure = ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true)
+    #expect(bar(failed, action: .failed(unsure, steps: []), tapped: "send") == .mayHaveGone)
+    let until = Date(timeIntervalSince1970: 1000)
+    #expect(bar(failed, laterUntil: until) == .later(until: until))
+    #expect(bar(failed, isRedrafting: true) == .redrafting)
+    #expect(bar(failed, isAnswerable: false) == .done)
+}
+
 /// The owner's table of 23 Dec 2026 ("The draft's controls"): what stands under a draft in each state. A Send that may
 /// have gone is never offered twice.
 @Test func theRowUnderADraftFollowsWhereItStands() {
@@ -610,4 +647,128 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         rem2, by: AnswerRequest(ref: "dec_rem2", options: ["send"], cardVersion: "v3"),
         at: Date(timeIntervalSince1970: 103), pairing: cards.pairing)
     #expect(cards.ask("dec_rem2")?.isAnswerable == false)
+}
+
+/// A3 routing tests: right option & version, no option ("Something else"), card changed closes bar & sends nothing,
+/// ✕/Back/another answer sets words aside and restores them on re-tap, two requests keep separate held words,
+/// offline delivery queues note answers, and "Something else" is absent on every excluded card kind.
+@MainActor @Test func onePlaceToTypeCardAnswerRoutingAndEligibility() throws {
+    let cards = ThreadRequests(cache: nil)
+    let callEdit = DraftEdit(
+        ref: "dec_call", title: "Call the bike shop", matter: nil,
+        kind: .answeringCard(option: "called", label: "I called"), cardVersion: "v1")
+    let somethingElseEdit = DraftEdit(
+        ref: "dec_call", title: "Call the bike shop", matter: nil,
+        kind: .answeringCard(option: nil, label: "Something else"), cardVersion: "v1")
+    let otherCardEdit = DraftEdit(
+        ref: "dec_other", title: "Book train", matter: nil,
+        kind: .answeringCard(option: nil, label: "Something else"), cardVersion: "v9")
+
+    // 1. Tap "I called", type words, hit ✕ -> words set aside, bar closed, plain field untouched.
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEdit()?.isAnsweringCard == true)
+    #expect(cards.draftEdit()?.answerOption == "called")
+    cards.setDraftEditWords("Left a voicemail")
+    cards.cancelDraftEdit()
+    #expect(cards.draftEdit() == nil)
+
+    // 2. Tap "I called" again -> words come back; switching to "Something else" keeps both separate.
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "")
+    cards.setDraftEditWords("Try Friday instead")
+
+    // 3. Switching to a second open request replaces the target and sets the first aside.
+    cards.beginDraftEdit(otherCardEdit)
+    #expect(cards.draftEdit()?.ref == "dec_other")
+    cards.setDraftEditWords("Morning train")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "Try Friday instead")
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail")
+
+    // 4. Card version changes -> bar closes and words stay set aside (never follows v2 like a draft edit).
+    cards.cardVersionChanged("dec_call", cardVersion: "v2")
+    #expect(cards.draftEdit() == nil)
+    var revised = callEdit
+    revised.cardVersion = "v2"
+    cards.beginDraftEdit(revised)
+    #expect(cards.draftEditWords().isEmpty)
+    cards.holdTranscript("on Friday", for: callEdit.composerKey)
+    #expect(cards.draftEditWords().isEmpty)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail on Friday")
+
+    let submission = try #require(cards.captureDraftEditSubmission())
+    let request = AnswerRequest(ref: callEdit.ref, options: ["called"], note: cards.draftEditWords(), cardVersion: "v1")
+    cards.settleCardAnswer(submission, request: request, as: .failed(ActionFailure(.notPaired), steps: []))
+    #expect(cards.draftEditWords() == "Left a voicemail on Friday")
+    cards.queue(request, origin: try #require(URL(string: "https://example.test")), clientID: "test", at: Date())
+    cards.settleCardAnswer(submission, request: request, as: .idle)
+    #expect(cards.draftEdit() == nil)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "Try Friday instead")
+
+    // 6. Offline rule: a note answer or "Something else" (no outgoing/verifiesOwner) queues when out of reach.
+    func decodeCard(ref: String = "dec_x", needs: String = "[]", extra: String = #""draft":null"#) throws
+        -> RequestForOwner
+    {
+        let json = """
+            {"ref":"\(ref)","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+             "clips":[],"likelyPeople":[],"links":[],"needs":\(needs),"options":[{"id":"called","label":"I called","takes":"note"}],\(extra)}
+            """
+        return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+    }
+    let agentQuestion = try decodeCard()
+    #expect(agentQuestion.takesSomethingElse == true)
+    #expect(
+        SendTap.delivery(
+            for: AnswerRequest(ref: "dec_x", options: [], note: "Free words", cardVersion: "v1"),
+            on: agentQuestion) == .queueIfOutOfReach)
+    #expect(
+        SendTap.delivery(
+            for: AnswerRequest(ref: "dec_x", options: ["called"], note: "Spoke to Sara", cardVersion: "v1"),
+            on: agentQuestion) == .queueIfOutOfReach)
+
+    // 7. "Something else" is absent on every excluded kind: draft, Life's own, sign-in, admin, Face ID, unlock.
+    let withDraft = try decodeCard(extra: #""draft":{"channel":"whatsapp","to":"Lena","text":"Hi"}"#)
+    #expect(withDraft.takesSomethingElse == false)
+    let call = try decodeCard(ref: callEdit.ref)
+    cards.keep(matterChecks: [withDraft, call], of: "m1")
+    cards.beginDraftEdit(callEdit)
+    cards.setDraftEditWords("Call back later")
+    cards.reconcileMountedAskPages(mountedIDs: [], mountedRefs: [call.ref, withDraft.ref])
+    #expect(cards.draftEdit() == nil)
+    #expect(cards.composerRef(onMatter: [withDraft, call]) == withDraft.ref)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Call back later")
+    #expect(cards.composerRef(onMatter: [withDraft, call]) == callEdit.ref)
+    #expect(cards.composerRef(onMatter: [withDraft]) == nil)
+    cards.beginDraftEdit(revised)
+    #expect(cards.composerRef(onMatter: [call]) == nil)
+    let lifesOwnJson = """
+        {"ref":"dec_l","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"life",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[]}
+        """
+    #expect(
+        try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(lifesOwnJson.utf8)).takesSomethingElse == false)
+    let signIn = try decodeCard(
+        needs: #"[{"kind":"signin","line":"Sign in to bank.example","url":"https://bank.example/login"}]"#)
+    #expect(signIn.takesSomethingElse == false)
+    let admin = try decodeCard(
+        needs: #"[{"kind":"admin","line":"Run command","commandLine":"/bin/ls"}]"#)
+    #expect(admin.takesSomethingElse == false)
+    let faceIdJson = """
+        {"ref":"dec_f","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"ok","label":"It's me","verifiesOwner":true}]}
+        """
+    #expect(try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(faceIdJson.utf8)).takesSomethingElse == false)
+    let unlockJson = """
+        {"ref":"dec_u","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"unlock","label":"Unlock","unlocksHost":true}]}
+        """
+    #expect(try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(unlockJson.utf8)).takesSomethingElse == false)
 }

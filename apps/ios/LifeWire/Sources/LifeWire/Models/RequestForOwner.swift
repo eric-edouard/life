@@ -641,6 +641,25 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let text: String
     }
 
+    /// His last Send of this card that did not go, while the card still waits on him: known on every device, and after
+    /// the app starts again. Never one that may have gone.
+    public let notSent: NotSent?
+
+    public struct NotSent: Decodable, Sendable, Equatable {
+        public let at: String
+        /// Whether the same Send could work now.
+        public let canRetry: Bool
+        public let reason: String
+        /// Someone wrote before it went: the card says who (`blockedBy`).
+        public let wrote: BlockedBy?
+
+        /// "Not sent: WhatsApp isn't connected right now", as the card says it the moment it fails.
+        public var line: String {
+            let detail = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            return detail.isEmpty ? "Not sent" : "Not sent: \(detail)"
+        }
+    }
+
     /// What changed on a replacing card (`CHANGES`, `memory/owner-requests/request-submission.ts`): `edit:tap` and `edit:words` mark a redraft,
     /// `edit:hand` his own text in the draft.
     public enum Change: String, UnknownTolerant, Sendable {
@@ -778,6 +797,17 @@ extension RequestForOwner {
     /// Life asks it itself, or he asked it through his own app: no agent hears his words on it.
     public var isLifesOwn: Bool {
         agent == nil && ["life", "owner"].contains { asker.caseInsensitiveCompare($0) == .orderedSame }
+    }
+
+    /// Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
+    /// never on Life's own, sign-in, administrator, or Face ID / unlock cards.
+    public var takesSomethingElse: Bool {
+        group == .agentQuestion
+            && draft == nil
+            && !isLifesOwn
+            && !isSignIn
+            && !isAdminRun
+            && !options.contains { $0.verifiesOwner == true || $0.unlocksHost == true }
     }
 
     /// Whether he can write its draft's words himself (`answer_request_for_owner` `edit`): any draft with words, its files and

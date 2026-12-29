@@ -36,7 +36,7 @@ const GONE =
 /** How `runBackup` words a failed check in the run's error. It comes last, so an error that starts so has nothing else. */
 const CHECK = "restic check ";
 
-/** `unfinished`: another failure, or one before the copy reached the backup's disk (`stageForBackup`), of which it says nothing. */
+/** `unfinished`: another failure, or one before the copy reached the backup's disk (`withStagedBackup`), of which it says nothing. */
 export type BackupProblem =
   | "full"
   | "gone"

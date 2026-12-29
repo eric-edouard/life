@@ -7,6 +7,7 @@ import com.ericedouard.life.cards.buttonLabel
 import com.ericedouard.life.cards.sendBlock
 import com.ericedouard.life.cards.deliveryOf
 import com.ericedouard.life.cards.isUnsure
+import com.ericedouard.life.cards.notSentLine
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.openLine
 import com.ericedouard.life.cards.quickEdits
@@ -27,6 +28,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import org.junit.Test
 
 /** The one door his answers leave by: what it refuses, what it keeps, and what it never does twice. */
@@ -565,6 +567,35 @@ class AnswersTest {
         assertEquals("Wait", card.buttonLabel(card.option("wait"), notSent, send))
     }
 
+    /** failed-send-forgotten (29 Dec 2026): after a restart nothing said that his Send had been refused. Life's own record says
+     * it, with Try again, and gives way to anything newer. */
+    @Test fun aSendLifeSaysDidNotGoStaysOnTheCard() {
+        fun refused(canRetry: Boolean = true, wrote: String = "null") = drafted(
+            ""","notSent":{"at":"2026-12-29T18:34:22Z","canRetry":$canRetry,"reason":"WhatsApp isn't connected right now","wrote":$wrote}""",
+        )
+        fun line(card: RequestForOwner, state: ActionState? = null, given: AnswerRequest? = null, unsure: Map<String, UnsureSend> = emptyMap()) =
+            openLine(state, given, card, unsure, clock24)?.words
+        fun label(card: RequestForOwner, state: ActionState? = null, given: AnswerRequest? = null) = card.buttonLabel(card.option("send"), state, given)
+        val why = "Not sent: WhatsApp isn't connected right now"
+        val card = refused()
+        assertEquals(listOf(why, "Try again"), listOf(line(card), label(card)))
+        assertEquals("another tap could not work", listOf(why, "Send"), refused(canRetry = false).let { listOf(line(it), label(it)) })
+        assertNull("the card says who wrote", line(refused(wrote = """{"at":"2026-12-29T18:34:20Z","by":"Ben","text":"Wait"}""")))
+        val send = card.answer(card.option("send"))!!
+        assertEquals("Sending…", line(card, ActionState.Running(), send))
+        val mayHaveGone = failed(CallError.TimedOut)
+        assertTrue(line(card, mayHaveGone, send) != why)
+        assertEquals("Send", label(card, mayHaveGone, send))
+        val unsure = mapOf(card.ref to UnsureSend(card.cardVersion, false))
+        assertTrue(line(card, unsure = unsure)!!.startsWith("Your send may have gone."))
+        // Its row holds Life's record until the next read: never "Not sent" over a newer Send that may have gone.
+        assertEquals(why, card.notSentLine(null, null, emptyMap()))
+        assertEquals(why, card.notSentLine(failed(CallError.Refused("not sent: no")), send, emptyMap()))
+        assertNull(card.notSentLine(ActionState.Running(), send, emptyMap()))
+        assertNull(card.notSentLine(mayHaveGone, send, emptyMap()))
+        assertNull(card.notSentLine(null, null, unsure))
+    }
+
     @Test fun aSendStoppedByAMessageSaysWhoAndGoesAnywayOnTheCardThatShowsIt() {
         val card = drafted()
         val send = card.answer(card.option("send"))!!
@@ -679,5 +710,46 @@ class AnswersTest {
         assertNotNull((answers.states.value["dec_part"] as? ActionState.Failed)?.failure?.stopped)
         assertNull(answers.tap(draftCard, "send"))
         assertEquals(2, call.requests.size)
+    }
+
+    /** A3 routing & eligibility: right option & version, "Something else" (options: []), card changed closes bar,
+     * ✕/Back/switching sets words aside and restores them, and "Something else" is absent on excluded card kinds. */
+    @Test fun onePlaceToTypeRoutingAndSomethingElseEligibility() = runBlocking {
+        val store = DraftEditStore()
+        val called = CardAnswer("dec_call", "v1", "called", "I called", "Call the bike shop", null)
+        val other = called.copy(option = null, label = "Something else")
+        store.openAnswer(called)
+        store.field(called.target).setTextAndPlaceCursorAtEnd("Left a voicemail")
+        store.closeAnswer()
+        store.openAnswer(other)
+        assertEquals("", store.field(other.target).text.toString())
+        store.field(other.target).setTextAndPlaceCursorAtEnd("Friday")
+        store.cardVersionChanged(called.ref, "v2")
+        assertNull(store.answer)
+        val revised = other.copy(cardVersion = "v2")
+        store.openAnswer(revised)
+        assertEquals("", store.field(revised.target).text.toString())
+        assertEquals("", store.field(other.copy(ref = "dec_other").target).text.toString())
+        store.openAnswer(other)
+        assertEquals("Friday", store.field(other.target).text.toString())
+        store.closeAnswer(sent = true)
+        assertEquals("", store.field(other.target).text.toString())
+        assertEquals("Left a voicemail", store.field(called.target).text.toString())
+
+        // 5. "Something else" eligibility: true on agent question with no draft; false on excluded kinds.
+        val agentQ = card("""[{"id":"called","label":"I called","takes":"note"}]""")
+        assertTrue(agentQ.takesSomethingElse)
+        assertFalse(drafted().takesSomethingElse)
+        assertFalse(card("""[{"id":"ok","label":"OK"}]""").copy(asker = "life", agent = null).takesSomethingElse)
+        assertFalse(card("""[{"id":"si","label":"Sign in","signsIn":true}]""").takesSomethingElse)
+        assertFalse(card("""[{"id":"ad","label":"Run","runsAdmin":true}]""").takesSomethingElse)
+        assertFalse(card(itsMe).takesSomethingElse)
+
+        // 6. Submitting free words ("Something else") sends options: [] with note and cardVersion.
+        val call = says(done)
+        val answers = answers(call)
+        val freeReq = AnswerRequest(agentQ.ref, emptyList(), agentQ.cardVersion, note = "Next Tuesday works")
+        answers.answer(freeReq, agentQ, DRAWN_DRAFT_FIELDS)!!.join()
+        assertEquals(listOf(freeReq), call.requests)
     }
 }

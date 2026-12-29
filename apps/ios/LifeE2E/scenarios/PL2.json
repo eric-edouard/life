@@ -14,7 +14,7 @@
   "answers": [
     {
       "ref": "dec_000000000061",
-      "options": ["no-answer"],
+      "options": ["no"],
       "progressDetails": [
         { "step": "recorded" }
       ],

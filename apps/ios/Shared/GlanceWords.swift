@@ -92,6 +92,5 @@ nonisolated public enum GlanceCopy {
     public static let you = "You"
     public static let yourComputerIsnTAnswering = "Your computer isn’t answering"
     public static let yourThreadIsReady = "Your thread is ready"
-    public static let yourWords = "Your words"
     public static let youReAllSet = "You’re all set"
 }

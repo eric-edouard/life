@@ -6,7 +6,10 @@ import {
 } from "../../memory/needs-owner/owner-request-model";
 import { effectiveAskAgainAtOf } from "../../memory/owner-requests/defer-owner-request";
 import { isDraftRecipientGuessOf } from "../../memory/owner-requests/requests-for-owner";
-import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
+import {
+  isPlainNoOf,
+  openNotSentOf,
+} from "../../memory/owner-requests/submitted-request-state";
 import { annotationsForEntities } from "../../plugins/plugin-annotations";
 import {
   answerIconOf,
@@ -65,6 +68,8 @@ export const pageDraftsOf = (fold: ChatFoldNow, members: { ref: string }[]) => {
         isRecipientGuessed: card.draft
           ? isDraftRecipientGuessOf(fold.people, card.draft)
           : false,
+        // His last Send of this very card that did not go, as on its card; `notSent` is why an earlier card's run stopped.
+        failedSend: openNotSentOf(card),
         handEditedAt: card.handEditedAt ?? null,
         matter: card.matter ?? null,
         multiSelect: card.multiSelect ?? false,

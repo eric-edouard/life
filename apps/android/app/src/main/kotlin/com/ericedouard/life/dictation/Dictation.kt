@@ -60,6 +60,7 @@ class Dictation(
     private val listenAhead: (suspend (ByteArray) -> Unit)? = null,
     val recoveryStore: DictationRecoveryStore? = null,
     var recoveryTarget: String? = null,
+    var keepsRecovery: Boolean = true,
     var liveDestination: (() -> String?)? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val onCancel: (() -> Unit)? = null,
@@ -191,6 +192,7 @@ class Dictation(
     private var run = 0
     private val abortedRuns = mutableSetOf<Int>()
     private var runStartedMs = 0L
+    private var recordingTarget: String? = null
     private var sendDestination: String? = null
     private var lastConsumedLandedId: String? = null
     private var disarmedLandedId: String? = null
@@ -224,6 +226,7 @@ class Dictation(
 
     fun start() {
         if (_state.value.phase != Phase.Rest) return
+        recordingTarget = recoveryTarget
         val current = ++run
         val existingProblem = _state.value.problem
         priorSavedProblem = if (existingProblem?.hasSavedAudio == true) {
@@ -461,9 +464,17 @@ class Dictation(
         if (_state.value.phase == Phase.Rest) _state.update { it.copy(problem = Problem.Unsure) }
     }
 
+    // Ordinary fields can follow navigation. Crossing a card answer pins both success and retry.
+    private val transcriptTarget: String?
+        get() = if (recordingTarget?.startsWith("answer:") == true || recoveryTarget?.startsWith("answer:") == true) {
+            recordingTarget
+        } else recoveryTarget
+
     fun fix(openSettings: () -> Unit) {
         pruneExpiredProblem()
-        if (problemTarget != null && problemTarget != recoveryTarget) {
+        if (problemTarget != null && problemTarget != recoveryTarget &&
+            problemTarget != transcriptTarget && problemTarget?.startsWith("answer:") != true
+        ) {
             problemCreatedAtMs = null
             problemTarget = null
             _state.update { it.copy(problem = null, activeRecoveryId = null) }
@@ -480,6 +491,7 @@ class Dictation(
         }
         if (_state.value.phase != Phase.Rest) return
         priorSavedProblem = null
+        recordingTarget = problemTarget
         val current = ++run
         _state.update { it.copy(phase = Phase.Writing, problem = null) }
         writing = scope.launch { write(savedAudio, current, isRetry = true) }
@@ -544,7 +556,7 @@ class Dictation(
             recoveryId = _state.value.activeRecoveryId,
             sendDestination = if (armed) sendDestination else null,
             sends = armed,
-            recoveryTarget = recoveryTarget,
+            recoveryTarget = transcriptTarget,
         )
         sendDestination = null
         problemCreatedAtMs = null
@@ -563,7 +575,7 @@ class Dictation(
         sendDestination = null
         if (problem.hasSavedAudio) {
             if (problemCreatedAtMs == null) problemCreatedAtMs = nowMs()
-            problemTarget = recoveryTarget
+            problemTarget = transcriptTarget
         } else {
             problemCreatedAtMs = null
             problemTarget = null

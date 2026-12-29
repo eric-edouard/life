@@ -1,4 +1,6 @@
+import CaptureTypes
 import Glance
+import Incidents
 import LifeReadState
 import LifeThreadState
 import LifeWire
@@ -64,7 +66,9 @@ struct ThreadView: View, Equatable {
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(SyncStore.self) private var sync
+    @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.fillAsk) private var fillAsk
 
@@ -129,6 +133,13 @@ struct ThreadView: View, Equatable {
             }
             return false
         }
+    }
+
+    /// Under the last row, room for "2 new messages" while it stands there. It goes once he has gone up to those words, or
+    /// sends: the end is then out of sight or moves anyway, so nothing he reads does.
+    private var footRoom: CGFloat {
+        let gutter = catalog.number("thread.gutter")
+        return thread.unreadAbove == nil ? gutter : max(gutter, Metrics.disc + Metrics.Spacing.xs + Metrics.Spacing.s)
     }
 
     /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
@@ -198,7 +209,7 @@ struct ThreadView: View, Equatable {
                     hasResponse: hasResponse,
                     isVoiceConfirmed: isVoiceConfirmed(for: turn.entry),
                     canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
-                    stopState: isAcceptedVoice ? thread.stopState(for: turn.entry.id) : nil,
+                    isStopping: thread.isStopping(turn.entry.id),
                     questions: questions, hasReplyDirectlyBelow: replyDirectlyBelow,
                     suppressesWorkingLine: suppressesWorking,
                     gap: catalog.number("thread.speakerGap"), today: calendar.startOfDay(for: life.now())
@@ -231,6 +242,23 @@ struct ThreadView: View, Equatable {
         }
     }
 
+    private var holdsPendantHere: Bool {
+        PhoneServices.permissions.contains(.bluetooth)
+            && capture.hasKnownPendant
+            && !onboarding.pendantPlace.isElsewhere
+    }
+
+    private var pressHeader: some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            Glyph(.pendant, size: 15)
+            Text(PressCopy.pressed)
+        }
+        .font(.threadCaption)
+        .foregroundStyle(Palette.muted)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityElement(children: .combine)
+    }
+
     /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Its
     /// questions can be answered on any turn (`blockActions(of:isLatest:)`).
     private func turnView(
@@ -240,33 +268,43 @@ struct ThreadView: View, Equatable {
     ) -> some View {
         let entry = turn.entry
         let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
+        let isPress = entry.pressId != nil && turn.origin == nil
+        let isPausedPress = entry.isPendantPaused == true && turn.origin == nil
+        let showsPendingPausedSentence =
+            isPausedPress && entry.answer == nil && entry.phase != .failed && entry.phase != .stopped
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
                 let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil || entry.pressId != nil
                 let questionWords = entry.voiceExchange?.heard ?? entry.words
                 VStack(alignment: .trailing, spacing: 0) {
+                    if isPress { pressHeader.padding(.bottom, Metrics.Spacing.s) }
                     ThreadTurnQuestion(
                         words: entry.about?.own(questionWords) ?? questionWords, about: entry.about,
                         spoken: entry.spoken,
-                        isFromPendant: isAcceptedVoice,
+                        isFromPendant: isAcceptedVoice && !isPress,
                         files: entry.files ?? [],
                         answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
                         state: entry.phase == .waiting
                             ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)),
-                        stopState: isAcceptedVoice ? thread.stopState(for: entry.id) : nil,
+                        isStopping: isAcceptedVoice && thread.isStopping(entry.id),
                         stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
-                            ? { Task { await thread.stop(entry.id) } } : nil
+                            ? { Task { await thread.stop(entry.id) } } : nil,
+                        dropWaiting: { withAnimation(Motion.standard) { thread.drop(waiting: entry.id) } }
                     ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
                     .modifier(SentBubbleArrival(isNew: isNew))
                     if isLastOwnerBubble {
-                        SentBubbleEndAnchor(hasReplyHeader: entry.about != nil)
+                        SentBubbleEndAnchor(
+                            hasReplyHeader: entry.about != nil, hasPressLine: isPress,
+                            isWaiting: entry.phase == .waiting)
                     }
                 }
+            } else if isPress {
+                pressHeader
             }
-            if entry.pressId != nil, entry.phase == .sending, !hasResponse {
+            if isPress, !isPausedPress, entry.phase == .sending, !hasResponse {
                 // A press Life has not taken yet: its first word is Life's own.
-                StepsLine(verb: ThreadEntry.pressLabel).appears(Motion.fade)
+                StepsLine(verb: PressCopy.processing).appears(Motion.fade)
             }
             if !turn.rings.isEmpty {
                 RingsTogether(rings: turn.rings, thread: thread)
@@ -274,7 +312,7 @@ struct ThreadView: View, Equatable {
                 LateReplyView(late: entry, origin: origin, actions: actions) {
                     thread.scroll.go(.entry(origin.id))
                 }
-            } else if hasResponse {
+            } else if hasResponse, !showsPendingPausedSentence {
                 // A late report on another task must not hide Continue on his last ask.
                 EntryView(
                     life: life,
@@ -284,6 +322,7 @@ struct ThreadView: View, Equatable {
                     isLatest: isLatest,
                     actions: actions,
                     suppressesWorkingLine: suppressesWorkingLine,
+                    isStopping: saysStopping(entry),
                     voiceCandidate: candidate(for: entry),
                     isVoiceConfirmed: isVoiceConfirmed(for: entry),
                     onVoiceConfirmFinished: { outcome in
@@ -299,6 +338,15 @@ struct ThreadView: View, Equatable {
                         }
                     }
                 }
+            } else if showsPendingPausedSentence {
+                Text(PressCopy.pausedSentence)
+                    .font(.body)
+                    .foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if isPausedPress, holdsPendantHere {
+                PausedPressResumeControl(capture: capture)
             }
         }
     }
@@ -355,9 +403,15 @@ struct ThreadView: View, Equatable {
         if entry.answer != nil, !thread.parts(of: entry).isEmpty { return true }
         if entry.phase == .failed || entry.phase == .stopped { return true }
         if thread.activityID == entry.id { return !suppressesWorkingLine }
+        if saysStopping(entry) { return true }
         if let receipt = entry.memoryReceipt, !receipt.isEmpty { return true }
         if (entry.handed ?? []).contains(where: { $0.presentation != nil }) { return true }
         return false
+    }
+
+    /// A typed ask he stopped says so in Life's line; a spoken one beside its Stop.
+    private func saysStopping(_ entry: ThreadEntry) -> Bool {
+        thread.isStopping(entry.id) && entry.spoken == nil && entry.wakeStart == nil
     }
 
     private var refusedVoiceTurns: [OwnerVoiceTurnInput] {
@@ -461,6 +515,16 @@ struct ThreadView: View, Equatable {
             }
         } else if asksInterview(isThreadEmpty: true) {
             interview
+        } else if !isFirstConversationAvailable {
+            VStack(spacing: Metrics.Spacing.m) {
+                Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
+                Text("Set up AI in Settings to ask Life questions.")
+                    .font(.threadCaption).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                QuietChip(title: "Set up AI") { door?.openSettings(.area(.aiUsage), zoom: .system) }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Metrics.Spacing.xl)
+            .appears(Motion.fade)
         } else {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
@@ -473,9 +537,15 @@ struct ThreadView: View, Equatable {
         }
     }
 
+    private var isFirstConversationAvailable: Bool {
+        guard let state = settings.value?.setupStep(at: "agents")?.state else { return true }
+        return state == .done || state == .working
+    }
+
     private func asksInterview(isThreadEmpty: Bool) -> Bool {
         onboarding.record.asksInterview(
-            isThreadEmpty: isThreadEmpty, isAskedFor: (door?.interviewAsks ?? 0) > 0)
+            isThreadEmpty: isThreadEmpty, isAskedFor: (door?.interviewAsks ?? 0) > 0,
+            canAnswer: isFirstConversationAvailable)
     }
 
     private var interview: some View {
@@ -659,7 +729,8 @@ struct ThreadView: View, Equatable {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, catalog.number("thread.gutter"))
+                .padding(.top, catalog.number("thread.gutter"))
+                .padding(.bottom, footRoom)
             }
             .coordinateSpace(.named(Self.space))
             .background {
@@ -1084,7 +1155,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let hasResponse: Bool
     let isVoiceConfirmed: Bool
     let canStop: Bool
-    let stopState: LifeThread.StopState?
+    let isStopping: Bool
     let questions: [AskedQuestion]
     let hasReplyDirectlyBelow: Bool
     let suppressesWorkingLine: Bool
@@ -1099,7 +1170,7 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
             && a.isLastOwnerBubble == b.isLastOwnerBubble
             && a.tracksUnreadAnswerStart == b.tracksUnreadAnswerStart && a.hasResponse == b.hasResponse
-            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.stopState == b.stopState
+            && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.isStopping == b.isStopping
             && a.questions == b.questions && a.hasReplyDirectlyBelow == b.hasReplyDirectlyBelow
             && a.suppressesWorkingLine == b.suppressesWorkingLine && a.gap == b.gap && a.today == b.today
     }
@@ -1114,6 +1185,7 @@ private struct EntryView: View {
     let isLatest: Bool
     let actions: BlockActions
     var suppressesWorkingLine = false
+    var isStopping = false
     var voiceCandidate: OwnerVoiceCandidate?
     var isVoiceConfirmed = false
     var onVoiceConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)?
@@ -1315,7 +1387,9 @@ private struct EntryView: View {
                     .padding(.top, contentItems.isEmpty ? 0 : Metrics.Spacing.s)
                 }
             }
-            if let live {
+            if isStopping {
+                StepsLine(verb: "Stopping…").appears(Motion.fade)
+            } else if let live {
                 let hidesWorking = suppressesWorkingLine && !live.hasStreamedContent
                 let showsThinking = thread.activityID == entry.id && !live.isVisualLoading && !hidesWorking
                 let showsConnectionIssue = (live.stage == .reconnecting || live.stage == .offline) && !hidesWorking
@@ -1323,7 +1397,7 @@ private struct EntryView: View {
                     WorkingLine(
                         entry: entry, thread: thread,
                         line: StepsLine(
-                            verb: live.step?.verb ?? (entry.pressId == nil ? nil : ThreadEntry.pressLabel),
+                            verb: live.step?.verb ?? (entry.pressId == nil ? nil : PressCopy.processing),
                             what: live.step?.what ?? "",
                             stage: entry.pressId != nil && live.stage == .sending ? .thinking : live.stage,
                             isCompacting: thread.isCompacting)
@@ -1386,17 +1460,13 @@ private struct EntryView: View {
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
                         } else {
-                            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                                Glyph(.alert, size: 14)
-                                    .foregroundStyle(Palette.muted)
-                                Text(entry.failure)
-                                    .font(.line)
-                                    .foregroundStyle(Palette.muted)
-                                if isLatestAsk, !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                                    entry.canAskAgain, entry.failureAction == nil
-                                {
-                                    Spacer(minLength: Metrics.Spacing.xs)
-                                    QuietChip("Try again") {
+                            let canRetry =
+                                isLatestAsk && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                && entry.canAskAgain && entry.failureAction == nil
+                            AnswerFailureWell(
+                                message: entry.failure,
+                                retry: canRetry
+                                    ? {
                                         life.reportUiFailure("ask_life", action: "retry")
                                         let screen = cards.threadScreen()
                                         // A tap asked again stays a tap; a recording has no other way back.
@@ -1405,15 +1475,9 @@ private struct EntryView: View {
                                         } else {
                                             _ = thread.ask(entry.words, screen: screen)
                                         }
-                                    }
-                                    .onAppear { life.reportUiFailure("ask_life", action: "shown") }
-                                    .fixedSize()
-                                }
-                            }
-                            .padding(.horizontal, Metrics.Spacing.m)
-                            .padding(.vertical, Metrics.Spacing.s)
-                            .background(
-                                Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
+                                    } : nil,
+                                onShown: canRetry ? { life.reportUiFailure("ask_life", action: "shown") } : nil
+                            )
                         }
                     }
                     if isLatestAsk, entry.isInterrupted {
@@ -1450,7 +1514,8 @@ private struct EntryView: View {
                     WorkingLine(
                         entry: entry, thread: thread,
                         line: StepsLine(
-                            verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking,
+                            verb: entry.progress?.verb ?? (entry.pressId == nil ? nil : PressCopy.processing),
+                            what: entry.progress?.what ?? "", stage: .thinking,
                             isCompacting: thread.isCompacting)
                     )
                     .appears(Motion.fade)
@@ -1595,5 +1660,75 @@ private struct QueuedAskRow: View {
             .padding(.trailing, Metrics.Spacing.xs)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// Resume control under a paused pendant press, shown only on the phone holding the pendant.
+/// Uses the existing `capture.resume()`, gives way to "Recording again" once recording, and shows the existing
+/// failure reason if resume fails.
+private struct PausedPressResumeControl: View {
+    let capture: CaptureStore
+    @State private var sawPaused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var resumeFailure: RecordingFailure? {
+        if case .failed(let failure, _) = capture.status.recording, failure.intent == .resume { return failure }
+        return nil
+    }
+
+    private var isPaused: Bool {
+        if case .paused = capture.status.recording { return true }
+        return false
+    }
+
+    private var isResuming: Bool {
+        if case .resumeRequested = capture.status.recording { return true }
+        return false
+    }
+
+    private var isRecording: Bool {
+        if case .recording = capture.status.recording { return true }
+        return false
+    }
+
+    private func resume() {
+        sawPaused = true
+        Task { await capture.resume() }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if isPaused || isResuming || resumeFailure != nil {
+                ActionPill(
+                    isCompact: true,
+                    title: PressCopy.resumeRecording,
+                    isFilled: true,
+                    isBusy: isResuming
+                ) {
+                    resume()
+                }
+                .frame(minHeight: Metrics.tapTarget)
+                if let failure = resumeFailure {
+                    SettingsFailure(text: CaptureCondition.recordingControlFailed(failure).means)
+                }
+            } else if isRecording, sawPaused {
+                HStack(spacing: Metrics.Spacing.xs) {
+                    Glyph(.tick, size: 14)
+                        .foregroundStyle(Palette.ok)
+                    Text(PressCopy.recordingAgain)
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .onAppear {
+            if isPaused || isResuming || resumeFailure != nil { sawPaused = true }
+        }
+        .onChange(of: capture.status.recording) { _, state in
+            if case .paused = state { sawPaused = true }
+        }
+        .animation(reduceMotion ? Motion.yields : Motion.standard, value: capture.status.recording)
     }
 }

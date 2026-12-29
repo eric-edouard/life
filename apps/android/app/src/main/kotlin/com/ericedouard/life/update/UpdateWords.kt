@@ -49,7 +49,7 @@ fun HostUpdates.words(
         isRefused -> UpdateWords("Updates don’t show on this phone", "To follow them here, pair it again by scanning the code on your computer.")
         status?.phase == Phase.Updated && next == Next.Phone -> UpdateWords("Your computer is done", phoneWords(offered))
         next == Next.Phone || next == Next.PhoneFirst ->
-            UpdateWords(if (next == Next.PhoneFirst) "Update this phone first" else "Update Life on this phone", phoneWords(offered))
+            UpdateWords(if (next == Next.PhoneFirst) "Updates for both devices" else "Update Life on this phone", phoneWords(offered))
         next == Next.ComputerFirst -> UpdateWords(
             status?.target?.let { "Life $it is ready" } ?: "Update your computer first",
             if (isAcceptedThere) "This one has to be installed there." else "First your computer, then this phone.",

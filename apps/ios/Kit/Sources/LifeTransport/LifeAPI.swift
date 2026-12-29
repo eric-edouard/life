@@ -129,7 +129,6 @@ public protocol LifeAPI: Sendable {
     func askLife(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
-    func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool
     /// His tap on a reminder, on `target`: whether it stands, and how the reminder does. Safe to repeat.
     func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered
     /// What this phone is to ring by itself on `target`, or which rings it holds (`ask_life`'s `ringing`).
@@ -182,6 +181,8 @@ public protocol LifeAPI: Sendable {
     func actInChat(_ act: ChatAct) async throws -> String
     /// Restart or advance one messaging bridge sign-in step from this phone (`reconnect_messaging_network`).
     func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply
+    func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply
+    func estimateHistory(from: String) async throws -> HistoryEstimate
     /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
     /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), with what it says back.
@@ -215,8 +216,8 @@ public protocol LifeAPI: Sendable {
     func readHostBackup() async throws -> HostBackup
     /// Starts it in one of them and answers its key, the same one until this phone says it has it (`POST /backup/start`).
     func startHostBackup(_ folder: String) async throws -> String
-    /// This phone keeps the key: the computer never tells it again (`POST /backup/key-saved`).
-    func saidBackupKeyKept() async throws
+    /// This phone keeps the key: the computer clears it only if `keyId` matches the pending key (`POST /backup/key-saved`).
+    func saidBackupKeyKept(keyId: String) async throws
     /// The computer's AI and Google sign-ins this phone may finish (`GET /computer-sign-in`).
     func readComputerSignIn() async throws -> ComputerSignInOffer
     /// Starts one and answers its page (`POST /computer-sign-in/start`).
@@ -611,10 +612,6 @@ public struct MCPLifeAPI: LifeAPI {
         return try await client.call("correct_memory", MatterCorrection(correction: correction), for: target)
     }
 
-    public func stopNotifiedAsk(key: String, for target: PairingTarget) async throws -> Bool {
-        try Self.done(await client.call("ask_life", MainSessionRequest.stop, answerKey: key, for: target))
-    }
-
     public func answerReminder(_ answer: ReminderAnswer, for target: PairingTarget) async throws -> ReminderAnswered {
         let text = try await client.call(
             "ask_life", MainSessionRequest.reminder(answer), answerKey: UUID().uuidString, for: target)
@@ -624,11 +621,6 @@ public struct MCPLifeAPI: LifeAPI {
     public func ringing(_ ringing: PhoneRinging, for target: PairingTarget) async throws -> PhoneRings {
         try PhoneRings.parsed(
             await client.call("ask_life", MainSessionRequest.ringing(ringing), answerKey: nil, for: target))
-    }
-
-    private static func done(_ text: String) throws -> Bool {
-        struct Result: Decodable { let done: Bool }
-        return try JSONDecoder().decode(Result.self, from: Data(text.utf8)).done
     }
 
     @preconcurrency
@@ -736,6 +728,16 @@ public struct MCPLifeAPI: LifeAPI {
         return try NetworkReconnectReply.parsed(text)
     }
 
+    public func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply {
+        try await decodeWire(
+            try await client.call("remove_messaging_network", request, timeout: 60), as: NetworkRemoveReply.self)
+    }
+
+    public func estimateHistory(from: String) async throws -> HistoryEstimate {
+        try await decodeWire(
+            try await client.call("estimate_history", HistoryEstimateRequest(from: from)), as: HistoryEstimate.self)
+    }
+
     public func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords {
         try await decodeWire(
             try await client.call("read_voice_note_transcript", ["message": message]), as: VoiceNoteWords.self)
@@ -819,7 +821,7 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func startHostBackup(_ folder: String) async throws -> String { try await client.startHostBackup(folder) }
 
-    public func saidBackupKeyKept() async throws { try await client.saidBackupKeyKept() }
+    public func saidBackupKeyKept(keyId: String) async throws { try await client.saidBackupKeyKept(keyId: keyId) }
 
     public func readComputerSignIn() async throws -> ComputerSignInOffer { try await client.readComputerSignIn() }
 

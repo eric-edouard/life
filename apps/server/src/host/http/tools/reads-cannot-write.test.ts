@@ -39,6 +39,7 @@ const HASH_LENGTH = 32;
 
 /** An input for each read whose input `{}` does not parse: the run the gate makes. */
 const EXAMPLES = new Map<string, Record<string, unknown>>([
+  ["estimate_history", { from: "2026-01-01" }],
   ["fetch", { id: "obs_000000000001" }],
   ["read_area_page_by_area_or_project", { name: "Health" }],
   ["read_day", { date: "2026-12-01" }],

@@ -81,6 +81,7 @@ import threading
 import time
 from concurrent.futures import CancelledError, Future
 from concurrent.futures import TimeoutError as FutureTimeout
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import NamedTuple
@@ -90,6 +91,9 @@ RUNTIME = os.environ.get("SPEECH_RUNTIME", "mlx" if sys.platform == "darwin" els
 # 0 leaves the count to torch and onnxruntime, as on Windows, where they take one per physical core: on a PC with two
 # threads a core that was no slower than one per logical processor, at half the processor time, and left the PC usable.
 THREADS = int(os.environ.get("THREADS", "0")) or (0 if sys.platform == "win32" else os.cpu_count() or 1)
+# On a Mac torch takes one: split over every core, a voice print waits for the slowest (0.65 s on one core and 0.85 s on
+# six when calm, 29 Dec 2026), and only the calling thread carries `urgent`.
+TORCH_THREADS = 1 if sys.platform == "darwin" and not os.environ.get("THREADS") else THREADS
 if os.environ.get("LIFE_SPEECH_MODE", "") not in ("", "recognition"):
     raise ValueError("LIFE_SPEECH_MODE must be recognition or unset")
 # False when it runs voice recognition alone: the speaker model is then the only one it knows.
@@ -252,12 +256,44 @@ _torch_threads_lock = threading.Lock()
 _torch_threads_set = False
 
 
+def _load_qos():
+    """macOS's calls to read and set how urgent the calling thread is; None elsewhere."""
+    if sys.platform != "darwin":
+        return None
+    import ctypes
+
+    libc = ctypes.CDLL(None)
+    return libc.qos_class_self, libc.pthread_set_qos_class_self_np
+
+
+_qos = _load_qos()
+USER_INTERACTIVE = 0x21  # QOS_CLASS_USER_INTERACTIVE
+
+
+@contextmanager
+def urgent():
+    """Runs the calling thread ahead of the Mac's other work. Low priority (`nice`) on that work is not enough: beside 60
+    busy processes at 20, a voice print took 3.6 s, and 0.4 s with this (29 Dec 2026)."""
+    if _qos is None:
+        yield
+        return
+    read, change = _qos
+    before = read() or 0x15  # QOS_CLASS_DEFAULT, for a thread that never had one: macOS refuses "unspecified"
+    change(USER_INTERACTIVE, 0)
+    try:
+        yield
+    finally:
+        change(before, 0)
+
+
 class _InteractiveGate:
     def __init__(self, dictation: bool):
         self.dictation = dictation
+        self.urgent = urgent()
 
     def __enter__(self):
         global interactive_active, dictation_active
+        self.urgent.__enter__()
         with interactive_cond:
             interactive_active += 1
             dictation_active += self.dictation
@@ -269,6 +305,7 @@ class _InteractiveGate:
             interactive_active = max(0, interactive_active - 1)
             dictation_active = max(0, dictation_active - self.dictation)
             interactive_cond.notify_all()
+        self.urgent.__exit__(None, None, None)
 
 
 def interactive_gate(dictation: bool = False):
@@ -387,8 +424,8 @@ def _ensure_torch_threads():
         if not _torch_threads_set:
             import torch
 
-            if THREADS:
-                torch.set_num_threads(THREADS)
+            if TORCH_THREADS:
+                torch.set_num_threads(TORCH_THREADS)
             _torch_threads_set = True
 
 
@@ -726,7 +763,8 @@ def embed(models: Models, samples) -> list[float]:
     import numpy as np
     import torch
 
-    with speaker_lock, torch.inference_mode():
+    # Urgent for background work too: an interactive check may be waiting for this lock.
+    with speaker_lock, urgent(), torch.inference_mode():
         out = models.speaker(samples)
         _touch(models, "speaker")
     vector = out.reshape(-1).numpy().astype(np.float64)

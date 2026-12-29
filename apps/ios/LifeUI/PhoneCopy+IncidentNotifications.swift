@@ -54,8 +54,6 @@ extension PhoneCopy {
         /// Recording paused body.
         public static let recordingPausedBody: String =
             "It reported it isn’t recording. Hold its button about 2 s to resume."
-        /// A press can reach this phone long before the request reaches Life.
-        public static let pressTitle: String = "Pendant press received"
         /// Recording resumed title.
         public static let recordingResumedTitle: String = "Recording resumed on your Pendant"
         /// Recording resumed body.
@@ -71,9 +69,6 @@ extension PhoneCopy {
         public static let answerFromNotification: String = "This answer can’t be given from the notification."
         /// Prompt to open Life to answer.
         public static let openToAnswer: String = "Open it to answer."
-
-        /// Confirmation of the physical press only.
-        public static let pressReceived = "On it"
 
         /// Reconnected catch-up naming a page count.
         public static func catchUpPages(_ pages: UInt64) -> String { "Catching up \(pages) pages." }

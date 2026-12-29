@@ -373,7 +373,7 @@ describe("promotion rehearsal: picked recheck, approval narrowing", () => {
     const held = await step(r);
     const batch = held.candidate ?? "";
     const brief =
-      r.agents.find((a: string): boolean => a.startsWith("Approve")) ?? "";
+      r.agents.find((a: string): boolean => a.includes("\n[approve]\n")) ?? "";
     await approve(r.common, {
       candidate: batch,
       note: "clear",
@@ -395,7 +395,7 @@ describe("promotion rehearsal: picked recheck, approval narrowing", () => {
       pinned: batch,
     });
     expect(
-      r.agents.filter((a: string): boolean => a.startsWith("Approve"))
+      r.agents.filter((a: string): boolean => a.includes("\n[approve]\n"))
     ).toHaveLength(1);
   });
 
@@ -459,7 +459,7 @@ describe("promotion rehearsal: picked recheck, approval narrowing", () => {
       phase: "hosted",
     });
     expect(
-      r.agents.filter((a: string): boolean => a.startsWith("Approve"))
+      r.agents.filter((a: string): boolean => a.includes("\n[approve]\n"))
     ).toHaveLength(1);
     finishRun(r, "failure", "Server & script tests (Linux)");
     expect((await stepWithShiftedClock()).phase).toBe("repairing");

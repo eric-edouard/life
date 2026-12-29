@@ -154,6 +154,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     /** In what a row or a drawing says as one, when spoken. */
     fun seeSpoken(words: String) { find(By.descContains(words), words) }
     fun seeNo(words: String) = check(!device.hasObject(By.text(words))) { "“$words” is on screen" }
+    fun topOf(words: String): Int = find(By.textContains(words), words).visibleBounds.top
+    fun countOf(words: String): Int = device.findObjects(By.text(words)).size
+    fun tell(events: String) = checkNotNull(life).tell(events)
     fun has(words: String): Boolean = device.hasObject(By.textContains(words))
     fun hasIcon(name: String): Boolean = device.hasObject(By.desc(name))
     fun tap(words: String) = click(By.text(words), words)
@@ -202,6 +205,13 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     }
 
     fun scrollUp() { device.run { swipe(displayWidth / 2, displayHeight / 3, displayWidth / 2, displayHeight * 2 / 3, 10) } }
+
+    /** The toast that says `words`, put away with a swipe sideways. */
+    fun swipeAway(words: String) {
+        val at = find(By.textContains(words), words).visibleCenter
+        device.run { swipe(at.x, at.y, displayWidth - 1, at.y, 8) }
+        waitFor("“$words” put away") { !has(words) }
+    }
 
     fun seeIcon(name: String) { find(By.desc(name), name) }
 

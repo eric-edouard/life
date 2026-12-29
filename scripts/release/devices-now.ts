@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { readVoiceServerStatus } from "../../apps/server/src/voice-server/voice-server-status";
+import { readInstalledPhoneOffer } from "./ota-feeds";
 import { VOICE_SUPPORT_DIR } from "./ota-signing";
 import { phoneNameOf } from "./ota-view";
 
@@ -18,10 +19,13 @@ const PageBuild = z.object({
 
 const readPageBuild = async (): Promise<string> => {
   try {
-    const page = PageBuild.parse(
-      await Bun.file(join(VOICE_SUPPORT_DIR, "ota/public/build.json")).json()
+    const { latest, host } = await readInstalledPhoneOffer(
+      join(VOICE_SUPPORT_DIR, "ota")
     );
-    return `${page.build} (${page.commit}, built ${page.builtAt})`;
+    const page = PageBuild.parse(latest);
+    const held =
+      host && host.state !== "compatible" ? ", waiting for computer" : "";
+    return `${page.build} (${page.commit}, built ${page.builtAt}${held})`;
   } catch {
     return "nothing readable";
   }

@@ -118,9 +118,10 @@ export function isMessageHidden(
 
 /** A mail or a note without the title its text opens with. */
 const bodyOf = ({ chatName, text }: SourceEvent) => {
-  const said = text.trimStart();
-  return chatName !== undefined && said.startsWith(chatName)
-    ? said.slice(chatName.length).trimStart()
+  const said = redact(text.trimStart());
+  const title = chatName === undefined ? undefined : redact(chatName);
+  return title !== undefined && said.startsWith(title)
+    ? said.slice(title.length).trimStart()
     : said;
 };
 
@@ -175,7 +176,7 @@ function hitOf(
   }
   return {
     ...at,
-    snippet: excerptOf(redact(bodyOf(e)), words, SNIPPET_MAX),
+    snippet: excerptOf(bodyOf(e), words, SNIPPET_MAX),
     title: clipFlat(redact(unitTitle(e)), TITLE_MAX),
     ...(kind === "mail" ? partyOf(e, people) : {}),
   };

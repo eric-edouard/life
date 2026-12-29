@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeReadState
 import LifeTransport
 import LifeWire
 import LifeThreadState
@@ -33,7 +34,7 @@ enum OutsideThread {
     case voiceLanguages(VoiceLanguages)
     /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; Unlock from iPhone.
     case computerSleepNow(slept: () -> Void)
-    case computerBackup, computerUnlock
+    case computerBackup, computerUnlock, computerSpeechModels
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
     case finishAtComputer(FinishStep)
     /// Over Settings' first screen: everything that waits for him, one step of setup.
@@ -104,8 +105,6 @@ enum OutsideThread {
     case pairOtherOptions
     /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
-    /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
-    case agentWork
     /// A project he found: its goal, where it stands and its matters (`ProjectPage`).
     case project(ProjectPresentation)
 
@@ -162,7 +161,7 @@ extension OutsideThread: TabbedPage {
     var isPushed: Bool {
         switch self {
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .project:
+            .pluginChat, .draftLanding, .pendant, .settings(nil), .settingsPage, .project:
             true
         default: false
         }
@@ -173,7 +172,7 @@ extension OutsideThread: TabbedPage {
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
-            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock,
+            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
             .voiceNamePicker, .voiceLanguages, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
             false
@@ -206,6 +205,8 @@ extension OutsideThread: TabbedPage {
     private(set) var searchFocusAsks = 0
     /// His words carried from Search to Messaging's own field; it takes them and leaves nil.
     var chatSearchWords: String?
+    /// The side chat's own pill is open (`PluginChatPage`): it closes before the page asks to go, and Escape closes it alone.
+    var isPluginChatPillOpen = false
     /// Queued settings place waiting for the first settings read on Mac cold-start deep links.
     var pendingSettingsPlace: SettingsPlace?
     var settingsPath: [SettingsStep] {
@@ -289,6 +290,7 @@ extension OutsideThread: TabbedPage {
             session.asksBeforeLeaving
         else { return false }
         guard modals.isEmpty else { return true }
+        isPluginChatPillOpen = false
         self.open(
             .leavePluginChat(session) { [weak self] in
                 guard let self, lifePath.last?.id == top.id else { return }
@@ -563,6 +565,7 @@ struct OverlayPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.bg.ignoresSafeArea())
             .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .toolbar { PageAgentsItem(page: page) }
             .toastsUnderHeader()
             .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
             .environment(\.pageID, page.id)
@@ -579,6 +582,86 @@ extension View {
     /// The Pendant and Settings in the Duo's rail on a pushed page; nil: a page that keeps none.
     @ViewBuilder fileprivate func phoneControls(_ page: UUID?) -> some View {
         if let page { modifier(PhoneControls(scope: page.uuidString, isRailOnly: true)) } else { self }
+    }
+}
+
+/// Native placement lets the bar arbitrate space with Back, the title and the page's own actions.
+struct PageAgentsItem: ToolbarContent {
+    let page: OutsideThreadDoor.Shown
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+
+    var body: some ToolbarContent {
+        if usesSystemBar, agentWork.value?.pageLabel(isOutOfReach: reachability.isOutOfReach) != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                PageAgentsPill()
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    private var usesSystemBar: Bool {
+        switch page.what {
+        case .chatPage, .pluginChat: false
+        default: true
+        }
+    }
+}
+
+/// A transient list anchored to this page. Removing its button also drops the presentation.
+struct PageAgentsPill: View {
+    private static let popoverMaxHeight: CGFloat = 480
+
+    var compact = false
+    @Environment(LifeReachability.self) private var reachability
+    @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.isTopLayer) private var isTopLayer
+    @State private var isOpen = false
+
+    var body: some View {
+        if isTopLayer, let work = agentWork.value, let label = work.pageLabel(isOutOfReach: reachability.isOutOfReach) {
+            Button {
+                isOpen = true
+            } label: {
+                ViewThatFits(in: .horizontal) {
+                    if !compact {
+                        RunningAgentsRow(work: work, label: label)
+                        RunningAgentsRow(work: work, label: label, ringLimit: 1)
+                    }
+                    RunningAgentsRow(
+                        work: work, label: !compact && work.running.count == 1 ? label : String(work.running.count),
+                        ringLimit: 1)
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(maxWidth: compact ? Metrics.tapTarget - 2 * Metrics.Spacing.s : 88)
+                .clipped()
+                .padding(.horizontal, Metrics.Spacing.s)
+                .frame(minHeight: MainSessionPill.height)
+                .glassEffect(.bar.interactive(), in: .capsule)
+                .frame(minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(work.label ?? label)
+            .accessibilityHint("Show agents")
+            .accessibilityIdentifier(AID.pageAgents)
+            .popover(isPresented: $isOpen, arrowEdge: .top) {
+                TimelineView(.periodic(from: .now, by: 30)) { tick in
+                    AgentWorkList(work: agentWork.value, isOutOfReach: reachability.isOutOfReach, now: tick.date) {
+                        matter in
+                        isOpen = false
+                        door.open(.matter(matter), zoom: .system)
+                    } footer: {
+                        EmptyView()
+                    }
+                }
+                .padding(Metrics.Spacing.m)
+                .frame(idealWidth: 360, maxWidth: 420, maxHeight: Self.popoverMaxHeight)
+                .presentationCompactAdaptation(.popover)
+            }
+            .onDisappear { isOpen = false }
+        }
     }
 }
 
@@ -697,6 +780,7 @@ private struct ModalLevel: ViewModifier {
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
+        case .computerSpeechModels: SpeechModelsSheet { door.closeModal(from: level) }
         case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
         case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
         case .reachComputer: ReachSheet { door.closeModal(from: level) }
@@ -755,7 +839,7 @@ private struct ModalLevel: ViewModifier {
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
+            .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }
@@ -879,6 +963,19 @@ extension View {
             }
             // Without a role: a menu out of a button leaves a cancel role out, and Cancel is drawn.
             Button(PhoneCopy.cancel) { /* the system closes it */  }
+        }
+    }
+
+    /// Which maps app opens an address tapped in a chat: the system's own menu.
+    func mapsMenu(_ address: Binding<String?>, opens: [MapsApp], open: @escaping (MapsApp, String) -> Void) -> some View
+    {
+        confirmationDialog(
+            address.wrappedValue ?? "",
+            isPresented: Binding(get: { address.wrappedValue != nil }, set: { if !$0 { address.wrappedValue = nil } }),
+            titleVisibility: .visible, presenting: address.wrappedValue
+        ) { address in
+            ForEach(opens, id: \.self) { app in Button("Open in \(app.name)") { open(app, address) } }
+            Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
         }
     }
 }

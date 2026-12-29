@@ -43,6 +43,7 @@ import {
   effectiveVoiceTranscriberOf,
   isCloudVoiceAuthorized,
 } from "../platform/computer";
+import type { SpeechMode } from "../platform/computer-facts";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { nonHostRole } from "../platform/host-role";
@@ -55,7 +56,10 @@ import {
   isEmbedderModelDisabled,
   readVerifiedEmbedderModelPath,
 } from "./embedder-model";
-import { installSpeechOnMac } from "./speech-install-mac";
+import {
+  hasInstalledSpeechModels,
+  installSpeechOnMac,
+} from "./speech-install-mac";
 
 const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
   hostPlatform.launchd;
@@ -146,6 +150,8 @@ export interface VoiceInputs {
   secrets: Record<string, unknown>;
   /** His `voice.speakers` choice: recognition on unless he turned it off. */
   speakers: boolean;
+  /** Owner agreed to download Mac local speech models (`voice.speechModelsConsent`). */
+  speechModelsConsent?: boolean;
   /** Explicit stored `voice.transcriber` choice (`local`, `hybrid`, or `mai`), undefined when unset or legacy. */
   transcriber?: VoiceTranscriber;
   /** Whether this is the Windows host, where the supervisor keeps voice (server, speaker recognition and embedder) instead of launchd. */
@@ -222,13 +228,26 @@ const backupEnvOf = (v: VoiceInputs): Record<string, string | undefined> => ({
   RESTIC_REPOSITORY: v.backup?.repository,
 });
 
+/** Whether the speech service is allowed to download/run on this host: Windows uses explicit `install-speech`; on Mac, either already installed on disk or consented by the owner. */
+export const isSpeechModelAllowed = (
+  v: Pick<VoiceInputs, "at" | "speechModelsConsent" | "windows">,
+  mode: SpeechMode
+): boolean =>
+  v.windows ||
+  v.speechModelsConsent === true ||
+  hasInstalledSpeechModels(identityHomeOf(v.at), mode === "full");
+
 export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   const s = (key: string) => secretOf(v.secrets, key);
   const hash = (key: string) => {
     const t = s(key);
     return t === undefined ? undefined : sha256Hex(t);
   };
-  const mode = voiceSpeechModeOf(v);
+  const rawMode = voiceSpeechModeOf(v);
+  const mode =
+    rawMode !== undefined && isSpeechModelAllowed(v, rawMode)
+      ? rawMode
+      : undefined;
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("voiceProxyToken"),
@@ -387,6 +406,9 @@ export const VOICE_LAUNCHES: Record<
     if (!(mode && canTranscribeOf(v))) {
       return undefined;
     }
+    if (!isSpeechModelAllowed(v, mode)) {
+      return "speech models require owner consent";
+    }
     const { speech } = hostPlatformFor(windows);
     const service = speech?.installed(mode);
     const env: Record<string, string> = {
@@ -445,6 +467,7 @@ export async function readVoiceInputs(
     recordingChoice: current.voice?.recordingChoice,
     secrets,
     speakers: current.voice?.speakers !== false,
+    speechModelsConsent: current.voice?.speechModelsConsent,
     transcriber: current.voice?.transcriber,
     windows: hostPlatform.windows,
   };
@@ -534,20 +557,6 @@ export async function readVoiceFingerprint(
 
 const jobOf = (child: VoiceChild) => `voice-${child}`;
 
-/** `act` on voice's live launchd jobs, from Life.app's helper alone: a checkout (a test run included) would write jobs that run `bun voice`, which never starts. */
-export const fromHelperOnly =
-  <A extends unknown[]>(
-    act: (...args: A) => Promise<void>,
-    isHelper = IS_COMPILED_HELPER
-  ) =>
-  (...args: A): Promise<void> =>
-    isHelper
-      ? act(...args)
-      : Promise.reject(
-          new Error("voice's jobs change only from Life.app's helper")
-        );
-const keepVoiceJob = fromHelperOnly(keepRunning);
-const stopVoiceJob = fromHelperOnly(stopRunning);
 /**
  * What launchd runs for `child`: this helper with Life's paths (no secret), its build and the digest of its launch, so
  * the plist changes when, and only when, a new build or what the child would run with does.
@@ -576,7 +585,7 @@ export const jobArgsOf = (
  */
 async function prepareVoiceStart(
   at = voicePathsHere(),
-  o = { keep: keepVoiceJob, loaded: isLoaded, stop: stopVoiceJob }
+  o = { keep: keepRunning, loaded: isLoaded, stop: stopRunning }
 ): Promise<Partial<Record<VoiceChild, string>>> {
   await removeRetiredVoiceJob(o.stop);
   if (
@@ -635,7 +644,7 @@ export const hasVoiceJobs = () =>
  * fails is logged and tried again at the next start, never in voice's way.
  */
 export async function removeRetiredVoiceJob(
-  stop = stopVoiceJob,
+  stop = stopRunning,
   folder = dirname(SECRETS.voiceSecrets)
 ) {
   try {
@@ -652,10 +661,10 @@ export async function removeRetiredVoiceJob(
 
 /** Drop the server's launch grant without stopping the local speech services. */
 export const stopVoiceServer = (): Promise<void> =>
-  stopVoiceJob(jobOf("server"));
+  stopRunning(jobOf("server"));
 
 /** Every child's job stopped and removed (nothing on Windows, where no job exists). */
-export async function voiceStop(stop = stopVoiceJob) {
+export async function voiceStop(stop = stopRunning) {
   await removeRetiredVoiceJob(stop);
   for (const child of VOICE_CHILDREN) {
     await stop(jobOf(child));
@@ -705,10 +714,17 @@ export async function voiceRun(
   }
   if (child === "identity") {
     if (!hostPlatformFor(inputs.windows).speech) {
+      const mode = voiceSpeechModeOf(inputs);
+      if (!mode || !isSpeechModelAllowed(inputs, mode)) {
+        return {
+          reason: "speech models require owner consent",
+          state: "refused" as const,
+        };
+      }
       await installSpeechOnMac({
         env,
         home: identityHomeOf(at),
-        isFull: voiceSpeechModeOf(inputs) === "full",
+        isFull: mode === "full",
         project: identityProjectOf(at),
         python: launch.binary,
         uv: join(at.helpers, "uv"),

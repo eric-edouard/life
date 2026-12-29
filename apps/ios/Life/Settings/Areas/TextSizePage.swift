@@ -6,10 +6,9 @@ import SwiftUI
 /// How big and how far apart the thread's words are, changed under an answer drawn with them.
 struct TextSizePage: View {
     static let title = "Text size and spacing"
-    @Environment(LifeStore.self) private var life
 
     var body: some View {
-        TextSizeContent().task { await life.refreshDesignCatalog() }
+        TextSizeContent()
     }
 }
 
@@ -76,6 +75,7 @@ private struct TextSizeContent: View {
         }
         // A colour he had not rested on yet still goes.
         .onDisappear(perform: release)
+        .task { await life.refreshDesignCatalog() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: undo) { Glyph(.undo) }

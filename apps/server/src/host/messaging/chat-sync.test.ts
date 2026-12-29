@@ -25,6 +25,7 @@ import {
 } from "../bridges/portal-joins";
 import { buildChatSyncCommand } from "../commands/chat-sync-command";
 import { runCommander } from "../commands/cli-output";
+import { hostPlatform } from "../platform/host-platform";
 import type { ChatSyncDeps } from "./chat-sync";
 import * as chatSync from "./chat-sync";
 import {
@@ -768,6 +769,9 @@ describe("chat sync 12", (): void => {
       healed += 1;
       return Promise.resolve();
     });
+    const wasKeepsVoice = hostPlatform.keepsVoice;
+    // The Mac/launchd path refuses non-app state and defers healing to Life.app (covered by chat-sync-command.test.ts).
+    hostPlatform.keepsVoice = "supervisor";
     rmSync(PORTAL_JOINS, { force: true });
     try {
       expect(await run(["join-proof"])).toBe(2);
@@ -791,6 +795,7 @@ describe("chat sync 12", (): void => {
       });
       expect(healed).toBe(2);
     } finally {
+      hostPlatform.keepsVoice = wasKeepsVoice;
       rmSync(PORTAL_JOINS, { force: true });
       healSpy.mockRestore();
       depsSpy.mockRestore();

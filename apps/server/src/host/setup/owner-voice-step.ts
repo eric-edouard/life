@@ -59,6 +59,9 @@ export function ownerVoiceNoticeOf({
   if (recognition?.state === "off") {
     return { id: "off" };
   }
+  if (recognition?.state === "needs_consent") {
+    return { id: "not_set_up" };
+  }
   if (found.state === "down" || found.state === "unread") {
     return { id: found.state };
   }

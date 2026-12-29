@@ -1,5 +1,6 @@
 {
   "name": "Side chat",
+  "pluginId": "side-chat",
   "model": {
     "id": "acme/example-70b-preview:nitro",
     "name": "Example 70B",
@@ -60,6 +61,10 @@
   "step": {
     "verb": "Checking",
     "what": "your list"
+  },
+  "budget": {
+    "fraction": 0.75,
+    "text": "$7.50 left"
   },
   "unavailable": null
 }

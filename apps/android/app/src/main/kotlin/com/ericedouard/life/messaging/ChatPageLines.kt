@@ -126,6 +126,9 @@ fun deliveryCaption(delivery: String?): String? = when (delivery) {
 fun newestOwnMessageId(messages: List<ChatMessage>): String? =
     messages.lastOrNull { it.fromMe && !it.isLine }?.id
 
+/** Whether his newest message says how far it went: not while what he sends still stands under it (`ChatSends.captioned`). */
+internal fun isNewestCaptioned(sends: ChatSends): Boolean = sends.standing.isEmpty() && sends.activeDrafts.isEmpty()
+
 /** What waits out of sight at a chat's foot (`NewMessagesPill.swift` / `ChatDraftReveal.waitingPill`). */
 sealed interface WaitingPill {
     data class Messages(val count: Int) : WaitingPill

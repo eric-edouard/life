@@ -106,6 +106,8 @@ interface PromotionState extends HostedRun {
   evidence?: string;
   /** Exact candidate SHA that already consumed its single coordinator flake retry. */
   flakeRetriedFor?: string;
+  /** The version production had when this candidate was picked. */
+  fromVersion?: string;
   lastGreen?: string;
   lastPromoted?: { at: string; base: string; head: string; run: number };
   lastStart?: number;

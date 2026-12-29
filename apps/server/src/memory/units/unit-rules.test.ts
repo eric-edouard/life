@@ -19,8 +19,8 @@ import { IMPORTED } from "../store/memory-paths";
 import { messageUnits } from "./build-units";
 import { LIFE_MAIL } from "./life-mail";
 import { readKeptConversations } from "./read-units";
-import { applyRules } from "./unit-rules";
-import { lifeChat } from "./units";
+import { applyRules, isOneTimeCodeOf } from "./unit-rules";
+import { lifeChat, reactionQuoteOf } from "./units";
 
 // The code rules on built units (`applyRules`), names, mail filtering, imports and device-days, apart from `units.test.ts`.
 
@@ -266,4 +266,44 @@ test("a device-day: its time by app and website (a minute or more), its stints o
     "web: example.org",
   ]);
   expect(day?.unit.end).toBe("2026-10-09T11:15:00.000Z");
+});
+
+test("local rules see the original mail subject while model text and titles hide codes", () => {
+  const title = "Your verification code: 789234";
+  const [code, report] = applyRules(
+    messageUnits(
+      [
+        msg({
+          source: "mail",
+          chat: "otp-mail",
+          chatName: title,
+          text: `${title}\n${"Instructions ".repeat(24)}\n789234\nExpires soon`,
+        }),
+        msg({
+          source: "mail",
+          chat: "report",
+          chatName: "Life · Door code: 7654",
+          sender: LIFE_MAIL.from,
+          text: "A private report",
+        }),
+      ],
+      () => null
+    )
+  );
+  expect(code?.unit.drop).toBe("one-time-code");
+  expect(code?.unit.title).toBe("Verification code");
+  expect(code && isOneTimeCodeOf({ text: "x".repeat(300) }, code.unit)).toBe(
+    true
+  );
+  expect(code?.text).toContain("Expires soon");
+  expect(code?.text).not.toContain("789234");
+  expect(report?.unit.drop).toBe("life-output");
+  expect(report?.unit.title).not.toContain("7654");
+  expect(report?.text).not.toContain("7654");
+});
+
+test("quotes mask a credential before clipping its identifying suffix", () => {
+  const quote = reactionQuoteOf(`${"a ".repeat(50)}ghp_1234567890abcdefghij`);
+  expect(quote).toContain("a a a");
+  expect(quote).not.toContain("ghp_");
 });

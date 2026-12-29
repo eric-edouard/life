@@ -21,7 +21,7 @@ import {
 import type { JobRecord, RunRecord } from "./promotion-run";
 import {
   PACKAGED_JOBS,
-  settleStarvedSwift,
+  settleStarved,
   SKIPPED_BY_DESIGN,
 } from "./promotion-run";
 import type { PromotionState } from "./promotion-state";
@@ -214,28 +214,27 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
     const jobs = [...rest, job(SWIFT, starved)];
     const own = {
       isFullRun: true,
-      isPassed: true,
       past: [] as JobRecord[],
+      proven: [SWIFT],
     };
     const settled = {
       jobs: [...rest, job(SWIFT, { ...starved, conclusion: "success" })],
       run: { ...run, conclusion: "success" },
     };
-    expect(settleStarvedSwift(run, jobs, own)).toEqual(settled);
+    expect(settleStarved(run, jobs, own)).toEqual(settled);
     expect(
-      settleStarvedSwift(run, jobs, { ...own, past: [job(SWIFT, starved)] })
+      settleStarved(run, jobs, { ...own, past: [job(SWIFT, starved)] })
     ).toEqual(settled);
     // A scoped recheck of the Swift group skips the rest.
     const scoped = [job("Plan checks"), job(SWIFT, starved)];
     expect(
-      settleStarvedSwift(run, scoped, { ...own, isFullRun: false }).run
-        .conclusion
+      settleStarved(run, scoped, { ...own, isFullRun: false }).run.conclusion
     ).toBe("success");
     const swift = job(SWIFT, starved);
     const without = (name: string): JobRecord[] =>
       jobs.filter((j) => j.name !== name);
     const refused: [RunRecord, JobRecord[], Partial<typeof own>][] = [
-      [run, jobs, { isPassed: false }],
+      [run, jobs, { proven: [] }],
       [{ ...run, status: "in_progress" }, jobs, {}],
       [{ ...run, conclusion: "timed_out" }, jobs, {}],
       [run, [...without(VOICE), job(VOICE, starved)], {}],
@@ -254,12 +253,10 @@ describe("own Mac answers for Swift checks GitHub never started", () => {
       [run, jobs, { past: [job(SWIFT, { conclusion: "failure" })] }],
     ];
     for (const [aRun, someJobs, change] of refused) {
-      expect(settleStarvedSwift(aRun, someJobs, { ...own, ...change })).toEqual(
-        {
-          jobs: someJobs,
-          run: aRun,
-        }
-      );
+      expect(settleStarved(aRun, someJobs, { ...own, ...change })).toEqual({
+        jobs: someJobs,
+        run: aRun,
+      });
     }
   });
 });

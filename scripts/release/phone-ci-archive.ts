@@ -26,7 +26,7 @@ const ARTIFACT = "phone-archive";
 // One phone build runs at a time (mac-slot-phone), then waits for a free runner. With no Mac by then, this
 // Mac compiles; a job that started is never cut short by the time it queued. release-main.sh's bound holds both limits.
 const QUEUE_LIMIT: number = 15 * MIN;
-const RUN_MINUTES = 60;
+const RUN_MINUTES = 68;
 const RUN_LIMIT: number = RUN_MINUTES * MIN;
 const RUN_ID = /\/actions\/runs\/(?<id>\d+)\s*$/u;
 const IOS = join(import.meta.dir, "../../apps/ios");
@@ -221,6 +221,12 @@ class NoPhoneArchive extends Error {}
 /** GitHub compiled the commit and the compile failed: the commit's fault. */
 class ArchiveStepFailed extends Error {}
 
+// Only relay the check's bounded summary, never arbitrary compiler output.
+const checkReason = (output: string) =>
+  /(?:Chat too slow: \d{1,16} instructions, |Life \(pid \d+\) (?:died|stayed alive) )[^\r\n]{1,470}/u.exec(
+    output
+  )?.[0];
+
 /** Only the workflow's Archive step failing is the commit's fault. An unreadable answer says nothing. */
 const hasFailedArchiveStep = async (gh: Gh, run: string): Promise<boolean> =>
   (
@@ -250,9 +256,15 @@ const finishRun = async (
   } catch (error) {
     const isArchiveFailure = await hasFailedArchiveStep(gh, run);
     await gh(["run", "cancel", run]).catch((): string => "");
-    throw isArchiveFailure
-      ? new ArchiveStepFailed(String(error), { cause: error })
-      : error;
+    if (!isArchiveFailure) {
+      throw error;
+    }
+    const log = await gh(["run", "view", run, "--log-failed"], 30_000).catch(
+      () => ""
+    );
+    throw new ArchiveStepFailed(checkReason(log) ?? String(error), {
+      cause: error,
+    });
   }
 };
 
@@ -423,7 +435,7 @@ const archivePhoneOnGitHub = async (
   return await acceptArchive(opts);
 };
 
-const COMMAND_LIMIT: number = 40 * MIN;
+const COMMAND_LIMIT: number = 48 * MIN;
 const COMMAND_ENV = ["HOME", "PATH", "TMPDIR", "USER", "LOGNAME"];
 const STOP_SIGNALS = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
 
@@ -437,8 +449,8 @@ const compileCommandOf = (
 };
 
 /**
- * Runs the compile command in a process group of its own with its output ignored, so a child holding a pipe can't keep
- * Life waiting. The group ends with its leader, at the limit, or with this process.
+ * Keep only a bounded stderr tail. Never wait for a descendant to close the pipe.
+ * The group ends with its leader, at the limit, or with this process.
  */
 const runCompileCommand = async (
   argv: string[],
@@ -449,10 +461,25 @@ const runCompileCommand = async (
     cwd: folder,
     detached: true,
     env: allowlistEnv(COMMAND_ENV),
-    stderr: "ignore",
+    stderr: "pipe",
     stdin: "ignore",
     stdout: "ignore",
   });
+  const reader = child.stderr.getReader();
+  let tail = "";
+  let reason: string | undefined;
+  const drain = (async () => {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        return;
+      }
+      const text = tail + new TextDecoder().decode(value);
+      // Read whole lines before trimming: cleanup noise must not push the summary out.
+      reason = checkReason(text.slice(0, text.lastIndexOf("\n") + 1)) ?? reason;
+      tail = text.slice(-8192);
+    }
+  })().catch(() => undefined);
   const end = (): boolean => killGroup(child.pid, "SIGKILL");
   const state = { isLate: false };
   const timer = setTimeout(() => {
@@ -478,8 +505,9 @@ const runCompileCommand = async (
       throw new Error("the command exited 124");
     }
     if (code === LAUNCH_FAILED_EXIT) {
+      await Promise.race([drain, Bun.sleep(200)]);
       throw new LaunchCheckFailed(
-        `the command's 1 MB launch check failed (exit ${code})`
+        reason ?? `the command's 1 MB launch check failed (exit ${code})`
       );
     }
     if (code !== 0) {
@@ -487,6 +515,7 @@ const runCompileCommand = async (
     }
   } finally {
     clearTimeout(timer);
+    void reader.cancel().catch(() => undefined);
     end();
     unlisten(stop);
   }

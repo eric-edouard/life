@@ -1,5 +1,10 @@
 package com.ericedouard.life.pictures
 
+import androidx.test.platform.app.InstrumentationRegistry
+import com.ericedouard.life.Store
+import com.ericedouard.life.pendant.PendantKind
+import com.ericedouard.life.pendant.PendantLink
+import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -11,6 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -123,7 +129,12 @@ class ThreadPictures : Pictures() {
         Thread.sleep(11_000)
         write("Remind me to take the car to the pool")
         tapIcon("Send")
+        // The toast lies over his newest message, once a read failed too: the thread uncovered reads at once.
+        tap("Messaging")
+        tap("Life")
+        swipeAway("Your computer isn’t answering")
         see("Don’t send")
+        see("Remind me to take the car to the pool")
     }
 
     @Test fun suggestion() = picture(
@@ -250,11 +261,9 @@ class ThreadPictures : Pictures() {
         "pills-faded", "Life", "Floating pills fade out while an open call card's answers sit in the bottom strip.", Light, Dark,
         life = { pillsLife() },
     ) {
-        see("2 agents working")
         placeCallCardAnswersInStrip()
         see("Call North Pier Bikes")
         see("No answer")
-        waitUntilGone("2 agents working")
         waitUntilGone("Scroll to bottom")
     }
 
@@ -262,7 +271,6 @@ class ThreadPictures : Pictures() {
         "pills-returned", "Life", "Floating pills return once the open call card's answers scroll clear of the bottom strip.", Light, Dark,
         life = { pillsLife() },
     ) {
-        see("2 agents working")
         val stripTopY = placeCallCardAnswersInStrip()
         val ui = androidx.test.uiautomator.UiDevice.getInstance(
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(),
@@ -275,7 +283,6 @@ class ThreadPictures : Pictures() {
             ui.swipe(cx, (h * 0.65f).toInt(), cx, (h * 0.38f).toInt(), 30)
             ui.waitForIdle()
         }
-        see("2 agents working")
         seeIcon("Scroll to bottom")
     }
 
@@ -283,12 +290,11 @@ class ThreadPictures : Pictures() {
         val ui = androidx.test.uiautomator.UiDevice.getInstance(
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(),
         )
-        val workPill = ui.findObject(androidx.test.uiautomator.By.desc("2 agents working"))
-            ?: error("agent work pill not found")
-        val workBounds = workPill.visibleBounds
-        val stripTopY = workBounds.top - 48
-        val stripBottomY = workBounds.bottom + 12
-        val targetMidY = workBounds.centerY()
+        val field = ui.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.clazz("android.widget.EditText")), 15_000L)
+            ?: error("Ask field not found")
+        val stripBottomY = field.visibleBounds.top
+        val stripTopY = stripBottomY - ui.displayWidth / 5
+        val targetMidY = (stripTopY + stripBottomY) / 2
         val cx = ui.displayWidth / 2
         val h = ui.displayHeight
         repeat(20) {
@@ -319,7 +325,7 @@ class ThreadPictures : Pictures() {
             question = "Confirm the rear wheel is ready before Friday?",
             context = "Nora dropped off the touring bike on Tuesday and asked whether the rear wheel is trued and ready.\n\n" +
                 "Second paragraph stays on the request page.",
-            options = listOf(MadeUpDay.option("called", "Called"), MadeUpDay.option("no-answer", "No answer")),
+            options = listOf(MadeUpDay.option("called", "Called"), MadeUpDay.option("no_answer", "No answer")),
             recommended = "called",
             more = buildJsonObject {
                 put("group", JsonPrimitive("agent question"))
@@ -338,16 +344,96 @@ class ThreadPictures : Pictures() {
                 )
             },
         )
-        val agentWork = """{"version":"aw1","running":[
-            {"turn":41,"title":"Car for Saturday","doing":"Comparing the last two quotes","steps":{"done":3,"total":5},"eta":null,"since":"2026-12-28T08:00:00.000Z","isStarting":false,"isSilent":false,"matter":null,"runsOn":{"driver":"claudeAgent","label":"Claude","model":"Opus 5.5"},"endedAt":null,"outcome":null},
-            {"turn":42,"title":"Subtask","doing":null,"steps":null,"eta":null,"since":"2026-12-28T08:05:00.000Z","isStarting":false,"isSilent":false,"matter":null,"runsOn":{"driver":"codex","label":"Codex","model":null},"endedAt":null,"outcome":null}
-        ],"finished":[]}"""
         return MadeUpLife(
             mapOf(
                 "read_life_conversation" to MadeUpDay.thread(day(1..3, "08") + listOf(callCard) + day(4..15, "09")),
-                "read_agent_work" to agentWork,
             ),
         )
+    }
+
+    @After fun clearPressFixture() {
+        val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.presses.pending.value = emptyList()
+        store.pendant.recorder = null
+    }
+
+    @Test fun pressJustMade() = picture(
+        "thread-press-just-made", "Life", "Pendant button just pressed locally: press line and Processing your request before host entry arrives.", Light, Dark,
+        life = { life(MadeUpDay.thread(listOf(BOILER))) },
+    ) {
+        val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.presses.pending.value = listOf(
+            com.ericedouard.life.press.PendingPress(
+                com.ericedouard.life.press.Press("press-just-made", "android-limitless", 1_767_007_020_000L),
+                com.ericedouard.life.press.PressMode.Recording,
+            ),
+        )
+        see("Pendant button pressed")
+        see("Processing your request")
+    }
+
+    @Test fun pressWorking() = picture(
+        "thread-press-working", "Life", "Pendant button pressed: right-aligned press line and Life working on the request.", Light, Dark,
+        life = {
+            life(MadeUpDay.thread(listOf(
+                BOILER,
+                MadeUpDay.turn(3, "11:17", "", answer = null) + mapOf(
+                    "pressId" to JsonPrimitive("press-working"),
+                    "progress" to buildJsonObject {
+                        put("verb", "Reading")
+                        put("what", "your calendar")
+                        put("at", "2026-12-29T11:17:02.000Z")
+                    },
+                ),
+            )))
+        },
+    ) {
+        val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.presses.pending.value = listOf(
+            com.ericedouard.life.press.PendingPress(
+                com.ericedouard.life.press.Press("press-working", "android-limitless", 1_767_007_020_000L),
+                com.ericedouard.life.press.PressMode.Recording,
+            ),
+        )
+        see("Pendant button pressed")
+        see("Reading your calendar")
+    }
+
+    @Test fun pressAnswered() = picture(
+        "thread-press-answered", "Life", "Pendant button pressed in history: press line above owner bubble and Life's answer.", Light, Dark,
+        life = {
+            life(MadeUpDay.thread(listOf(
+                BOILER,
+                MadeUpDay.turn(3, "11:17", "What time is it?", "It’s 11:17.") + mapOf(
+                    "pressId" to JsonPrimitive("press-answered"),
+                ),
+            )))
+        },
+    ) {
+        see("Pendant button pressed")
+        see("What time is it?")
+        see("It’s 11:17.")
+    }
+
+    @Test fun pressPaused() = picture(
+        "thread-press-paused", "Life", "Pendant button pressed while paused: press line, paused sentence once, and Resume recording pill.", Light, Dark,
+        life = {
+            life(MadeUpDay.thread(listOf(
+                BOILER,
+                MadeUpDay.turn(3, "11:17", "", "Your pendant is paused, so Life didn’t hear you.") + mapOf(
+                    "pressId" to JsonPrimitive("press-paused"),
+                    "isPendantPaused" to JsonPrimitive(true),
+                ),
+            )))
+        },
+    ) {
+        val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.pendant.kind = PendantKind.Limitless
+        store.pendant.recorder = "AA:BB:CC:DD:EE:FF"
+        store.pendant.change { it.copy(link = PendantLink.Held, recording = RecordingState.Paused) }
+        see("Pendant button pressed")
+        see("Your pendant is paused, so Life didn’t hear you.")
+        see("Resume recording")
     }
 
     private fun suggesting() = life(MadeUpDay.thread(listOf(BOILER)).with("promptSuggestion" to buildJsonObject {

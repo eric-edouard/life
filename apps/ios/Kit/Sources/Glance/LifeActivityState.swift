@@ -42,7 +42,7 @@ public struct LifeActivityState: Codable, Hashable, Sendable, Identifiable {
             return min(1, Double(done) / Double(total))
         }
 
-        /// The step it is on, of how many, as the "Working on" page counts it.
+        /// The step it is on, of how many, as the session pill counts it.
         var step: (at: Int, of: Int)? {
             guard let done, let total, total > 0 else { return nil }
             return (min(done + 1, total), total)

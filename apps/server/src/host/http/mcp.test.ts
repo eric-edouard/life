@@ -15,6 +15,7 @@ import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readPlacesVisited } from "../../memory/people/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
+import * as plugins from "../../plugins/loader";
 import { CONNECTOR_TOOL_SIGNATURES } from "../../test-data/connector/connector-tool-signatures";
 import {
   mcpConnector as connector,
@@ -255,6 +256,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
         "manage_connected_life",
         "mint_pairing_code",
         "reconnect_messaging_network",
+        "remove_messaging_network",
         "revoke_paired_app",
         "sleep_host",
         "change_ai_account",
@@ -939,12 +941,12 @@ test("Gap 4 caller matrix: connected assistant cannot approve plugins or confirm
   const pluginDir = join(pluginsDir, "gap4-plugin");
   mkdirSync(pluginDir, { recursive: true });
   writeFileSync(
-    join(pluginDir, "manifest.json"),
+    join(pluginDir, "plugin.json"),
     JSON.stringify({
       capabilities: ["actions"],
+      command: ["bun", "index.mjs"],
       id: "gap4-plugin",
       name: "Gap 4 Plugin",
-      version: "1.0.0",
     })
   );
   try {
@@ -1218,6 +1220,25 @@ test("read_agent_work returns the versioned agent-work overview for his token an
     unchanged: true,
     version: parsed.version,
   });
+  const pillBlocks = [{ pluginId: "timer", headline: "18:24", progress: 0.5 }];
+  const published = spyOn(plugins, "readPluginPillBlocks").mockReturnValue(
+    pillBlocks
+  );
+  try {
+    const changed = ToolCallAnswer.parse(
+      (
+        await rpc(await token({ agent: undefined }), "tools/call", {
+          arguments: { ifNot: parsed.version },
+          name: "read_agent_work",
+        })
+      ).json
+    ).result;
+    const updated: unknown = JSON.parse(changed.content[0]?.text ?? "null");
+    expect(updated).toMatchObject({ pillBlocks });
+    expect(AgentWorkWire.parse(updated).version).not.toBe(parsed.version);
+  } finally {
+    published.mockRestore();
+  }
 });
 
 test("acceptsGzip honors tokens, wildcards, and q=0", () => {

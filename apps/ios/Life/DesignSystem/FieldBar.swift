@@ -18,6 +18,8 @@ struct FieldBar: View {
         case changingDraft
         /// He says what a new draft should be about; Life writes it.
         case writingDraft
+        /// He answers a card option that needs words (or "Something else"), naming the answer and the request.
+        case answeringCard(label: String, title: String)
     }
 
     private static let quotePreviewLines: Int = 2
@@ -41,6 +43,7 @@ struct FieldBar: View {
         case .editingDraft(let message, let count): "Editing message \(message) of \(count)"
         case .changingDraft: "Life changes the draft"
         case .writingDraft: "Life writes the draft"
+        case .answeringCard(let label, _): label
         }
     }
 
@@ -50,7 +53,7 @@ struct FieldBar: View {
     private var cancelLabel: String {
         switch kind {
         case .replying: "Cancel reply"
-        case .answering: "Back to the answers"
+        case .answering, .answeringCard: "Back to the answers"
         case .editingMessage, .editingDraft: "Cancel edit"
         case .changingDraft: "Cancel change"
         case .writingDraft: "Back to the suggestions"
@@ -60,7 +63,7 @@ struct FieldBar: View {
     /// A message's words, on their own quiet card inside the field's glass, which stays as it is around them.
     private var hasQuote: Bool {
         switch kind {
-        case .replying, .answering, .editingMessage: true
+        case .replying, .answering, .answeringCard, .editingMessage: true
         case .editingDraft, .changingDraft, .writingDraft: false
         }
     }
@@ -87,7 +90,8 @@ struct FieldBar: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(heading).font(.metaStrong).foregroundStyle(isWaiting ? Palette.flag : Palette.muted)
                 switch kind {
-                case .replying(_, let words), .answering(let words), .editingMessage(let words):
+                case .replying(_, let words), .answering(let words), .answeringCard(_, let words),
+                    .editingMessage(let words):
                     Text(words).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit(
                         Self.quotePreviewLines, accessibility: Metrics.messagePreviewLines)
                 case .editingDraft, .changingDraft, .writingDraft: EmptyView()
@@ -129,6 +133,7 @@ extension FieldBar.Kind {
             case .byHand: .editingDraft(message: edit.bubble + 1, of: edit.bubbles)
             case .byWords: .changingDraft
             case .toWrite: .writingDraft
+            case .answeringCard(_, let label): .answeringCard(label: label, title: edit.title)
             }
     }
 }

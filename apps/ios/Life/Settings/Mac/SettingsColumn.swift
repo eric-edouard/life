@@ -27,13 +27,22 @@ struct SettingsColumn: View {
     @AppStorage(DeveloperPage.shownKey) private var showsDeveloper = false
     @AppStorage(SettingsReminders.key) private var reminders = SettingsReminders()
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var selectionSpace
+
+    /// How many settings he changed, in every area.
+    private var changedCount: Int {
+        let place = onboarding?.pendantPlace ?? .none
+        return settingsRead.value.map { ChangedByYouPage.changed(in: nil, of: $0, place: place).count } ?? 0
+    }
 
     private var sections: [[SettingsColumnRow]] {
         SettingsColumnRow.macSections(
             showsDeveloper: showsDeveloper,
-            showsPlugins: !(settingsRead.value?.plugins.isEmpty ?? true))
+            showsPlugins: !(settingsRead.value?.plugins.isEmpty ?? true),
+            // Kept while its page is open: putting the last one back must not pull the row from under him.
+            showsChangedByYou: changedCount > 0 || selectedRow == .changedByYou)
     }
 
     private var matchIDs: [SettingsFind.Target] {
@@ -227,6 +236,9 @@ struct SettingsColumn: View {
                     .foregroundStyle(isSelected ? Palette.fg : Palette.muted)
                     .accessibleLineLimit()
                 Spacer(minLength: 0)
+                if row == .changedByYou, changedCount > 0 {
+                    Text(changedCount, format: .number).font(.meta).foregroundStyle(Palette.muted)
+                }
                 if isMarked {
                     Circle()
                         .fill(Palette.flag)

@@ -16,6 +16,7 @@ import {
   COULD_NOT_FINISH,
   encodeStoredFailure,
   NO_ANSWER,
+  PENDANT_PAUSED,
   PROVIDER_FAILURE,
   presentThreadFailure,
   RUN_FAILURE,
@@ -198,12 +199,14 @@ export async function settleMainSessionAnswer(
   }
   const words = await heard.text();
   // A reaction has no text of its own. A spoken notification needs a settled preview.
-  const text =
-    (state.followUps.get(entry) ?? state.words[0])?.isSpoken === true &&
-    heard.reaction &&
-    !words.trim()
+  const own = state.followUps.get(entry) ?? state.words[0];
+  const text = words.trim()
+    ? words
+    : own?.isSpoken === true && heard.reaction
       ? `Life replied with ${heard.reaction}.`
-      : words;
+      : own?.isPendantPaused === true
+        ? PENDANT_PAUSED
+        : words;
   if (!(text.trim() || heard.reaction)) {
     return failed(NO_ANSWER, { failure: "ask_no_answer" });
   }
@@ -233,7 +236,15 @@ export async function endOfMainTurn(
   runtime: Pick<Runtime, "cancel" | "stop">,
   run: Run & { ref: string },
   stopped: Promise<unknown>,
-  { beginWithin = BEGIN_WITHIN_MS, stopWait = STOP_WAIT } = {}
+  {
+    beginWithin = BEGIN_WITHIN_MS,
+    stopWait = STOP_WAIT,
+    onLate,
+  }: {
+    beginWithin?: number;
+    stopWait?: number;
+    onLate?: () => void;
+  } = {}
 ): Promise<{ end: RunEnd; isEndedSettled: boolean }> {
   const late = Promise.withResolvers<"late">();
   const timer = setTimeout(() => late.resolve("late"), beginWithin);
@@ -251,6 +262,7 @@ export async function endOfMainTurn(
     return { end: first, isEndedSettled: true };
   }
   if (first === "late") {
+    onLate?.();
     runtime.cancel(run.ref).catch(notEnded("cancel"));
   }
   const within = () =>

@@ -28,7 +28,6 @@ import type { VoiceInputs, VoicePaths } from "./voice";
 import {
   embedderArgsOf,
   embedderBinaryPath,
-  fromHelperOnly,
   isVoiceAnswering,
   jobArgsOf,
   mintVoiceSecrets,
@@ -398,7 +397,12 @@ describe("local speech", (): void => {
     expect(leftover.IDENTITY_SECRET).toBeUndefined();
     expect(leftover.RESTIC_PASSWORD).toBeUndefined();
     const on = serverEnvOf(
-      inputs({ capable: true, secrets: minted, speakers: true })
+      inputs({
+        capable: true,
+        secrets: minted,
+        speakers: true,
+        speechModelsConsent: true,
+      })
     );
     const service = identityEnvOf("/s/identity", minted);
     expect(on.IDENTITY_URL).toBe("http://127.0.0.1:47614");
@@ -417,6 +421,7 @@ describe("local speech", (): void => {
         recognizes: true,
         secrets: minted,
         speakers: true,
+        speechModelsConsent: true,
         transcriber: "mai",
         ...o,
       });
@@ -462,6 +467,7 @@ describe("local speech", (): void => {
       const input = inputs({
         capable: true,
         speakers: false,
+        speechModelsConsent: true,
         transcriber,
         secrets: minted,
         openRouterKey: "test-key",
@@ -509,7 +515,7 @@ it.each([
     try {
       rmSync(VOICE_SECRETS, { force: true });
       Bun.env.OPENROUTER_API_KEY = "sk-or-secret-test";
-      setSettings({ voice: { speakers: false } });
+      setSettings({ voice: { speakers: false, speechModelsConsent: true } });
       const withoutChoice = await voiceStart(paths, o);
       expect([withoutChoice.server, kept, stopped]).toStrictEqual(
         capable
@@ -527,7 +533,11 @@ it.each([
       kept.length = 0;
       stopped.length = 0;
       setSettings({
-        voice: { speakers: true, transcriber: capable ? "hybrid" : "mai" },
+        voice: {
+          speakers: true,
+          speechModelsConsent: true,
+          transcriber: capable ? "hybrid" : "mai",
+        },
       });
       expect(await voiceStart(paths, o)).toStrictEqual({
         embedder: "off",
@@ -546,7 +556,13 @@ it.each([
       ).toBe(false);
       kept.length = 0;
       stopped.length = 0;
-      setSettings({ voice: { speakers: true, transcriber: "local" } });
+      setSettings({
+        voice: {
+          speakers: true,
+          speechModelsConsent: true,
+          transcriber: "local",
+        },
+      });
       await voiceStart(paths, o);
       expect(kept).toContain("voice-server");
       if (!capable) {
@@ -950,20 +966,6 @@ it("installed voice preparation mints once, skips worktrees, and logs a mint fai
       (e) => e.step === "voice.secrets" && e.error === "made-up mint failure"
     )
   ).toHaveLength(1);
-});
-
-it("voice-jobs-replaced-by-a-test-run: only Life.app's helper changes voice's live jobs", async (): Promise<void> => {
-  // 22 Dec 2026: a test run from a checkout rewrote the live jobs to run `bun voice`: 17 minutes with no voice server.
-  const acted: string[] = [];
-  const act = (job: string) => {
-    acted.push(job);
-    return Promise.resolve();
-  };
-  const refused = "voice's jobs change only from Life.app's helper";
-  // Never the live defaults here: with the guard broken, they would stop the owner's voice server.
-  await expect(fromHelperOnly(act)("voice-server")).rejects.toThrow(refused);
-  await fromHelperOnly(act, true)("voice-server");
-  expect(acted).toStrictEqual(["voice-server"]);
 });
 
 it("voiceRun server creates the voice support and audio folders before spawning when voiceStart never ran", async (): Promise<void> => {

@@ -515,7 +515,9 @@ describe("incremental verifier approval", () => {
       const fix = await repairWith(r, "README.md");
       expect((await readState(r.common)).approved?.candidate).toBe(prior);
       expect(await step(r)).toMatchObject({ phase: "hosted", candidate: fix });
-      expect(r.agents.filter((a) => a.startsWith("Approve"))).toHaveLength(1);
+      expect(r.agents.filter((a) => a.includes("\n[approve]\n"))).toHaveLength(
+        1
+      );
     },
     CASE_TIMEOUT_MS
   );

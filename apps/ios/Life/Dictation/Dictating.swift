@@ -24,6 +24,7 @@ struct Dictating: ViewModifier {
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeReachability.self) private var reachability: LifeReachability?
+    @Environment(ThreadRequests.self) private var cards: ThreadRequests?
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
 
@@ -57,7 +58,7 @@ struct Dictating: ViewModifier {
                 let isContinuing = isSharedRun && run.dictation.phase != .rest
                 configure(suspending: !isContinuing)
                 if !isContinuing { restorePendingRecovery() }
-                if listens { run.start(text: text, focused: focused) }
+                if listens { run.start(text: text, isFocused: focused?.wrappedValue ?? false) }
             }
             .onChange(of: ownsRun) { _, active in
                 guard active else { return }
@@ -70,6 +71,10 @@ struct Dictating: ViewModifier {
             }
             .onChange(of: resetKey) {
                 guard ownsRun else { return }
+                if dictation.phase == .writing, dictation.recordingTarget?.contains(":answer:") == true {
+                    dictation.disarmSend()
+                    return
+                }
                 run.suspend(clearProblem: true)
                 configure(suspending: false)
                 restorePendingRecovery()
@@ -98,8 +103,16 @@ struct Dictating: ViewModifier {
             .onChange(of: text) { _, now in if ownsRun { run.textChanged(to: now) } }
             .onChange(of: dictation.landed) { _, landed in
                 guard ownsRun, let landed else { return }
+                if let original = dictation.recordingTarget, original != recoveryTargetKey,
+                    original.hasPrefix("composer:draft:"), original.contains(":answer:")
+                {
+                    guard let cards, dictation.claimLanded(landed) else { return }
+                    cards.holdTranscript(landed.words, for: String(original.dropFirst("composer:draft:".count)))
+                    dictation.confirmLanded(landed.recoveryID)
+                    return
+                }
                 let asked = thread?.asksSent
-                if run.land(landed, in: $text, target: target, send: send) {
+                if run.land(landed, in: $text, target: target, destination: recoveryTargetKey, send: send) {
                     // Words sent to Life as they land are felt as the ask they became (`RootView`).
                     if thread?.asksSent == asked { Haptics.play(.success) }
                 }
@@ -123,7 +136,7 @@ struct Dictating: ViewModifier {
 
     private func configure(suspending: Bool = true) {
         #if DEBUG && targetEnvironment(simulator)
-            if target == .composer, let replay = E2EComposer.replay {
+            if let replay = E2EComposer.replay {
                 run.dictation.configure(for: target, begin: replay.begin, words: replay.words, suspending: suspending)
                 return
             }

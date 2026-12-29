@@ -81,6 +81,7 @@ const threadPageSql = (selection: string): string => `with page as (
   select page.id, askKey, asked_at, words, screen, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
     speech.value as wakeSpeechStart,
     press.value as pressId,
+    paused.name is not null as isPendantPaused,
     peer_direct.value as peerDirect,
     voice_exchange.value as heardByVoice,
     reply_target.replyEntry
@@ -88,6 +89,7 @@ const threadPageSql = (selection: string): string => `with page as (
   left join reply_target on reply_target.page_id = page.id
   left join cursor speech on speech.name = 'thread_speech_start:' || page.id
   left join cursor press on press.name = 'thread_press:' || page.id
+  left join cursor paused on paused.name = 'thread_press_paused:' || page.id
   left join cursor peer_direct on peer_direct.name = 'peer_direct:' || page.id
   ${joinVoiceExchangeSqlOf("page.id")}
   order by page.id`;
@@ -108,6 +110,8 @@ export interface ThreadEntryRow {
   /** What he said to a voice that answered without asking Life. Data, never his ask. */
   heardByVoice: string | null;
   id: number;
+  /** The pendant was paused at the press that opened it (0 or 1). */
+  isPendantPaused: number;
   /** Structured metadata for a `peer_direct` entry (`PeerDirectMeta` as JSON), if stored. */
   peerDirect: string | null;
   /** The pendant press that opened it, as his phone named it. */

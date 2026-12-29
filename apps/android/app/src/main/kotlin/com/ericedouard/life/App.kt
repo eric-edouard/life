@@ -103,7 +103,6 @@ import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
 import com.ericedouard.life.dictation.ComposerOwner
-import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.settings.HiddenInLife
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HiddenRevealController
@@ -182,6 +181,7 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     val pages = TabbedPages(
         surfaceOf = ::pageSurface,
+        onTopChanged = { draftEdits.closeAnswer() },
         onDwell = { surface, prevSurface, dwellSeconds ->
             store.reportProgress(
                 PhoneReport.screenDwell(
@@ -191,6 +191,9 @@ class App(application: Application) : AndroidViewModel(application) {
                     phoneBuild = store.phoneBuild,
                 ),
             )
+        },
+        onPageRemoved = { page ->
+            if (page == PluginChatPage) pluginChat.onPageClosed()
         },
     )
     val toasts = Toasts().resetWith { clear() }
@@ -437,8 +440,26 @@ class App(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Copies files he picked or photographed for the side chat into its ephemeral cache (never `files.waiting`). */
+    fun attachPluginChat(uris: List<Uri>, from: FileIntake.From, copied: () -> Unit = {}) {
+        val pairingId = store.api()?.pairingId ?: return copied()
+        viewModelScope.launch {
+            val home = File(getApplication<Application>().cacheDir, "$ADDING/${UUID.randomUUID()}")
+            try {
+                val items = intake.take(uris, home, from)
+                if (items.isNotEmpty() && pairingId == store.api()?.pairingId && !pluginChat.addFiles(items)) sayNotKept()
+            } finally {
+                home.deleteRecursively()
+                copied()
+            }
+        }
+    }
+
     /** The thread's field is asked to take the keyboard, until it did. */
     var wantsField by mutableStateOf(false)
+
+    /** Whether the thread's session pill is open, over Life's model and his agents. */
+    var isSessionPillOpen by mutableStateOf(false)
 
     /** App-wide dictation engine keeping capture alive across `Matter -> Thread` (`#5342`). */
     val dictationHost: DictationHost by lazy {
@@ -447,7 +468,7 @@ class App(application: Application) : AndroidViewModel(application) {
             begin = { ended ->
                 store.composerUpload()?.begin()
                 val target = dictationHost.dictation.recoveryTarget ?: "thread"
-                store.dictationCapture.begin(target, ended)
+                store.dictationCapture.begin(target, ended, keepRecovery = dictationHost.dictation.keepsRecovery)
             },
             transcribe = { audio ->
                 val local = dictationHost.dictation.localPcm(audio)?.let {
@@ -596,7 +617,7 @@ class App(application: Application) : AndroidViewModel(application) {
     private val waitingLink = WaitingLink()
 
     val evidence = EvidenceReads(store::api).resetWith { forget() }
-    val pluginChat = PluginChatModel(store::api, viewModelScope).resetWith { forget() }
+    val pluginChat = PluginChatModel(store::api, viewModelScope, cacheRoot = application.cacheDir).resetWith { forget() }
     val people = People(
         store::api,
         cache = store.reads,
@@ -677,6 +698,7 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** What stands in front of him, for words he says rather than types here: the thread's rows only with nothing over them, a
      * page by its ref alone, and nothing from under a sheet or menu, a locked phone or another app. */
+    private val stopInThread: suspend (String) -> Boolean = thread::stopNotified
     private val screenInFront: () -> AskedFrom? = {
         screenInFrontOf(
             pages.top,
@@ -689,6 +711,7 @@ class App(application: Application) : AndroidViewModel(application) {
     var hasWindowFocus = false
     init {
         store.readScreenInFront = screenInFront
+        store.stopInThread = stopInThread
         store.showInFront = showInFront
         store.onForegroundPush = onForegroundPush
         store.onForegroundChat = onForegroundChat
@@ -853,8 +876,10 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        pluginChat.forget()
         // Another one may have taken its place.
         if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
+        if (store.stopInThread === stopInThread) store.stopInThread = null
         if (store.showInFront === showInFront) store.showInFront = null
         if (store.onForegroundPush === onForegroundPush) store.onForegroundPush = null
         if (store.onForegroundChat === onForegroundChat) store.onForegroundChat = null
@@ -1323,6 +1348,10 @@ class App(application: Application) : AndroidViewModel(application) {
                 store.hostMove.markMoving()
                 openHostMoveScanner(autoScan = true)
             }
+            ScreenLink.AgentWork -> {
+                pages.closeAll(Tab.Life)
+                isSessionPillOpen = store.pairing.status.value.life != null
+            }
             ScreenLink.Messaging -> pages.closeAll(Tab.Messaging)
             is ScreenLink.Settings -> openSettingsAt(screen.place)
             is ScreenLink.Entry -> {
@@ -1331,7 +1360,7 @@ class App(application: Application) : AndroidViewModel(application) {
                 maybeStartLiveVoiceForEntry(screen.id)
                 refresh()
             }
-            ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight, ScreenLink.AgentWork, ScreenLink.Voices -> Unit
+            ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight, ScreenLink.Voices -> Unit
         }
     }
 
@@ -1401,14 +1430,12 @@ internal fun pageSurface(shown: TabbedPages.Shown): String = when (shown.page) {
     is PersonPage -> "person"
     PluginChatPage -> "plugin_chat"
     is ArtifactPreviewPage -> "artifact_preview"
-    AgentWorkPage -> "activity"
     SettingsPage, is SettingsPathPage -> "settings"
     else -> "other"
 }
 
 internal fun screenLinkPage(screen: ScreenLink): Page? = when (screen) {
     ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight -> PendantPage
-    ScreenLink.AgentWork -> AgentWorkPage
     ScreenLink.Voices -> VoicesPage()
     else -> null
 }

@@ -351,12 +351,14 @@ internal fun bindFieldDictation(
     return FieldDictation(isOwnerActive = isOwnerActive, modifier = focusModifier)
 }
 
-/** Inserts newly landed words at the draft's caret, confirms recovery deletion, and triggers auto-send only when allowed. */
+/** Inserts newly landed words at the draft's caret, confirms recovery deletion, and triggers auto-send only when allowed.
+ * `onInserted` hears where they stand, unless they are sent at once. */
 internal fun consumeDictationLanded(
     dictation: Dictation,
     landed: Dictation.Landed,
     draft: TextFieldState,
     expectedTarget: String? = null,
+    onInserted: (TextRange) -> Unit = {},
     onAutoSend: () -> Unit = {},
 ) {
     if (expectedTarget != null && (landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return
@@ -364,14 +366,16 @@ internal fun consumeDictationLanded(
     val current = draft.text.toString()
     val sel = draft.selection
     val caret = DictatedText.Caret(current, sel.start, sel.end)
+    val sends = dictation.shouldSend(landed, Dictation.Target.Composer)
     DictatedText.inserting(landed.words, into = current, caret = caret)?.let { inserted ->
         draft.edit {
             replace(0, length, inserted.text)
             selection = TextRange(inserted.caretOffset.coerceIn(0, length))
         }
+        if (!sends) onInserted(TextRange(inserted.caretOffset - landed.words.trim().length, inserted.caretOffset))
     }
     dictation.confirmLanded(landed.recoveryId)
-    if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()
+    if (sends) onAutoSend()
 }
 
 /**
@@ -386,11 +390,13 @@ internal fun applyLandedText(
     currentText: String,
     onApply: (String) -> Unit,
     onAutoSend: () -> Unit = {},
+    onInserted: (range: TextRange, text: String) -> Unit = { _, _ -> },
 ): Boolean {
     if ((landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return false
     if (!dictation.claimLanded(landed)) return false
     DictatedText.inserting(landed.words, into = currentText)?.let { inserted ->
         onApply(inserted.text)
+        onInserted(TextRange(currentText.length, inserted.caretOffset), inserted.text)
     }
     dictation.confirmLanded(landed.recoveryId)
     if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()

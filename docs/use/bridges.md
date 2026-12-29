@@ -23,6 +23,10 @@ bun life bridge link <network> [flow]   # links it again, by its login flow (or 
 bun life bridge remove <network>        # logs out and removes the bridge; what Life archived of it stays
 ```
 
+On a Mac, add and remove networks in Life: a checkout's `add` and `remove` are refused, whatever `LIFE_STATE_DIR` says.
+
+On a Mac, bridges whose background job disappeared are started again by Life within seconds.
+
 `add` sets up the Matrix server the first time (with `uv` and uv's own Python, never the system's: no developer
 tools needed). Synapse itself comes inside Life.app. Still downloaded, once: that Python, from releases.astral.sh (its
 mirror of python-build-standalone), and the ready-built packages Synapse needs, from PyPI. If that fails, check that

@@ -51,6 +51,7 @@ android {
     testOptions {
         animationsDisabled = true
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.maxParallelForks = 2 }
         managedDevices.localDevices.create("pixel") {
             device = "Pixel 9"
             apiLevel = 36
@@ -114,6 +115,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.onnxruntime.jvm)
+    testImplementation(libs.mockwebserver)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
     androidTestImplementation(platform(libs.compose.bom))

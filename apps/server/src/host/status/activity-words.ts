@@ -325,6 +325,8 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     "Held back work a stranger’s message started"
   ),
   "agent-service.turn": turnOf,
+  "backup.staging-cleanup-failed": () =>
+    "Couldn’t remove temporary backup files",
   "calendar.write": () => "Updated your Life calendar",
   "call-sound.spool.failed": () => "Couldn’t remove old call recordings",
   "call-sound.spool.retired": upkeep("Removed old call recordings"),

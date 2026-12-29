@@ -1,3 +1,4 @@
+import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import { messageUnits } from "./build-units";
@@ -121,6 +122,15 @@ function applyRules(built: Built[], kept = new Set<string>()) {
   const seen = new Set<string>();
   for (const b of built) {
     const rule = RULES.find(([, test]) => test(b, seen, kept))?.[0];
+    // Mail rules need the original subject, including verification and Life report labels.
+    const title = redact(b.unit.title);
+    // Mixed threads are checked again by the arrival gate, one message at a time.
+    b.unit.title =
+      title !== b.unit.title &&
+      kindOf(b.unit.source) === "mail" &&
+      CODE_SUBJECT.test(b.unit.title)
+        ? "Verification code"
+        : title;
     seen.add(b.unit.hash);
     if (rule) {
       b.unit.drop = rule;

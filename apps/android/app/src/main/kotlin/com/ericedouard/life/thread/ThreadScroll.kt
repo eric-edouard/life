@@ -22,6 +22,12 @@ object ThreadAnswerRoom {
     /** How much lower a last bubble with a reply header rests, so its header shows whole too. */
     const val REPLY_HEADER_ROOM_DP: Float = 56f
 
+    /** The same for "Pendant button pressed" above it: its line and the gap under it. */
+    const val PRESS_LINE_ROOM_DP: Float = 28f
+
+    /** The same for "Waiting for a connection" and "Don’t send" under it, so the words they are about show too. */
+    const val WAITING_ROOM_DP: Float = 76f
+
     /** Trailing-item form for `LazyColumn`: returns `naturalItemHeight` plus any remaining room needed below the last
      * owner bubble so its bottom sits [sentEndInset] below the visible top when scrolled to the bottom. */
     fun itemHeight(
@@ -56,8 +62,8 @@ internal fun unreadStartOf(
     }
 }
 
-/** Pure overlap rule for floating bottom pills (scroll-to-bottom and agent-work): when an open inline card's answer
- * band intersects the bottom strip where those pills float, both fade out and take no taps. */
+/** Hide the floating jump button when an open inline card’s answer
+ * band intersects the strip above the composer. */
 object ThreadPillOverlap {
     const val STRIP_HEIGHT_DP: Float = 112f
     const val ANSWER_BAND_DP: Float = 120f

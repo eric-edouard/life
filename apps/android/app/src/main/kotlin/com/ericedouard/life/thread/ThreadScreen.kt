@@ -107,8 +107,6 @@ import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.settings.AgentWorkPage
-import com.ericedouard.life.settings.AgentWorkPill
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceRecovery
 import com.ericedouard.life.voice.VoicesPage
@@ -135,16 +133,26 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     }
     val allLines = remember(baseLines, pending) {
         val visible = baseLines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
-        val waiting = pending.map { it.id }.toSet()
-        val lines = if (waiting.isEmpty()) baseLines else baseLines.map { line ->
-            if (line is Line.Turn && line.entry.pressId in waiting) line.copy(isPendingPress = true) else line
+        val waitingById = pending.associateBy { it.id }
+        val lines = if (waitingById.isEmpty()) baseLines else baseLines.map { line ->
+            val match = (line as? Line.Turn)?.entry?.pressId?.let { waitingById[it] }
+            if (line is Line.Turn && match != null) {
+                line.copy(
+                    entry = if (match.isPaused) line.entry.copy(isPendantPaused = true) else line.entry,
+                    isPendingPress = !match.timedOut,
+                )
+            } else line
         }
-        lines + pending.filterNot { it.id in visible }.map { press ->
+        lines + pending.filterNot { it.id in visible }.map { item ->
             val entry = ThreadEntry(
-                id = "press-${press.id}", at = java.time.Instant.ofEpochMilli(press.at),
-                phase = ThreadEntry.Phase.Sending, pressId = press.id,
+                id = "press-${item.id}",
+                at = java.time.Instant.ofEpochMilli(item.at),
+                phase = if (item.timedOut) ThreadEntry.Phase.Stopped else ThreadEntry.Phase.Sending,
+                pressId = item.id,
+                isPendantPaused = item.isPaused,
+                isTimedOutPress = item.timedOut,
             )
-            Line.Turn(entry, origin = null, day = null, isPendingPress = true)
+            Line.Turn(entry, origin = null, day = null, isPendingPress = !item.timedOut)
         }
     }
     val entryLoadState = threadEntryLoadState(app.entryToShow, allLines, model.pagesRead)
@@ -245,10 +253,15 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val viewportBarsPx = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding()).roundToPx() }
     val answerRoom = remember(widthEpoch, density.fontScale) { AnswerRoomTracker() }
     val currentAnswerRoom by rememberUpdatedState(answerRoom)
+    // Under the last row, room for "2 new messages" while it stands there. It goes once he has gone up to those words, or
+    // sends: the end is then out of sight or moves anyway, so nothing he reads does.
+    var hasUnreadAbove by remember { mutableStateOf(false) }
+    val pillRoom = if (hasUnreadAbove) UNREAD_PILL_ROOM else 0.dp
+    val pillRoomPx = with(density) { pillRoom.roundToPx() }
     val keepBottom = rememberKeepBottom(
         list = list,
         lastIndex = last,
-        viewportHeightPx = { room.intValue - viewportBarsPx },
+        viewportHeightPx = { room.intValue - viewportBarsPx - pillRoomPx },
         keepsBottom = scroll.keepsBottom,
         wasAtBottom = scroll.isAtBottom,
     )
@@ -337,6 +350,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
+    SideEffect { hasUnreadAbove = unread != null && unreadStart == UnreadStart.Above }
     // The app's own state, not the tabs': leaving the app ends a reading at once.
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isInFront = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && app.pages.isThreadOnTop && !app.setup.isShowing
@@ -363,8 +377,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val staleBecause = model.staleBecause
     val gone by app.discards.gone.collectAsStateWithLifecycle()
     val lastOwnerIndex = remember(lines) { lines.indexOfLast { it is Line.Turn && it.hasQuestion } }
-    val headerRoom = if ((lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.entry?.about != null) ThreadAnswerRoom.REPLY_HEADER_ROOM_DP else 0f
-    val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + headerRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
+    val extraRoom = (lines.getOrNull(lastOwnerIndex) as? Line.Turn)?.let {
+        (if (it.entry.about != null) ThreadAnswerRoom.REPLY_HEADER_ROOM_DP else 0f) +
+            (if (it.hasPressLine) ThreadAnswerRoom.PRESS_LINE_ROOM_DP else 0f) +
+            if (it.entry.phase == ThreadEntry.Phase.Waiting) ThreadAnswerRoom.WAITING_ROOM_DP else 0f
+    } ?: 0f
+    val sentEndInsetPx = with(density) { ((ThreadAnswerRoom.SENT_END_INSET_DP + extraRoom) * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
     val lastAsk = remember(lines) { lines.lastOrNull { it is Line.Turn && it.origin == null }?.key }
     val newest = remember(lines) { lines.lastOrNull { it is Line.Turn }?.key }
     val activeVoicePairingId by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
@@ -404,8 +422,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    LaunchedEffect(app.thread.pagesRead) { app.store.agents.refreshWork() }
-    val agentWork = app.store.agents.work
     Box(
         Modifier.fillMaxSize().onSizeChanged {
             room.intValue = it.height
@@ -465,7 +481,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
             contentPadding = PaddingValues(
-                start = gutter, end = gutter, top = padding.calculateTopPadding() + EDGE, bottom = padding.calculateBottomPadding() + EDGE,
+                start = gutter, end = gutter, top = padding.calculateTopPadding() + EDGE, bottom = padding.calculateBottomPadding() + EDGE + pillRoom,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -631,30 +647,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         }
         AnswerNews(model, app.pages.isThreadInFront, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
         val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
-        val heyLifeStop by app.store.heyLife.stopState.collectAsStateWithLifecycle()
-        val bottomOverlay = when {
-            heyLifeState?.showsBanner == true -> 1
-            agentWork != null && agentWork.running.isNotEmpty() -> 2
-            else -> 0
-        }
-        val openInlineCardIndices = remember(lines, volumePlan, hasPeopleRow) {
-            buildSet {
-                lines.forEachIndexed { index, line ->
-                    if (line is Line.Card && line.card.isAnswerable && line.card.isDrawnInline(volumePlan[line.card.ref])) {
-                        add(threadListIndex(index, hasPeopleRow))
-                    }
-                }
-            }
-        }
         val pillStripPx = with(density) { ThreadPillOverlap.STRIP_HEIGHT_DP.dp.roundToPx() }
         val answerBandPx = with(density) { ThreadPillOverlap.ANSWER_BAND_DP.dp.roundToPx() }
-        val hideFloatingPills by remember(list, openInlineCardIndices, pillStripPx, answerBandPx) {
+        val hideFloatingPills by remember(list, lines, volumePlan, headerOffset, pillStripPx, answerBandPx) {
             derivedStateOf {
                 val info = list.layoutInfo
                 val foot = info.viewportEndOffset - info.afterContentPadding
-                if (openInlineCardIndices.isEmpty() || foot <= 0) false
+                if (foot <= 0) false
                 else info.visibleItemsInfo.any { item ->
-                    item.index in openInlineCardIndices && ThreadPillOverlap.overlaps(
+                    val card = (lines.getOrNull(item.index - headerOffset) as? Line.Card)?.card ?: return@any false
+                    card.isAnswerable && card.isDrawnInline(volumePlan[card.ref]) && ThreadPillOverlap.overlaps(
                         bandTopPx = (item.offset + item.size - answerBandPx).coerceAtLeast(item.offset),
                         bandBottomPx = item.offset + item.size,
                         viewportBottomPx = foot,
@@ -663,7 +665,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 }
             }
         }
-        // One stack over the field, so the button never covers Life's own pill.
+        val isHeyLifeStopping by app.store.heyLife.isStopping.collectAsStateWithLifecycle()
+        // One stack over the field, so the button never covers an ask on its way.
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -677,19 +680,14 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
                 model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
             }
-            when (bottomOverlay) {
-                1 -> heyLifeState?.let { active ->
-                    HeyLifeAskRow(
-                        state = active,
-                        stopState = heyLifeStop,
-                        onCancel = { app.store.heyLife.cancelAsk() },
-                        onStop = { askId -> app.store.heyLife.stopAsk(askId) },
-                        modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
-                    )
-                }
-                2 -> AnimatedVisibility(!hideFloatingPills, enter = fadeIn(), exit = fadeOut()) {
-                    agentWork?.let { work -> AgentWorkPill(work, onOpen = { app.pages.open(AgentWorkPage) }) }
-                }
+            heyLifeState?.takeIf { it.showsBanner }?.let { active ->
+                HeyLifeAskRow(
+                    state = active,
+                    isStopping = isHeyLifeStopping,
+                    onCancel = { app.store.heyLife.cancelAsk() },
+                    onStop = { askId -> app.store.heyLife.stopAsk(askId) },
+                    modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
+                )
             }
         }
     }
@@ -1101,6 +1099,9 @@ private val SCROLL_SAVER = Saver<ThreadScrollState, List<String>>(
 )
 
 private val EDGE = 12.dp
+
+/** With `EDGE`, what the 48 dp pill, 8 dp over the field, needs to stand clear of the last row. */
+private val UNREAD_PILL_ROOM = 52.dp
 private const val NEAR_PX = 120
 private const val ROWS_AHEAD = 8
 /** Further than any row is tall: asked to start there, the list stops at its end. */

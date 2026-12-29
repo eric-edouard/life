@@ -3,6 +3,7 @@ import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
+import { readPhoneOffer } from "./ota-feeds";
 import type { HostReader } from "./ota-host";
 import { hostReaderOf } from "./ota-host";
 import {
@@ -460,8 +461,6 @@ const sendPush: PushSend = (
 const notFound = (): Response =>
   new Response("not found\n", { status: HTTP.notFound });
 
-const readLatest = (config: OtaConfig): PageBuild | null =>
-  readJson<PageBuild | null>(join(config.publicDir, "build.json"), null);
 /** What `install-phone-ota.ts` writes as each step of a build begins, and removes once the build is served. */
 interface MakingFile extends Omit<PageMaking, "isRunning"> {
   pid: number;
@@ -514,14 +513,14 @@ const activeModelOf = (server: OtaServer): string | undefined => {
 };
 const note = (
   config: OtaConfig,
+  latest: PageBuild,
   kind: OtaEvent["kind"],
   model?: string
 ): void => {
-  const latest = readLatest(config);
   const event: OtaEvent = {
     at: new Date().toISOString(),
-    build: latest?.build ?? "",
-    commit: latest?.commit,
+    build: latest.build,
+    commit: latest.commit,
     kind,
     ...(model === undefined ? {} : { model }),
   };
@@ -547,26 +546,23 @@ const phoneNowOf = (server: OtaServer): Promise<PhoneState> => {
 };
 
 const cachedHostReaderOf = (readHost: HostReader): HostReader => {
-  let cache: {
-    at: number;
-    requiredCommit?: string;
-    value: HostCompatibility | undefined;
-  } = { at: 0, value: undefined };
+  const cache = new Map<
+    string,
+    { at: number; value: HostCompatibility | undefined }
+  >();
   return async (
     requiredCommit: string | undefined
   ): Promise<HostCompatibility | undefined> => {
     if (requiredCommit === undefined || requiredCommit === "") {
       return undefined;
     }
-    if (
-      cache.requiredCommit === requiredCommit &&
-      Date.now() - cache.at <= TIMINGS_MS.hostCache
-    ) {
-      return cache.value;
+    const cached = cache.get(requiredCommit);
+    if (cached && Date.now() - cached.at <= TIMINGS_MS.hostCache) {
+      return cached.value;
     }
     const at = Date.now();
     const value = await readHost(requiredCommit);
-    cache = { at, requiredCommit, value };
+    cache.set(requiredCommit, { at, value });
     return value;
   };
 };
@@ -575,7 +571,8 @@ const cachedHostReaderOf = (readHost: HostReader): HostReader => {
  * send moves the progress and its notes. */
 const countedStreamOf = (
   server: OtaServer,
-  file: Blob
+  file: Blob,
+  latest: PageBuild
 ): ReadableStream<Uint8Array> => {
   const reader = file.stream().getReader();
   const model =
@@ -587,13 +584,13 @@ const countedStreamOf = (
     total: file.size,
   };
   server.sending = transfer;
-  note(server.config, "downloading", model);
+  note(server.config, latest, "downloading", model);
   const end = (kind: OtaEvent["kind"]): void => {
     if (server.sending !== transfer) {
       return;
     }
     server.sending = undefined;
-    note(server.config, kind, model);
+    note(server.config, latest, kind, model);
     // A finished download makes the phone's next report worth reading at once.
     server.phone.at = 0;
   };
@@ -620,19 +617,32 @@ const countedStreamOf = (
 const serveIpa = async (
   server: OtaServer,
   path: string,
-  isHead: boolean
+  req: Request
 ): Promise<Response> => {
-  const file = Bun.file(join(server.config.publicDir, path.slice(1)));
+  const isHead = req.method === "HEAD";
+  const { dir, latest } = await readPhoneOffer(
+    server.config.publicDir,
+    server.readHost,
+    isHead && isProbe(req),
+    path.slice(server.config.ipaPrefix.length + 2, -".ipa".length)
+  );
+  if (!latest || path !== `/${server.config.ipaPrefix}-${latest.build}.ipa`) {
+    return notFound();
+  }
+  const file = Bun.file(join(dir, path.slice(1)));
   if (!(await file.exists())) {
     return notFound();
   }
-  return new Response(isHead ? undefined : countedStreamOf(server, file), {
-    headers: {
-      ...NO_STORE,
-      "content-length": String(file.size),
-      "content-type": "application/octet-stream",
-    },
-  });
+  return new Response(
+    isHead ? undefined : countedStreamOf(server, file, latest),
+    {
+      headers: {
+        ...NO_STORE,
+        "content-length": String(file.size),
+        "content-type": "application/octet-stream",
+      },
+    }
+  );
 };
 
 const bodyOf = async (req: Request): Promise<unknown> => {
@@ -704,17 +714,22 @@ const pageRouteOf = (server: OtaServer, path: string): Response | undefined => {
   return undefined;
 };
 
-const statusResponseOf = async (server: OtaServer): Promise<Response> => {
+const isProbe = (req: Request): boolean =>
+  req.headers.get("X-Life-OTA-Probe") === "1";
+const statusResponseOf = async (
+  server: OtaServer,
+  req: Request
+): Promise<Response> => {
+  const [{ latest, host }, reported] = await Promise.all([
+    readPhoneOffer(server.config.publicDir, server.readHost, isProbe(req)),
+    phoneNowOf(server),
+  ]);
   const status = statusOf(
-    readLatest(server.config),
+    latest,
     readEvents(server.config.eventsPath),
     Date.now(),
     server.sending
   );
-  const [reported, host] = await Promise.all([
-    phoneNowOf(server),
-    server.readHost(status.latest?.requiredHostCommit),
-  ]);
   return Response.json(
     {
       ...status,
@@ -776,19 +791,29 @@ const installingRoute = async (
   return Response.json({ ok: true }, { headers: NO_STORE });
 };
 
-const manifestResponseOf = (server: OtaServer, req: Request): Response => {
-  if (req.method !== "HEAD" && req.headers.get("X-Life-OTA-Probe") !== "1") {
-    note(server.config, "asked", activeModelOf(server));
-  }
-  return new Response(
-    Bun.file(join(server.config.publicDir, "manifest.plist")),
-    {
-      headers: {
-        ...NO_STORE,
-        "content-type": "application/xml; charset=utf-8",
-      },
-    }
+const manifestResponseOf = async (
+  server: OtaServer,
+  req: Request
+): Promise<Response> => {
+  const version = new URL(req.url).searchParams.get("v");
+  const { dir, latest } = await readPhoneOffer(
+    server.config.publicDir,
+    server.readHost,
+    isProbe(req),
+    version
   );
+  if (!latest || (version !== null && version !== latest.build)) {
+    return notFound();
+  }
+  if (req.method !== "HEAD" && !isProbe(req)) {
+    note(server.config, latest, "asked", activeModelOf(server));
+  }
+  return new Response(Bun.file(join(dir, "manifest.plist")), {
+    headers: {
+      ...NO_STORE,
+      "content-type": "application/xml; charset=utf-8",
+    },
+  });
 };
 
 /** What the owner's own Macs read as their update feed (`mac-feed.ts` fills the folder), and nothing else of it. */
@@ -815,7 +840,7 @@ const routeOf = (server: OtaServer, req: Request): Promise<Response> => {
     return Promise.resolve(page);
   }
   if (path === "/status.json") {
-    return statusResponseOf(server);
+    return statusResponseOf(server, req);
   }
   if (path === "/installing") {
     return installingRoute(server, req);
@@ -827,10 +852,10 @@ const routeOf = (server: OtaServer, req: Request): Promise<Response> => {
     return pushRoute(server.push, path, req);
   }
   if (path === "/manifest.plist") {
-    return Promise.resolve(manifestResponseOf(server, req));
+    return manifestResponseOf(server, req);
   }
   if (server.ipa.test(path)) {
-    return serveIpa(server, path, req.method === "HEAD");
+    return serveIpa(server, path, req);
   }
   return Promise.resolve(notFound());
 };
@@ -870,8 +895,7 @@ if (import.meta.main) {
     port: config.port,
   });
   const announce = async (): Promise<number> => {
-    const latest = readLatest(config);
-    const host = await readHost(latest?.requiredHostCommit);
+    const { latest, host } = await readPhoneOffer(config.publicDir, readHost);
     return push
       .announce(latest, host?.state ?? "compatible")
       .catch((): number => 0);

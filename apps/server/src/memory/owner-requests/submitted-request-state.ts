@@ -433,9 +433,12 @@ export const isSendingOf = (d: SubmittedRequestForOwner): boolean =>
   !d.send &&
   isNewMessageDraft(d.draft);
 
+export const isPendingOrHeld = (d: SubmittedRequestForOwner) =>
+  isPending(d) || d.state === "held";
+
 /** An agent proposal keeps its place through delivery, Later and any send in flight. */
 export const isActiveReply = (d: SubmittedRequestForOwner): boolean =>
-  isPending(d) || d.state === "held" || isSendingOf(d);
+  isPendingOrHeld(d) || isSendingOf(d);
 
 /** The acts his answer to `d` did outside Life: a message sent, a calendar event added. */
 export const cardActsOf = (
@@ -868,6 +871,11 @@ export const blockedByOf = (
     (d.bubblesByOwner?.length ?? 0) > 0 ? undefined : sendBlockOf(d);
   return wrote ? { at: wrote.at, by: wrote.by, text: wrote.text } : null;
 };
+
+/** `notSentOf` while the card waits on him again: his next answer, whatever comes of it, is no longer "not sent". */
+export const openNotSentOf = (
+  d: Pick<SubmittedRequestForOwner, "answer" | "deadline" | "notSent">
+) => (d.answer ? null : notSentOf(d));
 
 /** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
 export const notSentOf = (

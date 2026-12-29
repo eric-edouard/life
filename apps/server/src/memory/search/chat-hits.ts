@@ -59,7 +59,7 @@ export async function chatHits(
   const found = best
     .flatMap((id) => byId.get(id)?.events ?? [])
     .sort((a, b) => a.at.localeCompare(b.at))
-    .map((e) => ({ ...e, text: focus(e.text, words, HIT_MAX) }));
+    .map((e) => ({ ...e, text: focus(redact(e.text), words, HIT_MAX) }));
   const cut = candidates.count - best.filter((id) => held.includes(id)).length;
   return [
     ...(cut ? [notShown(cut)] : []),
@@ -122,11 +122,12 @@ export async function mailHits(
     ...(cut ? [notShown(cut)] : []),
     ...top.map((p) => {
       const e = p.events[0] as SourceEvent;
+      const safe = redact(e.text);
       const body =
         e.chatName !== undefined && e.chatName !== ""
-          ? e.text.slice(e.text.indexOf("\n") + 1 || e.text.length)
-          : e.text;
-      return `- ${p.unit} ${localTime(e.at)} ${namedSenderOf(e, people)}: "${unitTitle(e)}" ${focus(redact(body), words, MAIL_MAX).replaceAll(/\s*\n\s*/g, " / ")}`;
+          ? safe.slice(safe.indexOf("\n") + 1 || safe.length)
+          : safe;
+      return `- ${p.unit} ${localTime(e.at)} ${namedSenderOf(e, people)}: "${redact(unitTitle(e))}" ${focus(body, words, MAIL_MAX).replaceAll(/\s*\n\s*/g, " / ")}`;
     }),
   ];
 }
@@ -178,7 +179,7 @@ export function chatLinesOf(
     const more = isChat ? `chat ${first.chat}` : noteUnits(list, units);
     return [
       "",
-      `## ${first?.chatName ?? first?.chat} (${first?.source}, ${more})`,
+      `## ${redact(first?.chatName ?? first?.chat ?? "")} (${first?.source}, ${more})`,
       ...list.map((e) => {
         const who = namedSenderOf(e, people);
         const line = messageLine(

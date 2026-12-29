@@ -39,8 +39,16 @@ struct SettingsPane<StackView: View>: View {
             .allowsHitTesting(showsOverview && !isFloatingColumnOpen)
             .accessibilityHidden(!showsOverview)
 
+            if showsOverview && !isFloatingColumnOpen {
+                PageAgentsPill()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, Self.overviewButtonInsetX)
+                    .padding(.top, Self.overviewButtonInsetY)
+            }
+
             if hasPushedPages {
                 stack()
+                    .padding(.top, showsLeadingButton ? Metrics.tapTarget + 2 * Self.areaButtonInsetY : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Palette.bg)
                     .id(areaPageID)

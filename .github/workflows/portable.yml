@@ -477,7 +477,9 @@ jobs:
       group: ${{ matrix.concurrencyGroup || format('unbounded-{0}-check-{1}', github.run_id, matrix.group) }}
       queue: max
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # A job out of time is cancelled and saves no Swift build cache: at 30 minutes, main's uncached check never saved the
+    # one the next run needed (29 Dec). No limit on the step instead: its builds would run on while the cache is saved.
+    timeout-minutes: ${{ matrix.group == 'apple' && 55 || 30 }}
     outputs:
       saved_swift_build_key: ${{ steps.save-swift-cache.outcome == 'success' && steps.prepare-swift-cache.outputs.cache_key || '' }}
     steps: *checks
@@ -510,7 +512,7 @@ jobs:
   baseline:
     name: Base / ${{ matrix.label }}
     needs: [plan, failed]
-    if: always() && needs.failed.result == 'success' && needs.failed.outputs.matrix != '[]'
+    if: ${{ !cancelled() && needs.failed.result == 'success' && needs.failed.outputs.matrix != '[]' }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -523,7 +525,7 @@ jobs:
   compare:
     name: Compare failed checks
     needs: [plan, static, check, baseline]
-    if: always() && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != ''
+    if: ${{ !cancelled() && (needs.static.result == 'failure' || needs.check.result == 'failure') && needs.plan.outputs.base != '' }}
     permissions:
       contents: read
       actions: read
@@ -808,7 +810,8 @@ jobs:
   result:
     name: Report dispatch result
     needs: [pending, plan, static, check, compare, windows, mac-packaged, android-compile]
-    if: always() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    # Never on a cancelled run: its report waited 6 minutes for a machine (25 at worst), and the run replacing it waited too (29 Dec).
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' }}
     permissions:
       statuses: write
     runs-on: ubuntu-24.04

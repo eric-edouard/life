@@ -3,7 +3,7 @@
 // LIFE_PROMOTION_SWIFT is a private executable outside this repository, run as `<command> <candidate>` in a clean detached
 // checkout of that commit: it runs `bun scripts/gates/hosted-check.ts apple`, whole, under an account that holds none of
 // the owner's data or credentials, and passes its output and exit code back. Only a pass counts, for that exact commit,
-// and only while GitHub's own job never started (`settleStarvedSwift` in promotion-run.ts). Anything else is GitHub's to
+// and only while GitHub's own job never started (`settleStarved` in promotion-run.ts). Anything else is GitHub's to
 // answer, as before. `tools/promote.sh` starts the worker beside the step, so the promoter never waits on it.
 import { realpathSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -11,7 +12,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "../../core/clock";
-import { readJson, writeJson } from "../../core/files";
+import { readJson, whileBusy, writeJson } from "../../core/files";
 import {
   checkHostTakeover,
   isOtherHostActive,
@@ -43,7 +44,11 @@ import type { BackupStatus } from "../health/backup-status";
 import { BACKUP_STATUS, readBackup } from "../health/backup-status";
 import { supervisedJob } from "../health/job-status";
 import { recordOwnerChange } from "../health/owner-changes";
-import { readBackupTarget } from "../platform/backup-target";
+import {
+  KEY_UNSAVED,
+  isBackupKeyUnsaved,
+  readBackupTarget,
+} from "../platform/backup-target";
 import { freeSpaceOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import type { Manifest } from "./export";
@@ -54,9 +59,6 @@ import { currentLeasePlatform } from "./move-lease";
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
 const BACKUP_STAGING = join(MACHINE_DIR, "backup-staging");
 const BACKUP_LOCK = join(MACHINE_DIR, "backup.lock");
-/** There from the moment a key is minted until he says he saved it (`saidKeySaved`). On this computer only: no export or
- * restore carries it, and a backup made before it, or a key he typed back in, never asks. */
-const KEY_UNSAVED = join(MACHINE_DIR, "backup-key-unsaved");
 const inBackupTurn = oneAtATimeAcross(BACKUP_LOCK);
 
 const backupSize = (s = readBackup()): string =>
@@ -176,18 +178,14 @@ function startBackup(
   return key;
 }
 
-/** Whether his backup's key was minted here and he hasn't said he saved it: the one time setup shows it again. */
-const isBackupKeyUnsaved = (): boolean =>
-  existsSync(KEY_UNSAVED) &&
-  settings().backup?.repository !== undefined &&
-  existsSync(SECRETS.backupKey);
-
 /** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
 function readUnsavedKey(): string {
   if (!isBackupKeyUnsaved()) {
     throw new Error("backup: no key is waiting to be saved");
   }
-  return readFileSync(SECRETS.backupKey, "utf-8").trim();
+  const key = readFileSync(SECRETS.backupKey, "utf-8").trim();
+  if (!key) throw new Error("backup: the pending key is empty");
+  return key;
 }
 
 /** "I saved it": Life never shows the key again. */
@@ -438,27 +436,65 @@ const findTaggedSnapshotId = async (
   return matched;
 };
 
-/** Reuses prior hashes and refuses to snapshot any staging that failed partway. */
-const stageForBackup = async (
+/** The next backup reuses only hashes. Keep no second working copy between runs. */
+async function withStagedBackup(
   staging: string,
-  runStage: typeof stage
-): Promise<{ leftOut: string[] } | { error: string }> => {
-  const last = readJson<Manifest>(join(staging, "manifest.json"))?.files;
-  rmSync(staging, { force: true, recursive: true });
+  runStage: typeof stage,
+  snapshot: () => ReturnType<typeof snapshotAndQualify>
+) {
+  const manifest = join(staging, "manifest.json");
+  const prior = lstatSync(staging, { throwIfNoEntry: false });
+  const last =
+    prior?.isDirectory() === true &&
+    lstatSync(manifest, { throwIfNoEntry: false })?.isFile() === true
+      ? readJson<Manifest>(manifest)?.files
+      : undefined;
+  // Also clears leftovers from an interrupted run. Never descend through a linked root.
+  whileBusy(() => rmSync(staging, { force: true, recursive: true }));
+  mkdirSync(staging, { mode: 0o700 });
+  const root = lstatSync(staging);
+  const discard = ["data", "archive", "state", "notes"];
   try {
-    return {
-      leftOut: (await runStage(staging, undefined, last)).projectFilesLeftOut,
-    };
-  } catch (e) {
-    const error = `staging: ${(e as Error).message}`;
-    writeJson(BACKUP_STATUS, {
-      ...readJson<BackupStatus>(BACKUP_STATUS),
-      error,
-    });
-    rmSync(staging, { force: true, recursive: true });
-    return { error };
+    let leftOut: string[];
+    try {
+      leftOut = (await runStage(staging, undefined, last)).projectFilesLeftOut;
+    } catch (e) {
+      discard.push("manifest.json");
+      const error = `staging: ${(e as Error).message}`;
+      try {
+        writeJson(BACKUP_STATUS, {
+          ...readJson<BackupStatus>(BACKUP_STATUS),
+          error,
+        });
+      } catch {
+        // A full disk can prevent recording the very failure being returned.
+      }
+      return { error };
+    }
+    return { leftOut, qualified: await snapshot() };
+  } finally {
+    let hasLeftovers = false;
+    for (const name of discard) {
+      try {
+        whileBusy(() => {
+          const now = lstatSync(staging);
+          if (
+            !now.isDirectory() ||
+            now.dev !== root.dev ||
+            now.ino !== root.ino
+          ) {
+            throw new Error("Backup staging changed");
+          }
+          rmSync(join(staging, name), { force: true, recursive: true });
+        });
+      } catch {
+        // Move depends on the verified snapshot outcome. Retry leftovers at the next locked reset.
+        hasLeftovers = true;
+      }
+    }
+    if (hasLeftovers) log("backup.staging-cleanup-failed");
   }
-};
+}
 
 /**
  * `bun life backup`: stages everything Life holds (`stage`, an export) under a cross-process lock, snapshots it,
@@ -499,7 +535,9 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
       return r;
     };
     await ensureResticRepo(runExec, run, env, missed);
-    const staged = await stageForBackup(staging, runStage);
+    const staged = await withStagedBackup(staging, runStage, () =>
+      snapshotAndQualify(runExec, run, missed, { env, staging })
+    );
     if ("error" in staged) {
       return {
         at: clock().toISOString(),
@@ -507,11 +545,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
         state: "failed",
       };
     }
-    const { leftOut } = staged;
-    const qualified = await snapshotAndQualify(runExec, run, missed, {
-      env,
-      staging,
-    });
+    const { leftOut, qualified } = staged;
     const completeSummary = qualified.summary;
     const hostId = readOrCreateHostId();
     // Re-read active-host.json BEFORE Sunday `forget --prune` so a slow backup never prunes or clobbers a second computer's takeover.
@@ -616,7 +650,6 @@ export {
   backupSize,
   cloudFoldersOf,
   foldersToOffer,
-  isBackupKeyUnsaved,
   isBackupReady,
   passwordOf,
   readUnsavedKey,

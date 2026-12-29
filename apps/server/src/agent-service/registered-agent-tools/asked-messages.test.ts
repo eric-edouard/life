@@ -26,7 +26,10 @@ import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-reques
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
-import { TURNED_AWAY } from "../../memory/owner-requests/send-outcome";
+import {
+  DELETED_HELD,
+  TURNED_AWAY,
+} from "../../memory/owner-requests/send-outcome";
 import {
   Delivered,
   OWNER_REQUESTS,
@@ -34,8 +37,10 @@ import {
 } from "../../memory/owner-requests/submitted-request-events";
 import { settledBetween } from "../../memory/owner-requests/submitted-request-windows";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
 import * as sourcesModule from "../../memory/units/sources";
 import * as push from "../../phone-push/voice-server-push";
+import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import { storedCardVersionNow } from "../../test-data/card-version";
 import { source } from "../../test-data/draft-sources";
@@ -776,6 +781,45 @@ test("a closed mark that lands while its card is asked holds the send, from his 
   }
   expect(sent).toEqual([]);
 });
+
+test.each(["before asking", "after answering"])(
+  "deletion %s in a main turn leaves sendNow for his tap",
+  async (when) => {
+    const { his } = world();
+    try {
+      const remove = () =>
+        appendJsonl(CORRECTIONS, Correction, [
+          {
+            at: clock().toISOString(),
+            cuts: [],
+            kind: "deleted",
+            oldHashes: [],
+            refs: ["obs_0000000000a1"],
+            said: "0123456789abcdef",
+            schemaVersion: 1,
+            shown: [],
+            withSources: false,
+          },
+        ]);
+      if (when === "before asking") {
+        remove();
+      } else {
+        onReport = (line) => {
+          if (line.step === "recorded") {
+            remove();
+          }
+        };
+      }
+      const card = await his("We land at six", NOW);
+      expect(JSON.stringify(card)).toContain(DELETED_HELD);
+      expect([sent, stateNow(card.id)]).toEqual([[], "open"]);
+      await hisSend(card.id);
+      expect(sent).toEqual(["We land at six"]);
+    } finally {
+      rmSync(CORRECTIONS, { force: true });
+    }
+  }
+);
 
 test("a closed mark that lands once its send is answered, before it goes, still holds it", async () => {
   const { db, entry, his } = heardWorld(false);

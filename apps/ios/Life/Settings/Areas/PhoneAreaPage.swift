@@ -26,7 +26,7 @@ private struct PhoneAreaContent: View {
     var body: some View {
         let view = settings.value
         let appearance = view?.setting(SettingsMap.appearance)
-        PicturePage(title: SettingsArea.phone.title, isWide: true) {
+        PicturePage(title: SettingsArea.phone.title, isWide: true, place: .phone) {
             OwnAlertCard(thing: .phone).padding(.bottom, Metrics.Spacing.l)
             if let appearance {
                 AreaChoice(setting: appearance, pending: $pending)
@@ -45,7 +45,7 @@ private struct PhoneAreaContent: View {
         } choices: {
             if view != nil {
                 AreaSettingLine(key: SettingsMap.haptics)
-                NamedPlaceRow(area: .phone)
+                namedPlaceRow { NamedPlaceRow(area: .phone) }
             }
         }
     }
@@ -53,7 +53,7 @@ private struct PhoneAreaContent: View {
     private static func spoken(_ look: PhoneSettingValues.Appearance, isHapticsOn: Bool) -> String {
         let phone =
             switch look {
-            case .auto: "Life is light or dark, as your phone is"
+            case .auto: "Life is light or dark, as your \(DestinationCopy.phone) is"
             case .light: "Life is light"
             case .dark: "Life is dark"
             }

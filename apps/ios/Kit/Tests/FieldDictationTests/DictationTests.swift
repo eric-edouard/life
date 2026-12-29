@@ -236,18 +236,24 @@ private final class Recording: Sendable {
     #expect(rig.dictation.landed?.words == "new words")
 }
 
-@MainActor @Test func onlyARecordingThatNeverReachedTheMacGoesAgain() async throws {
+@MainActor @Test(arguments: [true, false])
+func onlyARecordingThatNeverReachedTheMacGoesAgain(answer: Bool) async throws {
     let rig = Rig()
+    let original = answer ? "composer:draft:call:answer:v1:called" : "composer:matter:m1"
+    let current = answer ? "composer:draft:call:answer:v1:other" : "composer:thread"
+    rig.dictation.recoveryTarget = original
     rig.dictation.tap()
     try await until { rig.begins.count == 1 }
     rig.begins[0].resume()
     rig.ended?()  // the cap, a call: the run pauses on its own
     try await until { rig.asks.count == 1 }
+    rig.dictation.recoveryTarget = current
     rig.asks[0].answer.resume(returning: .failure(URLError(.cannotConnectToHost)))
     try await until { rig.dictation.problem != nil }
     #expect(rig.dictation.problem?.fix?.title == "Try again")
     rig.dictation.fix {}
     try await until { rig.asks.count == 2 }
+    #expect(rig.dictation.recordingTarget == (answer ? original : current))
     #expect(rig.asks[1].ogg == rig.asks[0].ogg, "the same bytes")
     rig.asks[1].answer.resume(
         returning: .failure(ServerClient.ClientError.server(status: 502, code: "transcription_failed", message: "")))
@@ -605,6 +611,47 @@ func aPhoneThatCannotHearSaysWhichWithoutAskingForWords(_ failure: Dictation.Sta
     let sameDestinationLanded = try #require(rig.dictation.landed)
     #expect(rig.dictation.claimLanded(sameDestinationLanded))
     #expect(rig.dictation.shouldSend(sameDestinationLanded, to: .composer))
+}
+
+@MainActor
+@Test(arguments: [
+    ("composer:draft:call:answer:v1:called", true), ("composer:draft:call:answer:v1:called", false),
+    ("composer:matter:m1", true),
+])
+func ordinaryTranscriptFinishingAsTheFieldChanges(destination: String, hasRecovery: Bool) async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = hasRecovery ? DictationRecoveryStore(directory: dir) : nil
+    let original = "composer:thread"
+    let audio = try store?.begin(target: original, createdAt: .now)
+    if let audio { try Data([1, 2, 3, 4]).write(to: audio.pcmURL) }
+    let run = Dictation(
+        begin: { _ in DictationRun(level: { 0.1 }, recoveryID: audio?.recording.id, finish: { Data("pcm".utf8) }) },
+        words: { _ in .init(text: "Thread words") }, refused: { false })
+    run.composes()
+    run.recoveryStore = store
+    run.recoveryTarget = original
+    run.start()
+    try await until { run.phase == .listening }
+    run.send()
+    try await until { run.landed != nil }
+    let result = try #require(run.landed)
+    run.suspend(clearProblem: true)
+    run.recoveryTarget = destination
+    let claimed = run.claimLanded(result, in: destination)
+    if destination == "composer:matter:m1" {
+        #expect(claimed)
+    } else if !hasRecovery {
+        #expect(claimed)
+        #expect(result.words == "Thread words")
+        #expect(!run.shouldSend(result, to: .composer))
+    } else {
+        #expect(!claimed)
+        #expect(run.landed == nil)
+        #expect(!run.shouldSend(result, to: .composer))
+        let saved = try #require(audio)
+        #expect(store?.latestPending(forTarget: original)?.id == saved.recording.id)
+    }
 }
 
 /// Regression for build 20261225.0212 watchdog (BE30D5DD): `DictationStream` must bound bar counts on

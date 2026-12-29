@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 class FlowTest: XCTestCase {
     var app: XCUIApplication!
-    private var dir = URL(filePath: "/")
+    private(set) var dir = URL(filePath: "/")
     private static let ios = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     static let ask = "dec_000000000001"
     /// The pairing links of the scenarios' two Lifes.
@@ -40,12 +40,12 @@ class FlowTest: XCTestCase {
     /// is a relaunch: what the app kept stays.
     func launch(
         _ scenario: String, paired: String? = "a", reset: Bool = true, open: String? = nil,
-        extraArguments: [String] = []
+        extraArguments: [String] = [], clock: String = "2026-11-18T10:00:00Z"
     ) {
         let fixtures = Self.ios.deletingLastPathComponent().deletingLastPathComponent().appending(path: "fixtures")
         var arguments = [
             "-e2eScenario", Self.ios.appending(path: "LifeE2E/scenarios/\(scenario).json").path,
-            "-e2eFixtures", fixtures.path, "-e2eDir", dir.path, "-e2eClock", "2026-11-18T10:00:00Z",
+            "-e2eFixtures", fixtures.path, "-e2eDir", dir.path, "-e2eClock", clock,
         ]
         if let paired { arguments += ["-e2ePaired", paired] }
         if reset { arguments += ["-e2eReset", "YES"] }
@@ -100,13 +100,24 @@ class FlowTest: XCTestCase {
         .firstMatch
     }
 
+    /// Types `words` until the field holds them: a busy simulator drops keys.
+    internal func write(_ words: String) {
+        for _ in 0..<4 {
+            field.typeText(words)
+            let held = field.value as? String ?? ""
+            if held == words { return }
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count + 8))
+        }
+        XCTFail("The simulator never typed: \(words)")
+    }
+
     /// His words to Life, typed and sent; the fake Life answers with the scenario's `items` (or `text`).
     func askLife(_ words: String = "What's waiting on me?") {
         appears(field, "the thread")
         field.tap()
         // A tap while a sheet over the thread still slides away doesn't reach the field.
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
-        field.typeText(words)
+        write(words)
         let send = app.buttons["Send"]
         appears(send, "Send")
         send.tap()

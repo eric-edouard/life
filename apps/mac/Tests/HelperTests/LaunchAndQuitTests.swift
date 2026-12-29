@@ -81,6 +81,13 @@ internal struct LaunchAndQuitTests {
         LaunchOrigin.markUpdate(in: defaults)
         LaunchOrigin.forgetUpdate(in: defaults)
         #expect(LaunchOrigin.takeUpdate(in: defaults) == nil)
+        LaunchOrigin.markUpdate(in: defaults, hadWindow: true)
+        #expect(LaunchOrigin.takeUpdate(in: defaults)?.hadWindow == true)
+        LaunchOrigin.markUpdate(in: defaults)
+        #expect(LaunchOrigin.takeUpdate(in: defaults)?.hadWindow == false)
+        // An install that never happened opens nothing at the next login.
+        LaunchOrigin.markUpdate(in: defaults, now: Date(timeIntervalSinceNow: -3600), hadWindow: true)
+        #expect(LaunchOrigin.takeUpdate(in: defaults) == nil)
     }
 
     @Test("setup-unfinished: never started or its last page never reached; a phone left for later is not unfinished")

@@ -1,10 +1,14 @@
 import {
-  shortMatterTitleOf,
+  heldMattersOf,
   withSinceOf,
 } from "../../agent-service-reads/agent-label";
-import type { AgentRow } from "../../agent-service-reads/agent-service-read";
+import type {
+  AgentRow,
+  AssignmentRow,
+} from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
+  otherMatterCountOf,
   runSelectionOf,
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
@@ -52,17 +56,17 @@ const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
 // resolves standing rules (`rulesOf`, including `main`) in one place.
 
 /**
- * A session's title (the runtime tags it as Life's): a standing role's name; for a worker its name and `matterTitle`, the title of
- * the matter its turn works on, whichever it has, else "Worker", then the day it was created (`withSinceOf`).
+ * A session's title (the runtime tags it as Life's): a standing role's name; for a worker its name and `matters`, what its
+ * turn works on (`readAssignmentMatters`), whichever it has, else "Worker", then the day it was created (`withSinceOf`).
  */
 export function sessionTitleOf(
   a: Pick<AgentRow, "created_at" | "name" | "role">,
-  matterTitle?: string
+  matters?: string
 ): string {
   if (a.role !== null) {
     return a.name ?? ROLE_NAMES[a.role];
   }
-  const parts = [a.name, shortMatterTitleOf(matterTitle)].filter(Boolean);
+  const parts = [a.name, matters].filter(Boolean);
   return withSinceOf(parts.join(" · ") || "Worker", a);
 }
 
@@ -73,10 +77,10 @@ const readMatterTitle = (id: string): string | undefined => {
 };
 
 /**
- * The title of the matter assignment `assignmentId` works on, from Life's own matter record (never a brief or an
+ * The matter assignment `assignmentId` works on and how many others its agent holds (`heldMattersOf`), from Life's own matter record (never a brief or an
  * event's words); none without an assignment or a matter. Best effort: a failed read is logged and answers none.
  */
-export function readAssignmentMatterTitle(
+export function readAssignmentMatters(
   db: AgentService["db"],
   assignmentId: string | undefined,
   readTitle: (matterId: string) => string | undefined = readMatterTitle
@@ -86,14 +90,17 @@ export function readAssignmentMatterTitle(
   }
   try {
     const row = db
-      .query<{ matter_id: string | null }, [string]>(
-        "select matter_id from assignment where id = ?"
+      .query<Pick<AssignmentRow, "agent_id" | "matter_id">, [string]>(
+        "select agent_id, matter_id from assignment where id = ?"
       )
       .get(assignmentId);
     return row?.matter_id !== undefined &&
       row.matter_id !== null &&
       row.matter_id !== ""
-      ? readTitle(row.matter_id)
+      ? heldMattersOf(
+          readTitle(row.matter_id),
+          otherMatterCountOf(db, row.agent_id, row.matter_id)
+        )
       : undefined;
   } catch (error) {
     log("agent-service.turn", {
@@ -228,7 +235,7 @@ export function sessionAgentFor(
           : rulesOf(profile, isOwnLife()),
     title: sessionTitleOf(
       a,
-      a.role ? undefined : readAssignmentMatterTitle(db, start.assignmentId)
+      a.role ? undefined : readAssignmentMatters(db, start.assignmentId)
     ),
   };
 }

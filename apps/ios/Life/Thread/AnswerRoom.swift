@@ -17,10 +17,15 @@ extension VerticalAlignment {
 /// Zero-height marker (avoids `.frame(height: 0)` flagged by `swift-no-fixed-height-or-single-line`).
 struct SentBubbleEndAnchor: View {
     var hasReplyHeader = false
+    var hasPressLine = false
+    var isWaiting = false
     @ScaledMetric(relativeTo: .body) private var headerRoom = Metrics.replyHeaderRoom
+    @ScaledMetric(relativeTo: .body) private var pressLineRoom = Metrics.pressLineRoom
+    @ScaledMetric(relativeTo: .body) private var waitingRoom = Metrics.waitingRoom
 
     var body: some View {
-        let room = hasReplyHeader ? headerRoom : 0
+        let room =
+            (hasReplyHeader ? headerRoom : 0) + (hasPressLine ? pressLineRoom : 0) + (isWaiting ? waitingRoom : 0)
         ZeroHeight { EmptyView() }.alignmentGuide(.sentBubbleEnd) { $0[.bottom] - room }
     }
 }
@@ -93,7 +98,7 @@ struct AnswerRoomLayout: Layout {
                 sentEndInset: Double(sentEndInset)
             )
         )
-        return CGSize(width: dims.width, height: height)
+        return CGSize(width: proposal.width ?? dims.width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
