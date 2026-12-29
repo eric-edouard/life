@@ -159,6 +159,7 @@ internal fun PluginChatRoute(
     }
 
     PluginChatScreen(
+        agents = agents,
         model = model,
         dictationHost = dictationHost,
         onAttach = onAttach,
@@ -171,6 +172,7 @@ internal fun PluginChatRoute(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PluginChatScreen(
+    agents: @Composable () -> Unit = {},
     model: PluginChatModel,
     dictationHost: DictationHost? = null,
     onAttach: ((subject: String, uris: List<Uri>, from: FileIntake.From, copied: () -> Unit) -> Unit)? = null,
