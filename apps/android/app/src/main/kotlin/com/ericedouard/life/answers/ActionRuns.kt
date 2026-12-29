@@ -90,10 +90,7 @@ class ActionRuns<Key : Any>(
             if (answer.activeRef in inFlightAnswers || ref in inFlightAnswers || book[activeKey]?.isRunning == true) continue
             if (!readStarted.isAfter(finishedAt)) continue
             val sameVersion = version == null || answer.rootVersion == null || answer.rootVersion == version
-            if (sameVersion) {
-                val failure = (book[activeKey] as? ActionState.Failed)?.failure
-                if (failure != null && (failure.mayHaveHappened || failure.stopped != null)) continue
-            }
+            if (sameVersion && book[activeKey] is ActionState.Failed) continue
             book.forget(activeKey)
             if (answer.activeRef != ref) book.forget(keyOf(ref))
             cardAnswersFlow.value -= ref

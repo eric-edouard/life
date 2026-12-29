@@ -177,9 +177,7 @@ public final class ActionRuns<Key: Hashable & Sendable> {
                 book[activeKey]?.isRunning != true, readStarted > finishedAt
             else { continue }
             let sameVersion = version == nil || answer.rootVersion == nil || answer.rootVersion == version
-            if sameVersion, let state = book[activeKey], case .failed(let failure, _) = state {
-                if failure.mayHaveHappened || failure.stopped != nil { continue }
-            }
+            if sameVersion, let state = book[activeKey], case .failed = state { continue }
             book.forget(activeKey)
             if answer.activeRef != ref { book.forget(key(ref)) }
             cardAnswers[ref] = nil
