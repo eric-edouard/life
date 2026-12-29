@@ -1,4 +1,4 @@
-# One Settings layout for the Mac app [REVIEWING]
+# One Settings layout for the Mac app [BUILDING]
 
 Created: 2026-12-28
 Updated: 2026-12-29
@@ -143,8 +143,8 @@ Seen, not PR 4's: `SettingsMap.place(of:)` puts Speech to text under Pendant (ph
 
 ### Decisions
 
-1. **Which pages fold in.** Phone, Computer, Interruptions, Automation, AI usage, Privacy. Pendant is phone-only on the Mac; Security has no named place. Each place draws below both columns in this order: its title as a `SettingsGroupTitle` ("Connection and setup"), its tiles, then its rows. The row that led there goes.
-2. **One content, two hosts.** Each place becomes a shared `NamedPlaceContent(area:)` made of three pieces that already exist: its tiles view, its rows view and its reads (`.task`s), moved together. The phone's pushed page is `NamedPlacePage` around those pieces and renders as before. `LastKnownLine` stays where the pushed page draws it today, outside the shared tiles; the Mac host draws one for the areas whose own page has none (all but Computer).
+1. **Which pages fold in.** Phone, Computer, Interruptions, Automation, AI usage, Privacy. Pendant is phone-only on the Mac; Security has no named place. Each place draws below both columns in this order: its title as a `SettingsGroupTitle` ("Connection and setup"), its tiles, then its rows in `settingsColumns` (one group a side; an empty side falls back to one column of at most 560). The row that led there goes.
+2. **One content, two hosts.** Each place is split into shared pieces that already exist: its tiles view, its rows views and its reads (`.task`s), attached to one container. The phone's pushed page is drawn around those pieces and renders as before. `LastKnownLine` and `ReadWait` stay in the pushed page, outside the shared pieces; the Mac host draws a `LastKnownLine` for the areas whose own page has none, and a `ReadWait` for Computer only, so no spinner or error shows twice.
 3. **Seams, same name in `Settings/Phone/` and `Settings/Mac/`** (new file `SettingsNamedPlace.swift` in each):
 
    | Seam | Phone | Mac |
@@ -153,19 +153,22 @@ Seen, not PR 4's: `SettingsMap.place(of:)` puts Speech to text under Pendant (ph
    | `namedPlaceBelow(area)` | `EmptyView` | the place in place |
    | `changedByYouRow { row }` | the row | `EmptyView` |
    | `developerTile { tile }` | the tile | `EmptyView` |
-   | `PlaceTileFit` (`DynamicProperty`: `across(count:)`, `isStacked`) | 2 across, stacks at accessibility sizes (today) | 3 for three tiles, else 4; 2 when the page is one column; 1 at accessibility sizes; picture always over words |
+   | `unlockFromPhoneControl { tile or row }` | the control | `EmptyView` |
+   | `PlaceTileFit` (`DynamicProperty`: `across`, `isStacked`, `filler`) | 2 across, stacks at accessibility sizes (today) | 3 for three tiles, else 4, fewer while a tile would be under 170 (never under 2); 2 when the page is one column; 1 at accessibility sizes; picture over words; a short last row keeps the same widths, left aligned |
 
    No value of the desktop is read in a shared view. `PicturePage` takes `place: SettingsArea?` (default nil) and calls `namedPlaceBelow` after `settingsColumns`; `AIUsagePage` and `PrivacyPage` call it directly after their last block.
-4. **Old routes land on the area page.** A pure `SettingsColumnRow.macPath(_:)` maps `.more(area)` to `.area(area)`, `.connectionAndSetup` to `.area(.computer)` and `.defaults(_)` to `.defaults(nil)`. One Mac helper applies it everywhere the Mac pushes a Settings page (`openSettingsOnPlatform`, `replaceSettingsOnPlatform`, `pushSettingsSteps`, `openSettingsFromColumn`, `openSettingsFromOverview`), before any early return. A mapped step that is already the top page is a no-op; otherwise it replaces the pages over Settings, so no area is stacked twice and Back walks as the column says. Links, search results, answers and notifications keep working; the path enum keeps `.more` for the phone.
+4. **Old routes land on the area page.** A pure Kit `SettingsColumnRow.macPages(_:adding:)` turns the pages over Settings plus a step into the resulting pages: `.more(area)` is `.area(area)`, `.connectionAndSetup` is `.area(.computer)` (an area already in the stack is popped to, otherwise pushed), `.defaults(_)` replaces the pages with `[.defaults(nil)]`, any other step is appended. One Mac helper applies it everywhere the Mac pushes a Settings page. The path enum keeps `.more` for the phone.
 5. **One "Changed by you".** `.defaults(SettingsArea)` becomes `.defaults(SettingsArea?)`; `nil` is every area, grouped under each area's name in `SettingsArea.allCases` order, Developer's settings left out as today. New `SettingsColumnRow.changedByYou` after All settings, with the count in muted type at the right; shown while the count is above 0 or its page is open (so "Put back" on the last one doesn't pull the row from under him). `row(for: .defaults)` returns it. The phone only ever builds `.defaults(area)` and its page is unchanged.
 6. **Developer.** The tile goes on the Mac only; the column's row (PR 1) is the one way. The phone keeps the tile.
+
+   **Unlock from iPhone** (tile and setup row) goes on the Mac only: there every tap ends at "Open Life on your phone", and Security already lists it.
 7. **Search.** The Mac keeps the place names as results ("Accounts and models"); they open the area page at its top (no scroll to the section).
 
 ### Files
 
 | File | Change |
 |---|---|
-| `Kit/…/Navigation/SettingsColumnRow.swift` | `changedByYou`, `macPath(_:)`, `macSections(showsChangedByYou:)` |
+| `Kit/…/Navigation/SettingsColumnRow.swift` | `changedByYou`, `macPath(_:)`, `macPages(_:adding:)`, `macSections(showsChangedByYou:)` |
 | `Kit/…/Navigation/SettingsRoutes.swift` | `.defaults(SettingsArea?)` |
 | `Kit/…/Navigation/SettingsPageLayout.swift` | `tilesAcross(count:paneWidth:isAccessibilitySize:)` |
 | `Life/Settings/Phone/SettingsNamedPlace.swift`, `Mac/SettingsNamedPlace.swift` (new) | the seams above |
@@ -191,9 +194,9 @@ View placement itself has no unit test: the Catalyst pictures are its proof.
 
 ### Proving the phone unchanged
 
-1. `bun run ios:regression --base origin/main` (iPhone 18 Pro and Duo poses, light and dark; on the Mac mini or hosted CI, never the owner's MacBook). Expected: no differing picture, and no `Life.app` bundle difference.
-2. Its catalog and flows don't reach every page touched, so capture base and head by made-up fixtures (`fixtures/wire/life/read_settings.json`, `read_integrations.json`, paired pendant) on iPhone and Duo: the six area pages, Security, each named place, Changed by you, Developer on in Connection and setup. Compare below the status bar; verify the two builds differ by hash.
-3. Launch-stack check: the `repro.sh` of PR 1 is not in the repo, so build base and head for the simulator with `OTHER_LDFLAGS='-Wl,-stack_size,0xa0000'` (640K) and `0x100000` (1024K), launch, and open Settings. Head must survive every case base survives.
+1. The branch's first commit is test-only: it adds every touched page, at its top and foot, to the visual baseline and the regression flows.
+2. `bun run ios:regression --base <that commit>` (iPhone 18 Pro and Duo poses), off the owner's computer. Expected: no differing picture and no `Life.app` bundle difference.
+3. `scripts/release/phone-launch-check.ts` (Release, 1024K) opening `settings/computer/more` and `settings/ai-usage/more`, on base and head.
 
 ### Pictures (Mac Catalyst, made-up data, never committed)
 
@@ -205,18 +208,13 @@ Wide (1280, tabs open) and narrow (900, column floating), each dark and light: t
 - `Mac app:` each area page holds its named place's tiles and rows; one "Changed by you" in the column; the Developer tile is gone (its column row stays).
 - `Android:` unchanged: its own code, and this is the Mac's desktop layout.
 
-### Looks the approved spec doesn't settle (his pick; default in bold, closest to what exists)
+### Looks settled at plan review
 
-The pictures do settle: the place's title over its tiles, tiles with picture over words, 4 across (3 for three), the muted count.
-
-1. A last row with fewer tiles than columns (five tiles in Connection and setup and in Agents and apps; two under Memory and Messaging): **same width as the others, left aligned**, or stretched across as the phone does.
-2. The rows under the tiles (and "Setup not finished", "Replace…"): **one column, at most 560, left aligned**, or the full 1000.
-3. "Unlock from iPhone" tile on the Mac: the approved picture shows Computer without it, today's Mac page draws it. **Keep it** (no setting lost).
-4. "Changed by you" group headings: **the existing group title with the area's name**.
+The approved pictures give the place's title over its tiles, picture over words, 4 across (3 for three) and the muted count. Added: a short last row keeps equal widths, left aligned; rows under the tiles use `settingsColumns`; "Changed by you" headings are the existing group title with the area's name.
 
 ### Milestones (PR 4)
 
-- [ ] Kit `macPath`, `changedByYou`, `tilesAcross` and their tests · N1
-- [ ] Seams, shared place content, area pages · N2
-- [ ] One "Changed by you": page, column row, routes · N3
+- [x] Kit `macPath`, `changedByYou`, `tilesAcross` and their tests · N1
+- [x] Seams, shared place content, area pages · N2
+- [x] One "Changed by you": page, column row, routes · N3
 - [ ] Builds, phone proof, Catalyst pictures, static CI, PR · N4
