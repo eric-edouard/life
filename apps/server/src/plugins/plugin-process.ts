@@ -663,6 +663,10 @@ class PluginProcess implements SubprocessHandle {
       });
 
       this.writeLine(proc, payload).catch((error: unknown) => {
+        if (this.proc === proc && !this.closed) {
+          this.killCurrent(`plugin "${this.id}" exited unexpectedly`);
+          return;
+        }
         const entry = this.pending.get(id);
         if (!entry) {
           return;
