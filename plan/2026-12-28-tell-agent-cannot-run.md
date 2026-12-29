@@ -1,7 +1,7 @@
-# Life says when an agent's move fails or it can't run [IMPLEMENTING]
+# Life says when an agent's move fails or it can't run [DONE]
 
 Created: 2026-12-28
-Updated: 2026-12-28
+Updated: 2026-12-29
 Branch: `t3/notify-agent-move-failures`
 
 **Goal (the owner, 28 Dec 2026):** "if an agent's move fails or it can't run, Life tells you once, in plain words, with the reason."
@@ -40,4 +40,4 @@ No settings, no new screen, no card, no model call. No notice for a refusal at t
 
 - [x] Plan reviewed · P01 (reshape: the corrections below)
 - [x] Built with tests · B01
-- [ ] Reviewed and landed · L01
+- [x] Reviewed and landed · L01 (#6387, #6398, #6403). Read live on 29 Dec, after 2 h 38 min on 1.7.3 (20 turns; 86 since that morning's update): no refused start, no failed move, no notice. No real failure has exercised it yet; the tests above cover those.
