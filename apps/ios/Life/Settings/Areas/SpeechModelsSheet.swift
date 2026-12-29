@@ -18,7 +18,7 @@ struct SpeechModelsRow: View {
                     .foregroundStyle(Palette.fg)
                     .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                     .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.block, style: .continuous))
-                SettingsRowWords(title: "Speech", detail: "Off. Recordings wait.")
+                SettingsRowWords(title: "Speech", detail: "Off. Recordings wait.", isFlagged: false)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Download", action: open)
                     .buttonStyle(.pill(.filled, size: .compact))
