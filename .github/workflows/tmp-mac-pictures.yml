@@ -1,0 +1,45 @@
+name: Temporary Mac tries
+on:
+  push:
+    branches: [ t3/mac-app-tries ]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ window, pictures, iphone ]
+    runs-on: xcode-27
+    timeout-minutes: 55
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: |
+          curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/x.zip"
+          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/x.zip" | shasum -a 256 --check
+          unzip -oq "$RUNNER_TEMP/x.zip" -d "$RUNNER_TEMP" && echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - run: git config core.abbrev 10
+      - if: matrix.part == 'window'
+        env:
+          LIFE_VERSION: 1.7.99
+        run: bun scripts/packaging/app-window.ts "$RUNNER_TEMP/app-window.tar.gz" && ls -l "$RUNNER_TEMP/app-window.tar.gz" && git status --porcelain
+      - if: matrix.part != 'window'
+        run: bun run ios:project
+      - if: matrix.part == 'pictures'
+        run: |
+          xcodebuild -project apps/ios/Life.xcodeproj -scheme Life -configuration Debug -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath .build/dd -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet
+          bash tmp-shots/shoot.sh
+      - if: matrix.part == 'iphone'
+        run: xcodebuild -project apps/ios/Life.xcodeproj -scheme Life -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/dd -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet
+      - if: always() && matrix.part == 'pictures'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: out
+          retention-days: 1
