@@ -49,6 +49,7 @@ import {
  *   langs: Record<string, boolean>,
  *   moveError?: string,
  *   moveErrorCode?: string,
+ *   lost?: boolean,
  *   moveFolder?: string,
  *   moveKey?: string,
  *   moveMode?: "arrive" | "leave" | "resting" | "restored",
@@ -810,6 +811,7 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.movePick !== undefined) {
+      S.drawn = "";
       S.moveFolder = data.movePick;
       S.moveError = "";
       S.moveErrorCode = "";
@@ -928,30 +930,41 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {HTMLElement} body */
   function wireWebInput(body) {
+    const restore = body.querySelector("[data-move-restore]");
+    const syncRestore = () => {
+      if (restore instanceof HTMLButtonElement) {
+        restore.disabled =
+          S.lost === true ||
+          !(S.moveFolder ?? "").trim() ||
+          !(S.moveKey ?? "").trim();
+      }
+    };
     const moveFolderInput = body.querySelector("[data-move-folder-input]");
     if (moveFolderInput instanceof HTMLInputElement) {
+      // patch() can reuse an edited input when the original tile is selected again.
+      const folder = S.moveFolder ?? moveFolderInput.value;
+      if (moveFolderInput.value !== folder) moveFolderInput.value = folder;
+      const warning = body.querySelector("[data-move-active-elsewhere]");
+      if (warning instanceof HTMLElement) warning.hidden = false;
+      const originalFolder = folder.trim();
+      S.moveFolder = folder;
+      syncRestore();
       moveFolderInput.oninput = () => {
-        S.moveFolder = moveFolderInput.value;
-        const btn = body.querySelector("[data-move-restore]");
-        if (btn instanceof HTMLButtonElement) {
-          btn.disabled = !(
-            moveFolderInput.value.trim().length > 0 &&
-            (S.moveKey ?? "").trim().length > 0
-          );
+        const changed = moveFolderInput.value.trim() !== originalFolder;
+        if (changed && S.moveErrorCode === "active_elsewhere") {
+          S.moveErrorCode = "";
+          S.moveError = "";
         }
+        if (warning instanceof HTMLElement) warning.hidden = changed;
+        S.moveFolder = moveFolderInput.value;
+        syncRestore();
       };
     }
     const moveKeyInput = body.querySelector("[data-move-key-input]");
     if (moveKeyInput instanceof HTMLInputElement) {
       moveKeyInput.oninput = () => {
         S.moveKey = moveKeyInput.value;
-        const btn = body.querySelector("[data-move-restore]");
-        if (btn instanceof HTMLButtonElement) {
-          btn.disabled = !(
-            (S.moveFolder ?? "").trim().length > 0 &&
-            moveKeyInput.value.trim().length > 0
-          );
-        }
+        syncRestore();
       };
     }
     const openRouterKeyInput = body.querySelector(

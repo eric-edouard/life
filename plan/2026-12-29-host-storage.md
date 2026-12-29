@@ -102,4 +102,4 @@ The parked marker keeps writers stopped on restart even if its contents are dama
 IDs on a local active lease. Restore checks the observed lease again before publishing the key, even with takeover.
 Never undo a competing lease. Missing files still allow initial setup. These checks cover visible changes in one
 repository, not concurrent claims after the last read or offline copies. Revert the code without changing stored data.
-Track desktop setup separately because its active-host warning can also appear on a same-computer retry.
+Desktop setup offers a normal retry for an active lease matching this machine’s existing ID. A missing or unreadable ID keeps the warning. Discovery never creates an ID or authorizes takeover.

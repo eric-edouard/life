@@ -235,7 +235,14 @@ public final class Setup {
     public internal(set) var checkingForMove = false
     var choseNewLife = false
     public var moveMode: MoveMode?
-    public var moveFolder = ""
+    public var moveFolder = "" {
+        didSet {
+            if oldValue.trimmed != moveFolder.trimmed, moveErrorCode == "active_elsewhere" {
+                moveError = nil
+                moveErrorCode = nil
+            }
+        }
+    }
     public var moveKey = ""
     public var moveKeychainNotice: String?
     public internal(set) var moveBusy: MoveBusyState?

@@ -42,7 +42,7 @@ struct MoveStep: View {
     }
 
     private var isSelectedActiveElsewhere: Bool {
-        setup.moveErrorCode == "active_elsewhere" || selectedSource?.activeHost?.state == "active"
+        setup.moveErrorCode == "active_elsewhere" || selectedSource?.isActiveElsewhere == true
     }
 
     var body: some View {
@@ -108,27 +108,32 @@ struct MoveStep: View {
 
     // MARK: - Resting view (source Mac parked)
 
-    private var hasMovedElsewhere: Bool {
-        guard let repo = setup.backupRepository, !repo.isEmpty else { return false }
-        return setup.moveSources.contains {
-            $0.repository == repo && $0.activeHost?.state == "active"
-        }
+    private var restingSource: MoveSource? {
+        guard let repo = setup.backupRepository, !repo.isEmpty else { return nil }
+        return setup.moveSources.first { $0.repository == repo }
     }
+
+    private var hasMovedElsewhere: Bool { restingSource?.isActiveElsewhere == true }
 
     private var restingView: some View {
         let moved = hasMovedElsewhere
+        let here = restingSource?.isActiveHere == true
         return SetupPage(setup: setup, answer: nil, act: {}) {
             Part(at: 0) { Mark() }
-            Part(at: 1) { Question(moved ? "Your Life has moved" : "Life is ready to move") }
+            Part(at: 1) {
+                Question(here ? "Life is resting on this Mac" : moved ? "Your Life has moved" : "Life is ready to move")
+            }
             Part(at: 2) {
                 Lead(
-                    moved
-                        ? "It’s on your other computer now. There’s nothing left to do here."
-                        : "This Mac is resting so your Life never runs in two places at once. Open Life on your other computer to pick up right where you left off."
+                    here
+                        ? "If your move was interrupted, choose Move Life back here to try again."
+                        : moved
+                            ? "It’s on your other computer now. There’s nothing left to do here."
+                            : "This Mac is resting so your Life never runs in two places at once. Open Life on your other computer to pick up right where you left off."
                 )
             }
             Part(at: 3) { MovePictureView(isLeaving: true, progress: 1.0) }
-            if !moved, let uploadState = icloudUploadState {
+            if !moved, !here, let uploadState = icloudUploadState {
                 Part(at: 4) {
                     Tile {
                         HStack(spacing: Brand.Spacing.s) {
@@ -169,21 +174,21 @@ struct MoveStep: View {
             } else {
                 Part(at: 5) {
                     VStack(spacing: Brand.Spacing.s) {
-                        Chip(words: setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac") {
-                            Task { await setup.resumeMove() }
+                        let resume = setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac"
+                        let retry = "Move Life back here"
+                        Chip(words: here ? retry : resume) {
+                            if here { setup.openMove(mode: .arrive) } else { Task { await setup.resumeMove() } }
                         }
-                        .disabled(setup.moveBusy != nil)
                         HStack(spacing: Brand.Spacing.s) {
                             QuietChip(words: "Connect to your main Mac") {
                                 setup.openMove(mode: .helper)
                             }
-                            .disabled(setup.moveBusy != nil)
-                            QuietChip(words: "Move Life back here") {
-                                setup.openMove(mode: .arrive)
+                            QuietChip(words: here ? resume : retry) {
+                                if here { Task { await setup.resumeMove() } } else { setup.openMove(mode: .arrive) }
                             }
-                            .disabled(setup.moveBusy != nil)
                         }
                     }
+                    .disabled(setup.moveBusy != nil)
                 }
             }
             if let error = setup.moveError {
@@ -444,7 +449,7 @@ struct MoveStep: View {
 
     private static func sourceSubtitle(for source: MoveSource) -> String {
         switch source.activeHost?.state {
-        case "active": "Still running on another computer"
+        case "active": source.isActiveHere == true ? "On this Mac" : "Still running on another computer"
         case "parked": "Ready to move (parked)"
         default: "Encrypted Life backup"
         }

@@ -13,6 +13,7 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  *   activeHost: { hostId: string, platform: string, state: string, updatedAt: string, parkedAt?: string } | null,
  *   folder: string,
  *   hasConfig: boolean,
+ *   isActiveHere?: boolean,
  *   name: string,
  *   repository: string
  * }} MoveSource
@@ -108,11 +109,16 @@ export function selectedMoveSource(S) {
   return sources.find((src) => src.folder === selected) ?? null;
 }
 
+/** @param {MoveSource | null} source */
+function activeElsewhereOn(source) {
+  return source?.activeHost?.state === "active" && source.isActiveHere !== true;
+}
+
 /** @param {MoveUiState} S */
 export function isMoveSourceActiveElsewhere(S) {
   return (
     S.moveErrorCode === "active_elsewhere" ||
-    selectedMoveSource(S)?.activeHost?.state === "active"
+    activeElsewhereOn(selectedMoveSource(S))
   );
 }
 
@@ -341,9 +347,10 @@ export function movePageHtml(S) {
           .map((src) => {
             const chosen = selected === src.folder;
             const saved = formatSavedAt(src.activeHost?.updatedAt);
-            const note =
-              src.activeHost?.state === "active"
-                ? "Still running on another computer"
+            const note = activeElsewhereOn(src)
+              ? "Still running on another computer"
+              : src.isActiveHere === true
+                ? "On this PC"
                 : src.activeHost?.state === "parked"
                   ? "Ready to move (parked)"
                   : saved !== ""
@@ -618,7 +625,7 @@ export function createMoveActions({
         : await command(args);
       const parsed = r.code === 0 ? parseMoveJson(r.out) : null;
       const list = Array.isArray(parsed) ? parsed : null;
-      const changed =
+      let changed =
         list !== null &&
         JSON.stringify(list) !== JSON.stringify(S.moveSources ?? []);
       if (list !== null) {
@@ -633,10 +640,11 @@ export function createMoveActions({
         const selected = selectedMoveSource(S);
         if (
           S.moveErrorCode === "active_elsewhere" &&
-          selected?.activeHost?.state !== "active"
+          !activeElsewhereOn(selected)
         ) {
           S.moveError = "";
           S.moveErrorCode = "";
+          changed = true;
         }
       }
       S.moveSourcesLoaded = true;

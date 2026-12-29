@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -64,6 +65,22 @@ export const leasePathOf = (repository: string): string =>
 
 export const hostIdPath = (machineDir = MACHINE_DIR): string =>
   join(machineDir, "host-id");
+
+/** Discovery must never create or repair the machine identity. */
+export function readExistingHostId(
+  machineDir = MACHINE_DIR
+): string | undefined {
+  const path = hostIdPath(machineDir);
+  try {
+    if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
+      return undefined;
+    }
+    const id = readFileSync(path, "utf8").trim();
+    return HOST_ID_RE.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Stable per-machine random UUID (non-PII), created atomically once and reused across moves. */
 export function readOrCreateHostId(machineDir = MACHINE_DIR): string {
