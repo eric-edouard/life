@@ -329,8 +329,8 @@ Possession of this link lets someone pair as a Mac app. A move excludes Mac clie
 
 Phone, Mac app, satellite and agent claims exclude one another. The paired phone and Mac app (`isOwnersApp`) can act on
 requests, typed cards, chats, network and site sign-ins, 1Password, attachments and page previews, settings (including
-`phone.*`), AI accounts, sleep, connected apps and Lives, plugins, host updates, backup status, reminder Done, Later
-and Stop, and the Messages automation test. Tool declarations govern both discovery and calls.
+`phone.*`), AI accounts, sleep, connected apps and Lives, plugins, host updates, backup status, reminder Done, Later,
+Stop and Undo, and the Messages automation test. Tool declarations govern both discovery and calls.
 Only his paired Mac app (`appKindOfAuth === "macApp"`) may reach the overview door on the connector (`GET /status/overview`,
 `/status/overview/activity`, `/status/overview/words`, `/overview/screen`; `POST /overview/screen/forget`,
 `/overview/satellite/collect`, `/overview/satellite/disconnect`, and `/overview/press` for `turn_on` and `choose` alone;
