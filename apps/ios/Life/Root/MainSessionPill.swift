@@ -124,7 +124,6 @@ struct MainSessionPill: View {
     private static let ringsShown = 3
 
     @Binding var isExpanded: Bool
-    @Environment(\.dynamicTypeSize) private var textSize
     let collapsedMaxWidth: CGFloat
     let expandedWidth: CGFloat
     let listRoom: CGFloat
@@ -301,13 +300,17 @@ struct MainSessionPill: View {
     }
 
     private func lifeRow(_ model: MainSessionPillPresentation) -> some View {
-        // In the largest text Change stands under Life's words, which then wrap whole.
+        AtTextSize { textSize in lifeRow(model, isStacked: textSize.isAccessibilitySize) }
+    }
+
+    /// In the largest text Change stands under Life's words, which then wrap whole.
+    private func lifeRow(_ model: MainSessionPillPresentation, isStacked: Bool) -> some View {
         let row =
-            textSize.isAccessibilitySize
+            isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.xs))
             : AnyLayout(HStackLayout(spacing: Metrics.Spacing.s))
         let name =
-            textSize.isAccessibilitySize
+            isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Metrics.Spacing.zero))
             : AnyLayout(HStackLayout(spacing: Metrics.Spacing.xs))
         return row {
@@ -318,7 +321,7 @@ struct MainSessionPill: View {
                         name {
                             modelName(model, font: .rowTitle, effortFont: .body15)
                         }
-                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                        .lineLimit(isStacked ? nil : 1)
                         if model.isCompacting {
                             HStack(spacing: Metrics.Spacing.xs) {
                                 Spinner(size: .small)
@@ -367,4 +370,12 @@ struct MainSessionPill: View {
             .background(Palette.tint, in: .circle)
             .accessibilityHidden(true)
     }
+}
+
+/// Reads the text size where it is drawn, so `pillSurface` holds outside a pill's own body too (`SessionPillStates`).
+private struct AtTextSize<Content: View>: View {
+    @ViewBuilder let content: (DynamicTypeSize) -> Content
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View { content(textSize) }
 }
