@@ -1108,4 +1108,73 @@ describe("promotion rehearsal: hunk-scoped picks", () => {
     );
     expect(wholeRes.main).toBe(bundled);
   });
+
+  it("preserves prior landed commits when a follow-up round adds unscoped fixes under the same fixed cause id", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    const firstFix = await landReviewed(r, "first.md", "round 1 fix");
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "same-cause", landed: [firstFix], status: "fixed" },
+    ]);
+    // Round 1's recheck still fails and needs a companion commit in round 2 under the same cause id.
+    const round2 = await failRecheck(r);
+    expect(round2.phase).toBe("repairing");
+
+    const secondFix = await landReviewed(r, "second.md", "round 2 follow-up");
+    await coordinate(r, "thread-2", "repaired", [
+      { id: "same-cause", landed: [secondFix], status: "fixed" },
+    ]);
+    const recheck = await step(r);
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    expect(
+      recheck.repair?.causes.find((c) => c.id === "same-cause")?.landed
+    ).toEqual([firstFix, secondFix]);
+    const picked = recheck.candidate ?? "";
+    expect(git(r.trusted, "show", `${picked}:first.md`)).toBe("round 1 fix");
+    expect(git(r.trusted, "show", `${picked}:second.md`)).toBe(
+      "round 2 follow-up"
+    );
+  });
+
+  it("replaces landed commits when a prior fixed cause was path-scoped so scope is never widened silently", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    const batch = (await failNextBatch(r)).candidate ?? "";
+    git(r.writer, "fetch", "-q", "origin", "main");
+    git(r.writer, "checkout", "-q", "--detach", "origin/main");
+    await Bun.write(join(r.writer, "fix.md"), "needed\n");
+    await Bun.write(join(r.writer, "post.md"), "unrelated post-batch\n");
+    git(r.writer, "add", "fix.md", "post.md");
+    git(
+      r.writer,
+      "commit",
+      "-q",
+      "-m",
+      "Bundled fix\n\nReviewed-landing: deadbeef0000 deadbeef0000 clear\nShown-outcome: #100"
+    );
+    git(r.writer, "push", "-q", "origin", "HEAD:refs/heads/main");
+    const bundled = tip(r, "main");
+    await coordinate(r, "thread-1", "repaired", [
+      {
+        id: "scoped-cause",
+        landed: [bundled],
+        paths: ["fix.md"],
+        status: "fixed",
+      },
+    ]);
+    const round2 = await failRecheck(r);
+    expect(round2.phase).toBe("repairing");
+
+    const replacement = await landReviewed(r, "clean.md", "standalone fix");
+    await coordinate(r, "thread-2", "repaired", [
+      { id: "scoped-cause", landed: [replacement], status: "fixed" },
+    ]);
+    const recheck = await step(r);
+    expect(recheck).toMatchObject({ phase: "hosted", pinned: batch });
+    expect(
+      recheck.repair?.causes.find((c) => c.id === "scoped-cause")?.landed
+    ).toEqual([replacement]);
+    expect(filesOf(r, recheck.candidate ?? "")).not.toContain("post.md");
+  });
 });
