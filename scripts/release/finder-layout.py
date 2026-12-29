@@ -39,6 +39,7 @@ if mode == "write":
     (root / ".layout-space").unlink()
     with DSStore.open(store, "w+") as layout:
         layout["."]["vSrn"] = ("long", 1)
+        layout["."]["vstl"] = ("type", b"icnv")
         layout["."]["icvl"] = ("type", b"icnv")
         layout["."]["bwsp"] = window
         background = Alias.for_file(str(art))
@@ -54,11 +55,17 @@ elif mode == "check":
         alias = Alias.from_bytes(view.pop("backgroundImageAlias"))
         if (
             alias.target.cnid != art.stat().st_ino
+            or alias.volume.posix_path is not None
             or alias.target.filename != art.name
             or alias.target.posix_path != "/.background/installer.tiff"
         ):
             raise ValueError("Wrong installer background alias")
-        if view != icons or layout["."]["bwsp"] != window or layout["."]["icvl"][1] != b"icnv":
+        if (
+            view != icons
+            or layout["."]["bwsp"] != window
+            or layout["."]["vstl"][1] != b"icnv"
+            or layout["."]["icvl"][1] != b"icnv"
+        ):
             raise ValueError("Wrong Finder view")
         for name, point in positions.items():
             if layout[name]["Iloc"] != point:
