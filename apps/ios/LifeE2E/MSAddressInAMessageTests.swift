@@ -17,7 +17,7 @@ import XCTest
 
     internal func testOneMapsAppOpensAtOnce() {
         openTheChat()
-        address.tap()
+        tapMiddle(of: address)
         let maps: XCUIApplication = .init(bundleIdentifier: "com.apple.Maps")
         XCTAssertTrue(maps.wait(for: .runningForeground, timeout: 20), "Apple Maps, the only one on a simulator")
         maps.terminate()
@@ -25,7 +25,7 @@ import XCTest
 
     internal func testTwoMapsAppsAreOffered() {
         openTheChat(["-e2eEveryApp", "YES"])
-        address.tap()
+        tapMiddle(of: address)
         appears(app.buttons["Open in Google Maps"].firstMatch, "Google Maps, in the menu")
         XCTAssertTrue(app.buttons["Open in Apple Maps"].firstMatch.exists, "Apple Maps, in the menu")
         XCTAssertTrue(app.staticTexts["3 rue Bleue"].firstMatch.exists, "the address, over the choice")
