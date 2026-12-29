@@ -10,6 +10,7 @@ import type { Admitted } from "../http/auth";
 import { satelliteRoutes } from "../http/satellite-routes";
 import {
   flushScreenSpoolOnce,
+  runSatelliteLoop,
   satelliteUpdateTo,
   sendSatelliteHeartbeat,
 } from "./satellite-runner";
@@ -299,6 +300,54 @@ test("the heartbeat learns the host's version and says how the update really goe
   expect(readHostVersion(root)?.version).toBe("1.7.0");
   expect(satelliteUpdateTo({ now, root })).toBeUndefined();
 });
+
+test("a host back after a restart is asked its version at once, not at the next heartbeat", async () => {
+  // 10 times faster than real: even its time limit stays within one heartbeat period.
+  const started = performance.now();
+  const fast = () =>
+    new Date(NOW.getTime() + (performance.now() - started) * 10);
+  const seen: string[] = [];
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 20_000);
+  let configs = 0;
+  await runSatelliteLoop(stop.signal, {
+    fetchFn: (input) => {
+      const { url } = new Request(input);
+      if (url.endsWith("/satellite/heartbeat")) {
+        seen.push("heartbeat");
+        if (seen.includes("down")) {
+          stop.abort();
+        }
+        return Promise.resolve(
+          Response.json({ ok: true, updates: true, version: "1.7.0" })
+        );
+      }
+      configs += 1;
+      const isDown = configs === 3;
+      seen.push(isDown ? "down" : "config");
+      return Promise.resolve(
+        isDown
+          ? new Response(null, { status: 503 })
+          : Response.json({
+              photos: { enabled: false },
+              screen: { enabled: false, excludedApps: [] },
+            })
+      );
+    },
+    now: fast,
+    root,
+  });
+  clearTimeout(timer);
+  expect(seen.slice(0, 6)).toEqual([
+    "config",
+    "heartbeat",
+    "config",
+    "down",
+    "config",
+    "heartbeat",
+  ]);
+  expect(readHostVersion(root)?.version).toBe("1.7.0");
+}, 30_000);
 
 test("the host strips fields a newer helper adds, still refuses bad known ones, and announces its version", async () => {
   const app = new Hono<Admitted>()

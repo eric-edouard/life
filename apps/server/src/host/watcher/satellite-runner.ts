@@ -1366,7 +1366,7 @@ export async function runSatelliteLoop(
     return res.state;
   };
 
-  await refreshConfig();
+  let wasReached = (await refreshConfig()) === "ok";
 
   const isScreenActiveNow = () => {
     resetIfPairingChanged();
@@ -1441,6 +1441,12 @@ export async function runSatelliteLoop(
           controller.abort();
           break;
         }
+        // Back after a gap, as when it restarts on an update: ask its version now, not at the next heartbeat.
+        const isReached = cfgState === "ok";
+        if (isReached && !wasReached) {
+          nextHeartbeatAt = 0;
+        }
+        wasReached = isReached;
       }
       if (t >= nextFlushAt) {
         const flush = await flushScreenSpoolOnce(opts);
