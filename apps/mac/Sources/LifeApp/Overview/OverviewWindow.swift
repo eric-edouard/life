@@ -261,6 +261,19 @@ final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
         decisionHandler(.cancel)
     }
 
+    /// The page's file input: WebKit on macOS takes it as cancelled without this.
+    func webView(
+        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+    ) {
+        Task {
+            let file = await OverviewWindow.choose(
+                message: "Choose your export", types: [.zip], canChooseFiles: true, canChooseDirectories: false)
+            completionHandler(file.map { [$0] })
+        }
+    }
+
     func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
@@ -420,12 +433,14 @@ enum OverviewWindow {
     }
 
     /// macOS's own chooser, over this window.
-    static func choose(message: String, types: [UTType], canChooseFiles: Bool) async -> URL? {
+    static func choose(
+        message: String, types: [UTType], canChooseFiles: Bool, canChooseDirectories: Bool = true
+    ) async -> URL? {
         let panel = NSOpenPanel()
         panel.message = message
         panel.allowedContentTypes = types
         panel.canChooseFiles = canChooseFiles
-        panel.canChooseDirectories = true
+        panel.canChooseDirectories = canChooseDirectories
         // An update still ends Life while it is open.
         panel.preventsApplicationTerminationWhenModal = false
         guard let window else { return panel.runModal() == .OK ? panel.url : nil }

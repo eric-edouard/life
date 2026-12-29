@@ -148,10 +148,16 @@ export type LiveVoiceVoicesResponse = z.infer<typeof LiveVoiceVoicesResponse>;
 /** Plugin summary in `read_settings.plugins`. */
 export const SettingsPlugin = z.strictObject({
   appearance: IntegrationAppearanceSchema.optional(),
+  capabilities: z.array(z.string().min(1).max(40)).max(10).optional(),
   description: z.string().min(1).max(300).optional(),
+  error: z.string().min(1).max(200).optional(),
   id: z.string().min(1).max(64),
   isEnabled: z.boolean(),
   isPendingApproval: z.boolean(),
+  missingSecrets: z.array(z.string().min(1).max(64)).max(20).optional(),
   name: z.string().min(1).max(120),
+  needsApproval: z.boolean().optional(),
+  reads: z.array(z.string().min(1).max(40)).max(10).optional(),
+  talksTo: z.array(z.string().min(1).max(120)).max(20).optional(),
 });
 export type SettingsPlugin = z.infer<typeof SettingsPlugin>;
