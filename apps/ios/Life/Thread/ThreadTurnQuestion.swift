@@ -15,6 +15,8 @@ struct ThreadTurnQuestion: View {
     var isFromPendant = false
     /// The photos and files that went with his words, over them.
     var files: [ThreadFile] = []
+    /// Where `files` load their bytes from (`.ask` keeps copies on phone; `.pluginChat` never does).
+    var fileSource: SentFiles.Source = .ask
     /// Life's question these words answer, over the bubble when it stands further up.
     var answers: String?
     var state = State.sent
@@ -135,7 +137,7 @@ struct ThreadTurnQuestion: View {
     /// His files, then his words: one question, which a failed one's tap asks again and Life's reaction marks.
     private var asked: some View {
         VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
-            if !files.isEmpty { SentFiles(files: files) }
+            if !files.isEmpty { SentFiles(files: files, source: fileSource) }
             if !words.isEmpty { question }
         }
         // Only a failed question is a button: a disabled one would dim his words.

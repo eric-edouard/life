@@ -5,8 +5,17 @@
     internal enum E2EComposer {
         /// Lands made-up words in the real composer without opening the microphone; `E2E_COMPOSER_UNSURE` marks them.
         @MainActor internal static var replay: (begin: Dictation.Begin, words: Dictation.Words)? {
-            guard E2E.isOn, let words = ProcessInfo.processInfo.environment["E2E_COMPOSER_WORDS"] else { return nil }
-            let isUnsure = ProcessInfo.processInfo.environment["E2E_COMPOSER_UNSURE"] != nil
+            let words: String
+            let isUnsure: Bool
+            if E2E.isOn, let envWords = ProcessInfo.processInfo.environment["E2E_COMPOSER_WORDS"] {
+                words = envWords
+                isUnsure = ProcessInfo.processInfo.environment["E2E_COMPOSER_UNSURE"] != nil
+            } else if PluginChatPreview.selected == "dictating" {
+                words = "Can you compare the two notes?"
+                isUnsure = false
+            } else {
+                return nil
+            }
             return (
                 begin: { _ in
                     var sample = 0

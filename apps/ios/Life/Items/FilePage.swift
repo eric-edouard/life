@@ -23,6 +23,8 @@ struct FileItem: Identifiable {
         case reviewFile(card: String, index: Int, sha256: String)
         /// A chat message's file by its token (`GET /chat-files/<token>?form=full`).
         case chat(String)
+        /// A side chat message's file (`GET /plugin-chat/files/<id>`), kept only for this page (`PageTempFiles`).
+        case pluginChat(ThreadFile)
 
         var stableID: String {
             switch self {
@@ -31,6 +33,7 @@ struct FileItem: Identifiable {
             case .requestFile(let card, let file): "request-file:\(card)/\(file.id)"
             case .reviewFile(let card, let index, let sha256): "review:\(card)/\(index)/\(sha256)"
             case .chat(let token): "chat:\(token)"
+            case .pluginChat(let file): "plugin-chat:\(file.id)"
             }
         }
     }

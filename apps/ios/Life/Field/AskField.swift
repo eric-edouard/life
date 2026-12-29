@@ -72,20 +72,23 @@ extension ComposerOwner {
     }
 
     /// Stable destination identifier for crash-safe dictation recovery, isolating Ask Life, overlays, and each chat.
-    var recoveryTargetKey: String {
+    /// Nil for owners that never write dictation recovery audio to disk.
+    var recoveryTargetKey: String? {
+        guard keepsDictationRecovery else { return nil }
         switch self {
-        case .thread: "composer:thread"
-        case .ask(let id, ref: let ref): "composer:ask:\(ref ?? id.uuidString)"
-        case .voices(let id): "composer:voices:\(id.uuidString)"
-        case .settled(let id): "composer:settled:\(id.uuidString)"
-        case .matter(let id, _): "composer:matter:\(id.uuidString)"
-        case .profile(let id, _): "composer:profile:\(id.uuidString)"
-        case .naming(let id): "composer:naming:\(id)"
+        case .thread: return "composer:thread"
+        case .ask(let id, ref: let ref): return "composer:ask:\(ref ?? id.uuidString)"
+        case .voices(let id): return "composer:voices:\(id.uuidString)"
+        case .settled(let id): return "composer:settled:\(id.uuidString)"
+        case .matter(let id, _): return "composer:matter:\(id.uuidString)"
+        case .profile(let id, _): return "composer:profile:\(id.uuidString)"
+        case .naming(let id): return "composer:naming:\(id)"
         case .chat(let target):
             switch target {
-            case .chat(let chat): "composer:chat:\(chat.description)"
-            case .person(let person): "composer:person:\(person)"
+            case .chat(let chat): return "composer:chat:\(chat.description)"
+            case .person(let person): return "composer:person:\(person)"
             }
+        case .pluginChat: return nil
         }
     }
 }
@@ -106,6 +109,12 @@ struct AskField: View {
     var chat: ChatRef?
     /// Whether this send takes files: not his words into a matter's conversation, which takes words only.
     var canAttach = true
+    /// Whether the attach menu offers "Current screen".
+    var canCaptureScreen = true
+    /// True uploads picked files to Life immediately; false marks them ready locally to send with the message.
+    var uploadsAttachments = true
+    /// Extra reset token to cancel in-flight dictation (e.g. after deleting a side chat).
+    var resetSuffix = ""
     /// The main chat's field, in front of everything: it takes what he shared from another app.
     var canTakeShares = false
     /// Set once to start listening with no tap; the composer takes it back as it starts.
@@ -284,12 +293,12 @@ struct AskField: View {
                 liveVoiceProblem: draftEdit == nil ? liveVoiceSession?.problem : nil,
                 dismissLiveVoiceProblem: { liveVoiceSession?.dismissProblem() },
                 translation: translation, act: act,
-                resetKey: "\(cards.pairing):\(draftKey ?? "")",
+                resetKey: "\(cards.pairing):\(draftKey ?? ""):\(resetSuffix)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
                 beganComposing: {
                     switch owner {
-                    case .chat, .naming: return
+                    case .chat, .naming, .pluginChat: return
                     default: break
                     }
                     guard draftEdit == nil, !isWorking, life.isPaired else { return }
@@ -357,7 +366,7 @@ struct AskField: View {
             .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
             .overlay {
                 AttachMenuButton(
-                    hasCurrentScreen: settings.value?.isComposerScreenCaptureOn == true,
+                    hasCurrentScreen: canCaptureScreen && settings.value?.isComposerScreenCaptureOn == true,
                     onCamera: {
                         door.open(
                             .camera { image in
@@ -417,17 +426,20 @@ struct AskField: View {
         _ picked: [AskAttachment], pairing: Int, owner startOwner: ComposerOwner, target: PairedLife?
     ) -> Bool {
         let currentOwner: ComposerOwner =
-            if case .chat = startOwner {
-                startOwner
-            } else {
-                ComposerOwner.current(door: door, cards: cards, matters: matters, people: people)
+            switch startOwner {
+            case .chat, .pluginChat: startOwner
+            default: ComposerOwner.current(door: door, cards: cards, matters: matters, people: people)
             }
         guard pairing == cards.pairing, startOwner == currentOwner || startOwner.resolvedInto(currentOwner) else {
             return false
         }
+        if uploadsAttachments {
+            let isChat = if case .chat = startOwner { true } else { false }
+            picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
+        } else {
+            picked.forEach { $0.markReadyLocal() }
+        }
         attachments.append(contentsOf: picked)
-        let isChat = if case .chat = startOwner { true } else { false }
-        picked.forEach { life.upload($0, for: target, isChat: isChat, chat: chat) }
         return true
     }
 

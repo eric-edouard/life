@@ -57,8 +57,8 @@ struct AskComposer<Plus: View>: View {
     var isSearch = false
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
-    /// Stable destination key for crash-safe recovery (Ask Life, overlay, draft edit, or a specific chat).
-    var recoveryTarget: String = "composer:thread"
+    /// Stable destination key for crash-safe recovery; nil disables on-disk recovery (e.g. side chat).
+    var recoveryTarget: String? = "composer:thread"
     /// Isolates the underlying text field when entering or leaving draft-edit mode so draft text never bleeds back.
     internal var textFieldID: String = "composer"
 

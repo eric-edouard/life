@@ -1,18 +1,74 @@
 import LifeNavigation
+import LifeThreadState
 import LifeTransport
 import LifeUI
+import LifeWire
 import SwiftUI
+import UIKit
 
 struct PluginChatPage: View {
     @Bindable var session: PluginChatSession
+    var initialAttachments: [AskAttachment] = []
+    var demoThumbnails: [String: UIImage] = [:]
+    var demoStartsTalking: Binding<Bool>?
+
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(LifeStore.self) private var life
     @Environment(\.scenePhase) private var phase
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.phoneLayout) private var phoneLayout
+    @Environment(\.systemRailEdge) private var rail
+    @Environment(\.softwareKeyboardUp) private var isKeyboardUp
     @FocusState private var focused: Bool
+    @State private var ownerID = UUID()
+    @State private var attachments: [AskAttachment] = []
+    @State private var inFlightAttachments: [AskAttachment] = []
+    @State private var thumbnails: [String: UIImage] = [:]
+    @State private var didSeedAttachments = false
     @State private var answerRoom = AnswerRoomViewport()
     @State private var position = ScrollPosition(idType: String.self)
     @ScaledMetric(relativeTo: .body) private var sentEndInset = Metrics.sentEndInset
     private var chat: PluginChat { session.chat }
+
+    private static let noPicturesNoticeID = UUID()
+    private static let problemNoticeID = UUID()
+
+    private var hasBlockedPicture: Bool {
+        !chat.model.takesPictures && attachments.contains(where: \.isImage)
+    }
+
+    private var canSendNow: Bool {
+        chat.canSend && !session.busy && !session.sending && !session.showsDeletion && !hasBlockedPicture
+            && !life.isOutOfReach
+    }
+
+    private var composerNotice: PendantNotice? {
+        if hasBlockedPicture {
+            return PendantNotice(
+                id: Self.noPicturesNoticeID,
+                tone: .warning,
+                title: "\(chat.model.name) doesn’t take pictures",
+                subtitle: "Remove the picture or pick another model.",
+                dismiss: nil
+            )
+        }
+        if let problem = session.problem {
+            return PendantNotice(
+                id: Self.problemNoticeID,
+                tone: .warning,
+                title: problem,
+                subtitle: nil,
+                dismiss: { session.problem = nil }
+            )
+        }
+        return nil
+    }
+
+    private func waitStage(default fallback: LiveAnswer.Stage) -> LiveAnswer.Stage {
+        if life.isOutOfReach { return .offline }
+        if session.reconnecting { return .reconnecting }
+        return fallback
+    }
 
     var body: some View {
         GeometryReader { bounds in
@@ -24,7 +80,8 @@ struct PluginChatPage: View {
                     )
                     .multilineTextAlignment(.center).padding()
                 } else if session.sending && chat.messages.isEmpty && !chat.isReplying {
-                    Spinner().accessibilityLabel("Sending")
+                    StepsLine(stage: waitStage(default: .sending))
+                        .padding(Metrics.Spacing.l).readingWidth()
                 } else if chat.messages.isEmpty && !chat.isReplying {
                     if let reason = chat.unavailable {
                         Text(verbatim: reason).foregroundStyle(Palette.muted)
@@ -66,6 +123,20 @@ struct PluginChatPage: View {
         .navigationBarBackButtonHidden()
         .safeAreaBar(edge: .top) { header }
         .safeAreaBar(edge: .bottom) { footer }
+        .onAppear {
+            if !didSeedAttachments {
+                didSeedAttachments = true
+                if !initialAttachments.isEmpty { attachments = initialAttachments }
+                if !demoThumbnails.isEmpty { thumbnails = demoThumbnails }
+            }
+            session.onClearLocal = {
+                attachments.forEach { $0.upload.dropFile() }
+                inFlightAttachments.forEach { $0.upload.dropFile() }
+                attachments = []
+                inFlightAttachments = []
+                thumbnails = [:]
+            }
+        }
         .task(id: phase == .active ? session.revision : nil) {
             if phase == .active { await session.follow() }
         }
@@ -80,20 +151,82 @@ struct PluginChatPage: View {
         door.keepPages(max(0, door.lifePath.count - 1), in: .life)
     }
 
+    private func send(_ words: String) {
+        guard canSendNow else { return }
+        let pending = attachments
+        let outbound = pending.compactMap(\.outboundFile)
+        inFlightAttachments = pending
+        attachments = []
+        session.send(
+            words,
+            files: outbound,
+            onRestore: {
+                if attachments.isEmpty {
+                    attachments = inFlightAttachments
+                } else {
+                    inFlightAttachments.forEach { $0.upload.dropFile() }
+                }
+                inFlightAttachments = []
+            },
+            onDrop: {
+                inFlightAttachments.forEach { $0.upload.dropFile() }
+                inFlightAttachments = []
+            }
+        )
+    }
+
+    private func loadThumbnail(for file: ThreadFile) async -> UIImage? {
+        if let cached = thumbnails[file.id] { return cached }
+        guard let tempURL = await session.readFile(file.id) else { return nil }
+        defer { do { try FileManager.default.removeItem(at: tempURL) } catch {} }
+        guard
+            let image = await ImageDecoding.image(
+                at: tempURL, maxPixels: Int(Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier))
+        else { return nil }
+        thumbnails[file.id] = image
+        return image
+    }
+
     private var header: some View {
-        ZStack {
+        let families = chat.modelFamilies
+        let variants = chat.selectedFamilyVariants
+        let showsVariants = variants.count > 1 || variants.contains(where: { $0.variant != nil })
+        return ZStack {
             Menu {
-                Picker(
-                    "Model",
-                    selection: Binding(
-                        get: { chat.model.id },
-                        set: { if $0 != chat.model.id { session.perform(.model($0)) } }
-                    )
-                ) {
-                    ForEach(chat.models) { model in Text(model.name).tag(model.id) }
+                Section {
+                    ForEach(families) { family in
+                        Toggle(
+                            isOn: Binding(
+                                get: { family.family == chat.model.family },
+                                set: { isOn in
+                                    if isOn, family.targetID != chat.model.id {
+                                        session.perform(.model(family.targetID))
+                                    }
+                                }
+                            )
+                        ) {
+                            Text(family.title)
+                            if let subtitle = family.subtitle { Text(subtitle) }
+                        }
+                    }
+                }
+                if showsVariants {
+                    Section {
+                        Picker(
+                            "Variant",
+                            selection: Binding(
+                                get: { chat.model.id },
+                                set: { if $0 != chat.model.id { session.perform(.model($0)) } }
+                            )
+                        ) {
+                            ForEach(variants) { variant in
+                                Text(variant.variantLabel).tag(variant.id)
+                            }
+                        }
+                    }
                 }
             } label: {
-                Text(chat.model.name).font(.lineStrong).foregroundStyle(Palette.fg)
+                ModelPillRow(title: chat.model.name, detail: chat.model.pillDetail)
                     .padding(.horizontal, Metrics.Spacing.l)
                     .frame(minHeight: MainSessionPill.height)
                     .glassEffect(.bar.interactive(), in: .capsule)
@@ -101,7 +234,8 @@ struct PluginChatPage: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Change model")
-            .accessibilityValue(chat.model.name)
+            .accessibilityValue(chat.model.voiceOverLabel)
+            .accessibilityIdentifier("plugin-chat-model-pill")
             .disabled(!chat.canSend || session.busy || session.showsDeletion || chat.models.isEmpty)
             .padding(.horizontal, Metrics.tapTarget + Metrics.Spacing.s)
             HStack {
@@ -140,8 +274,13 @@ struct PluginChatPage: View {
                 ForEach(chat.messages) { message in
                     if message.by == "owner" {
                         VStack(alignment: .trailing, spacing: 0) {
-                            ThreadTurnQuestion(words: message.text).environment(\.fillAsk, nil)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            ThreadTurnQuestion(
+                                words: message.text,
+                                files: message.files ?? [],
+                                fileSource: .pluginChat { await loadThumbnail(for: $0) }
+                            )
+                            .environment(\.fillAsk, nil)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                             if message.id == lastOwnerID {
                                 SentBubbleEndAnchor()
                             }
@@ -155,10 +294,10 @@ struct PluginChatPage: View {
                             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                                 Text(message.ended == "failed" ? "The reply failed." : "Reply stopped.")
                                 if let why = message.why { Text(verbatim: why) }
-                                if message.id == chat.messages.last?.id, let text = chat.retryText {
-                                    Button("Try again") { session.send(text) }
+                                if message.id == chat.messages.last?.id, chat.retryMessage != nil {
+                                    Button("Try again") { session.retry() }
                                         .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: true))
-                                        .disabled(session.busy)
+                                        .disabled(session.busy || session.sending)
                                 }
                             }.font(.line).foregroundStyle(Palette.muted)
                         }
@@ -166,13 +305,19 @@ struct PluginChatPage: View {
                 }
                 if chat.isReplying {
                     if session.reply.isEmpty {
-                        Spinner().accessibilityLabel("Replying")
+                        StepsLine(
+                            verb: chat.step?.verb,
+                            what: chat.step?.what ?? "",
+                            stage: waitStage(default: .thinking)
+                        )
                     } else {
                         MarkdownView(text: session.reply, isAnswer: true, isLive: true, allowsLinks: false)
                             .environment(\.openURL, OpenURLAction { _ in .discarded })
                             .disabled(true)
                             .allowsHitTesting(false)
                     }
+                } else if session.sending {
+                    StepsLine(stage: waitStage(default: .sending))
                 }
             }
             .font(.ownerMessage)
@@ -183,10 +328,9 @@ struct PluginChatPage: View {
 
     private var footer: some View {
         VStack(spacing: Metrics.Spacing.s) {
-            if let problem = session.problem {
-                Text(verbatim: problem).foregroundStyle(Palette.flag)
-            } else if session.reconnecting {
-                Text("Reconnecting…").foregroundStyle(Palette.muted)
+            if !chat.isReplying && !session.sending && (session.reconnecting || life.isOutOfReach) {
+                StepsLine(stage: life.isOutOfReach ? .offline : .reconnecting)
+                    .padding(.horizontal, Metrics.Spacing.xs)
             }
             if !session.showsDeletion {
                 if let reason = chat.unavailable {
@@ -194,35 +338,28 @@ struct PluginChatPage: View {
                         Text(verbatim: reason).foregroundStyle(Palette.muted)
                     }
                 } else {
-                    ComposerGlass {
-                        HStack(spacing: Metrics.Spacing.s) {
-                            DictationField(
-                                prompt: chat.composerPrompt, text: $session.draft, axis: .vertical,
-                                focused: $focused, typingOnly: true
-                            )
-                            .composerReturn(isSearch: false) { session.send(session.draft) }
-                            if chat.isReplying {
-                                Button("Stop") { session.perform(.stop) }
-                                    .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: true))
-                                    .disabled(session.busy)
-                            } else if session.busy || session.sending {
-                                Spinner().accessibilityLabel(session.sending ? "Sending" : "Working")
-                            } else if !session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                Button {
-                                    session.send(session.draft)
-                                } label: {
-                                    Glyph(.send).foregroundStyle(Palette.on)
-                                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                                        .background(Palette.fg, in: .circle)
-                                }.buttonStyle(.plain).accessibilityLabel("Send")
-                            }
-                        }.composerGlassRow()
-                    }
+                    AskField(
+                        owner: .pluginChat(ownerID),
+                        text: $session.draft,
+                        attachments: $attachments,
+                        canAttach: true,
+                        canCaptureScreen: false,
+                        uploadsAttachments: false,
+                        resetSuffix: "\(session.resetCount)",
+                        startsTalking: demoStartsTalking,
+                        isWorking: chat.isReplying,
+                        isFocused: $focused,
+                        contextPrompt: chat.isReplying ? "Message" : chat.composerPrompt,
+                        pendantNotice: composerNotice,
+                        send: { words, _ in send(words) },
+                        stop: { session.perform(.stop) },
+                        isSendReady: canSendNow
+                    )
                 }
             }
         }
         .font(.line).multilineTextAlignment(.leading)
-        .composerBarInsets(sideBar: nil, isKeyboardUp: focused)
+        .composerBarInsets(sideBar: phoneLayout == .foldedDuo ? rail : nil, isKeyboardUp: isKeyboardUp)
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import LifeThreadState
 @testable import LifeTransport
 import LifeWire
 import Network
@@ -39,11 +40,113 @@ struct PluginChatTests {
         #expect((body["switches"] as? [String: Bool])?["accessToLife"] == false)
     }
 
-    @Test func composerPromptUsesFirstWord() throws {
-        #expect(try state(modelName: "Example Large").composerPrompt == "Message Example")
-        #expect(try state(modelName: "Example").composerPrompt == "Message Example")
-        #expect(try state(modelName: "   ").composerPrompt == "Message")
-        #expect(try state(modelName: #"  Example\tTwo  "#).composerPrompt == "Message Example")
+    @Test func composerPromptUsesSharedCopy() throws {
+        #expect(try state(modelName: "Example 4 Flash").composerPrompt == "Message or hold to talk")
+        #expect(try state(modelName: "example/raw-id:fastest").composerPrompt == "Message or hold to talk")
+    }
+
+    @Test func pluginChatComposerOwnerRules() {
+        let a = ComposerOwner.pluginChat(UUID())
+        let b = ComposerOwner.pluginChat(UUID())
+        #expect(a.canSend)
+        #expect(!a.keepsDictationRecovery)
+        #expect(ComposerOwner.thread.keepsDictationRecovery)
+        #expect(a.continuesComposer(into: a))
+        #expect(!a.continuesComposer(into: b))
+        #expect(!a.continuesComposer(into: .thread))
+        #expect(!ComposerOwner.thread.continuesComposer(into: a))
+        #expect(!a.disarmsPendingSend(into: .thread))
+    }
+
+    @Test func decodesServerWireFixture() throws {
+        let chat = try JSONDecoder().decode(PluginChat.self, from: Data(wireText("life/plugin_chat.json").utf8))
+        #expect(chat.name == "Side chat")
+        #expect(chat.model.id == "acme/example-70b-preview:nitro")
+        #expect(chat.model.name == "Example 70B")
+        #expect(chat.model.detail == "preview")
+        #expect(chat.model.variant == "Fastest")
+        #expect(chat.model.family == "acme/example-70b-preview")
+        #expect(chat.model.takesPictures)
+        #expect(chat.modelFamilies.count == 1)
+        #expect(chat.selectedFamilyVariants.map(\.variantLabel) == ["Fastest", "Cheapest"])
+        #expect(chat.messages.first?.files == [ThreadFile(id: "att-1", name: "photo.png", type: "image/png", size: 12)])
+        #expect(chat.step == PluginChat.Step(verb: "Checking", what: "your list"))
+        #expect(chat.isReplying)
+    }
+
+    @Test func modelDisplayFamiliesVariantsAndStep() throws {
+        let json = """
+            {"chat":{
+                "name":"Side chat",
+                "model":{"id":"example/example-4-flash:fastest","name":"Example 4 Flash","detail":"1214","variant":"Fastest","family":"example/example-4-flash","takesPictures":true},
+                "models":[
+                    {"id":"example/example-4-flash","name":"Example 4 Flash","detail":"1214","family":"example/example-4-flash","takesPictures":true},
+                    {"id":"example/example-4-flash:fastest","name":"Example 4 Flash","detail":"1214","variant":"Fastest","family":"example/example-4-flash","takesPictures":true},
+                    {"id":"example/example-4-mini","name":"Example 4 Mini","detail":"0901","family":"example/example-4-mini","takesPictures":false}
+                ],
+                "switches":{"continueConversation":true,"knowsSituation":false,"accessToLife":false},
+                "messages":[
+                    {"id":"m1","by":"owner","text":"","at":"2026-01-01T10:01:00Z","ended":"done","files":[
+                        {"id":"f1","name":"Photo.jpg","type":"image/jpeg","size":4200}
+                    ]}
+                ],
+                "isReplying":true,
+                "step":{"verb":"Looking up","what":"Thursday calendar"}
+            }}
+            """
+        let event = try JSONDecoder().decode(PluginChat.Event.self, from: Data(json.utf8))
+        guard case .chat(let chat) = event else { Issue.record("Expected chat"); return }
+        #expect(chat.model.pillDetail == "1214 · Fastest")
+        #expect(chat.model.voiceOverLabel == "Example 4 Flash, 1214 · Fastest")
+        #expect(!chat.model.voiceOverLabel.contains("example/"))
+        #expect(chat.step == PluginChat.Step(verb: "Looking up", what: "Thursday calendar"))
+        #expect(chat.messages.first?.files?.count == 1)
+        #expect(chat.messages.first?.files?.first?.name == "Photo.jpg")
+
+        let families = chat.modelFamilies
+        #expect(families.count == 2)
+        #expect(families[0].title == "Example 4 Flash")
+        #expect(families[0].subtitle == "1214")
+        #expect(families[0].targetID == "example/example-4-flash:fastest")
+        #expect(families[1].title == "Example 4 Mini")
+        #expect(families[1].subtitle == "0901 · No pictures")
+        #expect(families[1].targetID == "example/example-4-mini")
+
+        let variants = chat.selectedFamilyVariants
+        #expect(variants.map(\.variantLabel) == ["Standard", "Fastest"])
+    }
+
+    @Test func multipartEncodingStreamsMessageAndFiles() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "plugin-chat-mp-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let img = dir.appending(path: "photo.jpg")
+        let pdf = dir.appending(path: "notes.pdf")
+        try Data([0xFF, 0xD8, 0xFF, 0xE0]).write(to: img)
+        try Data("%PDF-1.7\nhello".utf8).write(to: pdf)
+
+        let json = Data(#"{"id":"1","text":"Check these"}"#.utf8)
+        let bodyURL = try PluginChat.multipartBody(
+            json: json,
+            files: [
+                .init(url: img, name: "photo \"1\".jpg", type: "image/jpeg"),
+                .init(url: pdf, name: "notes.pdf", type: "application/pdf"),
+            ],
+            boundary: "TestBoundary"
+        )
+        defer { try? FileManager.default.removeItem(at: bodyURL) }
+
+        let raw = try Data(contentsOf: bodyURL)
+        let text = String(decoding: raw, as: UTF8.self)
+        #expect(text.contains("--TestBoundary\r\nContent-Disposition: form-data; name=\"message\""))
+        #expect(text.contains(#"{"id":"1","text":"Check these"}"#))
+        #expect(text.contains("name=\"files\"; filename=\"photo _1_.jpg\""))
+        #expect(text.contains("Content-Type: image/jpeg"))
+        #expect(text.contains("name=\"files\"; filename=\"notes.pdf\""))
+        #expect(text.contains("Content-Type: application/pdf"))
+        #expect(text.contains("%PDF-1.7\nhello"))
+        #expect(text.hasSuffix("--TestBoundary--\r\n"))
     }
 
     @Test func leaveRetryAndDeletion() throws {
@@ -279,6 +382,98 @@ struct PluginChatTests {
         #expect(!session.busy)
     }
 
+    @Test @MainActor func multipartSendRefusalRetryAgainAndBlockedPicture() async throws {
+        let server = try await Decision7Server.start()
+        defer { server.stop() }
+
+        let origin = testURL("http://127.0.0.1:\(server.port)")
+        let creds = LifeCredentials(
+            endpoint: LifeEndpoint(
+                origin: origin, clientID: "client-1",
+                tokenEndpoint: testURL("http://127.0.0.1:\(server.port)/auth/oauth2/token"),
+                resource: "http://127.0.0.1:\(server.port)/mcp"),
+            tokens: LifeTokens(access: "access-1", refresh: "refresh-1", expiresAt: epoch.addingTimeInterval(3600)))
+        let urlSession = URLSession(configuration: .ephemeral)
+        defer { urlSession.invalidateAndCancel() }
+        let life = LifeSession(
+            store: MemoryStore(creds), oauth: LifeOAuth(session: urlSession, now: { epoch }), now: { epoch })
+        let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: urlSession))
+        let target = PairingTarget(creds.endpoint)
+
+        let dir = FileManager.default.temporaryDirectory.appending(path: "plugin-chat-sess-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let img = dir.appending(path: "board.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: img)
+        let outbound = PluginChat.OutboundFile(url: img, name: "board.jpg", type: "image/jpeg")
+
+        let initial = try #require(try await api.pluginChat(for: target))
+        let session = PluginChatSession(initial, target: target, api: api, reconnectDelay: .milliseconds(50))
+        let followTask = Task { await session.follow() }
+        defer { followTask.cancel() }
+        try await waitUntil { server.streamCount >= 1 }
+
+        // 1. Refused multipart send restores draft + files and shows server sentence.
+        server.setNextSendRefusal("This chat can’t read that kind of file.")
+        var restored = false
+        session.draft = "Check this"
+        session.files = [outbound]
+        session.send(session.draft, files: [outbound], onRestore: { restored = true })
+        try await waitUntil { !session.sending && !session.busy && session.problem != nil }
+        #expect(session.problem == "This chat can’t read that kind of file.")
+        #expect(session.draft == "Check this")
+        #expect(session.files == [outbound])
+        #expect(restored)
+
+        // 2. Successful multipart send clears draft/files, calls onDrop, and double-tap sends once.
+        var dropped = false
+        session.send(session.draft, files: [outbound], onDrop: { dropped = true })
+        session.send("Second tap", files: [outbound])
+        try await waitUntil { session.chat.isReplying && !session.sending && dropped }
+        #expect(server.multipartSendCount == 1)
+        #expect(session.draft.isEmpty)
+        #expect(session.files.isEmpty)
+
+        // 3. Step update arrives while replying, and GET /plugin-chat/files/<id> downloads bytes.
+        server.pushStep(verb: "Looking up", what: "notes")
+        try await waitUntil { session.chat.step == PluginChat.Step(verb: "Looking up", what: "notes") }
+        let fileID = try #require(session.chat.messages.last?.files?.first?.id)
+        let downloaded = try #require(await session.readFile(fileID))
+        defer { try? FileManager.default.removeItem(at: downloaded) }
+        #expect(try Data(contentsOf: downloaded) == Data([0xFF, 0xD8, 0xFF, 0xD9]))
+
+        // 4. Failed turn with files: retry() sends `again` with empty text and zero multipart uploads.
+        server.finishReply(text: "", ended: "failed", why: "Timed out.")
+        try await waitUntil { !session.chat.isReplying && session.chat.retryMessage != nil }
+        let failedOwnerID = try #require(session.chat.retryMessage?.id)
+        session.retry()
+        try await waitUntil { session.chat.isReplying }
+        #expect(server.lastAgainID == failedOwnerID)
+        #expect(server.multipartSendCount == 1)
+        server.finishReply(text: "Done.", ended: "done")
+        try await waitUntil { !session.chat.isReplying }
+
+        // 5. Picture blocked when model does not take pictures.
+        server.setTakesPictures(false)
+        try await waitUntil { !session.chat.model.takesPictures }
+        session.draft = "Look"
+        session.files = [outbound]
+        session.send(session.draft, files: [outbound])
+        #expect(!session.sending)
+        #expect(session.draft == "Look")
+        #expect(session.files == [outbound])
+
+        // 6. clearLocal wipes draft, files, calls onClearLocal and bumps resetCount.
+        var cleared = false
+        let beforeReset = session.resetCount
+        session.onClearLocal = { cleared = true }
+        session.clearLocal()
+        #expect(cleared)
+        #expect(session.draft.isEmpty)
+        #expect(session.files.isEmpty)
+        #expect(session.resetCount == beforeReset + 1)
+    }
+
     @MainActor
     private func waitUntil(
         timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool
@@ -299,19 +494,43 @@ private final class Decision7Server: Sendable {
     enum DeleteMode: Sendable { case immediate, retrying, gone204, alreadyEmpty }
 
     private struct State: Sendable {
-        var model = ["id": "example-large", "name": "Example Large"]
+        var model: [String: AnySendable] = [
+            "id": .string("example/example-4-flash"),
+            "name": .string("Example 4 Flash"),
+            "detail": .string("1214"),
+            "family": .string("example/example-4-flash"),
+            "takesPictures": .bool(true),
+        ]
         var switches: [String: Bool] = [
             "continueConversation": true, "knowsSituation": true, "accessToLife": false,
         ]
-        var messages: [[String: String]] = []
+        var messages: [[String: AnySendable]] = []
+        var step: [String: String]?
         var isReplying = false
         var deletion: String?
         var unavailable: String?
         var gone = false
         var deleteMode: DeleteMode = .immediate
+        var nextSendRefusal: String?
+        var multipartSendCount = 0
+        var lastAgainID: String?
+        var storedFiles: [String: Data] = [:]
         var seenSendIDs: Set<String> = []
         var streamCount = 0
         var nextID = 100
+    }
+
+    private enum AnySendable: Sendable {
+        case string(String), bool(Bool), int(Int), array([[String: AnySendable]])
+
+        var jsonValue: Any {
+            switch self {
+            case .string(let s): s
+            case .bool(let b): b
+            case .int(let i): i
+            case .array(let list): list.map { $0.mapValues(\.jsonValue) }
+            }
+        }
     }
 
     private let listener: NWListener
@@ -323,6 +542,8 @@ private final class Decision7Server: Sendable {
     var port: UInt16 { boundPort.withLock { $0 } }
 
     var streamCount: Int { state.withLock { $0.streamCount } }
+    var multipartSendCount: Int { state.withLock { $0.multipartSendCount } }
+    var lastAgainID: String? { state.withLock { $0.lastAgainID } }
 
     static func start() async throws -> Decision7Server {
         let params = NWParameters.tcp
@@ -377,6 +598,24 @@ private final class Decision7Server: Sendable {
         state.withLock { $0.deleteMode = mode }
     }
 
+    func setNextSendRefusal(_ reason: String?) {
+        state.withLock { $0.nextSendRefusal = reason }
+    }
+
+    func setTakesPictures(_ takes: Bool) {
+        state.withLock { $0.model["takesPictures"] = .bool(takes) }
+        broadcastState()
+    }
+
+    func pushStep(verb: String, what: String? = nil) {
+        state.withLock { s in
+            var dict = ["verb": verb]
+            if let what { dict["what"] = what }
+            s.step = dict
+        }
+        broadcastState()
+    }
+
     func markUnavailable(_ reason: String) {
         state.withLock { $0.unavailable = reason }
         broadcastState()
@@ -390,12 +629,13 @@ private final class Decision7Server: Sendable {
     func finishReply(text: String, ended: String, why: String? = nil) {
         state.withLock { s in
             s.isReplying = false
+            s.step = nil
             s.nextID += 1
-            var msg: [String: String] = [
-                "id": "m-\(s.nextID)", "by": "model", "text": text,
-                "at": "2026-01-01T10:05:00Z", "ended": ended,
+            var msg: [String: AnySendable] = [
+                "id": .string("m-\(s.nextID)"), "by": .string("model"), "text": .string(text),
+                "at": .string("2026-01-01T10:05:00Z"), "ended": .string(ended),
             ]
-            if let why { msg["why"] = why }
+            if let why { msg["why"] = .string(why) }
             s.messages.append(msg)
         }
         broadcastState()
@@ -454,13 +694,19 @@ private final class Decision7Server: Sendable {
                 let method = first.count > 0 ? String(first[0]) : "GET"
                 let path = first.count > 1 ? String(first[1]) : "/"
                 var contentLength = 0
-                for line in lines.dropFirst() where line.lowercased().hasPrefix("content-length:") {
-                    contentLength = Int(line.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) ?? 0
+                var contentType = ""
+                for line in lines.dropFirst() {
+                    let lower = line.lowercased()
+                    if lower.hasPrefix("content-length:") {
+                        contentLength = Int(line.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) ?? 0
+                    } else if lower.hasPrefix("content-type:") {
+                        contentType = String(line.dropFirst("content-type:".count)).trimmingCharacters(in: .whitespaces)
+                    }
                 }
                 let bodyStart = headerEnd.upperBound
                 if buf.count - bodyStart >= contentLength {
                     let body = Data(buf[bodyStart..<(bodyStart + contentLength)])
-                    self.route(conn, method: method, path: path, body: body)
+                    self.route(conn, method: method, path: path, contentType: contentType, body: body)
                     return
                 }
             }
@@ -472,7 +718,16 @@ private final class Decision7Server: Sendable {
         }
     }
 
-    private func route(_ conn: NWConnection, method: String, path: String, body: Data) {
+    private func route(_ conn: NWConnection, method: String, path: String, contentType: String, body: Data) {
+        if method == "GET", path.hasPrefix("/plugin-chat/files/") {
+            let fileID = String(path.dropFirst("/plugin-chat/files/".count))
+            if let bytes = state.withLock({ $0.storedFiles[fileID] }) {
+                sendHTTP(conn, status: "200 OK", contentType: "application/octet-stream", body: bytes)
+            } else {
+                sendHTTP(conn, status: "404 Not Found", contentType: "text/plain", body: Data("Not found.".utf8))
+            }
+            return
+        }
         switch (method, path) {
         case ("GET", "/plugin-chat"):
             if let payload = stateJSON() {
@@ -494,20 +749,57 @@ private final class Decision7Server: Sendable {
             streams.withLock { $0[key] = conn }
             conn.send(content: Data(header.utf8) + chunk, completion: .contentProcessed { _ in })
         case ("POST", "/plugin-chat/send"):
-            guard let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
+            if let refusal = state.withLock({ s -> String? in
+                let r = s.nextSendRefusal; s.nextSendRefusal = nil; return r
+            }) {
+                sendHTTP(conn, status: "400 Bad Request", contentType: "text/plain", body: Data(refusal.utf8))
+                return
+            }
+            let jsonBytes: Data
+            var uploadedFiles: [(name: String, type: String, bytes: Data)] = []
+            if contentType.lowercased().hasPrefix("multipart/form-data"),
+                let boundaryRange = contentType.range(of: "boundary=")
+            {
+                let boundary = String(contentType[boundaryRange.upperBound...])
+                let parts = parseMultipart(body: body, boundary: boundary)
+                guard let msgPart = parts.first(where: { $0.name == "message" }) else {
+                    sendHTTP(conn, status: "400 Bad Request", contentType: "text/plain", body: Data("Bad send.".utf8))
+                    return
+                }
+                jsonBytes = msgPart.bytes
+                uploadedFiles = parts.filter { $0.name == "files" }.map { ($0.filename ?? "file", $0.type, $0.bytes) }
+                state.withLock { $0.multipartSendCount += 1 }
+            } else {
+                jsonBytes = body
+            }
+            guard let json = (try? JSONSerialization.jsonObject(with: jsonBytes)) as? [String: Any],
                 let id = json["id"] as? String, let text = json["text"] as? String
             else {
                 sendHTTP(conn, status: "400 Bad Request", contentType: "text/plain", body: Data("Bad send.".utf8))
                 return
             }
+            let again = json["again"] as? String
             let accepted: Bool = state.withLock { s in
                 if s.seenSendIDs.contains(id) { return true }
                 if s.isReplying || s.deletion != nil { return false }
                 s.seenSendIDs.insert(id)
-                s.messages.append([
-                    "id": id, "by": "owner", "text": text,
-                    "at": "2026-01-01T10:04:00Z", "ended": "done",
-                ])
+                s.lastAgainID = again
+                var fileDicts: [[String: AnySendable]] = []
+                for f in uploadedFiles {
+                    s.nextID += 1
+                    let fid = "file-\(s.nextID)"
+                    s.storedFiles[fid] = f.bytes
+                    fileDicts.append([
+                        "id": .string(fid), "name": .string(f.name),
+                        "type": .string(f.type), "size": .int(f.bytes.count),
+                    ])
+                }
+                var msg: [String: AnySendable] = [
+                    "id": .string(id), "by": .string("owner"), "text": .string(text),
+                    "at": .string("2026-01-01T10:04:00Z"), "ended": .string("done"),
+                ]
+                if !fileDicts.isEmpty { msg["files"] = .array(fileDicts) }
+                s.messages.append(msg)
                 s.isReplying = true
                 return true
             }
@@ -521,10 +813,11 @@ private final class Decision7Server: Sendable {
             state.withLock { s in
                 if s.isReplying {
                     s.isReplying = false
+                    s.step = nil
                     s.nextID += 1
                     s.messages.append([
-                        "id": "m-\(s.nextID)", "by": "model", "text": "",
-                        "at": "2026-01-01T10:05:00Z", "ended": "stopped",
+                        "id": .string("m-\(s.nextID)"), "by": .string("model"), "text": .string(""),
+                        "at": .string("2026-01-01T10:05:00Z"), "ended": .string("stopped"),
                     ])
                 }
             }
@@ -561,18 +854,65 @@ private final class Decision7Server: Sendable {
     private func stateJSON() -> Data? {
         state.withLock { s in
             guard !s.gone else { return nil }
+            let modelDict = s.model.mapValues(\.jsonValue)
             var dict: [String: Any] = [
                 "name": "Side chat",
-                "model": s.model,
-                "models": [s.model],
+                "model": modelDict,
+                "models": [modelDict],
                 "switches": s.switches,
-                "messages": s.messages,
+                "messages": s.messages.map { $0.mapValues(\.jsonValue) },
                 "isReplying": s.isReplying,
             ]
+            dict["step"] = s.step ?? NSNull()
             dict["deletion"] = s.deletion ?? NSNull()
             dict["unavailable"] = s.unavailable ?? NSNull()
             return try? JSONSerialization.data(withJSONObject: dict)
         }
+    }
+
+    private func parseMultipart(body: Data, boundary: String) -> [(
+        name: String, filename: String?, type: String, bytes: Data
+    )] {
+        let delimiter = Data("--\(boundary)".utf8)
+        let crlfcrlf = Data("\r\n\r\n".utf8)
+        var results: [(String, String?, String, Data)] = []
+        var cursor = body.startIndex
+        while let start = body.range(of: delimiter, in: cursor..<body.endIndex) {
+            let after = start.upperBound
+            if body[after...].starts(with: Data("--".utf8)) { break }
+            let partStart = body[after...].starts(with: Data("\r\n".utf8)) ? after + 2 : after
+            guard let next = body.range(of: delimiter, in: partStart..<body.endIndex) else { break }
+            let partEnd =
+                next.lowerBound >= 2 && body[(next.lowerBound - 2)..<next.lowerBound] == Data("\r\n".utf8)
+                ? next.lowerBound - 2 : next.lowerBound
+            let part = body[partStart..<partEnd]
+            if let sep = part.range(of: crlfcrlf) {
+                let headerStr = String(bytes: part[..<sep.lowerBound], encoding: .utf8) ?? ""
+                let data = Data(part[sep.upperBound...])
+                var name = ""
+                var filename: String?
+                var type = "application/octet-stream"
+                for line in headerStr.split(separator: "\r\n") {
+                    let lower = line.lowercased()
+                    if lower.hasPrefix("content-disposition:") {
+                        if let n = extractParam("name", from: String(line)) { name = n }
+                        filename = extractParam("filename", from: String(line))
+                    } else if lower.hasPrefix("content-type:") {
+                        type = String(line.dropFirst("content-type:".count)).trimmingCharacters(in: .whitespaces)
+                    }
+                }
+                results.append((name, filename, type, data))
+            }
+            cursor = next.lowerBound
+        }
+        return results
+    }
+
+    private func extractParam(_ key: String, from header: String) -> String? {
+        guard let r = header.range(of: "\(key)=\"") else { return nil }
+        let rest = header[r.upperBound...]
+        guard let end = rest.firstIndex(of: "\"") else { return nil }
+        return String(rest[..<end])
     }
 
     private func jsonLine(_ dict: [String: Any]) -> Data {

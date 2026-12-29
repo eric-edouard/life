@@ -17,6 +17,15 @@ public enum ComposerOwner: Equatable, Sendable {
     /// A chat page's field: its words are that chat's slot in `ComposerStore`, its Send a typed card. Never changes for
     /// the field it is given to (another chat is another page, another field).
     case chat(ChatPageTarget)
+    /// A side chat page's field: it can send, never continues into another owner, and never writes dictation recovery
+    /// audio to disk.
+    case pluginChat(UUID)
+
+    /// False when dictation for this owner must never be saved to disk for crash recovery.
+    public var keepsDictationRecovery: Bool {
+        if case .pluginChat = self { return false }
+        return true
+    }
 
     /// False while an Ask, Matter, or Profile overlay is still loading or failed to resolve, so Send stays unlit and
     /// blocked until the presentation can receive a follow-up.

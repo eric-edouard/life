@@ -3,11 +3,21 @@ import LifeWire
 import Observation
 
 @preconcurrency @MainActor @Observable public final class PluginChatSession {
+    private struct PendingSend {
+        let id: UUID
+        let text: String
+        let files: [PluginChat.OutboundFile]
+        let isRetry: Bool
+        let onRestore: (@MainActor () -> Void)?
+        let onDrop: (@MainActor () -> Void)?
+    }
+
     public let target: PairingTarget
     private let api: MCPLifeAPI?
     private let reconnectDelay: Duration
     public var chat: PluginChat
     public var draft = ""
+    public var files: [PluginChat.OutboundFile] = []
     public var reply = ""
     public var problem: String?
     public var reconnecting = false
@@ -16,8 +26,12 @@ import Observation
     public private(set) var deleting = false
     public private(set) var sending = false
     private var changedSwitches = false
-    private var uncertainSend: (text: String, id: UUID)?
+    private var inFlight: PendingSend?
+    private var uncertainSend: (text: String, files: [PluginChat.OutboundFile], id: UUID)?
     public private(set) var revision = 0
+    public private(set) var resetCount = 0
+    /// Called on Delete, session close, or `clearLocal()` so UI attachments drop their temp files immediately.
+    @ObservationIgnored public var onClearLocal: (@MainActor () -> Void)?
 
     public init(
         _ chat: PluginChat, target: PairingTarget, api: MCPLifeAPI? = nil,
@@ -40,6 +54,24 @@ import Observation
         }
     }
 
+    /// Downloads a sent side-chat file to a temporary URL; caller deletes it once decoded.
+    public func readFile(_ id: String) async -> URL? {
+        guard let api else { return nil }
+        do { return try await api.readPluginChatFile(id, for: target) } catch { return nil }
+    }
+
+    /// Drops all unsent local draft words, files, and temporary references (on page close or Delete).
+    public func clearLocal() {
+        draft = ""
+        files = []
+        inFlight?.onDrop?()
+        inFlight = nil
+        uncertainSend = nil
+        problem = nil
+        onClearLocal?()
+        resetCount += 1
+    }
+
     public func follow() async {
         guard let api else { return }
         while !Task.isCancelled && !gone {
@@ -50,6 +82,7 @@ import Observation
                 }
                 try Task.checkCancellation()
                 if !active {
+                    clearLocal()
                     gone = true
                     return
                 }
@@ -58,6 +91,7 @@ import Observation
                     try Task.checkCancellation()
                     receive(.chat(state))
                 } else if !Task.isCancelled {
+                    clearLocal()
                     gone = true
                     return
                 }
@@ -81,20 +115,20 @@ import Observation
             if changedSwitches { next.switches = chat.switches }
             if !next.isReplying || next.messages != chat.messages { reply = "" }
             if next.deletion != nil || (next.messages.isEmpty && (showsDeletion || !chat.messages.isEmpty)) {
-                draft = ""
+                clearLocal()
                 sending = false
-                uncertainSend = nil
-                problem = nil
                 deleting = false
             }
-            if let pending = uncertainSend,
+            if let pending = inFlight,
                 next.messages.contains(where: { $0.by == "owner" && UUID(uuidString: $0.id) == pending.id })
             {
-                if draft == pending.text { draft = "" }
+                pending.onDrop?()
+                inFlight = nil
                 uncertainSend = nil
                 sending = false
                 problem = nil
             } else if sending && !busy && !next.isReplying {
+                restoreInFlight()
                 sending = false
                 problem = "Couldn’t confirm the message. Try again."
             }
@@ -102,21 +136,61 @@ import Observation
         }
     }
 
-    public func send(_ text: String) {
+    private func restoreInFlight() {
+        guard let pending = inFlight else { return }
+        inFlight = nil
+        guard !pending.isRetry else { return }
+        if draft.isEmpty { draft = pending.text }
+        if files.isEmpty { files = pending.files }
+        pending.onRestore?()
+    }
+
+    public func send(
+        _ text: String, files outboundFiles: [PluginChat.OutboundFile] = [],
+        onRestore: (@MainActor () -> Void)? = nil, onDrop: (@MainActor () -> Void)? = nil
+    ) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard chat.canSend, !busy, !sending, !showsDeletion, api != nil,
-            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            !(trimmed.isEmpty && outboundFiles.isEmpty)
         else { return }
-        let id = uncertainSend.flatMap { $0.text == text ? $0.id : nil } ?? UUID()
+        if !chat.model.takesPictures && outboundFiles.contains(where: \.isImage) { return }
+        let id =
+            uncertainSend.flatMap { $0.text == text && $0.files == outboundFiles ? $0.id : nil } ?? UUID()
         sending = true
-        uncertainSend = (text, id)
-        perform(.send(id: id, text: text, model: chat.model.id, switches: switches))
+        draft = ""
+        files = []
+        inFlight = PendingSend(
+            id: id, text: text, files: outboundFiles, isRetry: false, onRestore: onRestore, onDrop: onDrop)
+        uncertainSend = (text, outboundFiles, id)
+        perform(
+            .send(
+                id: id, text: text, model: chat.model.id, switches: switches,
+                files: outboundFiles, again: nil))
+    }
+
+    /// Retries the last failed or stopped turn; when it had files, sends `again` so no file leaves the phone twice.
+    public func retry() {
+        guard let message = chat.retryMessage, chat.canSend, !busy, !sending, !showsDeletion, api != nil else {
+            return
+        }
+        let hasFiles = !(message.files ?? []).isEmpty
+        let id = UUID()
+        sending = true
+        inFlight = PendingSend(id: id, text: "", files: [], isRetry: true, onRestore: nil, onDrop: nil)
+        perform(
+            .send(
+                id: id, text: hasFiles ? "" : message.text, model: chat.model.id, switches: switches,
+                files: [], again: hasFiles ? message.id : nil))
     }
 
     public func perform(_ action: PluginChat.Action) {
         guard !busy, let api else { return }
         busy = true
         problem = nil
-        if case .delete = action { deleting = true }
+        if case .delete = action {
+            deleting = true
+            clearLocal()
+        }
         Task {
             defer { busy = false }
             do {
@@ -128,6 +202,7 @@ import Observation
                             receive(.chat(state))
                         } else {
                             deleting = false
+                            clearLocal()
                             gone = true
                         }
                     } catch {}
@@ -136,7 +211,10 @@ import Observation
                 if reconnecting { revision += 1 }
             } catch {
                 if case .delete = action { deleting = false }
-                sending = false
+                if case .send = action {
+                    restoreInFlight()
+                    sending = false
+                }
                 if case MCPError.refused(let words) = error {
                     problem = words
                     if case .send = action { uncertainSend = nil }

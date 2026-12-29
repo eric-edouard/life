@@ -201,20 +201,7 @@ struct MainSessionPill: View {
                     .foregroundStyle(Palette.fg)
             }
         } else {
-            HStack(spacing: Metrics.Spacing.xs) {
-                if let driver = model.driver {
-                    ProviderMark(driver: driver, size: 14)
-                }
-                Text(model.modelTitle)
-                    .font(.lineStrong)
-                    .foregroundStyle(Palette.fg)
-                if let effort = model.effort {
-                    Text(effort)
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                        .layoutPriority(1)
-                }
-            }
+            ModelPillRow(driver: model.driver, title: model.modelTitle, detail: model.effort)
         }
     }
 
@@ -291,13 +278,38 @@ struct MainSessionPill: View {
             if let plugin {
                 Button {
                     self.isExpanded = false
-                    door.open(.pluginChat(plugin), zoom: .system)
+                    self.plugin = nil
+                    door.open(.pluginChat(plugin), zoom: .system, closed: { plugin.clearLocal() })
                 } label: {
                     Text(plugin.chat.name).font(.lineStrong).foregroundStyle(Palette.fg)
                         .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
                         .pillFill(Palette.tint).contentShape(.capsule)
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+            }
+        }
+    }
+}
+
+/// Shared header row for a model's name and muted detail, used by `MainSessionPill` and `PluginChatPage`.
+struct ModelPillRow: View {
+    var driver: String? = nil
+    let title: String
+    var detail: String? = nil
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            if let driver {
+                ProviderMark(driver: driver, size: 14)
+            }
+            Text(title)
+                .font(.lineStrong)
+                .foregroundStyle(Palette.fg)
+            if let detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .layoutPriority(1)
             }
         }
     }

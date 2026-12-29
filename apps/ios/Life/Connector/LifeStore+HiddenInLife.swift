@@ -262,7 +262,7 @@ extension LifeStore {
                         || (cards.askOnAMatter(cardRef)?.requestForOwner.map(hidden.hides(card:)) == true)
                 case .chat:
                     return wasTemporaryReveal
-                case .ask:
+                case .ask, .pluginChat:
                     return false
                 }
             }
