@@ -25,7 +25,7 @@ enum class ComputerBackup(
     /** For his memory, in one sentence. */
     val means: String,
 ) {
-    On("On", "An encrypted copy of your memory is made every night."),
+    On("On", "Encrypted backup is configured. Check your computer for the last completed copy."),
     Off("Off", "No new copies are made."),
     NotSetUp("Not set up", "Setup not finished on your computer. No copies are made yet."),
     Waiting("Waiting for your computer", "Setup not finished on your computer. No copies are made yet."),
@@ -66,7 +66,7 @@ data object BackupPage : SettingsPlace {
         if (!canFinish || state == ComputerBackup.Broken) {
             view.setting(BACKUP)?.let { SettingLine(app, view, it) } ?: PlainRow("Computer", state.words)
         }
-        BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check)
+        PhoneBackup(app, canStart = state == ComputerBackup.NotSetUp || state == ComputerBackup.Off)
         Said("Recordings stay on this phone only until your computer has them.")
     }
 }

@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 
 /** The paired computer's backup folders that this phone may start a backup into (`GET /backup`, `HostBackup.swift`). */
 @Serializable
-data class HostBackup(val folders: List<Folder> = emptyList()) {
+data class HostBackup(val folders: List<Folder> = emptyList(), val isKeyUnsaved: Boolean) {
     @Serializable
     data class Folder(
         val name: String,
@@ -37,7 +37,7 @@ suspend fun LifeAPI.startHostBackup(folder: String): String {
 }
 
 /** Tells the computer this phone has safely kept the recovery key so it stops offering it. */
-suspend fun LifeAPI.saidBackupKeyKept() {
-    val reply = exchange("/backup/key-saved", body = "{}", isSecret = true)
+suspend fun LifeAPI.saidBackupKeyKept(keyId: String) {
+    val reply = exchange("/backup/key-saved", body = buildJsonObject { put("keyId", keyId) }.toString(), isSecret = true)
     if (reply.code !in 200..299) throw LifeError.Failed(reply.text.ifBlank { "Life answered ${reply.code}." }, reply.code)
 }

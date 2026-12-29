@@ -47,17 +47,22 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
     notInCatalog: [],
     notInSwift: [],
   });
-  // First-run is the guided catalog flow (plus the closing screen); optional connections are outside first-run,
-  // and `far` stays inline inside the source-connection flow (neither first-run nor a direct outside target).
+  // Guided order and explicit visits overlap. History stays inside the connection flow.
   const firstRun: readonly string[] = SETUP_CATALOG.firstRunPages;
-  expect(firstRun).toStrictEqual(["computer", "permissions", "ai", "pair"]);
+  expect(firstRun).toStrictEqual([
+    "computer",
+    "permissions",
+    "ai",
+    "sources",
+    "messaging",
+    "far",
+    "backup",
+    "pair",
+  ]);
   for (const outsideOnly of [
     "computer_screen",
     "unlock",
     "langs",
-    "sources",
-    "messaging",
-    "backup",
     "address",
     "power",
     "agents",
@@ -66,7 +71,10 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
     expect(firstRun).not.toContain(outsideOnly);
     expect(SETUP_CATALOG.outsidePages).toContain(outsideOnly);
   }
-  expect(firstRun).not.toContain("far");
+  expect(new Set(ALL_SETUP_PAGES).size).toBe(ALL_SETUP_PAGES.length);
+  for (const page of ["sources", "messaging", "backup"]) {
+    expect(SETUP_CATALOG.outsidePages).toContain(page);
+  }
   expect(SETUP_CATALOG.outsidePages).not.toContain("far");
   expect(ALL_SETUP_PAGES).toContain("far");
   expect(

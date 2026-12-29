@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -25,6 +27,9 @@ import {
 
 const BAD_REQUEST = 400;
 
+const SavedBody = z
+  .object({ keyId: z.string().regex(/^[a-f0-9]{16}$/u) })
+  .strict();
 const StartBody = z.object({ folder: z.string().min(1).max(4096) }).strict();
 
 /**
@@ -58,7 +63,10 @@ export const backupRoutes = (
       }),
       () =>
         Response.json(
-          { folders: foldersToOffer(readFolders()) },
+          {
+            folders: foldersToOffer(readFolders()),
+            isKeyUnsaved: isBackupKeyUnsaved(),
+          },
           { headers: HEADERS }
         )
     )
@@ -77,7 +85,22 @@ export const backupRoutes = (
         return signInRefusalOf(error);
       }
     })
-    .post("/backup/key-saved", phoneOnly, limit, () => {
+    .post("/backup/key-saved", phoneOnly, limit, async (c) => {
+      const body = SavedBody.safeParse(await signInJsonOf(c));
+      if (!body.success) return text("Missing backup key ID", BAD_REQUEST);
+      // Both phones identify a stored key by the first eight bytes of its digest.
+      let key: string;
+      try {
+        key = readUnsavedKey();
+      } catch {
+        return text("No readable backup key is waiting.", 409);
+      }
+      if (
+        createHash("sha256").update(key).digest("hex").slice(0, 16) !==
+        body.data.keyId
+      ) {
+        return text("This backup key is no longer waiting.", 409);
+      }
       saidKeySaved();
       return Response.json({ isKeyUnsaved: false }, { headers: HEADERS });
     });

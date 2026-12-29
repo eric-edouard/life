@@ -1,17 +1,18 @@
 # Life onboarding master grid
 
-Reference for changes to setup. Revision 2, 29 December 2026. Audited through `ebb4f8fc73`. Git keeps earlier grids.
+Reference for changes to setup. Revision 3, 29 December 2026. Computer and phone handoff. Git keeps earlier grids.
 
 | Fresh install | What the owner sees before leaving the computer |
 | --- | --- |
-| Mac host | Welcome → Mac access → Identity → AI → Pair |
-| Windows host | Welcome with PC checks → Identity → AI → Pair |
-| Pair now | A first phone continues setup. A Mac client connects without the phone questions. |
+| Mac host | Welcome → Mac access → Identity → AI → Apps → Chats → History if eligible → Backup if available → Pair |
+| Windows host | Welcome with PC checks → Identity → AI → Apps → Chats → History if eligible → Backup if available → Pair |
+| Pair now | A first phone sets up its own permissions and pendant. A Mac client connects without the phone questions. |
 | Pair later | The computer offers AI, apps, backup and pairing. No phone means no second guided tour. |
 
-Identity and AI share one progress step but ask two questions. The main reduction happened on 21 December.
-The phone took over some work two days later. The order matters. A phone can ask how much history to read
-before the owner has connected a single account or chosen the AI that can process it.
+The computer asks about Life. The phone asks about this phone. A phone may scan a code shown on
+the computer or approve a sign-in. It never repeats a computer decision, even after a skip or late pairing.
+Identity and AI share one progress step. Sources and chats share another. Set up later on Apps jumps
+past chats and history. Continuing with no local sources still offers chats.
 
 ## What moved
 
@@ -27,13 +28,13 @@ ask several questions, and system dialogs are extra. Use the commits to compare 
 | Dec 25–26 | `a5df7efa4f`, `62818029d8`, `23314edce5`, `b14948fbd7`, `e1cf255f4f` | Restore gained a route. Seven entries by Dec 26. Welcome, permissions, screen, unlock, identity, AI, pair. | Android gained the day sequence. Both phones distinguish no pendant from undecided. |
 | Dec 28 | `1d829b99d3`, `18f85b6549`, `b35c89d46c`, `78b7d50004`, `e33b29979a` | Computer call recording was removed. Screen and unlock became optional visits. Identity moved inside AI. Power left identity on both hosts. | The phone still derives night work from the saved sleep choice. |
 | Dec 28–29 | `bf630ba12d`, `105f4beb09`, `6cb4180f6a`, `29b5efd20b`, `14b111493f`, `d4ff482bd9` | Separate Mac client pairing. Visible optional email, deferred AI, clearer pairing and return actions. | Recording privacy follows voice. A pendant reported on another device can count as paired. |
+| Dec 29 | [Handoff plan](../plan/2026-12-29-onboarding-handoff.md) | Sources, chats, eligible history and backup return before Pair. | Only phone permissions and local pendant questions remain in Day. |
 
 ## Master grid
 
-Use this table as the review record. H runs on the computer, P continues on a paired phone, L is available
-later with no fixed order and R preserves retired stops. Numbers identify rows across revisions. Keep the
-numbers when moving a row. A dash means no action in this step. The Mac column covers the host except
-where marked client. A later entry describes a route, not a promise that every client has every control.
+Rows follow the first-run order. The State column names who asks. H and P are stable historical IDs,
+including for decisions that moved. L lists later routes. R preserves retired stops. A dash means no action.
+The Mac column covers the host except where marked client. Settings remain available after setup.
 
 | Step | State | Mac | Windows | iPhone | Android | Origin or change | Skip, return or review |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -44,25 +45,25 @@ where marked client. A later entry describes a route, not a promise that every c
 | H3 Identity (inside ai) | Merged | Name, optional email, phone tucked away | Name, optional email, phone tucked away | — | — | Former you page #6262 | Edit before choosing AI. No sleep decision. |
 | H4 Memory AI (ai) | Guided | Choose provider or defer | Choose provider or defer | Later in AI settings | Later in AI settings | Later added #6345 | Deferral creates local state and pauses AI processing. Choosing a provider can incur costs. |
 | H5 Connection (address, reach) | Automatic | Automatic address, repair separately | Automatic address, repair separately | Needs reachable host | Needs reachable host | Former address page #4464 | Local setup and remote reach are separate. |
+| P3a Sources (sources, past) | Computer | Protected Mac stores need access | Eligible PC sources | — | — | Left host #4470 | Continue to chats or defer all Apps. Open Connect apps later. |
+| P7 Mail and calendar (google) | Computer | Google account through gog | Google account through gog | Approve if needed | Approve if needed | Phone OAuth #5239 | Google works without Mac disk access. Retry a cancelled sign-in. |
+| P11 Chats (chats, messaging) | Computer | Network setup and older imports | Same, import differs | Scan or approve | Scan or approve | Left host #4470, Windows #5154 | Link a network or skip. Older WhatsApp imports differ by host. |
+| P3b History (far, how_far_back) | Computer | Estimate before selecting range | Estimate including chats | — | — | Left host #4470 | Only with usable input and ready AI. Wait for a current estimate before opting into paid work. Skip or retry if counting fails. |
+| P1 Night work (awake, power) | Inline | Sleep normally by default. Plugged-in and laptop lid choices later | Sleep normally by default | — | — | Left identity #6289 / #6292 | Explain sleep for overnight work. Change it in Computer sleep, never during identity. |
+| P2 Backup (backup) | Computer | iCloud Drive, OneDrive, Google Drive | OneDrive, Google Drive | Settings only | Settings only | Left host #4470, phone #5203 | Skip before generating a key. Otherwise save it independently before pairing. Verify first copy separately. |
 | H6 Pair (pair) | Guided | Display code or defer | Display code or defer | Scan or open pairing link | Scan or open pairing link | Moved earlier #4464 | Pair later leaves four actions on the host. Pairing alone proves neither AI nor backup. |
 | H6a Mac client | Separate | Local connection or Mac pairing link | No equivalent client | — | — | Added #6206 | Catalyst uses a distinct grant. It does not start P1–P12. |
 | H7 Pair later | Branch | Overview | Closing screen | — | — | #6345 / #6365 | AI, apps, backup and pairing. No automatic phone sequence. |
-| P0 Intro | Guided | Host reports setup facts and integrations | Host reports setup facts and integrations | Begin or resume this computer | Begin or resume this computer | Day #5180 / #5528 | Skip completed, skipped and unreadable questions. Revisit newly open ones. |
-| P1 Night work (awake, power) | Skipped by default | Sleep normally by default. Plugged-in and laptop lid choices later | Sleep normally by default | Usually skipped | Usually skipped | Left identity #6289 / #6292 | The finale can show it dim. Computer sleep remains available. |
-| P2 Backup (backup) | Moved | iCloud Drive, OneDrive, Google Drive | OneDrive, Google Drive | Choose folder, retain key in Keychain | Choose folder, local Keystore | Left host #4470, phone #5203 | No folder or failed start leads to host. Keep a recoverable key. Verify first copy separately. |
-| P3a Sources (sources, past) | Moved | Protected Mac stores need access | Eligible PC sources | Initial eligible choices if none active | Initial eligible choices if none active | Left host #4470 | Hidden or access-blocked sources drop out. Use Connect apps for the full selection. |
-| P3b History (far, how_far_back) | Moved | Estimate before selecting range | Same, different preview below | Choose how far back | Choose how far back | Left host #4470 | Older history can cost AI usage. Choice is separate from processing. |
-| P4 Answers (answers, agents) | Conditional | Agent accounts | Agent accounts | Eligible sign-in or host | Eligible sign-in or host | Agent accounts #3797 | Only appears when the service reports a need. Memory AI is separate. |
-| P5 Sleep data (health) | Moved | — | — | Apple Health if available | Health Connect if available | Former access list | Permission request is distinct from receiving samples. |
-| P6 Alerts (notifications) | Moved | — | — | Notifications, possible Focus request | Notification access | Former access list | Revisit system settings after denial. |
-| P7 Mail and calendar (google) | Conditional | Google account through gog | Google account through gog | Sign in or finish on computer | Sign in or finish on computer | Phone OAuth #5239 | Skip or retry. Gmail, Calendar and Tasks do not need Mac disk access. |
-| P8 Places (place, location) | Moved | — | — | Precise and background access | Fine and background access | Former access list | Partial access can require OS settings. |
-| P9 Pendant (pendant) | Conditional | Receives recordings | Receives recordings | Choose device, Bluetooth, pair | Nearby devices, pair | Former access list | No pendant hides dependent questions. Later keeps the choice open. Check other devices first. |
-| P10 Speech (langs, transcription, voice, owner_voice) | Conditional | Choose languages and local or cloud speech as available | Check build capability | With pendant, resolve speech then teach voice | With pendant, resolve speech then teach voice | Former langs #4470 | Cloud speech sends audio and may cost money. Without a pendant use speech settings or first voice use. |
-| P10a Recording privacy (recording_privacy) | Conditional | Saves shared choice | Saves shared choice | Inside voice after teaching | Separate eligible page for local pendant | Added #6358 | Choose whose speech and whether to keep audio. Revisit recording privacy in Settings. |
-| P11 Chats (chats, messaging) | Moved | Network setup and older imports | Same, import differs | Started connections first | Started connections first | Left host #4470, Windows #5154 | Finish eligible connections on phone, others on computer. One connected network can hide other offers. |
-| P12 Finale | Guided | Supplies current status | Supplies current status | Review dim moments or open Life | Review dim moments or open Life | Replaced All set #5180 | Later skips a page this pass. If host data is missing, finish later resumes next launch. |
+| P0 Intro | Phone | Host reports setup facts and integrations | Host reports setup facts and integrations | Begin or resume this computer | Begin or resume this computer | Day #5180 / #5528 | Skip completed, skipped and unreadable questions. Revisit newly open ones. |
+| P5 Sleep data (health) | Phone | — | — | Apple Health if available | Health Connect if available | Former access list | Not now before the system prompt. Permission request is distinct from receiving samples. |
+| P6 Alerts (notifications) | Phone | — | — | Notifications, possible Focus request | Notification access | Former access list | Not now before the system prompt. Revisit system settings after denial. |
+| P8 Places (place, location) | Phone | — | — | Precise and background access | Fine and background access | Former access list | Not now before the system prompt. Partial access can require OS settings. |
+| P9 Pendant (pendant) | Phone | Receives recordings | Receives recordings | Choose device, Bluetooth, pair | Nearby devices, pair | Former access list | No pendant hides dependent questions. Later keeps the choice open. Check other devices first. |
+| P10 Speech (langs, transcription, voice, owner_voice) | Phone | Choose languages and local or cloud speech as available | Check build capability | With pendant, resolve speech then teach voice | With pendant, resolve speech then teach voice | Former langs #4470 | Cloud speech sends audio and may cost money. Without a pendant use speech settings or first voice use. |
+| P10a Recording privacy (recording_privacy) | Phone | Saves shared choice | Saves shared choice | Separate local pendant page | Separate local pendant page | Added #6358 | After voice. Leave for later and revisit from the finale or Settings. |
+| P12 Finale | Phone | Supplies current status | Supplies current status | Review or open Life | Review or open Life | Replaced All set #5180 | Only phone choices reopen. Open Life works without a host reply. |
 | P13 First conversation (plate, interview) | Moved | — | — | Thread asks what matters | Thread asks what matters | Thread instead of day page | Neither phone asks this as a separate day page. No assumption that AI can answer. |
+| P4 Answers (answers, agents) | Settings | Agent accounts | Agent accounts | Eligible sign-in | Eligible sign-in | Agent accounts #3797 | Separate consent for agent accounts. No guided Answers page. |
 | L1 Connect apps without a phone | Later | Apps, backup | Apps, backup | Computer setup | Computer setup | Sources → messaging → history when applicable. Backup is separate. | After Pair later, show one useful next action based on what is missing. |
 | L2 Local data | Later | Local Apple stores | Satellite Photos only for Apple libraries | Data sources | Data sources | Mac Messages, Mail, Notes, calls, Screen Time and local Photos need disk access. Contacts and Reminders have their own conditions. Windows lacks the local Apple stores. | Explain unavailable sources at selection. Never repeat a blanket grant. |
 | L3 Accounts and tasks | Later | Google or Apple services | Google | Connected apps, tasks | Connected apps, tasks | Google, calendar, task backend, Apple Reminders on Mac | At the first event or task, identify the account and destination. |
@@ -91,24 +92,19 @@ where marked client. A later entry describes a route, not a promise that every c
 | R10 Standalone languages | Moved | Speech settings | Speech settings | Voice handoff | Voice handoff | #4470 | Keep a route without a pendant. |
 | R11 Address question | Automatic | Reach settings | Reach settings | Connection | Connection | #4464 | Explain only when blocked. |
 
-## Proposed sequence for review
+## Recovery and return
 
-Keep the initial host flow short. These are proposals. No runtime change is implied by a row.
+- Closing setup keeps the first-run position. An explicit Settings visit ends on its own. A permission
+  return restores that visit. An unfinished move or recovery key takes priority over ordinary resume.
+- For phone custody, skip computer backup before creating a key and choose Backup in phone Settings.
+  The phone checks the saved key before confirming it to the same computer. Save another copy elsewhere.
+  A saved key and a finished backup are different facts.
+- First use handles screen access, unlock and microphone. A local pendant may need a trip to the computer
+  for transcription. A pendant elsewhere never starts voice teaching here.
 
-1. Make deferred states accurate first (H4, P3b, P4, L9). Separate deferred, unavailable and broken.
-   Return one optional Memory AI action. Test both hosts against each phone with AI deferred and enabled.
-2. Connect one usable source before estimating history (P3, P7, P11, L1). If nothing is connected,
-   offer Google, chats or local data and an exit. Show the same counts on both computers. Test a
-   Google-only owner, a chat-only owner and a Mac with access declined. Never start a backfill on a skip.
-3. Preserve consent (P5–P10a, R8). Give both phones the same pre-prompt exit and a way back to
-   recording privacy. Test denial, partial access, no pendant and restart halfway through.
-4. Close the desktop-only gap (H7, L1–L16). Use existing Overview and closing actions to lead to
-   one first result. Explain sleep before the first overnight task. Introduce controls at first use.
-   Test both deferrals together, a later pairing and a Mac client without a phone.
+## Regression checklist from revision 2
 
-## Gaps to close in order
-
-| Priority and path to reproduce | What the code does | Acceptance check |
+| Priority and path to reproduce | Original finding | Acceptance check |
 | --- | --- | --- |
 | 1. Defer AI, then pair either phone | The AI integration returns off with no requirements. The setup list converts that to unknown. Answers checks agents, which a fresh deferral leaves off. The provider label can read “Not set up” inside a sentence. | Offer one optional route to Memory AI on the phone and in Settings. Keep the deferral. No provider call or promise of overnight work until ready. |
 | 2. Pair before connecting accounts, especially on Windows or after skipping Mac access | Past precedes Google and Chats. Its picker excludes sources missing disk access and appears only if none are active. A date can precede useful input. | Offer a first usable source before estimating history. With none, explain what will wait. Preserve access refusal. |

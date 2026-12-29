@@ -1,5 +1,6 @@
 import type { Settings } from "../../core/settings";
 import { isBackupOn } from "../../core/settings";
+import { isBackupKeyUnsaved } from "../backups/backup";
 import {
   connectorAddressOf,
   connectorOrigin,
@@ -42,8 +43,10 @@ export function backupStepOf(
   backup: Settings["backup"],
   isPasswordRead: boolean,
   last: ReturnType<typeof readBackup>,
-  now: Date
+  now: Date,
+  keyPending = false
 ): SetupStepFact {
+  if (keyPending) return needed("Save your backup recovery key.");
   if (backup === undefined) {
     return needed();
   }
@@ -77,7 +80,8 @@ export const readBackupStep = async (
     // A backup turned off never runs its password's command.
     isBackupOn({ backup }) && (await readBackupTarget()) !== undefined,
     readBackup(),
-    now
+    now,
+    isBackupKeyUnsaved()
   );
 
 /** An address from outside that is set, not one Life has reached. */

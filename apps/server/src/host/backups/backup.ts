@@ -187,7 +187,9 @@ function readUnsavedKey(): string {
   if (!isBackupKeyUnsaved()) {
     throw new Error("backup: no key is waiting to be saved");
   }
-  return readFileSync(SECRETS.backupKey, "utf-8").trim();
+  const key = readFileSync(SECRETS.backupKey, "utf-8").trim();
+  if (!key) throw new Error("backup: the pending key is empty");
+  return key;
 }
 
 /** "I saved it": Life never shows the key again. */

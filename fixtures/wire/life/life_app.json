@@ -89,7 +89,16 @@
       }
     ],
     "farAnswers": ["Read 3 months", "Read the last year", "Read everything"],
-    "firstRunPages": ["computer", "permissions", "ai", "pair"],
+    "firstRunPages": [
+      "computer",
+      "permissions",
+      "ai",
+      "sources",
+      "messaging",
+      "far",
+      "backup",
+      "pair"
+    ],
     "languages": [
       {
         "code": "en",

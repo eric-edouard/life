@@ -187,7 +187,7 @@ class RecordingPrivacyPictures : Pictures() {
                 lifeForOnboarding()
             },
         ) {
-            see("Start with the night")
+            see("Continue")
             instrumentation.runOnMainSync {
                 val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single() as MainActivity
                 val setup = ViewModelProvider(activity)[App::class.java].setup
@@ -195,7 +195,7 @@ class RecordingPrivacyPictures : Pictures() {
                 setup.leavePage(SetupPage.Notifications)
                 setup.leavePage(SetupPage.Place)
             }
-            tap("Start with the night")
+            tap("Continue")
             see("Whose voices should Life keep?")
             see("Keep the audio")
             scrollTo("Continue")

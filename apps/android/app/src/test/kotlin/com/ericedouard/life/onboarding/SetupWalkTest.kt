@@ -216,25 +216,26 @@ class SetupWalkTest {
         assertEquals(SetupWalk.Standing.Lit, walk(steps(), listOf(integration("source:notes", "off", isAllowed = false))).standing(SetupPage.Past))
     }
 
-    @Test fun anUnreadListNeverEndsSetupAndAsksNothingOfTheComputers() {
+    @Test fun anUnreadListDoesNotBlockPhoneSetup() {
         val facts = allPhone.toMutableMap().apply { put("health", false) }
         val unread = SetupWalk(list = SetupWalk.StepList.Unread, phone = facts, hasPendantHere = true)
         assertEquals(listOf(SetupPage.Health), open(unread))
-        assertFalse(unread.canEnd)
-        assertTrue(SetupWalk(list = SetupWalk.StepList.Older, phone = facts, hasPendantHere = true).canEnd)
-        assertFalse(SetupWalk(list = SetupWalk.StepList.Steps(emptyList()), phone = facts, hasPendantHere = true).canEnd)
-        assertTrue(SetupWalk(list = SetupWalk.StepList.Steps(emptyList()), integrations = emptyList(), phone = facts, hasPendantHere = true).canEnd)
+        assertEquals(SetupPage.Health, unread.next(null, emptySet()))
+        assertNull(unread.next(null, setOf(SetupPage.Health)))
     }
 
     @Test fun theNextPageIsTheNextOfTheDayAndLaterIsNotAskedAgain() {
         val facts = allPhone.toMutableMap().apply { put("health", false) }
         val current = walk(steps(mapOf("backup" to ListedSetupStep.State.Needed, "google" to ListedSetupStep.State.Needed)), phone = facts)
-        assertEquals(SetupPage.Backup, current.next(after = null, later = emptySet()))
-        assertEquals(SetupPage.Health, current.next(after = SetupPage.Backup, later = emptySet()))
-        assertEquals(SetupPage.Google, current.next(after = SetupPage.Backup, later = setOf(SetupPage.Backup, SetupPage.Health)))
-        // Wrapped around to earlier page not marked later.
-        assertEquals(SetupPage.Backup, current.next(after = SetupPage.Google, later = setOf(SetupPage.Health)))
-        assertNull(current.next(after = SetupPage.Google, later = setOf(SetupPage.Backup, SetupPage.Health)))
+        assertEquals(SetupPage.Health, current.next(null, emptySet()))
+        for (host in listOf(SetupPage.Backup, SetupPage.Past, SetupPage.Google, SetupPage.Chats)) {
+            assertFalse(host in current.dayPages)
+            assertEquals(SetupPage.Health, current.next(host, emptySet()))
+            assertNull(current.next(host, setOf(SetupPage.Health)))
+        }
+        val elsewhere = current.copy(hasPendantHere = false, hasPendantElsewhere = true)
+        assertFalse(SetupPage.Voice in elsewhere.dayPages)
+        assertFalse(SetupPage.RecordingPrivacy in elsewhere.dayPages)
     }
 
     @Test fun lightsDetectsOpenToLitTransition() {

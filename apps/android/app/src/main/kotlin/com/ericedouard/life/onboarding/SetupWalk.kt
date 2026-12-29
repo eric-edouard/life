@@ -37,13 +37,11 @@ data class SetupWalk(
         Absent,
     }
 
-    /** The walk ends only once the computer answered with all it was asked. */
-    val canEnd: Boolean
-        get() = when (list) {
-            StepList.Unread -> false
-            StepList.Older -> true
-            is StepList.Steps -> integrations != null
-        }
+    // A saved computer page is only a cursor from an earlier walk, never an invitation to repeat it.
+    private val phonePages = listOf(
+        SetupPage.Health, SetupPage.Notifications, SetupPage.Place,
+        SetupPage.Pendant, SetupPage.Voice, SetupPage.RecordingPrivacy,
+    )
 
     fun standing(page: SetupPage): Standing = when (page) {
         SetupPage.Awake -> of("power")
@@ -72,7 +70,7 @@ data class SetupWalk(
 
     /** The next page still to do after `page` (wrapping around), skipping `later`. Null: only the day finale is left. */
     fun next(after: SetupPage?, later: Set<SetupPage>): SetupPage? {
-        val all = SetupPage.entries
+        val all = phonePages
         val from = after?.let { all.indexOf(it) + 1 } ?: 0
         val ordered = all.subList(from, all.size) + all.subList(0, from)
         return ordered.firstOrNull { it != after && it !in later && standing(it) == Standing.Open }
@@ -98,7 +96,7 @@ data class SetupWalk(
 
     /** The pages the day at the end shows: all except those that don't exist here. */
     val dayPages: List<SetupPage>
-        get() = SetupPage.entries.filter { standing(it) != Standing.Absent }
+        get() = phonePages.filter { standing(it) != Standing.Absent }
 
     private val steps: List<ListedSetupStep>
         get() = (list as? StepList.Steps)?.items.orEmpty()
@@ -130,7 +128,7 @@ data class SetupWalk(
 
     /** Speech that becomes words is not yet a voice Life knows. Only offered once a pendant is paired. */
     private fun voiceStanding(): Standing {
-        if ((!hasPendantHere && !hasPendantElsewhere) || (hasNoPendant && !hasPendantElsewhere)) return Standing.Absent
+        if (!hasPendantHere || hasNoPendant) return Standing.Absent
         val both = of("transcription", "owner_voice")
         return if (both == Standing.Lit) of("owner_voice") else both
     }

@@ -288,8 +288,9 @@ function drawNow() {
   const isSettings = settingsView !== null && settingsView.el.hidden === false;
   notice.hidden = said === undefined;
   home.hidden = said !== undefined || isActivity || isSettings;
-  if (JSON.stringify(said) !== noticeSeen) {
-    noticeSeen = JSON.stringify(said);
+  const noticeKey = JSON.stringify([said, nodeOf("ai")?.health]);
+  if (noticeKey !== noticeSeen) {
+    noticeSeen = noticeKey;
     if (said?.retry === true) {
       reportUiFailure("host_start", "shown");
     } else if (said === undefined) {
@@ -307,7 +308,12 @@ function drawNow() {
                     "div",
                     { class: "setup-choices" },
                     .../** @type {[string, string, string, string][]} */ ([
-                      ["agents", "AI account", "agents", "Set up"],
+                      [
+                        "agents",
+                        "AI account",
+                        "ai",
+                        nodeOf("ai")?.health === "ok" ? "Manage" : "Set up",
+                      ],
                       ["memory", "Connect apps", "sources", "Choose"],
                       ["drive", "Backup", "backup", "Open"],
                       ["iphone", "Phone", "pair", "Pair"],

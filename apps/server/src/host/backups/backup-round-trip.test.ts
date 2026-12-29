@@ -14,7 +14,7 @@ import { exec } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import { readBackup } from "../health/backup-status";
-import { backup, startBackup } from "./backup";
+import { backup, saidKeySaved, startBackup } from "./backup";
 import { linesIn } from "./export";
 import { restore } from "./restore";
 
@@ -47,10 +47,15 @@ test.skipIf(!Bun.which("restic"))(
     const newInstall = temp("to");
     try {
       startBackup(folder);
+      const independentKey = join(newInstall, "saved-key");
+      copyFileSync(SECRETS.backupKey, independentKey);
+      saidKeySaved();
       expect(await backup({ staging })).toMatchObject({ state: "ok" });
+      // Simulate losing the original computer. Only the separately saved key survives.
+      rmSync(SECRETS.backupKey);
       const env = {
         ...process.env,
-        RESTIC_PASSWORD_FILE: SECRETS.backupKey,
+        RESTIC_PASSWORD_FILE: independentKey,
         RESTIC_REPOSITORY: join(folder, "Life backup", "restic"),
       };
       const list = () =>
@@ -90,7 +95,7 @@ test.skipIf(!Bun.which("restic"))(
       expect(Object.keys(lines).length).toBeGreaterThan(0);
       expect(linesIn(to.data)).toEqual(lines);
       // The recovery key lives outside the export. Supply it to the restored install.
-      copyFileSync(SECRETS.backupKey, join(to.state, "backup.key"));
+      copyFileSync(independentKey, join(to.state, "backup.key"));
       // Park the original host's lease before the restored install takes over the shared backup folder.
       const priorLease = readActiveHostLease(env.RESTIC_REPOSITORY);
       if (priorLease !== undefined) {
