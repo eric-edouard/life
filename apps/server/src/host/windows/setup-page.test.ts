@@ -756,7 +756,7 @@ for (const [id, name] of [
       if (!browser) {
         return;
       }
-      const page = await newSetupPage(browser, undefined, "sources");
+      const page = await newSetupPage(browser, undefined, "ai");
       let engine = "";
       let state = "waiting_on_user";
       const waiting = "Sample account needs its sign-in.";
@@ -817,6 +817,8 @@ for (const [id, name] of [
         expect(said.split(why).length - 1).toBe(1);
         await captureOf(page, `windows-f1-${id}-later`);
         await later.click();
+        await page.locator("[data-skip-sources]").waitFor();
+        await page.reload();
         await page.locator("[data-skip-sources]").click();
         await page.locator("h2.q", { hasText: "Now your phone" }).waitFor();
         await page.locator("[data-pair-later]:visible").first().click();
@@ -4215,6 +4217,9 @@ test.skipIf(!browser)(
       await page.reload();
       await page.locator("[data-skip-sources]").click();
       await page.locator(".foot [data-pair-later]").waitFor();
+      await page.locator("#back").click();
+      await passMessaging(page);
+      await page.locator(".foot [data-pair-later]").waitFor();
       expect(await page.locator("[data-pair-later]").count()).toBe(1);
       expect(
         (await page.locator("body").innerText()).match(/Scan this code/g)
@@ -4252,3 +4257,70 @@ test.skipIf(!browser)(
   },
   15000
 );
+
+for (const standalone of [true, false]) {
+  test.skipIf(!browser)(
+    standalone
+      ? "Standalone backup keeps an unfinished Apps cursor"
+      : "Restart during first-run key recovery continues to Pair",
+    async () => {
+      if (!browser) return;
+      const page = await newSetupPage(
+        browser,
+        undefined,
+        standalone ? "sources" : "backup"
+      );
+      let pending = !standalone;
+      try {
+        page.setDefaultTimeout(4500);
+        await page.route("**/app", (route) =>
+          route.fulfill({
+            json: {
+              started: true,
+              phonePaired: false,
+              backupKeyUnsaved: pending,
+            },
+          })
+        );
+        await page.route("**/settings", (route) =>
+          route.fulfill({ json: { aiDeferred: true } })
+        );
+        await page.route("**/integrations", (route) =>
+          route.fulfill({ json: [] })
+        );
+        await page.route("**/run", (route) => {
+          const args = runBodyOf(route.request().postDataJSON())?.args ?? [];
+          let out = "{}";
+          if (args[0] === "backup") {
+            if (args[1] === "folders") out = JSON.stringify([DRIVE]);
+            if (args[1] === "start") pending = true;
+            if (args[1] === "start" || args[1] === "unsaved-key")
+              out = "sample-recovery-key";
+            if (args[1] === "key-saved") pending = false;
+          }
+          return route.fulfill({ body: out + "\nexit: 0" });
+        });
+        await page.goto(
+          standalone ? setupPageUrlOf(setup.url, "backup") : setup.url
+        );
+        if (standalone) {
+          await page.locator('[data-bk][role="radio"]').click();
+          await page.locator("#go:enabled").click();
+        }
+        await page.getByText("sample-recovery-key").waitFor();
+        await page.locator("#go:enabled", { hasText: "I saved it" }).click();
+        if (standalone) {
+          await page.locator("#go", { hasText: "Show Life" }).waitFor();
+          await page.goto(setup.url);
+          await page.locator("[data-skip-sources]").waitFor();
+        } else {
+          await page.locator(".foot [data-pair-later]").waitFor();
+        }
+        expect(pending).toBe(false);
+      } finally {
+        await page.close();
+      }
+    },
+    15000
+  );
+}

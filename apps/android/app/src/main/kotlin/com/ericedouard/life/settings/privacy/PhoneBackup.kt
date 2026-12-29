@@ -66,28 +66,28 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
             fun sameComputer() = store.pairing.load()?.pairingId == pairingId
             try {
                 val api = store.api()?.takeIf { it.pairingId == pairingId } ?: error("Pairing changed")
-                val id = savedId ?: run {
-                    val secret = api.startHostBackup(target.path)
-                    val saved = withContext(Dispatchers.IO) {
-                        sameComputer() && store.backupKeys.keep(secret, place = target.name)
-                    }
-                    check(saved)
-                    BackupKeys.idOf(secret).also { savedId = it }
-                }
-                check(sameComputer())
-                api.saidBackupKeyKept(id)
-                check(sameComputer())
+                val acknowledged = confirmBackupStorage(
+                    savedId = savedId,
+                    sameComputer = ::sameComputer,
+                    start = { api.startHostBackup(target.path) },
+                    keep = { secret ->
+                        withContext(Dispatchers.IO) {
+                            sameComputer() && store.backupKeys.keep(secret, place = target.name)
+                        }
+                    },
+                    stored = { savedId = it },
+                    confirm = { api.saidBackupKeyKept(it) },
+                    pending = { api.readHostBackup().isKeyUnsaved },
+                )
                 confirmed = true
-                message = "Key saved on this phone and confirmed by your computer."
+                message = if (acknowledged) "Key saved on this phone and confirmed by your computer."
+                else "Key saved on this phone. Your computer has no pending key."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                val refreshed = runCatching { store.api()?.takeIf { it.pairingId == pairingId }?.readHostBackup() }.getOrNull()
-                if (refreshed != null) offer = refreshed
                 message = when {
                     !sameComputer() -> "Pairing changed. Check backup on your computer."
                     savedId == null -> "Couldn’t save the key. Try again or save it on your computer."
-                    refreshed?.isKeyUnsaved == false -> "Key saved on this phone. Your computer has no pending key."
                     else -> "Key saved here. Your computer hasn’t confirmed it. Try again or check your computer."
                 }
 
@@ -97,4 +97,33 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
             if (sameComputer()) store.settingsModel.refresh()
         }
     }
+}
+
+/** A retry sends only the stored key ID. A lost reply can prove absence of a pending key, not who confirmed it. */
+internal suspend fun confirmBackupStorage(
+    savedId: String?,
+    sameComputer: () -> Boolean,
+    start: suspend () -> String,
+    keep: suspend (String) -> Boolean,
+    stored: (String) -> Unit,
+    confirm: suspend (String) -> Unit,
+    pending: suspend () -> Boolean,
+): Boolean {
+    check(sameComputer())
+    val id = savedId ?: run {
+        val secret = start()
+        check(secret.isNotBlank() && sameComputer() && keep(secret))
+        BackupKeys.idOf(secret).also(stored)
+    }
+    check(sameComputer())
+    try {
+        confirm(id)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        if (!sameComputer() || pending() || !sameComputer()) throw error
+        return false
+    }
+    check(sameComputer())
+    return true
 }

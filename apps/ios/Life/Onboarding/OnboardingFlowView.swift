@@ -142,40 +142,13 @@ struct OnboardingFlowView: View {
         let isLit = walk.standing(page) == .lit
         let leave = { (how: DayLeave) in self.leave(page, how) }
         switch page {
-        case .awake:
-            ComputerMomentPage(
-                words: .init(
-                    title: "Keep your computer awake",
-                    lead: "Choose when your computer stays awake so Life can work at night.",
-                    done: "Sleep settings saved", doneLead: "You can change this in Computer sleep."),
-                step: "power", isLit: isLit, leave: leave
-            ) { _ in NightPicture(isAwake: true) }
-        case .backup: BackupPage(isLit: isLit, leave: leave)
-        case .past: PastPage(isLit: isLit, leave: leave)
-        case .answers:
-            ComputerMomentPage(
-                words: .init(
-                    title: "Let Life answer you",
-                    lead: "Use the plan you already pay for.\nSign in right here.",
-                    done: "Life can answer you", doneLead: "Ask it anything, out loud or in writing."),
-                step: "agents", isLit: isLit, leave: leave
-            ) { AnswerPicture(isAnswered: $0) }
-        case .google:
-            ComputerMomentPage(
-                words: .init(
-                    title: "Mail that becomes a plan",
-                    lead: "Life reads Gmail and your calendar.\nIt drafts, you send.",
-                    done: "Mail and calendar are in", doneLead: "Plans show up by themselves."),
-                step: "google", isLit: isLit, leave: leave
-            ) { _ in MailPicture() }
         case .health: SleepPage(isLit: isLit, leave: leave)
         case .notifications: AlertsPage(isLit: isLit, leave: leave)
         case .place: PlacePage(isLit: isLit, leave: leave)
         case .pendant: DayPendantPage(isLit: isLit, leave: leave)
         case .voice: VoicePage(walk: walk, isLit: isLit, leave: leave)
         case .recordingPrivacy: DayRecordingPrivacy(leave: leave)
-        case .chats: ChatsPage(walk: walk, isLit: isLit, leave: leave)
-        case .plate: EmptyView()
+        case .awake, .backup, .past, .answers, .google, .chats, .plate: EmptyView()
         }
     }
 

@@ -159,11 +159,15 @@ struct SetupWalkTests {
         facts["health"] = false
         let unread = SetupWalk(list: .unread, phone: facts, hasPendantHere: true)
         #expect(open(unread) == [.health])
-        #expect(unread.canEnd)
+        #expect(unread.next(after: .health, later: []) == nil)
         #expect(unread.hasUnresolvedHostVoiceOrPendant)
-        #expect(SetupWalk(list: .older, phone: facts, hasPendantHere: true).canEnd)
+        #expect(
+            SetupWalk(list: .older, phone: facts, hasPendantHere: true).next(
+                after: nil, later: Set(SetupPage.phonePages)) == nil)
         #expect(!SetupWalk(list: .older, phone: facts, hasPendantHere: true).hasUnresolvedHostVoiceOrPendant)
-        #expect(SetupWalk(list: .steps([]), phone: facts, hasPendantHere: true).canEnd)
+        #expect(
+            SetupWalk(list: .steps([]), phone: facts, hasPendantHere: true).next(
+                after: nil, later: Set(SetupPage.phonePages)) == nil)
         #expect(
             !SetupWalk(list: .unread, phone: facts, hasPendantHere: false, hasNoPendant: true)
                 .hasUnresolvedHostVoiceOrPendant)

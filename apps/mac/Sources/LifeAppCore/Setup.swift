@@ -538,25 +538,8 @@ public final class Setup {
             }
             return
         }
-        if info.phonePaired {
-            // Finished setup: walk first-run pages again from the first without creating an explicit visit.
-            current = .computer
-            return
-        }
-        if host.defaults.bool(forKey: Self.reachedEnd) {
-            current = .pair
-            return
-        }
-        // Unfinished first-run after init: resume from saved cursor; missing cursor on upgraded install goes to Pair.
-        guard let kept else {
-            current = .pair
-            return
-        }
-        if kept == .sources && isInterruptedAISignIn {
-            current = .ai
-            return
-        }
-        current = kept
+        let page = Self.startPage(info, in: host.defaults) ?? .computer
+        current = page == .sources && isInterruptedAISignIn ? .ai : page
     }
 
     /// True when `init` succeeded (`started == true`) with a real provider choice (not deferred) whose sign-in did not finish.
@@ -869,6 +852,9 @@ public final class Setup {
         var pages = catalog.map(SetupStep.firstRun) ?? []
         if supervisor.info?.started == true, let index = pages.firstIndex(of: .ai) {
             pages.insert(.computerScreen, at: index)
+        }
+        if current == .pair, explicit == nil, checkedFolders, folders.isEmpty, backupWhy == nil {
+            pages.removeAll { $0 == .backup }
         }
         return SetupStep.live(firstRun: pages, explicit: explicit, isKnown: isKnown)
     }

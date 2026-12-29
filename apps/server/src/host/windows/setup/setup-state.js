@@ -332,6 +332,13 @@ export const live = () => {
     (id) =>
       id === explicitStep ||
       (!isKnown(id) &&
+        !(
+          id === "backup" &&
+          S.current === "pair" &&
+          S.checkedFolders &&
+          S.folders.length === 0 &&
+          !S.backupWhy
+        ) &&
         (id !== "far" || isHistoryEligible() || S.current === "far"))
   );
   if (started() && hasMissingScreenPermission()) {

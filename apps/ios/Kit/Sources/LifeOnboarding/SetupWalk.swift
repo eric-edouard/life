@@ -51,9 +51,6 @@ public struct SetupWalk: Equatable, Sendable {
         )
     }
 
-    /// Open Life never depends on host integrations or list loading.
-    public var canEnd: Bool { true }
-
     /// Host unread while voice or pendant facts still depend on the computer: show a non-blocking offline retry.
     public var hasUnresolvedHostVoiceOrPendant: Bool {
         list == .unread && !hasNoPendant && (hasPendantHere || !hasPendantElsewhere)

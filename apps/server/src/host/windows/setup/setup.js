@@ -973,6 +973,10 @@ function leaveKey() {
   const opened = S.recoveryReturn || sessionStorage.getItem("afterKey") || "";
   S.recoveryReturn = "";
   sessionStorage.removeItem("afterKey");
+  if (!wasRecovering && S.explicitStep === "backup") {
+    finish();
+    return;
+  }
   if (hasUnfinishedFirstRun()) {
     const dest =
       S.setupCursor === "backup" || (!wasRecovering && S.current === "backup")
@@ -1371,9 +1375,7 @@ function initSpeechChoice() {
 
 /** The window opened: what this PC is, drawn at once, then the helper's answers, and a read every 3 seconds after. */
 async function start() {
-  const hadExplicitLaunch =
-    (sessionStorage.getItem("openedStep") ?? "") !== "" ||
-    S.explicitStep !== "";
+  const hadExplicitLaunch = S.explicitStep !== "";
   const { accounts, pairing } = await startFastStep();
   const [computer, drawnMark] = await Promise.all([
     command(
@@ -1462,13 +1464,13 @@ async function start() {
         S.done = false;
         S.current = "pair";
       } else if (
-        S.setupCursor === "sources" &&
-        S.settings?.aiDeferred !== true &&
-        !isMemoryAiReady()
+        S.setupCursor === "ai" &&
+        (S.settings?.aiDeferred === true || isMemoryAiReady())
       ) {
-        // Unfinished provider sign-in right after init: return to AI to resume or defer without repeating init.
+        // Authentication completed before the page could advance.
         S.done = false;
-        S.current = "ai";
+        S.current = "sources";
+        await saveCursor("sources");
       } else {
         S.done = false;
         S.current = S.setupCursor;
@@ -1614,6 +1616,7 @@ function takeAddress() {
   const step = parts.find((p) => p.startsWith("step="))?.slice(5) ?? "";
   if (key) {
     sessionStorage.removeItem("explicitStep");
+    sessionStorage.removeItem("openedStep");
     sessionStorage.setItem("key", key);
   }
   if (step && STEPS.includes(step)) {

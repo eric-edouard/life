@@ -291,6 +291,11 @@ import Wire
         await s1.readFolders()
         #expect(s1.step == .pair && firstRun.defaults.string(forKey: Setup.keptStep) == "pair")
 
+        let previous = try #require(s1.live.dropLast().last)
+        #expect(previous != .backup)
+        s1.back()
+        #expect(s1.step == previous)
+
         // Settings explicit Backup keeps empty state.
         s1.openPage("backup")
         await s1.readFolders()

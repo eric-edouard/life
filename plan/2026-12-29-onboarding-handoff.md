@@ -2,7 +2,7 @@
 Created: 2026-12-29
 Updated: 2026-12-29
 Branch: t3/onboarding-device-handoff
-PRs: pending
+PRs: #6521
 
 ## Outcome and boundaries
 
@@ -35,7 +35,7 @@ Evidence at 7eb249bda81d: backup.ts writes a machine-only unsaved marker and sec
 
 ## Revision 3 entry and recovery cases
 
-- Before dispatching fresh init on either host record the first post-init destination, sources. Ignore it until started. Keep the current AI page in memory while its command runs. On interruption, distinguish an unfinished provider sign-in from deliberate AI deferral using actual provider state. Let the user resume or defer without repeating init. Never convert a provider failure into consent. Windows uses MACHINE_DIR respecting LIFE_MACHINE_DIR, isolated from other installs. Test both successful and failed init across termination.
+- Before dispatching fresh init record the resume point. Mac records sources with a separate sign-in marker. Windows records ai for an unfinished provider sign-in and sources for deferred AI. Both success and an explicit Later advance to sources. Ignore it until started. Keep the current AI page in memory while its command runs. On interruption, distinguish an unfinished provider sign-in from deliberate AI deferral using actual provider state. Let the user resume or defer without repeating init. Never convert a provider failure into consent. Windows uses MACHINE_DIR respecting LIFE_MACHINE_DIR, isolated from other installs. Test both successful and failed init across termination.
 - Automatic resume carries no explicit page argument or Windows step parameter. Read the durable cursor in bootstrap before stale session state. Only intentional visits set explicitStep. Recovery temporarily interrupts routing. After confirming the key, continue unfinished first run at its saved destination (Backup advances to Pair), otherwise return to the interrupted visit or close. Do not mark recovery explicit in savedKey or leaveKey. Test kill with key visible then save on relaunch from both first run and completed Settings on both hosts.
 - For Mac permission return store the page and visit origin separately from keptStep while returningFromSettings is active. Restore the origin and page before deciding explicit or standalone navigation. Consume that temporary record on successful return or cancel, retaining the row through verification. Test first-run Access, first-run Apps and explicit Connect apps across Quit & Reopen, plus cancelled return.
 - Remove host list and integrations from phone canPlaceWalk and canEnd and Android equivalents. Wait for local permission reads. Keep iOS microphone explicitly in canAsk alongside Focus, exclude unasked microphone from isMissing, test Settings Allow and first use.
