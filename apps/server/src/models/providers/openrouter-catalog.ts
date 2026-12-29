@@ -140,6 +140,7 @@ const fetchJson = async (
   fetcher: FetchLike = fetch
 ): Promise<unknown> => {
   const res = await fetcher(url, {
+    redirect: "error",
     signal: AbortSignal.timeout(LIMITS.fetchTimeoutMs),
   });
   if (!res.ok) {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
+import { localHttp } from "../../core/local-http";
 
 /** Local vision is a fixed loopback transport, never a selectable remote engine. */
 interface LocalPhotoCall {
@@ -21,7 +22,9 @@ export async function askLocalPhoto({
   input: image,
   prompt,
 }: LocalPhotoCall) {
-  const res = await fetch(`${url}/v1/chat/completions`, {
+  const target = new URL(`${url}/v1/chat/completions`);
+  const res = await fetch(target.href, {
+    ...localHttp(target),
     body: JSON.stringify({
       chat_template_kwargs: { enable_thinking: false },
       max_tokens: 200,

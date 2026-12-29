@@ -309,3 +309,19 @@ it("redirects and malformed answers are uncertain and never retried", async () =
   }
   expect(api.calls).toHaveLength(14);
 });
+
+it("a revoked wake grant stops the clip before dispatch even when full recordings use MAI", async () => {
+  using api = endpoint("mai");
+  setSwitches(api.db, { heyLife: true, heyLifeTranscriber: "mai" });
+  const config = { ...api.config, wakeClipGranted: true };
+  const pending = transcribeNow(config, audio, settings.keyterms, {
+    required: "wake",
+  });
+  config.wakeClipGranted = false;
+  expect(await pending).toMatchObject({
+    kind: "failed",
+    maybeBilled: false,
+    later: true,
+  });
+  expect(api.calls).toHaveLength(0);
+});

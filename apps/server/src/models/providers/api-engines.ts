@@ -160,6 +160,7 @@ export async function readOpenRouterKeyUsage(
   try {
     const res = await fetch("https://openrouter.ai/api/v1/key", {
       headers: { authorization: `Bearer ${key}` },
+      redirect: "error",
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
@@ -196,6 +197,7 @@ export async function readCredits(
   try {
     const res = await fetch("https://openrouter.ai/api/v1/credits", {
       headers: { authorization: `Bearer ${key}` },
+      redirect: "error",
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
