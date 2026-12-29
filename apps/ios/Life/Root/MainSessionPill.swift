@@ -301,6 +301,8 @@ struct MainSessionPill: View {
 
     private func lifeRow(_ model: MainSessionPillPresentation) -> some View {
         AtTextSize { textSize in lifeRow(model, isStacked: textSize.isAccessibilitySize) }
+            // Its own height first: the list below is what scrolls.
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// In the largest text Change stands under Life's words, which then wrap whole.

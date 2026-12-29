@@ -47,9 +47,15 @@ import XCTest
         appears(step, "the agents, on a cold launch")
         pill.tap()
         poll("closed") { !self.step.exists }
-        // The top buttons leave while the pill is open: this one is on its way back.
-        tapAtRest(app.buttons["thread.settings"].firstMatch)
-        poll("a page over the thread") { !self.pill.exists }
+        // The top buttons leave while the pill is open: this one takes a tap once it is all the way back.
+        let gear = app.buttons["thread.settings"].firstMatch
+        poll("a page over the thread") {
+            if self.pill.exists && gear.isHittable {
+                gear.tap()
+                _ = self.pill.waitForNonExistence(timeout: 2)
+            }
+            return !self.pill.exists
+        }
         openLink(Self.screen)
         appears(step, "the agents, from a pushed page")
         pill.tap()
