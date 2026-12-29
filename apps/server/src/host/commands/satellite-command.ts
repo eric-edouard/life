@@ -253,7 +253,7 @@ async function pairSatellite(
   return 0;
 }
 
-function installLaunchAgent(binaryPath?: string): number {
+async function installLaunchAgent(binaryPath?: string): Promise<number> {
   if (hostPlatform.keepsVoice !== "launchd") {
     err("install-agent requires macOS launchd");
     return 2;
@@ -299,16 +299,13 @@ ${envBlock}  <key>RunAtLoad</key><true/>
 </plist>
 `;
   writeFileSync(plistPath, xml, "utf8");
-  const domain = launchctlDomain();
-  if (domain !== undefined) {
-    runLaunchctl(["bootout", `${domain}/${LAUNCH_AGENT_LABEL}`]);
-    const bootCode = runLaunchctl(["bootstrap", domain, plistPath]);
-    if (bootCode !== 0) {
-      err(
-        `Wrote ${plistPath}, but launchctl bootstrap failed (exit ${bootCode}). Retry with: launchctl bootstrap ${domain} ${plistPath}`
-      );
-      return 1;
-    }
+  try {
+    await hostPlatform.launchd.reloadJob(LAUNCH_AGENT_LABEL, plistPath);
+  } catch (error) {
+    err(
+      `Wrote ${plistPath}, but launchd did not start it (${error instanceof Error ? error.message : String(error)}). Run install-agent again.`
+    );
+    return 1;
   }
   out(`Installed and bootstrapped ${plistPath}`);
   return 0;
@@ -403,7 +400,7 @@ export async function runSatelliteCli(
         hostPlatform.keepsVoice === "launchd" &&
         root === SATELLITE_ROOT
       ) {
-        return installLaunchAgent();
+        return await installLaunchAgent();
       }
       return code;
     }
@@ -603,7 +600,7 @@ export async function runSatelliteCli(
       return 0;
     }
     case "install-agent":
-      return installLaunchAgent(rest[0]);
+      return await installLaunchAgent(rest[0]);
     default:
       err(
         "Usage: bun life satellite <pair-url|run|status|enable|disable|pause|resume|unpair|install-agent|update-state>"

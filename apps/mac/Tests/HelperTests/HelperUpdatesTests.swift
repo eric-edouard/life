@@ -285,6 +285,11 @@ import Testing
         collectorStarts = true
         #expect(await tick(after: 60) == ["login true", "collector", "follow 1.6.0"])
         #expect(await tick(after: 60) == [])
+        // A newer host is followed at the next tick, then tried again only after 15 minutes.
+        current = try status(paired: true, updateTo: "1.7.0")
+        #expect(await tick(after: 60) == ["login true", "follow 1.7.0"])
+        #expect(await tick(after: 60) == [])
+        #expect(await tick() == ["login true", "follow 1.7.0"])
         current = try status(paired: true)
         #expect(await tick() == ["login true", "follow none"])
         mac.hurry()
