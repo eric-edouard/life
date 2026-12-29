@@ -309,7 +309,7 @@ struct MainSessionPill: View {
                 Text(verbatim: detail).font(.meta).foregroundStyle(Palette.muted)
             }
             if let progress = block.progress {
-                ProgressView(value: progress).progressViewStyle(.linear).tint(color)
+                ProgressBar(value: progress)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
