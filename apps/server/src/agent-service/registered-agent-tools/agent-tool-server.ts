@@ -162,8 +162,8 @@ export function agentToolRequestHandler(agentService: AgentService) {
   ) => {
     const url = new URL(req.url);
     const [, path, id] = DOOR_PATH.exec(url.pathname) ?? [];
-    const serve = path && paths[path];
-    if (!(serve && id)) {
+    const serve = path === undefined ? undefined : paths[path];
+    if (serve === undefined || id === undefined) {
       return text("not found", 404);
     }
     const given = req.headers.get("authorization")?.replace(BEARER, "") ?? "";
@@ -171,7 +171,8 @@ export function agentToolRequestHandler(agentService: AgentService) {
     if (
       !auth.ok ||
       (path !== "spending" &&
-        activeTurnOf(agentService.db, auth.grant.turnId)?.isToolAccessClosed) ||
+        activeTurnOf(agentService.db, auth.grant.turnId)?.isToolAccessClosed ===
+          true) ||
       (path !== "reads" && isReadsDoorOnly(agentOf(agentService.db, id)))
     ) {
       return text("unauthorized", 401);

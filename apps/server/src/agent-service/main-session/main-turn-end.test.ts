@@ -73,7 +73,9 @@ test("a run that never begins is cancelled, stopped and said not started", async
   };
   const { end } = await endOfMainTurn(runtime, run, never, {
     beginWithin: 2,
-    onLate: () => calls.push("closed"),
+    onLate: () => {
+      calls.push("closed");
+    },
     stopWait: 2,
   });
   release.resolve();

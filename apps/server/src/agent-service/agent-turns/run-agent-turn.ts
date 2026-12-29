@@ -473,7 +473,7 @@ export async function runAgentTurn(
   const { db } = agentService;
   const { context } = options;
   const controller = new AbortController();
-  if (options.signal?.aborted) {
+  if (options.signal?.aborted ?? false) {
     return { kind: "refused", reason: "cancelled", why: "cancelled" };
   }
   // Read before the claim's transaction: the matter index may wait on its lock.
@@ -498,12 +498,12 @@ export async function runAgentTurn(
     controller.abort();
   };
   options.signal?.addEventListener("abort", onExternalAbort, { once: true });
-  if (options.signal?.aborted) onExternalAbort();
   trackActiveTurn(db, turn, {
     cancel: () => {
       controller.abort();
     },
   });
+  if (options.signal?.aborted ?? false) onExternalAbort();
   try {
     // Claimed at `reads`, then its assignment's own power, read now, before anything is dispatched; a read that
     // fails leaves it at `reads`.
