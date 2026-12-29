@@ -1,9 +1,8 @@
 # Protect host storage and recovery [IMPLEMENTING]
 
 Created: 2026-12-29
-Updated: 2026-12-29
-Branch: t3/private-write-cleanup
-PRs: #6584 and #6598
+Updated: 2026-12-30
+Landed batches: #6584, #6598, #6608, #6615, #6619 and #6625
 
 Preserve unattended sign-in, pairing, backup, move, restore, history and plain text editing on both hosts. No deployment, live writes, new data transfer or conversion approval. Use synthetic fixtures only.
 
@@ -35,6 +34,36 @@ Exercise the real deletion preview, confirmation and matter reader on B. Verify 
 ## First batch evidence
 
 On a synthetic Mac fixture, real restic backup, restore and backup on the recovered install passed. Five warm runs with a simulated partial snapshot had a 22 ms median both before and after cleanup. The repeat stage received the prior 70 manifest entries. These small fixtures cannot predict full archive latency. Failure, lock, substitution and targeted Move tests passed locally. The fresh reader saw the older matter again. The occupied host retained its newer deletion. No history overlay. Hosted Windows verification passed for staging and historical restore in #6608.
+
+## Upgrade and recovery
+
+Use the [shared upgrade matrix](2026-12-30-privacy-upgrade.md) for all supported generations and client orders.
+These storage changes require no durable conversion. Preserve sign-in JSON, existing 64-hex machine secrets,
+backup passwords, Android encrypted key records, host IDs, parked markers, leases and snapshot formats. Keep
+the original repository and separate recovery key. An ordinary backup does not supply its own password.
+No Keychain or DPAPI migration runs. Old and new clients use the same host contract.
+
+- **Existing and fresh hosts.** Compare first use, repeat use and restart. Reuse valid files unchanged. Verify
+  private publication failures leave the destination intact. A failed stage resets on the next locked backup.
+  Do not replace credentials during upgrade. Check Mac legacy commands and Windows file keys separately.
+- **Move.** Fail before publishing a key, during claim and after claim before clearing the parked marker. On
+  handled failure restore exact prior key bytes or remove the newly published file if none existed. Verify
+  the local swap rolled back. Preserve a competing claim. After restart keep writers stopped on a parked
+  host, refuse stale Resume and retry from the latest verified backup. A crash or failed rollback needs
+  independent validation of local data, key and ownership before retry. Never blindly undo a lease.
+- **Mixed versions.** A new host cannot add offline access to an old phone. Updated Android can reveal a
+  saved key locally after device authentication even with an older offline host. Test denied and cancelled
+  prompts, pairing replacement, unpaired recovery, reconnect and exactly one row. An older desktop or helper
+  can still show the old takeover warning. Update the pair before retrying. Never infer permission from UI.
+- **Rollback.** These file formats remain readable. An old binary lacks the new cleanup and ownership guards.
+  Do not downgrade into an unfinished Move or across an incompatible release write. Repair forward with
+  the original files and recovery key. Stop on lost access, failed key restoration or two active writers.
+
+Synthetic [Windows backup](https://github.com/eric-edouard/life/actions/runs/52623946859) and
+[Move](https://github.com/eric-edouard/life/actions/runs/52632800135) tests passed. Android unit tests passed
+in [the debug build](https://github.com/eric-edouard/life/actions/runs/52634408120). The [offline rehearsal](https://github.com/eric-edouard/life/actions/runs/52635378070)
+showed the saved key control on Settings home but the Backup link stopped there. Require a successful rerun.
+These tests do not establish signed upgrade, unattended reboot or new-account key recovery.
 
 ## Host inventory and recovery boundaries
 
