@@ -1,4 +1,4 @@
-# A press shows what happened, and is as fast as "Hey Life" [PLANNED]
+# A press shows what happened, and is as fast as "Hey Life" [BUILDING]
 
 Created: 2026-12-29
 Follows: `2026-12-28-pendant-press-fast-ask.md` (its live proof, P05, is done here)
@@ -12,7 +12,8 @@ Done when, on his own pendants:
 
 - the notification says "Pendant button pressed", and Life's answer takes its place;
 - the thread shows the press, then his words and the answer under it;
-- a press on a paused pendant says so within 2 s, with a way to resume, and never waits;
+- a press on a paused pendant says so within 2 s when the phone knows it, else as soon as its first drain tells, with a way
+  to resume;
 - the time from the press to the main session is under 5 s at the median, no slower than "Hey Life" from the end of
   speech, over every press with sound, those the recording answered included;
 - a question, a second of silence, or ten, then a press loses no word and takes the fast path;
@@ -65,15 +66,21 @@ before the next sound in 407, after 0.25 s at the median, within 2 s in 396. The
 ## A paused pendant
 
 - **Paused is said only on fresh evidence** from this connection: a confirmed command, a long press, or the drain's own reading
-  of the mode. `NOT_RECORDING` alone is ordinary silence. Not known within 2 s: the thread stays at "Processing your request",
-  claims nothing, and says paused as soon as the evidence comes.
-- The phone shows the paused line itself, at once. The press then goes to the main session with no turns and `isPaused: true`,
-  through the normal press intake and its consent limits, whatever his instruction says. The session is told he already sees
-  that the pendant is paused: it acts if his instruction needs no sound, and otherwise adds nothing.
-- The entry keeps the fact, so the line is there in history, after a restart and on the Mac.
-- **One durable path.** `isPaused` is saved with the press on both phones, kept until the host acknowledges it, through a restart,
-  offline, and when it was held under a "Hey Life" that turned out false. A press known to be paused is never queued for
-  the recording, so the recording can't answer it first with older words.
+  of the mode. `NOT_RECORDING` alone is ordinary silence.
+- **A press keeps what the phone knew: paused, recording or unknown**, never unknown as "not paused". It is saved with the
+  press, through a restart, offline, and while held under a "Hey Life" that turned out false.
+  - Paused: it goes to the main session with no turns and `isPaused: true`, kept until acknowledged. It is never queued for the
+    recording.
+  - Recording: as today.
+  - Unknown: as today, on the recording's route at once, so nothing is slower. It also stays on the phone until the first
+    evidence. Paused: the paused press goes out under the same id. Recording: nothing more to do. Dropped after 24 h.
+- The host takes whichever of the two it claims first, so there is one entry and one answer. The recording only uses speech that
+  ended within 15 s before the press (`ASK_JOIN_GAP_MS`), so when it wins, its words are the right ones.
+- No evidence and no answer within the existing limit: the row says "Life heard nothing from your pendant." It never just goes away.
+- The phone shows the paused line at once, itself. The session acts if his instruction needs no sound. If it answers nothing, the
+  host ends the turn with the paused sentence as its answer, never as a failure. So history, the Mac and the push all have it.
+- The entry keeps `isPaused`. The clients show the paused sentence while there is no answer, then the answer in its place, and
+  **Resume recording** under either while the pendant is still paused.
 - The host refuses a press that is paused and carries turns.
 
 ## Speed
@@ -84,7 +91,7 @@ before the next sound in 407, after 0.25 s at the median, within 2 s in 396. The
 2. **Silence before the press, with proof.** A Limitless stores for about 5 s after the last sound, so a normal "say it, then
    press" has sound up to the press and works today. Only a press after a longer silence has none. Then the clip may end at the
    last sound only when both hold: the newest page received ends with the pendant's stop marker (`StorageStatus.didStopSession`),
-   and a status asked right at the press, not 1.8 s later, says `NOT_RECORDING` with the very next page as the one being
+   and a numbered status asked right at the press, with no other status query open and besides the later follow-ups, says `NOT_RECORDING` with the very next page as the one being
    written. Restarted and sealed, the page number is higher; restarted and still open, the state is recording: wait for that
    page, 2 s at most. No reply, or anything else: the recording answers. The last words are never cut off silently.
 3. **One event per press**: the outcome or the reason the fast path was not taken, and the milliseconds for sound, check and
@@ -93,7 +100,8 @@ before the next sound in 407, after 0.25 s at the median, within 2 s in 396. The
 
 ## Steps
 
-- [ ] R0 Independent review of this plan
+- [x] R0 Independent review of this plan: reshape twice (75a7667dda, 05a7f5c26b), every blocker folded in. The final review
+  reads the unknown press and the paused ending first
 - [x] S00 The detector closes its page: read from real pages, above
 - [ ] S01 Host: `isPaused`, kept on the entry, "Pendant button pressed" on the Live Activity
 - [ ] S02 iPhone and Mac: the flow, the paused press, speed 1 to 3
@@ -109,6 +117,9 @@ One PR, since the phones need the host's field. Raise `REQUIRED_HOST_PR` with it
   acknowledgement, offline, and under a false wake.
 - Relaunch with the mode toggled while the app was dead, both ways: never the wrong claim.
 - Ordinary silence is never called paused.
+- A press during the first drain, with a restart in the middle, then evidence of paused, of recording, or none: one entry each,
+  and always something he sees. The recording and the paused press arriving in either order.
+- A paused turn that says nothing ends as answered; one that fails still ends as a failure.
 - Sound, 1 s or 10 s of silence, press: every word. Sound restarted just before the press, no status reply, a missing closing
   page: every word is there or the recording answers. A last correction still in the open page is never lost.
 - Dictation, quiet ranges and transcription off still send nothing.
