@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 
 import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
+import { reportingPeriodsOf } from "../../core/reporting-consent";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { readOwner, readOwnerEntry } from "../../memory/identity/read-truth";
@@ -162,13 +163,7 @@ export function appAnswer() {
       64
     ),
     importRunning: runningImport() !== null,
-    // Only the start of each consent period, never the ID.
-    analyticsSince: Array.isArray(current.reporting?.analytics)
-      ? current.reporting.analytics[1]
-      : null,
-    diagnosticsSince: Array.isArray(current.reporting?.diagnostics)
-      ? current.reporting.diagnostics[1]
-      : null,
+    ...reportingPeriodsOf(current.reporting),
     moveParked,
     // A move's list is still open (`move-summary.ts`): what "Finish setup" opens.
     moveUnfinished: readMoveReceipt() !== null,

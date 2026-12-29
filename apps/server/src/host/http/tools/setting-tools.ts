@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
+import { reportingPeriodsOf } from "../../../core/reporting-consent";
 import { settings, withSettingsSnapshot } from "../../../core/settings";
 import { readAgentScopeNames } from "../../../memory/identity/read-truth";
 import { readModelPrivacy } from "../../../models/ai-privacy";
@@ -42,7 +43,10 @@ export const READ_SETTINGS = connectorTool({
     const settingsView = await withSettingsSnapshot(async (current) => ({
       ...(await readSettingsView(q)),
       ...(q.key === undefined && q.section === undefined && isOwnersApp(caller)
-        ? { reportingUnanswered: reportingUnanswered(current) }
+        ? {
+            reportingUnanswered: reportingUnanswered(current),
+            ...reportingPeriodsOf(current.reporting),
+          }
         : {}),
     }));
     const view =
