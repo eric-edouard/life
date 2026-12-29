@@ -247,9 +247,6 @@ function defaultIsOpenDraftCard(id: string): boolean {
 
 function startFailureMessageOf(error: unknown): string {
   const msg = error instanceof Error ? error.message : String(error);
-  if (/GEMINI_API_KEY/i.test(msg)) {
-    return "This plugin needs its Gemini key.";
-  }
   if (/API_KEY|missing.*key|key.*not set/i.test(msg)) {
     return "This plugin needs its API key.";
   }

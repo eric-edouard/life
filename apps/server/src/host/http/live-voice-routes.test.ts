@@ -88,7 +88,7 @@ rl.on("line", async (line) => {
     if (mode === "hang") return;
     if (mode === "crash-on-start") process.exit(1);
     if (mode === "missing-key") {
-      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "GEMINI_API_KEY is not set." } });
+      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "PROVIDER_API_KEY is not set." } });
       return;
     }
     if (mode === "raw-error") {
@@ -671,7 +671,7 @@ describe("live-voice routes and conversation manager", () => {
       method: "POST",
     });
 
-    // 2. Missing Gemini key maps to exact user-facing message.
+    // 2. Missing provider key maps to exact user-facing message.
     writePluginSetting("fake-voice", fields, "mode", "missing-key", dataRoot);
     const { app: keyApp } = makeApp({ dataRoot, pluginsDir });
     const keyRes = await keyApp.request("/live-voice/conversation");
@@ -680,7 +680,7 @@ describe("live-voice routes and conversation manager", () => {
     );
     expect(keyEvents.at(-1)).toEqual({
       kind: "ended",
-      message: "This plugin needs its Gemini key.",
+      message: "This plugin needs its API key.",
       reason: "failed",
     });
 
