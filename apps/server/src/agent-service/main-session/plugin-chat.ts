@@ -38,9 +38,11 @@ import {
 import type { IncomingChatFile } from "./plugin-chat-messages";
 import {
   addUpload,
+  budgetViewOf,
   chatPrefix,
   clearChatTmp,
   finishDelete,
+  readBudget,
   readChat,
   readChatPreferences,
   readModels,
@@ -50,7 +52,7 @@ import {
   savePreferences,
   Switches,
 } from "./plugin-chat-record";
-import type { ChatRecord } from "./plugin-chat-record";
+import type { ChatBudget, ChatRecord } from "./plugin-chat-record";
 import { chatFailureOf, chatPrompt, runChatTurn } from "./plugin-chat-turn";
 import type { ChatStep } from "./plugin-chat-turn";
 
@@ -91,6 +93,29 @@ async function modelsFor(p: ChatPlugin, signal?: AbortSignal) {
   const models = await readModels(p, signal);
   catalog = { id: p.installId, models, until: clock().getTime() + 60000 };
   return models;
+}
+let budget: { id: string; until: number; value?: ChatBudget } | undefined;
+/** What is left, as last read. Asks again on the side, at most once a minute and after each reply: never a wait. */
+function budgetFor(plugins: ChatPluginReader, p: ChatPlugin) {
+  const known = budget?.id === p.installId ? budget : undefined;
+  const key = plugins.readKey(p);
+  if (!key) return undefined;
+  if (known === undefined || known.until <= clock().getTime()) {
+    const asked: NonNullable<typeof budget> = {
+      id: p.installId,
+      until: clock().getTime() + 60000,
+      value: known?.value,
+    };
+    budget = asked;
+    void readBudget(p, key)
+      .catch(() => undefined)
+      .then((value) => {
+        const before = asked.value?.left;
+        asked.value = value;
+        if (value?.left !== before) changed();
+      });
+  }
+  return known?.value && budgetViewOf(known.value);
 }
 async function prepare(
   plugins: ChatPluginReader,
@@ -213,6 +238,7 @@ async function state(plugins: ChatPluginReader) {
   if (record?.threadId !== readChat()?.threadId || readChat()?.deletion)
     return await state(plugins);
   const currentStep = active && !active.reply ? active.step : undefined;
+  const left = p && budgetFor(plugins, p);
   return {
     ...base,
     model:
@@ -226,6 +252,7 @@ async function state(plugins: ChatPluginReader) {
     messages,
     isReplying: !!active,
     ...(currentStep ? { step: currentStep } : {}),
+    ...(left ? { budget: left } : {}),
     unavailable: why,
   };
 }
@@ -614,6 +641,8 @@ async function send(
         dispatched.resolve(false);
         clearInterval(watch);
         active = undefined;
+        // The reply was just paid for.
+        if (budget) budget.until = 0;
         done.resolve();
         changed();
         settleOwnUploads();

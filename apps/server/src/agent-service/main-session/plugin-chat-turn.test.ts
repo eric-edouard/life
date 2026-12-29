@@ -1,4 +1,4 @@
-import { test, expect, spyOn, mock, setSystemTime } from "bun:test";
+import { beforeEach, test, expect, spyOn, mock, setSystemTime } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -36,8 +36,70 @@ import {
   prepareChatFiles,
 } from "./plugin-chat-messages";
 import * as records from "./plugin-chat-record";
-import { chatPrefix, readModels } from "./plugin-chat-record";
+import {
+  budgetAfter,
+  budgetViewOf,
+  chatPrefix,
+  readBudget,
+  readModels,
+} from "./plugin-chat-record";
 import { runChatTurn, chatFailureOf } from "./plugin-chat-turn";
+
+const askHost = readBudget;
+beforeEach(() => {
+  spyOn(records, "readBudget").mockImplementation((plugin) =>
+    Promise.resolve({ full: 10, installId: plugin.installId, left: 7.5 })
+  );
+});
+
+test("what is left counts from the last top-up, and a host that won't say shows nothing", async () => {
+  const first = budgetAfter(undefined, "one", 10);
+  const spent = budgetAfter(first, "one", 2.5);
+  expect(budgetViewOf(spent)).toEqual({ fraction: 0.25, text: "$2.50 left" });
+  // A charge given back is no top-up; money added is; another installation starts again.
+  expect(budgetAfter(spent, "one", 2.6).full).toBe(10);
+  expect(budgetAfter(spent, "one", 7.5).full).toBe(7.5);
+  expect(budgetAfter(spent, "two", 2.5).full).toBe(2.5);
+  expect(budgetViewOf(budgetAfter(spent, "one", -0.2))).toEqual({
+    fraction: 0,
+    text: "$0.00 left",
+  });
+  expect(budgetViewOf(budgetAfter(spent, "one", 0.004)).text).toBe(
+    "Less than $0.01 left"
+  );
+
+  const keys: (string | null)[] = [];
+  const host = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: (req) => {
+      keys.push(req.headers.get("authorization"));
+      return new URL(req.url).pathname === "/v1/credits"
+        ? Response.json({ data: { total_credits: 12, total_usage: 4 } })
+        : new Response("no", { status: 403 });
+    },
+  });
+  const plugin = (path: string) => ({
+    id: "side-chat",
+    name: "Side chat",
+    installId: randomUUID(),
+    chat: {
+      url: `${host.url.origin}${path}`,
+      secret: "CHAT_KEY",
+      model: "example-large",
+    },
+  });
+  try {
+    expect(await askHost(plugin("/v1/"), "synthetic")).toMatchObject({
+      full: 8,
+      left: 8,
+    });
+    expect(keys).toEqual(["Bearer synthetic"]);
+    expect(await askHost(plugin("/v2"), "synthetic")).toBeUndefined();
+  } finally {
+    await host.stop(true);
+  }
+});
 
 test("a private turn settles without copying its words or the provider's error", async () => {
   const { agentService: s, fake } = setup();
@@ -450,6 +512,8 @@ test("stream answers 204 when unavailable, and delete with no record pushes a fr
       readPlugin: () => plugin,
     };
     spyOn(records, "readModels").mockResolvedValue([model]);
+    // What is left is read on the side, so the stream below starts with it.
+    await call("state");
     const abort = new AbortController();
     const res = await call("stream", undefined, abort.signal);
     expect(res.status).toBe(200);
@@ -1405,10 +1469,13 @@ test("120,000 char limit, steps in {chat}, uploads.json cleanup, try again, file
       state: "in_progress",
       title: "mcp__life_connector__read_open_todo_items",
     });
+    // What is left is read on the side: the first look asks, the next one has it.
+    await call("state");
     const liveState: unknown = await (await call("state")).json();
     expect(liveState).toMatchObject({
       isReplying: true,
       step: { verb: "Checking", what: "your list" },
+      budget: { fraction: 0.75, text: "$7.50 left" },
     });
     expectWire("plugin_chat", liveState);
 
