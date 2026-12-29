@@ -172,16 +172,19 @@ private struct BackupContent<Computer: View>: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             computer
             BackupKeyRows()
-            SettingsFactRow(title: "This phone", detail: phone) {
-                if let backUpPhone {
-                    GlassKey(
-                        title: isBackingUp ? "Backing up" : "Back up now", isDisabled: isBackingUp,
-                        action: backUpPhone)
+            // Only the iPhone holds recordings.
+            if PhoneServices.permissions.contains(.bluetooth) {
+                SettingsFactRow(title: "This phone", detail: phone) {
+                    if let backUpPhone {
+                        GlassKey(
+                            title: isBackingUp ? "Backing up" : "Back up now", isDisabled: isBackingUp,
+                            action: backUpPhone)
+                    }
                 }
+                SettingsFailure(text: failure)
+                SettingsRowButton(
+                    title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
             }
-            SettingsFailure(text: failure)
-            SettingsRowButton(
-                title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
         }
     }
 }

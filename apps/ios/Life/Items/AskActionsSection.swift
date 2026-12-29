@@ -273,8 +273,11 @@ struct AskActionsSection: View {
         // His sign-in form open: its own Sign in stands in for the card's.
         let options = (requestForOwner.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers)
             .filter { !(inProgress.isSigningIn && ask.isAnswerable && $0.signsIn == true) }
-            // The admin form's own Run once stands in for the card's.
-            .filter { !(inProgress.isApprovingRun && ask.isAnswerable && $0.runsAdmin == true) }
+            // The admin form's own Run once stands in for the card's; only the iPhone can run it.
+            .filter {
+                !($0.runsAdmin == true && ask.isAnswerable
+                    && (inProgress.isApprovingRun || !PhoneServices.canUnlockComputer))
+            }
         let tickedIDs = ticked(requestForOwner)
         let tickedInOrder = requestForOwner.options.map(\.id).filter(tickedIDs.contains)
         let donePicksProofReason =
@@ -292,7 +295,8 @@ struct AskActionsSection: View {
             ] : []
         let signInNetwork = ask.isAnswerable && door != nil ? requestForOwner.phoneSignInNetwork : nil
         let signInHere: [AnswerPills.Answer] =
-            signInNetwork == nil ? [] : [.init(id: AppPillID.signInHere, label: PhoneCopy.signInHere)]
+            signInNetwork == nil
+            ? [] : [.init(id: AppPillID.signInHere, label: PhoneCopy.signInHere(DestinationCopy.phone))]
         let signInPicks: [SignInPick] = SignInPick.all(inProgress.signInMatches, inProgress.savedLogins)
         let signInNeed = requestForOwner.needs?.first { $0.kind == .signin }
         let showsOuterSignInPicks: Bool =
@@ -473,6 +477,11 @@ struct AskActionsSection: View {
                 answer(id)
             }
         )
+        if !PhoneServices.canUnlockComputer, ask.isAnswerable,
+            requestForOwner.options.contains(where: { $0.runsAdmin == true })
+        {
+            Text(PhoneCopy.runFromPhone).font(.line).foregroundStyle(Palette.muted)
+        }
         if inProgress.isApprovingRun, ask.isAnswerable,
             let command = requestForOwner.needs?.compactMap(\.adminCommand).first
         {

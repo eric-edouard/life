@@ -35,7 +35,9 @@ struct ChatOpenLink: View {
     }
 
     private var missing: String { Self.missing(open) }
-    private static func missing(_ open: ChatOpen) -> String { "\(open.appName) isn’t on this phone" }
+    private static func missing(_ open: ChatOpen) -> String {
+        "\(open.appName) isn’t on this \(DestinationCopy.phone)"
+    }
 
     /// Opens the link, else its app's root; false when neither opens or the link targets a blank SMS/iMessage recipient.
     static func opens(_ open: ChatOpen) async -> Bool {

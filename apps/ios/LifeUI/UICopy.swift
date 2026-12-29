@@ -13,7 +13,6 @@ public enum UICopy {
     public static let skip = "Skip"
     public static func openChat(_ app: String) -> String { "Open in \(app)" }
     public static let queued = "Waiting for your computer…"
-    public static let queuedToast = "Answer saved on this phone. Waiting for your computer…"
     public static let offlineNoSend =
         "Life can’t send messages while your computer is offline. You’ll still choose what to send."
     public static let waitingForComputer = "Waiting for your computer…"

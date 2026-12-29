@@ -4,6 +4,8 @@ import SwiftUI
 nonisolated enum DestinationCopy {
     static let device = "device"
     static let phone = device
+    static let updateInstruction: String? =
+        "Choose Check for Updates… or Update available… from Life’s menu bar icon."
 }
 
 extension View {

@@ -67,14 +67,14 @@ struct DiagnosticsView: View {
             let unknown = !pending && held.isPhoneUnknown
             rows.append(
                 (
-                    "Audio waiting on the phone",
+                    "Audio waiting on the \(DestinationCopy.phone)",
                     StateMark(
                         glyph: .off,
                         word: pending
                             ? DurationText.string(held.phoneDuration, width: .wide) : unknown ? "Unknown" : "None")
                 ))
         } else if sync.isPaired, capture.hasKnownPendant {
-            rows.append(("Audio waiting on the phone", StateMark(glyph: .off, word: "Unknown")))
+            rows.append(("Audio waiting on the \(DestinationCopy.phone)", StateMark(glyph: .off, word: "Unknown")))
         }
         return rows
     }

@@ -126,6 +126,29 @@ test("the desktop never owns the pendant, even if a caller requests live capture
   );
 });
 
+test("the Mac never sends an admin password, and its sheets hold every store the app does", () => {
+  const read = (file: string) =>
+    swiftCodeOf(
+      readFileSync(`${LIFE_CODE_DIR}/${root}Life/${file}.swift`, "utf8")
+    );
+  expect(read("Pendant/Mac/PhoneServices")).toContain(
+    "canUnlockComputer = false"
+  );
+  // The guard stands before anything that asks for the password or calls `/admin/run`.
+  const run = read("Connector/LifeStore+Admin").split("func runAsAdmin(")[1];
+  expect(run?.split("macPassword.approve")[0]).toContain(
+    "guard PhoneServices.canUnlockComputer else"
+  );
+  const app = read("Root/LifeApp").split("func stores(of app: AppDelegate)")[1];
+  const own = app?.split("func stores(in")[0] ?? "";
+  const stores = [...own.matchAll(/environment\(app\.(\w+)\)/g)].map(
+    ([, name]) => name
+  );
+  expect(stores).toContain("reportedPendant");
+  const sheet = read("Root/Mac/SheetEnvironment");
+  for (const name of stores) expect(sheet).toContain(`.environment(${name})`);
+});
+
 const filters = z.array(z.string()).optional();
 const dependencies = z.array(
   z.object({
