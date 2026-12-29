@@ -1,5 +1,6 @@
 import { describe, expect, test as it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+import { chmod, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
@@ -343,7 +344,15 @@ describe("release-cache-boundary", () => {
     .object({
       permissions: z.record(z.string(), z.string()),
       jobs: z.object({
-        "warm-mac": jobSchema,
+        "plan-mac": jobSchema.extend({
+          outputs: z.record(z.string(), z.string()),
+          permissions: z.record(z.string(), z.string()),
+          "runs-on": z.string(),
+        }),
+        "warm-mac": jobSchema.extend({
+          if: z.string(),
+          needs: z.array(z.string()),
+        }),
         "warm-windows-t3": jobSchema,
         "warm-windows-pkg": jobSchema,
         prune: jobSchema.extend({
@@ -557,6 +566,175 @@ describe("release-cache-boundary", () => {
         )
       )
     ).toThrow(/Non-release restore-keys/u);
+  });
+
+  // Regression case: release-cache-mac-gate (29 Dec 2026): on v1.6.0, warm-mac ran on macos-26 concurrently with
+  // release.yml on the same production SHA. plan-mac gates warm-mac on Linux without checkout or write permissions.
+  it("plan-mac gates warm-mac on active/succeeded release tag runs and fails open on API errors", async () => {
+    const planMac = parsed.jobs["plan-mac"];
+    expect(planMac["runs-on"]).toBe("ubuntu-24.04");
+    expect(planMac.permissions).toStrictEqual({
+      actions: "read",
+      contents: "read",
+    });
+    expect(
+      planMac.steps.some((s) =>
+        stepUses(s.uses).startsWith("actions/checkout@")
+      )
+    ).toBe(false);
+    expect(parsed.jobs["warm-mac"].needs).toStrictEqual(["plan-mac"]);
+    expect(parsed.jobs["warm-mac"].if).toContain(
+      "needs.plan-mac.outputs.run_mac == 'true'"
+    );
+
+    const script = stepRun(planMac.steps.find((s) => s.id === "decide")?.run);
+    expect(script).toContain("release.yml/runs");
+
+    const runPlanMac = async (options: {
+      eventName?: string;
+      refCode?: number;
+      refOut?: string;
+      runsCode?: number;
+      runsOut?: string;
+    }) => {
+      using dir = testWorkspace("plan-mac-gate-");
+      const binDir = join(dir.path, "bin");
+      await mkdir(binDir, { recursive: true });
+      const ghOut = join(dir.path, "github-output");
+      const refFile = join(dir.path, "ref-out");
+      const runsFile = join(dir.path, "runs-out");
+      await Bun.write(refFile, options.refOut ?? `${"a".repeat(40)}\n`);
+      await Bun.write(runsFile, options.runsOut ?? '{"workflow_runs":[]}');
+      const ghStub = join(binDir, "gh");
+      await Bun.write(
+        ghStub,
+        `#!/usr/bin/env bash
+set -euo pipefail
+if [[ "$1" == "api" && "$2" == *"/git/ref/heads/production" ]]; then
+  cat "${refFile}"
+  exit ${options.refCode ?? 0}
+fi
+if [[ "$1" == "api" && "$2" == *"/actions/workflows/release.yml/runs?"* ]]; then
+  cat "${runsFile}"
+  exit ${options.runsCode ?? 0}
+fi
+echo "unexpected gh args: $*" >&2
+exit 99
+`
+      );
+      await chmod(ghStub, 0o755);
+      const proc = Bun.spawn(["bash", "-ec", script], {
+        cwd: dir.path,
+        env: {
+          ...Bun.env,
+          EVENT_NAME: options.eventName ?? "workflow_run",
+          GITHUB_OUTPUT: ghOut,
+          GITHUB_REPOSITORY: "eric-edouard/life",
+          PATH: `${binDir}:${Bun.env.PATH ?? ""}`,
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+      });
+      const code = await proc.exited;
+      const out = (await Bun.file(ghOut).exists())
+        ? (await Bun.file(ghOut).text()).trim()
+        : "";
+      return { code, out };
+    };
+
+    const succeededPush = JSON.stringify({
+      workflow_runs: [
+        { conclusion: "success", event: "push", id: 101, status: "completed" },
+      ],
+    });
+    expect(
+      await runPlanMac({
+        eventName: "workflow_dispatch",
+        runsOut: succeededPush,
+      })
+    ).toStrictEqual({ code: 0, out: "run_mac=true" });
+    expect(
+      await runPlanMac({
+        runsOut: JSON.stringify({
+          workflow_runs: [
+            {
+              conclusion: null,
+              event: "push",
+              id: 102,
+              status: "in_progress",
+            },
+          ],
+        }),
+      })
+    ).toStrictEqual({ code: 0, out: "run_mac=false" });
+    expect(await runPlanMac({ runsOut: succeededPush })).toStrictEqual({
+      code: 0,
+      out: "run_mac=false",
+    });
+    expect(
+      await runPlanMac({
+        runsOut: JSON.stringify({
+          workflow_runs: [
+            {
+              conclusion: "failure",
+              event: "push",
+              id: 103,
+              status: "completed",
+            },
+            {
+              conclusion: "cancelled",
+              event: "push",
+              id: 104,
+              status: "completed",
+            },
+          ],
+        }),
+      })
+    ).toStrictEqual({ code: 0, out: "run_mac=true" });
+    expect(
+      await runPlanMac({
+        runsOut: JSON.stringify({
+          workflow_runs: [
+            {
+              conclusion: "success",
+              event: "workflow_dispatch",
+              id: 105,
+              status: "completed",
+            },
+            {
+              conclusion: null,
+              event: "workflow_dispatch",
+              id: 106,
+              status: "in_progress",
+            },
+          ],
+        }),
+      })
+    ).toStrictEqual({ code: 0, out: "run_mac=true" });
+    expect(await runPlanMac({})).toStrictEqual({
+      code: 0,
+      out: "run_mac=true",
+    });
+    expect(
+      await runPlanMac({ refCode: 1, refOut: "rate limit" })
+    ).toStrictEqual({
+      code: 0,
+      out: "run_mac=true",
+    });
+    expect(await runPlanMac({ refOut: "not-a-sha\n" })).toStrictEqual({
+      code: 0,
+      out: "run_mac=true",
+    });
+    expect(
+      await runPlanMac({ runsCode: 1, runsOut: "502 Bad Gateway" })
+    ).toStrictEqual({ code: 0, out: "run_mac=true" });
+    expect(
+      await runPlanMac({ runsOut: '{"message":"Not Found"}' })
+    ).toStrictEqual({ code: 0, out: "run_mac=true" });
+    expect(await runPlanMac({ runsOut: "not json" })).toStrictEqual({
+      code: 0,
+      out: "run_mac=true",
+    });
   });
 });
 describe("release-ref-boundary", () => {
