@@ -13,7 +13,6 @@
         { "step": "recorded" }
       ],
       "pace": 0.05,
-      "advance": true,
       "then": "e2e/at1_plain_ok.json"
     },
     {

@@ -183,8 +183,11 @@ struct DraftCard: View {
         guard cardAnswer != nil || card.active != nil else { return .idle }
         return life.state(of: .answer(ref: card.active?.activeRef ?? card.ref))
     }
+    private var ownConfirmedCount: Int {
+        ChatPageSends.confirmedCount(of: action, total: shownDraft?.bubbleWords.count ?? 0)
+    }
     private var confirmedCount: Int {
-        priorBubbles.count + ChatPageSends.confirmedCount(of: action, total: shownDraft?.bubbleWords.count ?? 0)
+        priorBubbles.count + ownConfirmedCount
     }
     private var sends: ChatSends? { card.chatTarget.map { messaging.sends($0) } }
     private var isDiscarded: Bool {
@@ -290,7 +293,7 @@ struct DraftCard: View {
         return DraftView(
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
-            confirmed: confirmedCount, priorBubbles: priorBubbles, step: card.step,
+            confirmed: ownConfirmedCount, priorBubbles: priorBubbles, step: card.step,
             suggestions: card.suggestions,
             pickSuggestion: life.isOutOfReach ? nil : { pickSuggestion($0) },
             reveal: reveal,
