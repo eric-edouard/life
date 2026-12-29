@@ -349,6 +349,8 @@ public final class LifeThread {
     public var askJoinGap: TimeInterval = 15
     /// The newest ask no longer waits to be picked up after a relaunch: he sent or cancelled it, its entry landed or it ended.
     @ObservationIgnored public var onSpokenWakeSettled: (() -> Void)?
+    /// Called when Life's reply carries a `liveVoice` act so a foreground app can start live voice with `greets=1`.
+    @ObservationIgnored public var onLiveVoiceAct: (@MainActor () -> Void)?
     /// One wake ended, once a wake (`SpokenAsks.endings`).
     @ObservationIgnored public var onWakeEnded: ((HeyLifeWakeEnding) -> Void)?
     /// A new entry that could be the waiting ask's but carries no wake start: counts wakes Life never matched.
@@ -2494,6 +2496,9 @@ public final class LifeThread {
                 item.lifeReaction = reaction ?? item.lifeReaction
                 item.mayHaveGone = nil
                 item.isStopping = nil
+            }
+            if acts.contains(.liveVoice) {
+                onLiveVoiceAct?()
             }
             if press != nil || refs.contains(where: { $0.hasPrefix("dec_") }) || text.contains("life:dec_") {
                 Task { [weak self] in await self?.refreshConversation?() }
