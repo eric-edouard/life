@@ -248,6 +248,8 @@ public final class Supervisor {
                 || !operationFailures.isEmpty || admitted
             guard hadWork else { return }
             info = nil; admitted = false
+            UsageReporter.shared.follow(nil)
+            UiFailureReporter.shared.follow(nil)
             integrations = []; integrationsLoaded = false; embedderModel = nil
             helperFailure = nil; integrationsFailure = nil; nightlyFailure = nil
             operationFailures.removeAll(); occupied.removeAll()
@@ -346,6 +348,8 @@ public final class Supervisor {
                 let previous = info
                 let first = previous == nil
                 info = loaded
+                UsageReporter.shared.follow(loaded.analyticsSince)
+                UiFailureReporter.shared.follow(loaded.diagnosticsSince)
                 if first || previous?.openAtLogin != loaded.openAtLogin
                     || (loaded.openAtLogin && loginItemNeedsApproval)
                 {

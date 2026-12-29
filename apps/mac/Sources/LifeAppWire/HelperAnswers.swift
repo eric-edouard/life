@@ -38,6 +38,8 @@ public struct Info: Decodable, Sendable {
     public let gatewayFingerprint: String?
     /// Whether a ChatGPT or Claude export is being imported now, whoever started it: an update waits for its end.
     public let importRunning: Bool?
+    public let analyticsSince: Int64?
+    public let diagnosticsSince: Int64?
     /// Whether this computer is parked for migration (`move-parked.json`).
     public let moveParked: Bool?
     /// Whether a move's list is still open (`life move summary`): the menu's "Finish setup…".

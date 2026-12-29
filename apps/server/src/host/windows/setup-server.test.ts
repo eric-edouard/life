@@ -1010,6 +1010,7 @@ test("setup serves overview-settings.js as JavaScript with strict CSP and guards
 
 test("POST /ui-failure enforces key, own origin, body limit and closed payload schema", async () => {
   const validBody = JSON.stringify({
+    at: 1234,
     event: "ui_failure",
     surface: "host_start",
     action: "retry",
@@ -1044,6 +1045,7 @@ test("POST /ui-failure enforces key, own origin, body limit and closed payload s
     (
       await fetch(at("/ui-failure"), {
         body: JSON.stringify({
+          at: 1234,
           event: "ui_failure",
           surface: "private_name",
           action: "retry",

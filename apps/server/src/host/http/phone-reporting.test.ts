@@ -184,10 +184,14 @@ describe("POST /reporting/phone", (): void => {
     new Hono<Admitted>().route("/", phoneReportingRoute()),
     verify
   );
-  const post = (bearer: string, body: unknown): Promise<Response> =>
+  const post = (
+    bearer: string,
+    body: unknown,
+    at: number | null = 1234
+  ): Promise<Response> =>
     Promise.resolve(
       app.request("https://life.example.test/reporting/phone", {
-        body: JSON.stringify(body),
+        body: JSON.stringify(at === null ? body : { at, report: body }),
         headers: { authorization: `Bearer ${bearer}` },
         method: "POST",
       })
@@ -269,6 +273,11 @@ describe("POST /reporting/phone", (): void => {
           })
         ).status
       ).toBe(400);
+      expect((await post("phone", shown, null)).status).toBe(400);
+      expect((await post("phone", shown, Number.MAX_SAFE_INTEGER)).status).toBe(
+        400
+      );
+      expect(send.mock.calls.every(([, , at]) => at === 1234)).toBe(true);
       const reported: unknown[] = send.mock.calls.map(([, report]) => report);
       expect(reported).toStrictEqual(sent);
     } finally {

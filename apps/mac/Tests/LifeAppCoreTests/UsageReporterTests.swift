@@ -28,6 +28,9 @@ private actor RecordedUsage {
         }
         let t0 = Date(timeIntervalSince1970: 1_000)
 
+        reporter.beginSession(now: t0.addingTimeInterval(-10))
+        reporter.follow(1)
+        reporter.endSession(now: t0)
         reporter.beginSession(now: t0)
         reporter.endSession(now: t0.addingTimeInterval(15))
         reporter.beginSession(now: t0.addingTimeInterval(20))
@@ -54,7 +57,9 @@ private actor RecordedUsage {
 
         let calls = await waitForCalls(recorder, count: 9)
         let payloads = Set(
-            calls.compactMap { $0.count == 3 && $0[0] == "settings" && $0[1] == "report-usage" ? $0[2] : nil })
+            calls.compactMap {
+                $0.count == 4 && $0[3] == "1" && $0[0] == "settings" && $0[1] == "report-usage" ? $0[2] : nil
+            })
         #expect(calls.count == 9)
         #expect(payloads.contains(#"{"durationBucket":"10-60s","event":"app_session","startKind":"cold"}"#))
         #expect(payloads.contains(#"{"durationBucket":"2-10s","event":"app_session","startKind":"warm"}"#))

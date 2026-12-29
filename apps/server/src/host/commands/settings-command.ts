@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { clock } from "../../core/clock";
 import {
   MacUsageEvent,
   reportToDeveloper,
@@ -68,8 +69,15 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
   // Post-setup UI failure/retry report from Life.app (`reporting.diagnostics`). Refused under agents (`OWNER_WRITES`).
   addSub(cmd, "report-failure <fields...>", slot, (fields: string[]) =>
     refusingCommand(() => {
-      const [surface, action, attemptRaw, prevSurface] = fields;
-      if (fields.length < 3 || fields.length > 4) {
+      const [start, surface, action, attemptRaw, prevSurface] = fields;
+      const at = Number(start);
+      if (
+        fields.length < 4 ||
+        fields.length > 5 ||
+        !Number.isSafeInteger(at) ||
+        at < 0 ||
+        at > clock().getTime()
+      ) {
         return printJson("invalid");
       }
       const attempt = Number(attemptRaw);
@@ -86,33 +94,40 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
       if (!parsed.success) {
         return printJson("invalid");
       }
-      reportToDeveloper(LIFE_STATE_DIR, parsed.data);
+      reportToDeveloper(LIFE_STATE_DIR, parsed.data, at);
       return printJson("ok");
     })
   );
   // Post-setup usage telemetry from Life.app (`reporting.analytics`). Refused under agents (`OWNER_WRITES`).
-  addSub(cmd, "report-usage <json>", slot, (raw: string) =>
-    refusingCommand(() => {
-      let body: unknown;
-      try {
-        body = JSON.parse(raw);
-      } catch {
-        return printJson("invalid");
-      }
-      if (typeof body !== "object" || body === null || Array.isArray(body)) {
-        return printJson("invalid");
-      }
-      const hostOs =
-        hostPlatform.resticPlatform === "win32" ? "windows" : "macos";
-      const parsed = MacUsageEvent.safeParse(
-        "platform" in body ? body : { ...body, platform: hostOs }
-      );
-      if (!parsed.success || parsed.data.platform !== hostOs) {
-        return printJson("invalid");
-      }
-      reportToDeveloper(LIFE_STATE_DIR, parsed.data);
-      return printJson("ok");
-    })
+  addSub(
+    cmd,
+    "report-usage <json> [start]",
+    slot,
+    (raw: string, start?: string) =>
+      refusingCommand(() => {
+        const at = Number(start);
+        if (!Number.isSafeInteger(at) || at < 0 || at > clock().getTime())
+          return printJson("invalid");
+        let body: unknown;
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          return printJson("invalid");
+        }
+        if (typeof body !== "object" || body === null || Array.isArray(body)) {
+          return printJson("invalid");
+        }
+        const hostOs =
+          hostPlatform.resticPlatform === "win32" ? "windows" : "macos";
+        const parsed = MacUsageEvent.safeParse(
+          "platform" in body ? body : { ...body, platform: hostOs }
+        );
+        if (!parsed.success || parsed.data.platform !== hostOs) {
+          return printJson("invalid");
+        }
+        reportToDeveloper(LIFE_STATE_DIR, parsed.data, at);
+        return printJson("ok");
+      })
   );
   addSub(cmd, "mac-step <step>", slot, (step: string) =>
     refusingCommand(async () => printJson(await openMacSetupStep(step)))

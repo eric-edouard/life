@@ -99,10 +99,11 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Shortcuts.offer(this)
         val now = SystemClock.elapsedRealtime()
-        sessionStartKind = pendingStartKind ?: if (hasStartedOnce) "warm" else "cold"
+        val sharing = app.store.diagnosticConsent.isAnalyticsOn
+        if (sharing) sessionStartKind = pendingStartKind ?: if (hasStartedOnce) "warm" else "cold"
         pendingStartKind = null
-        hasStartedOnce = true
-        sessionStartedAtMs = now
+        hasStartedOnce = sharing
+        sessionStartedAtMs = if (sharing) now else 0L
         app.pages.cameBack(now)
     }
 

@@ -8,6 +8,21 @@ import LifeWire
 @preconcurrency @MainActor
 public final class UsageReporter {
     public static let shared = UsageReporter()
+    private var since: Int64?
+
+    public func follow(_ start: Int64?) {
+        guard start != since else { return }
+        since = start
+        sessionStartedAt = nil
+        hasHadSession = false
+        currentSurface = nil
+        currentSurfaceAt = nil
+        prevSurface = nil
+        lastOkReadAt.removeAll()
+        networkState = nil
+        networkStateAt = nil
+        permissionStates.removeAll()
+    }
 
     private struct Payload: Encodable, Sendable {
         let event: String
@@ -45,7 +60,7 @@ public final class UsageReporter {
     }
 
     public func beginSession(startKind: String? = nil, now: Date = .now) {
-        guard sessionStartedAt == nil else { return }
+        guard since != nil, sessionStartedAt == nil else { return }
         sessionStartedAt = now
         sessionStartKind = startKind ?? (hasHadSession ? "warm" : "cold")
         hasHadSession = true
@@ -62,7 +77,7 @@ public final class UsageReporter {
     }
 
     public func enterSurface(_ surface: String, now: Date = .now) {
-        guard currentSurface != surface else { return }
+        guard since != nil, currentSurface != surface else { return }
         if let prior = currentSurface, let enteredAt = currentSurfaceAt {
             emit(
                 Payload(
@@ -93,6 +108,9 @@ public final class UsageReporter {
     public func recordReadLatency(
         surface: String, durationSeconds: TimeInterval, outcome: String, now: Date = .now
     ) {
+        guard let since, now.addingTimeInterval(-durationSeconds).timeIntervalSince1970 * 1000 >= Double(since) else {
+            return
+        }
         if outcome == "ok" {
             if let last = lastOkReadAt[surface], now.timeIntervalSince(last) < Self.okReadMinInterval {
                 return
@@ -108,7 +126,7 @@ public final class UsageReporter {
     }
 
     public func recordNetworkState(_ state: String, now: Date = .now) {
-        guard networkState != state else { return }
+        guard since != nil, networkState != state else { return }
         guard networkState != nil, let since = networkStateAt else {
             networkState = state
             networkStateAt = now
@@ -121,6 +139,7 @@ public final class UsageReporter {
     }
 
     public func recordPermission(_ permission: String, state: String) {
+        guard since != nil else { return }
         let previous = permissionStates[permission]
         let effective: String
         if (previous == "granted" || previous == "revoked") && state == "denied" {
@@ -134,7 +153,7 @@ public final class UsageReporter {
     }
 
     private func emit(_ payload: Payload) {
-        guard let run else { return }
+        guard let run, let since else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data: Data
@@ -145,7 +164,8 @@ public final class UsageReporter {
             return
         }
         guard let json = String(data: data, encoding: .utf8) else { return }
-        let args = ["settings", "report-usage", json]
+        // Every contributing observation belongs to this period, including previous surfaces and attempts.
+        let args = ["settings", "report-usage", json, String(since)]
         Task(priority: .utility) {
             await run(args)
         }

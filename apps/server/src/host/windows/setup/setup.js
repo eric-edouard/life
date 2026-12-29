@@ -3,7 +3,10 @@
 // helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
-import { iconOf } from "../../status/overview/overview-draw.js";
+import {
+  followDiagnostics,
+  iconOf,
+} from "../../status/overview/overview-draw.js";
 import pageNow from "../page-clock.js";
 import { createSetupActions } from "./setup-actions.js";
 import { fillWebStatus, isWebAddressSettling } from "./setup-address.js";
@@ -82,7 +85,7 @@ import { olderChatsPart, whatsappSetup } from "./setup-whatsapp.js";
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
  * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
- * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, moveParked?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ diagnosticsSince?: number | null, speechJob?: {id:string, model:string, state:string, since:number, line:string}, backupKeyUnsaved?: boolean, moveParked?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ aiDeferred?: boolean, engine?: string, sources?: string[], backup?: { repository: string } | null, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
@@ -345,6 +348,7 @@ function takeApp(app) {
   S.lost = app === null;
   if (app) {
     S.app = app;
+    followDiagnostics(app.diagnosticsSince);
     if (app.backupKeyUnsaved === true) {
       S.sawPendingKey = true;
     } else if (

@@ -238,3 +238,15 @@ import Testing
     #expect(push.phoneBuild == "20261225.2215")
     #expect(push.platform == "ios")
 }
+
+@MainActor @Test func pairedReportKeepsTheStartOfAnIntervalOutOfTheEvent() throws {
+    let start = Date(timeIntervalSince1970: 1000)
+    let tracker = PhoneReport.UsageTracker()
+    tracker.beginSession(now: start)
+    let end = start.addingTimeInterval(60)
+    let session = try #require(tracker.endSession(now: end))
+    let submission = PhoneReport.Submission(session, now: end)
+    #expect(submission.at == 1_000_000)
+    let body = try JSONEncoder().encode(submission.report)
+    #expect(!String(decoding: body, as: UTF8.self).contains("began"))
+}

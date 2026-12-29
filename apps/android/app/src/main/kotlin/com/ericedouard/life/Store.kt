@@ -314,11 +314,7 @@ class Store(private val context: Context) {
     val pendant = PendantStore(prefs)
     val omiUpdater = OmiUpdater(
         pendant,
-        report = { report ->
-            scope.launch {
-                PhoneProgressReporter.send(api(), report, isSharingEnabled = diagnosticConsent.isAnalyticsOn)
-            }
-        },
+        report = ::reportProgress,
     )
     val phoneBuild: String = com.ericedouard.life.BuildConfig.VERSION_CODE.toString()
 
@@ -327,6 +323,7 @@ class Store(private val context: Context) {
     )
 
     fun reportUiFailure(surface: String, action: String) {
+        if (!diagnosticConsent.isDiagnosticsOn) return
         val report = uiFailures.record(surface, action) ?: return
         scope.launch {
             PhoneProgressReporter.send(api(), report, isSharingEnabled = diagnosticConsent.isDiagnosticsOn)
@@ -334,6 +331,7 @@ class Store(private val context: Context) {
     }
 
     fun reportProgress(report: com.ericedouard.life.settings.phone.PhoneReport?) {
+        if (!diagnosticConsent.isAnalyticsOn) return
         val valid = report ?: return
         scope.launch {
             PhoneProgressReporter.send(api(), valid, isSharingEnabled = diagnosticConsent.isAnalyticsOn)
@@ -577,6 +575,7 @@ class Store(private val context: Context) {
                 }
                 val diagnosticsOn = view.setting("reporting.diagnostics")?.value?.isOn == true
                 val analyticsOn = view.setting("reporting.analytics")?.value?.isOn == true
+                if (diagnosticsOn != diagnosticConsent.isDiagnosticsOn) uiFailures.reset()
                 diagnosticConsent.update(isDiagnosticsOn = diagnosticsOn, isAnalyticsOn = analyticsOn)
                 pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
                 if (diagnosticsOn || analyticsOn) scope.launch(Dispatchers.IO) { flushReports() }

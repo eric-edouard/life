@@ -229,6 +229,7 @@ describe("bun life settings report-usage", (): void => {
               prevSurface: "activity",
               dwellBucket: "10-60s",
             }),
+            "1234",
           ])
         ).toBe(CLI_OK);
         expect(
@@ -240,6 +241,7 @@ describe("bun life settings report-usage", (): void => {
               state: "granted",
               platform: hostOs,
             }),
+            "1234",
           ])
         ).toBe(CLI_OK);
         for (const bad of [
@@ -261,6 +263,7 @@ describe("bun life settings report-usage", (): void => {
           expect(await run(["report-usage", bad])).toBe(CLI_OK);
         }
       });
+      expect(send.mock.calls.every(([, , at]) => at === 1234)).toBe(true);
       expect(send.mock.calls.map(([, event]) => event)).toStrictEqual([
         {
           event: "screen_dwell",
