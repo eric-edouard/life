@@ -508,7 +508,6 @@ struct ThreadView: View, Equatable {
         let isAtBottom: Bool
         let screensAbove: Int
         let viewportHeight: CGFloat
-        let visibleHeight: CGFloat
         let isScrolledFarUp: Bool
         let isUnreadAbove: Bool?
         let isUnreadOnScreen: Bool
@@ -701,14 +700,18 @@ struct ThreadView: View, Equatable {
             for: .sizeChanges
         )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            if scrollState.shouldFollowViewportShrink(wasAtBottom: scrollState.isAtBottom, viewportShrank: true),
+            let atBottomForKeyboard = scrollState.isAtBottom || (!scrollState.hasUserScrolled && answerRoom.hasRoom)
+            if scrollState.shouldFollowViewportShrink(wasAtBottom: atBottomForKeyboard, viewportShrank: true),
                 !scrollState.anchorsBottomOnSizeChanges
             {
                 isAnchoringViewportShrink = true
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
+            if isAnchoringViewportShrink {
+                place.scrollToBottom(animated: true)
+                isAnchoringViewportShrink = false
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
@@ -746,14 +749,12 @@ struct ThreadView: View, Equatable {
                 && (wasFarUp
                     ? (thread.isLoadingEarlier || distanceFromBottom > visibleHeight * 0.75)
                     : distanceFromBottom > visibleHeight)
-            let clearHeight = max(
-                0, geometry.visibleRect.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
             // As the composer grows, `containerSize` shrinks a pass before `contentInsets` make room. Until they do, the
             // pinned turn keeps its height, or the scroll view is too short for a moment and lets it drop.
             let insetHeight = fullHeight - geometry.contentInsets.top - geometry.contentInsets.bottom
             return ScrollMetrics(
                 isAtBottom: atBottom, screensAbove: above, viewportHeight: max(visibleHeight, insetHeight),
-                visibleHeight: clearHeight, isScrolledFarUp: scrolledFarUp, isUnreadAbove: isUnreadAbove,
+                isScrolledFarUp: scrolledFarUp, isUnreadAbove: isUnreadAbove,
                 isUnreadOnScreen: unread.map { place.isOnScreen($0.first) } ?? false
             )
         } action: { before, metrics in
@@ -763,7 +764,7 @@ struct ThreadView: View, Equatable {
                 answerRoom.height = metrics.viewportHeight
             }
             if thread.isAtBottom != metrics.isAtBottom { thread.isAtBottom = metrics.isAtBottom }
-            if thread.replyTarget?.question != nil, metrics.visibleHeight < before.visibleHeight {
+            if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
                 keepAboveField(place.question)
             }
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
@@ -777,22 +778,6 @@ struct ThreadView: View, Equatable {
                 holdsAnswerRoom: thread.isWorking && answerRoom.hasRoom
             )
             if next != scrollState { scrollState = next }
-            // Decide by what changed: if the visible viewport shrank (keyboard/composer) while at the bottom, keep the
-            // bottom visible across the shrink animation without flipping `.reading` -> `.bottom` (so late content
-            // growth still never auto-follows).
-            let shrank = before.visibleHeight > 0 && metrics.visibleHeight < before.visibleHeight - 0.5
-            let wasAtBottom = before.isAtBottom || place.isFollowingViewportShrink
-            if scrollState.shouldFollowViewportShrink(wasAtBottom: wasAtBottom, viewportShrank: shrank),
-                place.phase != .interacting, !scrollState.anchorsBottomOnSizeChanges
-            {
-                place.isFollowingViewportShrink = true
-                if !isAnchoringViewportShrink { isAnchoringViewportShrink = true }
-                place.scrollToBottom(animated: false)
-                followViewportShrinkAfterLayout()
-            } else if !shrank {
-                place.isFollowingViewportShrink = false
-                if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
-            }
             followUnread(unread, firstDrawn: first)
             showEarlierIfNeeded(lines, before: first)
         }
@@ -800,7 +785,6 @@ struct ThreadView: View, Equatable {
             place.phase = phase
             if phase == .interacting {
                 place.isPlacedByHim = true
-                place.isFollowingViewportShrink = false
                 if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
@@ -993,14 +977,6 @@ struct ThreadView: View, Equatable {
                 Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
             }
             thread.scroll.clear(token)
-        }
-    }
-
-    private func followViewportShrinkAfterLayout() {
-        Task { @MainActor in
-            await Task.yield()
-            guard place.isFollowingViewportShrink, place.phase != .interacting else { return }
-            place.scrollToBottom(animated: false)
         }
     }
 

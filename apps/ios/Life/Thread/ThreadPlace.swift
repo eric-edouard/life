@@ -28,8 +28,6 @@ import UIKit
     /// `ThreadView.body` when no turn is pinned.
     var viewportHeight: CGFloat = 0
     var phase = ScrollPhase.idle
-    /// True across consecutive keyboard-shrink frames started while at the bottom.
-    var isFollowingViewportShrink = false
     /// His finger moved the thread since the last jump: after one, `isPositionedByUser` stays false under his flings.
     var isPlacedByHim = false
     /// The question last kept in view: again once the keyboard rose for his own words.
