@@ -269,8 +269,8 @@ internal struct SetupRenderedUITests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
         let whatsapp = try RenderedSetupHarness.makeIntegration(
-            id: "network:whatsapp", name: "WhatsApp", state: "broken",
-            overrides: ["group": "messaging", "sourceName": "whatsapp", "bridgeLinked": true])
+            id: "network:whatsapp", name: "WhatsApp", state: saved ? "broken" : "working",
+            overrides: ["group": "messaging", "sourceName": "whatsapp", "bridgeLinked": true, "requirements": []])
         var range: [String: Any] = ["choices": []]
         if saved { range["picked"] = "2026-01-01" }
         let ai = try RenderedSetupHarness.makeIntegration(
