@@ -69,7 +69,7 @@ public struct ReadCache: Sendable {
 
     /// Keeps `text` as read at `asked`, when its read was asked: the date a cold start shows it as.
     public func store(_ text: String, key: String, asked: Date = Date()) {
-        guard let data = encoded(text) else { return }
+        guard let data = encoded(text, key: key) else { return }
         fence.state.withLock { _ in
             if writeEncoded(data, key: key, asked: asked) { prune() }
         }
@@ -82,15 +82,29 @@ public struct ReadCache: Sendable {
 
     private func storeIfCurrent(_ text: String, key: String, asked: Date, epoch: UInt64) {
         guard fence.state.withLock({ $0 == epoch }) else { return }
-        guard let data = encoded(text) else { return }
+        guard let data = encoded(text, key: key) else { return }
         fence.state.withLock { current in
             guard current == epoch else { return }
             if writeEncoded(data, key: key, asked: asked) { prune() }
         }
     }
 
-    private func encoded(_ text: String) -> Data? {
-        let plain = Data(text.utf8)
+    // A cached settings answer must neither retain AI attempts nor validate a stripped answer as current.
+    private func offlineData(_ data: Data, key: String) -> Data? {
+        guard key == "read_settings" else { return data }
+        do {
+            guard var settings = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            guard var overview = settings["aiOverview"] as? [String: Any],
+                overview.removeValue(forKey: "privacy") != nil
+            else { return data }
+            settings["aiOverview"] = overview
+            settings["version"] = nil
+            return try JSONSerialization.data(withJSONObject: settings)
+        } catch { return nil }
+    }
+
+    private func encoded(_ text: String, key: String) -> Data? {
+        guard let plain = offlineData(Data(text.utf8), key: key) else { return nil }
         guard let encryptionKey else { return plain }
         do {
             return try AES.GCM.seal(plain, using: encryptionKey).combined
@@ -144,7 +158,9 @@ public struct ReadCache: Sendable {
                 plain = data
             }
         } catch { return .unreadable }
-        guard let text = String(data: plain, encoding: .utf8) else { return .unreadable }
+        guard let offline = offlineData(plain, key: key), let text = String(data: offline, encoding: .utf8) else {
+            return .unreadable
+        }
         return .loaded(text: text, at: timestamp)
     }
 

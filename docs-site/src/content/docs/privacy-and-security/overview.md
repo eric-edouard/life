@@ -34,8 +34,9 @@ Life keeps your memory on your computer and encrypts traffic between your comput
 
 ## If you lose your computer
 
-1. Its disk is protected only if FileVault or BitLocker was on, and the computer was off or locked.
-2. Sign Life out from other devices: Google, each messaging network, your AI provider and 1Password.
-3. Restore your backup on a new computer with your recovery key. See [Back up and restore](../maintenance/back-up-and-restore.md).
+Life does not encrypt the memory files on your computer. Anyone who can read those files can see your memory.
+
+1. Sign Life out from other devices: Google, each messaging network, your AI provider and 1Password.
+2. Restore your backup on a new computer with your recovery key. See [Back up and restore](../maintenance/back-up-and-restore.md).
 
 Next: [What leaves your computer](what-leaves-your-computer.md).

@@ -44,7 +44,7 @@ Your computer builds local voiceprints to match speakers across recordings. It a
 - Leaves your computer: No audio leaves for transcription when both **Speech to text** and **“Hey Life” questions** are set to **On your computer**. They are separate settings. Cloud modes send audio and up to 100 spelling hints (your **Custom words**, then names and nicknames of people Life knows) to Microsoft on Azure through OpenRouter with a no-retention request. Voiceprints stay on your computer.
 - Who approves: You choose the transcription mode, enroll your voice and confirm suggested speaker names.
 - Turn it off: Set **Speech to text** and **“Hey Life” questions** to **On your computer**.
-- Limits: Speaker recognition can misattribute a turn in noisy rooms or short clips. Voiceprints rely on disk encryption (FileVault or BitLocker).
+- Limits: Speaker recognition can misattribute a turn in noisy rooms or short clips. Life stores voiceprints on your computer without encrypting them.
 
 How it works: [Recording transcription](../how-its-built/voice/recording-to-transcript.md) and [Speaker identification](../how-its-built/voice/voices-and-names.md).
 

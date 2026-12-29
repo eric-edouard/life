@@ -13,8 +13,6 @@ code:
 
 Life stores your memory, recordings and keys as ordinary files on your computer. It does not encrypt them. Backups are encrypted, and phones encrypt keys and passwords.
 
-Turn on FileVault on a Mac, or BitLocker on Windows. They protect the disk when the computer is off.
-
 ## On your computer
 
 The files are in `~/Library/Application Support/Life` on a Mac, and `%LOCALAPPDATA%\Life` on Windows.

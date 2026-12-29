@@ -7,6 +7,25 @@ import Foundation
 import Synchronization
 import Testing
 
+@Test func settingsCacheExcludesActivityAndItsVersion() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())")
+    let cache = ReadCache(directory: directory)
+    defer { cache.clear() }
+    let raw = #"{"version":"old","aiOverview":{"privacy":{"events":["attempt"]},"other":true},"settings":[]}"#
+    let file = directory.appending(path: "read_settings.json")
+    await cache.writeGate().store(raw, key: "read_settings")
+    let disk = try Data(contentsOf: file)
+    let expected = try #require(JSONSerialization.jsonObject(with: disk) as? [String: Any])
+    #expect(expected["version"] == nil)
+    #expect(expected["aiOverview"] as? [String: Bool] == ["other": true])
+    #expect(expected["settings"] != nil)
+    try Data(raw.utf8).write(to: file)
+    let hydrated = try #require(cache.load("read_settings"))
+    #expect(!hydrated.text.contains("privacy"))
+    #expect(!hydrated.text.contains("version"))
+    #expect(hydrated.text.contains("other"))
+}
+
 @Test func theCacheKeepsEachReadsLastTextAndWhen() throws {
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())"))
     #expect(cache.load("read_pending_owner_requests") == nil)

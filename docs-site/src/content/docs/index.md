@@ -20,7 +20,7 @@ Life runs on your Mac or Windows PC. It builds a searchable memory from the mess
 
 ## Before you install
 
-- Your memory is stored on your computer. Life does not encrypt it there, so turn on FileVault or BitLocker.
+- Your memory is stored on your computer. Life does not encrypt it there.
 - The AI provider you choose receives the text it needs to work. [See what each service receives](privacy-and-security/what-leaves-your-computer.md).
 - You supply the AI account: a Claude or ChatGPT subscription, or a paid OpenRouter account.
 - Agents can work without asking you first, and run programs as your computer user. [See what they can do alone](privacy-and-security/agent-limits-and-approvals.md).
