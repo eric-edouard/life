@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { execSyncResult } from "../shared/script-cli";
@@ -144,4 +150,34 @@ test("a move between platforms rebuilds both, and manual rehearsal needs no tag"
   });
   expect(manual.code).toBe(0);
   expect(readFileSync(out, "utf8")).toContain("mac=true\nwindows=true");
+});
+
+test("a build for the owner's Mac alone names the Mac app the public feed really carries", () => {
+  using dir = testWorkspace();
+  const out = join(dir.path, "output");
+  const gh = join(dir.path, "gh");
+  const signed = (feed: string) => {
+    // Public 1.7.0 changed nothing on the Mac: its feed still lists the app 1.6.0.
+    writeFileSync(gh, `#!/bin/sh\necho '${feed}'\n`);
+    chmodSync(gh, 0o755);
+    writeFileSync(out, "");
+    return execSyncResult(
+      [process.execPath, join(import.meta.dir, "release-platforms.ts")],
+      {
+        env: {
+          ...process.env,
+          GITHUB_EVENT_NAME: "workflow_dispatch",
+          GITHUB_OUTPUT: out,
+          GITHUB_SHA: "a".repeat(40),
+          MAC_ONLY: "true",
+          PATH: `${dir.path}:${process.env.PATH}`,
+        },
+      }
+    ).code;
+  };
+  expect(signed("<sparkle:version>1.6.0</sparkle:version>")).toBe(0);
+  expect(readFileSync(out, "utf8")).toBe(
+    "previous=\nmac=true\nwindows=false\npublic_mac=1.6.0\n"
+  );
+  expect(signed("<rss/>")).not.toBe(0);
 });

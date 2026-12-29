@@ -148,6 +148,13 @@ func status(at seconds: Double) -> CaptureStatus {
     #expect(try await driver.run(run) == false)
     try await fixture.store(20..<22, shift: 100)
     #expect(try await driver.run(run) == false)
+
+    // An eviction that fails says so once and waits for the next day: not again at every run (29 Dec 2026).
+    defaults.removeObject(forKey: "playbackEvictedAt")
+    try Data().write(to: fixture.derived.url.appending(path: "broken"))
+    try await driver.run(run)
+    try await driver.run(run)
+    #expect(events.withLock { $0 }.count { $0.0 == "playback.evict_failed" } == 1)
 }
 
 @Test func thePushTokenGoesEvenWhenThePullFails() async throws {

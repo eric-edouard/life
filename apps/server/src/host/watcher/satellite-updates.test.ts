@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,7 +9,9 @@ import { z } from "zod";
 import type { Admitted } from "../http/auth";
 import { satelliteRoutes } from "../http/satellite-routes";
 import {
+  detectSatelliteMissingPermissions,
   flushScreenSpoolOnce,
+  runSatelliteLoop,
   satelliteUpdateTo,
   sendSatelliteHeartbeat,
 } from "./satellite-runner";
@@ -87,6 +89,7 @@ afterEach(() => {
   } else {
     process.env.LIFE_VERSION = versionBefore;
   }
+  delete process.env.LIFE_PUBLIC_MAC_VERSION;
 });
 
 test("satellite-rejected-capture-kept: a refusal that may be a version difference never deletes a capture", async () => {
@@ -300,7 +303,55 @@ test("the heartbeat learns the host's version and says how the update really goe
   expect(satelliteUpdateTo({ now, root })).toBeUndefined();
 });
 
-test("the host strips fields a newer helper adds, still refuses bad known ones, and announces its version", async () => {
+test("a host back after a restart is asked its version at once, not at the next heartbeat", async () => {
+  // 10 times faster than real: even its time limit stays within one heartbeat period.
+  const started = performance.now();
+  const fast = () =>
+    new Date(NOW.getTime() + (performance.now() - started) * 10);
+  const seen: string[] = [];
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 28_000);
+  let configs = 0;
+  await runSatelliteLoop(stop.signal, {
+    fetchFn: (input) => {
+      const { url } = new Request(input);
+      if (url.endsWith("/satellite/heartbeat")) {
+        seen.push("heartbeat");
+        if (seen.includes("down")) {
+          stop.abort();
+        }
+        return Promise.resolve(
+          Response.json({ ok: true, updates: true, version: "1.7.0" })
+        );
+      }
+      configs += 1;
+      const isDown = configs === 3;
+      seen.push(isDown ? "down" : "config");
+      return Promise.resolve(
+        isDown
+          ? new Response(null, { status: 503 })
+          : Response.json({
+              photos: { enabled: false },
+              screen: { enabled: false, excludedApps: [] },
+            })
+      );
+    },
+    now: fast,
+    root,
+  });
+  clearTimeout(timer);
+  expect(seen.slice(0, 6)).toEqual([
+    "config",
+    "heartbeat",
+    "config",
+    "down",
+    "config",
+    "heartbeat",
+  ]);
+  expect(readHostVersion(root)?.version).toBe("1.7.0");
+}, 40_000);
+
+test("helper-follows-public-version: the host strips fields a newer helper adds, still refuses bad known ones, and names the public version", async () => {
   const app = new Hono<Admitted>()
     .use("*", async (c, next) => {
       c.set("auth", { clientId: "c1", scopes: [], token: "tok" });
@@ -319,18 +370,61 @@ test("the host strips fields a newer helper adds, still refuses bad known ones, 
       body: JSON.stringify(body),
       method: "POST",
     });
-  const beat = await post("heartbeat", {
-    collectors: { photos: true, screenWords: true },
-    missingPermissions: [],
-    name: "Laptop",
-    paused: false,
-    state: "awake",
-  });
-  expect(await beat.json()).toEqual({
-    ok: true,
-    updates: false,
-    version: "1.6.0",
-  });
+  const named = async () => {
+    const beat = await post("heartbeat", {
+      collectors: { photos: true, screenWords: true },
+      missingPermissions: [],
+      name: "Laptop",
+      paused: false,
+      state: "awake",
+    });
+    const said: unknown = await beat.json();
+    return said;
+  };
+  process.env.LIFE_VERSION = "1.7.0";
+  expect(await named()).toEqual({ ok: true, updates: false, version: "1.7.0" });
+  // regression case: helper-follows-public-version
+  // A promoted version the host alone takes, after a public 1.7.0 that still carried the Mac app 1.6.0.
+  process.env.LIFE_VERSION = "1.7.1";
+  process.env.LIFE_PUBLIC_MAC_VERSION = "1.6.0";
+  expect(await named()).toEqual({ ok: true, updates: false, version: "1.6.0" });
   expect((await post("collect", { later: 1 })).status).toBe(200);
   expect((await post("collect", { paused: "yes" })).status).toBe(400);
 });
+
+// 29 Dec 2026: the probe left out `status`, the helper refused it, and words stopped for days with no reason shown.
+test.skipIf(process.platform !== "darwin")(
+  "a satellite says when Screen Recording is off",
+  async () => {
+    const helperBefore = process.env.LIFE_EVENTKIT;
+    const helper = join(root, "life-eventkit");
+    const answers = (screen: string) =>
+      writeFileSync(
+        helper,
+        `#!/bin/sh
+[ "$*" = "access status" ] || exit 1
+echo '{"screen_recording":"${screen}"}'
+`,
+        { mode: 0o755 }
+      );
+    const missing = () =>
+      detectSatelliteMissingPermissions({
+        files: false,
+        photos: false,
+        screenWords: true,
+      });
+    process.env.LIFE_EVENTKIT = helper;
+    try {
+      answers("missing");
+      expect(await missing()).toEqual(["screen_recording"]);
+      answers("done");
+      expect(await missing()).toEqual([]);
+    } finally {
+      if (helperBefore === undefined) {
+        delete process.env.LIFE_EVENTKIT;
+      } else {
+        process.env.LIFE_EVENTKIT = helperBefore;
+      }
+    }
+  }
+);

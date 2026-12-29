@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { plistOf } from "../platform/launchd-mac";
+import { plistOf, reloadJob } from "../platform/launchd-mac";
 
 test("launchd-plist-preserves-schedule-and-identities", (): void => {
   const persistent = plistOf(
@@ -43,4 +43,21 @@ test("the voice jobs he waits on are interactive, the rest are not", (): void =>
   for (const job of ["voice-embedder", "bridges"]) {
     expect(plistOf(job, "/tmp", ["life"]).text).not.toContain("ProcessType");
   }
+});
+
+// 29 Dec 2026: a helper's collector stayed down for a minute after its update, loaded while the old one was still going.
+test("launchd-reload: a job is loaded again only once the one before is gone", async () => {
+  const calls: string[] = [];
+  const answer = (cmd: string[]) => {
+    calls.push(cmd[1] ?? "");
+    // The old job is still there at the first look, gone at the second.
+    const isGone = calls.filter((call) => call === "print").length === 2;
+    const code = cmd[1] === "print" && isGone ? 113 : 0;
+    return { code, killed: null, stderr: "", stdout: "", timedOut: false };
+  };
+  await reloadJob("com.example.job", "/tmp/com.example.job.plist", {
+    exec: (cmd) => Promise.resolve(answer(cmd)),
+    execOk: (cmd) => Promise.resolve(answer(cmd).stdout),
+  });
+  expect(calls).toEqual(["bootout", "print", "print", "enable", "bootstrap"]);
 });

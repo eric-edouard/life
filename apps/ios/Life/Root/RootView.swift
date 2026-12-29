@@ -427,33 +427,7 @@ struct RootView: View {
                     isSpokenListeningToastShown: toasts.stack.holds(.spokenListening)
                 )
             }
-            capture.notifier.presentForegroundToast = { [toasts, weak notifier = capture.notifier, cards] spec in
-                let pairing = cards.pairing
-                let mark: Glyph.Mark =
-                    switch spec.kind {
-                    case .draftReady: .chat
-                    case .card: .card
-                    case .reminder, .exactAlert: .bell
-                    case .heyLife: .wave
-                    case .appointment: .calendar
-                    case .pendant: .pendant
-                    case .hostUpdate: .computer
-                    case .other: .life
-                    }
-                let action = spec.route.map { route in
-                    Toast.Action(label: "Open") { [weak notifier] in
-                        guard cards.pairing == pairing else { return }
-                        notifier?.open?(route)
-                    }
-                }
-                let toast = Toast(
-                    mark: mark,
-                    title: spec.title,
-                    detail: spec.detail,
-                    action: action,
-                    accessibilityID: "toast.notification.\(spec.subjectKey)")
-                toasts.post(toast, about: .notification(spec.subjectKey), stay: .seconds(5))
-            }
+            wireForegroundNotifier()
         }
         // Suppress thread/Hey Life notification banners & post-send continuations while on the main Life thread.
         .onChange(of: visibility.isOnMainThread(isTopLayer: door.isRootVisible(.life)), initial: true) {
@@ -1367,6 +1341,43 @@ struct RootView: View {
         door.open(.settings(.phone(.pair)), zoom: .system)
     }
 
+    private func wireForegroundNotifier() {
+        capture.notifier.isChatRefVisible = { [door, messaging] chatRef in
+            guard UIApplication.shared.applicationState == .active else { return false }
+            if door.isRootVisible(.messaging) { return true }
+            guard let chatRef, let ref = ChatRef(chatRef), let front = door.chatInFront else { return false }
+            let target = ChatPageTarget.chat(ref)
+            return front == target || messaging.page(front).merges(target)
+        }
+        capture.notifier.presentForegroundToast = { [toasts, weak notifier = capture.notifier, cards] spec in
+            let pairing = cards.pairing
+            let mark: Glyph.Mark =
+                switch spec.kind {
+                case .chatMessage, .draftReady: .chat
+                case .card: .card
+                case .reminder, .exactAlert: .bell
+                case .heyLife: .wave
+                case .appointment: .calendar
+                case .pendant: .pendant
+                case .hostUpdate: .computer
+                case .other: .life
+                }
+            let action = spec.route.map { route in
+                Toast.Action(label: "Open") { [weak notifier] in
+                    guard cards.pairing == pairing else { return }
+                    notifier?.open?(route)
+                }
+            }
+            let toast = Toast(
+                mark: mark,
+                title: spec.title,
+                detail: spec.detail,
+                action: action,
+                accessibilityID: "toast.notification.\(spec.subjectKey)")
+            toasts.post(toast, about: .notification(spec.subjectKey), stay: .seconds(5))
+        }
+    }
+
     private func handleNotificationRoute(_ route: NotificationRoute) {
         dismissKeyboard()
         switch route {
@@ -1389,6 +1400,18 @@ struct RootView: View {
             } else {
                 door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
             }
+        case let .chatMessage(pushId, chatRef, origin, client):
+            Task {
+                if let resolved = await life.resolveNotifiedChat(
+                    pushId: pushId, chatRef: chatRef, origin: origin, client: client)
+                {
+                    door.replace(with: .chatPage(ChatPagePresentation(target: .chat(resolved))))
+                } else {
+                    toThread()
+                }
+            }
+        case .chatMessagesRemoved:
+            break
         case let .appointment(pushId, kept, origin, client):
             Task {
                 await door.openNotifiedAppointment(

@@ -23,6 +23,10 @@ internal final class LifeSettingsActions {
         await life?.refreshSettings()
     }
 
+    internal func refreshNetworks() async {
+        await life?.refreshNetworks()
+    }
+
     internal func rereadSettings() async -> Bool {
         await life?.rereadSettings() ?? false
     }

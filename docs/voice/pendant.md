@@ -298,7 +298,7 @@ left out is in `docs/voice/research/omi.md`; anyone working on it reads that fil
   abandons an unfinished pairing and does not erase the pendant. Firmware writes cannot be interrupted in the app.
 - A guided voice exercise can reuse a sync requested within 15 seconds on the same connection, or a batch that
   just finished. It checks the device again, syncs after the exercise and excludes quiet intervals before saving.
-- Low Power Mode allows speech processing and upload. Thermal pressure pauses both. Backups keep their power limits.
+- Low Power Mode allows speech processing and upload. So does a hot phone: only critical heat pauses both. Backups wait for a cool phone out of Low Power Mode.
 - On custody firmware (`INFO` advertises `OMI_CAP_LIVE_PERSIST` `0x02`, i.e., `3.0.23+`), after the initial drain and
   `ADVANCE_ID` ACKs settle, Life sends `CUSTODY_ENABLE`, verifies the 3-byte ACK granting `0x02`, and stays connected
   in the background: live audio (`19B10001`) drives instant local "Hey Life" wake detection and `SINGLE_TAP`

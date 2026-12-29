@@ -23,20 +23,25 @@ import Sparkle
     private var isHelper = false
     private var hasRestartedCollector = false
     private var next = Date.distantPast
+    private var followed: String?
 
     init(_ duties: Duties) { self.duties = duties }
 
     /// Reads again at the next tick: the host's version is known anew after a wake.
     func hurry() { next = .distantPast }
 
-    /// Every minute: the role can change while Life runs (paired from setup's window), the rest every 15 minutes.
+    /// Every minute: the role can change while Life runs (paired from setup's window), and a version not followed yet
+    /// starts at once. The rest, a failed update's next try included, every 15 minutes.
     func tick(now: Date = Date()) async {
         guard duties.role() == .helper else { return }
         if !isHelper {
             guard duties.retireHost() else { return }
             isHelper = true
         }
-        guard now >= next, let status = await duties.readStatus() else { return }
+        guard let status = await duties.readStatus() else { return }
+        let isNewVersion = status.updateTo != nil && status.updateTo != followed
+        guard now >= next || isNewVersion else { return }
+        followed = status.updateTo
         next = now.addingTimeInterval(Self.every)
         await duties.openAtLogin(status.paired)
         guard status.paired else { return }
