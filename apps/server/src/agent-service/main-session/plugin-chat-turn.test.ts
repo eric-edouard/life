@@ -169,12 +169,12 @@ test("only an open chat asks what is left: one read at a time, once a minute, to
     if (!reader) throw new Error("Missing stream");
     const dec = new TextDecoder();
     // Past the empty lines that keep the stream open.
-    const next = async () => {
+    const nextLine = async () => {
       let line = "\n";
       while (line === "\n") line = dec.decode((await reader.read()).value);
       return line;
     };
-    expect(await next()).not.toContain("budget");
+    expect(await nextLine()).not.toContain("budget");
     expect(ask).toHaveBeenCalledTimes(1);
 
     // A minute later the first read still hangs: no second one beside it.
@@ -183,14 +183,14 @@ test("only an open chat asks what is left: one read at a time, once a minute, to
     expect(ask).toHaveBeenCalledTimes(1);
 
     answer.resolve(8);
-    expect(await next()).toContain('"text":"$8.00 left"');
+    expect(await nextLine()).toContain('"text":"$8.00 left"');
 
     // Another minute has passed: the open chat asks by itself, and what changed is told.
     answer = Promise.withResolvers<number>();
     answer.resolve(2);
     setSystemTime(new Date("2026-11-18T10:02:10.000Z"));
-    let line = await next();
-    while (!line.includes("$2.00 left")) line = await next();
+    let line = await nextLine();
+    while (!line.includes("$2.00 left")) line = await nextLine();
     expect(line).toContain('"fraction":0.25');
     const asked = ask.mock.calls.length;
     void (await call("stream")).body?.cancel();

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
 import { HEADERS, text } from "../../host/connector/connector-http";
 import type {
   ChatAttachment,
@@ -111,20 +112,34 @@ function budgetFor(plugins: ChatPluginReader, p: ChatPlugin, isOpen: boolean) {
   if (isOpen && known && !known.asking && known.until <= clock().getTime()) {
     known.asking = true;
     known.until = clock().getTime() + 60000;
-    void readBalance(p, key)
-      .catch(() => undefined)
-      .then((balance) => {
-        known.asking = false;
-        // Another plugin took its place meanwhile.
-        if (budget !== known) return;
-        const before = known.value?.left;
-        known.value =
-          balance === undefined ? undefined : saveBalance(p.installId, balance);
-        if (known.value?.left !== before) changed();
-      })
-      .catch(() => undefined);
+    void refreshBudget(known, p, key);
   }
   return known?.value && budgetViewOf(known.value);
+}
+async function refreshBudget(
+  known: NonNullable<typeof budget>,
+  p: ChatPlugin,
+  key: string
+) {
+  let value: ChatBudget | undefined;
+  try {
+    const balance = await readBalance(p, key);
+    // Another plugin took its place meanwhile.
+    if (budget !== known) return;
+    if (balance !== undefined) value = saveBalance(p.installId, balance);
+  } catch (error) {
+    // Unknown is shown as nothing.
+    log("agent-service.runtime", {
+      ok: false,
+      what: "chat plugin balance",
+      why: error instanceof Error ? error.name : "unknown",
+    });
+  } finally {
+    known.asking = false;
+  }
+  if (known.value?.left === value?.left) return;
+  known.value = value;
+  changed();
 }
 async function prepare(
   plugins: ChatPluginReader,
