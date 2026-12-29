@@ -29,7 +29,7 @@ const pillText = z
   .string()
   .trim()
   .min(1)
-  .refine((text) => text.isWellFormed());
+  .refine((text) => text.isWellFormed() && !/[\r\n]/.test(text));
 
 /** One replaceable status per command. The process supplies neither identity nor navigation targets. */
 export const PluginPillBlock = z.strictObject({

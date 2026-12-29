@@ -108,6 +108,7 @@ interface SubprocessHandle {
   isClosed: () => boolean;
   checkAuthority: () => void;
   close: () => void;
+  wakePill: () => Promise<void>;
 }
 
 const InitSourceSchema = z.object({
@@ -309,6 +310,22 @@ class PluginProcess implements SubprocessHandle {
 
   isClosed() {
     return this.closed;
+  }
+
+  async wakePill(): Promise<void> {
+    if (
+      this.closed ||
+      this.capabilities?.includes("pill") !== true ||
+      (this.proc !== null && this.proc.exitCode === null) ||
+      clock().getTime() < this.backoffUntilMs
+    ) {
+      return;
+    }
+    try {
+      await this.initialize();
+    } catch {
+      // Backoff is already recorded on crash; the next refresh retries once it expires.
+    }
   }
 
   checkAuthority(): void {

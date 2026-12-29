@@ -578,20 +578,22 @@ test("pill updates are bounded, declarative and capability scoped", () => {
     headline: "18:24",
     detail: "Second round",
     progress: 0.5,
-    accent: "ok",
+    accent: "ok" as const,
   };
   expect(parsePillUpdate(["pill"], { block })).toEqual(block);
   expect(parsePillUpdate(["pill"], { block: null })).toBeNull();
   expect(() => parsePillUpdate([], { block })).toThrow("pill capability");
-  const chat = { ...block, action: "openChat" };
+  const chat = { ...block, action: "openChat" as const };
   expect(() => parsePillUpdate(["pill"], { block: chat })).toThrow(
     "chat capability"
   );
   expect(parsePillUpdate(["pill", "chat"], { block: chat })).toEqual(chat);
   for (const invalid of [
     { headline: " " },
+    { headline: "a\nb" },
     { headline: "\uD835" },
     { headline: "x".repeat(49) },
+    { detail: "line1\nline2" },
     { detail: "x".repeat(101) },
     { progress: -1 },
     { progress: 1.01 },
@@ -642,3 +644,56 @@ test("a stalled command cannot hold a pill read and revocation hides the last up
   await setPluginEnabled("probe", false);
   expect(readPluginPillBlocks()).toEqual([]);
 }, 3000);
+
+test("a pill-only plugin that exits is restarted by refresh after backoff", async () => {
+  const folder = fixture("timer");
+  const countFile = join(folder, "starts.txt");
+  writeFileSync(countFile, "0");
+  writeFileSync(
+    join(folder, "plugin.json"),
+    JSON.stringify({
+      id: "timer",
+      name: "Timer",
+      command: ["bun", "server.mjs"],
+      capabilities: ["pill"],
+    })
+  );
+  writeFileSync(
+    join(folder, "server.mjs"),
+    `
+    import { readFileSync, writeFileSync } from "node:fs";
+    import { createInterface } from "node:readline";
+    const countFile = ${JSON.stringify(countFile)};
+    const run = Number(readFileSync(countFile, "utf8")) + 1;
+    writeFileSync(countFile, String(run));
+    createInterface({ input: process.stdin }).on("line", line => {
+      const request = JSON.parse(line);
+      if (request.method !== "initialize") return;
+      console.log(JSON.stringify({
+        jsonrpc: "2.0",
+        id: "update",
+        method: "host.setPillBlock",
+        params: { block: { headline: "Run " + run } },
+      }));
+      console.log(JSON.stringify({ id: request.id, result: { id: "timer", name: "Timer" } }));
+      if (run === 1) setTimeout(() => process.exit(1), 50);
+    });
+  `
+  );
+  installPluginFromDir(folder);
+  await loadPlugins();
+  expect(readPluginPillBlocks()).toEqual([
+    { pluginId: "timer", headline: "Run 1" },
+  ]);
+  // Wait for the first process to exit and clear its block.
+  for (let i = 0; i < 30 && readPluginPillBlocks().length > 0; i++) {
+    await Bun.sleep(25);
+  }
+  expect(readPluginPillBlocks()).toEqual([]);
+  // Wait past the 500ms first crash backoff, then refresh.
+  await Bun.sleep(600);
+  await loadPlugins();
+  expect(readPluginPillBlocks()).toEqual([
+    { pluginId: "timer", headline: "Run 2" },
+  ]);
+}, 5000);

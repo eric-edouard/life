@@ -82,6 +82,7 @@ interface LoadedPlugin {
   close: () => void;
   isClosed: () => boolean;
   available: () => boolean;
+  wakePill: () => Promise<void>;
 }
 const active = new Map<string, LoadedPlugin>();
 /** Never call a plugin from a status read. Recheck installation authority before showing cached data. */
@@ -505,6 +506,7 @@ async function reconcile(
       inputs = JSON.stringify([installId, settings, secrets]);
       const prior = active.get(id);
       if (prior?.inputs === inputs && !prior.isClosed()) {
+        await prior.wakePill();
         result.loaded.push(id);
         continue;
       }
@@ -543,6 +545,7 @@ async function reconcile(
         close,
         available,
         isClosed: () => handle.isClosed(),
+        wakePill: () => handle.wakePill(),
       });
       failures.delete(id);
       result.loaded.push(id);
