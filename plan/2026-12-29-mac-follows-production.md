@@ -1,10 +1,10 @@
 # The owner's Mac follows production
 
-Status: revision 2, awaiting independent recheck. Exposure: Strict (signed builds, the live host's app).
+Status: revision 3, awaiting a scoped recheck. Exposure: Strict (signed builds, the live host's app).
 
 ## Outcome
 
-The owner, 29 Dec 2026: "anything that gets promoted to production should do a bundle swap like it used to do from main". Every promoted version reaches his own Mac without a public release. Public releases stay his word alone.
+The owner, 29 Dec 2026: "anything that gets promoted to production should do a bundle swap like it used to do from main". The newest promoted version is offered on his own Mac without a public release. Each contains all before it, so one overtaken before its build is skipped. He chose one tap per update (29 Dec 2026). Public releases stay his word alone.
 
 ## What revision 1 got wrong
 
@@ -16,12 +16,17 @@ It built and signed on his Mac, then swapped with `swap-life.sh`. That needed th
 ## Change
 
 1. **A signed build for each promotion.** The computer lane of `tools/release-main.sh` handles production before any of main's gates, with its own pinned commit and marks. When production's tip carries a version tag above what the feed offers, it starts one manual run for that version, Mac only (a new input), and remembers the run. A missing tag waits. Only the newest promotion is built: a superseded one is skipped.
-2. **A private feed.** When the run succeeds and its `headSha` is the tagged commit, the job downloads the ZIP, checks version, signature, team and notarization, embeds the rollback shape, signs the feed entry with the Sparkle key as `release.ts` does, and publishes feed and ZIP together on the tailnet server that already serves phone builds. A public release newer than that takes its place in the feed.
+2. **A feed only his Mac reads.** A manual Mac run also uploads the `appcast.xml` that `release.ts` already signs. When the run succeeds and its `headSha` is the tagged commit, the job downloads both, checks version, signature, team and notarization, embeds the rollback shape, changes the download address alone and publishes them together on the tailnet server that already serves phone builds. The Sparkle key stays in CI. A run refused because a newer public release exists counts as overtaken, never as a failure. An artifact that expired (1 day) is built again if still the newest. A public release newer than the entry takes its place.
 3. **His Mac reads that feed** through the user default, set once. Life then offers the version on the Mac and the paired phone as any update. A tap on the phone installs under recovery. Nobody else's app changes. Removing the default restores the public feed.
 4. **Helpers follow public versions only.** The host names the latest published version it has reached to its helpers, separately from the version it runs, and keeps its real version in refusals.
 5. **The old swap goes.** Once step 3 is proved live: delete `build-and-swap.sh`, `swap-life.sh`, `MainUpdate.swift` and the mac target's code, tests and docs.
 
-Open, the owner's: a tap for each update, or installed by itself once no agent works and the night is done. The second needs app code and comes after the first is proved.
+The first version, 1.6.1, is promoted before the workflow uploads its feed entry. For that one alone the entry is signed on the Mac by the documented maintainer path, which reads the Sparkle key from the vault for that call and stores nothing.
+
+## Settled, not changed here
+
+- **An update accepted at the Mac has no recovery.** True for every user today and documented (`docs/releasing.md`, "Updates from a paired iPhone"). This plan neither adds nor widens it. The owner is told to tap on the phone. Bringing recovery to the Mac's own window is its own change.
+- **Anyone signed in to GitHub can download the build for a day.** Already so for every manual run, and documented. The source of every promoted commit is public and the app holds nothing of his, so the build is unannounced, not secret. `SECURITY.md` says so and names the new feed.
 
 ## Proof
 
