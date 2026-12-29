@@ -214,6 +214,8 @@ public struct PendantReports: Sendable {
     private var lastError: MCPError?
     public var isHostAway: Bool { isPreviewAway || health.isEstablished }
     public var outOfReachReason: String? { isHostAway ? (lastError ?? .unreachable).reason : nil }
+    /// Whether the last read got an answer: a failed one says nothing about who holds the pendant.
+    var isAnswered: Bool { lastError == nil }
     private var isPreviewAway = false
 
     public init() {}
@@ -384,7 +386,7 @@ extension ServerClient {
         let nextReports = await fetch()
         guard !Task.isCancelled, pairingKey == nextKey else { return false }
         reports = nextReports
-        if !reports.isHostAway {
+        if reports.isAnswered {
             let elsewhere = ReportedPendant.place(
                 viewer: viewer, isConnectedHere: false, hasKnownPendant: false, reported: reports.report
             ).reported

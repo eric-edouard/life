@@ -448,6 +448,11 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     #expect(phoneC.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false))
     let phoneCRelaunched = ReportedPendantTracker(viewer: .iphone, defaults: defaultsC)
     #expect(phoneCRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false))
+    // One failed read after a relaunch forgets nothing: it stays quiet.
+    _ = await phoneCRelaunched.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+        PendantReports(report: nil, error: .unreachable)
+    }
+    #expect(phoneCRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false))
     // Pairing change does not leak across computers.
     #expect(!phoneCRelaunched.isHeldElsewhere(pairingKey: "mac-b", isConnectedHere: false, hasKnownPendant: false))
 }
