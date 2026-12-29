@@ -156,7 +156,7 @@ struct CardFullScreenView: View {
 
     private var topRightMeta: String? {
         if let walk { return walk.counter }
-        guard let ask else { return nil }
+        guard let ask, ask.requestForOwner?.plugin == nil else { return nil }
         if let deadline = ask.requestForOwner?.deadline {
             return "Due \(deadline.relativeDay(now: life.now()))"
         }
@@ -317,7 +317,9 @@ struct CardFullScreenView: View {
     /// Top-right ••• menu items (Drop, "No reply needed") while the card is open and not queued or being hand-edited.
     /// A draft's own ••• is its answer bar's (`DraftAnswerBar`): none up here.
     private func overflowMenuItems(for ask: RequestThreadItem, card: RequestForOwner?) -> [CardMoreMenu.Item] {
-        guard let card, card.draft == nil, ask.isAnswerable, !cards.isQueued(ask.ref), !isEditingThisDraft else {
+        guard let card, card.plugin == nil, card.draft == nil, ask.isAnswerable, !cards.isQueued(ask.ref),
+            !isEditingThisDraft
+        else {
             return []
         }
         let look = AskLook(requestForOwner: card)
@@ -453,120 +455,144 @@ struct CardFullScreenView: View {
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isInteractive = ask.isAnswerable && !isQueued && !isAnswered && !action.isRunning
 
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            AskHeader(
-                requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
-                line: stateBadgeLine(of: ask, look: look, outcome: outcome),
-                ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
-            )
-            .arrivesAfterLoading(1)
-
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                // What and why first: a draft's reason sits under its title, then its supporting context. On iPhone Duo
-                // open landscape (`isDuoSplitPane`), the recipient identity and incoming messages join the left pane with
-                // the question while the outgoing draft and answers stay together on the right (SHARED-RULES §9).
-                if let card, card.draft != nil {
-                    if let visual = card.activeVisual {
-                        if !card.question.isEmpty, card.question != title {
-                            MarkdownView(text: card.question, isAnswer: true)
-                        }
-                        RichVisualView(visual: visual)
-                        if let target = card.chatPage {
-                            let chatSource = zoomID(zoomScope, "visualChat")
-                            Button {
-                                door?.open(
-                                    .chatPage(
-                                        ChatPagePresentation(target: target, name: card.head?.name, revealsDraft: true)),
-                                    zoom: .from(chatSource)
-                                )
-                            } label: {
-                                HStack(spacing: Metrics.Spacing.xs) {
-                                    Text(DraftView.Recipient.of(card).name)
-                                        .font(.line)
-                                        .foregroundStyle(Palette.muted)
-                                    Spacer()
-                                    HStack(spacing: Metrics.Spacing.xs) {
-                                        Text(PhoneCopy.seeFullChat).font(.line)
-                                        Glyph(.open, size: Metrics.Chat.badge)
-                                    }
-                                    .foregroundStyle(Palette.ai)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .pageZoomSource(chatSource)
-                        }
-                        if card.hasMatterEndingOption, let why = card.leadContext(beside: title) {
-                            MarkdownView(text: why, isAnswer: true)
-                        }
-                    } else {
-                        if let why = card.leadContext(beside: title) {
-                            MarkdownView(text: why, isAnswer: true)
-                        }
-                        DuoDraftContext(requestForOwner: card)
-                    }
-                    if let earlierDraft, ask.isAnswerable {
-                        EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
-                    }
-                    requestContextGallery(for: card)
-                    if let look, ask.isAnswerable || isAnswered || isQueued {
-                        askCardBody(requestForOwner: card, look: look)
-                            .disabled(!isInteractive)
-                    }
-                } else if let ownerRequest, ask.isAnswerable || isAnswered || isQueued {
-                    if let visual = ownerRequest.activeVisual {
-                        if let lead = ownerRequest.leadQuestion(beside: title, drawsPeople: true) {
-                            MarkdownView(text: lead, isAnswer: true)
-                        }
-                        RichVisualView(visual: visual)
-                        if ownerRequest.hasMatterEndingOption, let contextText = ownerRequest.leadContext(beside: title)
-                        {
-                            MarkdownView(text: contextText, isAnswer: true)
-                        }
-                    } else {
-                        nonDraftLead(requestForOwner: ownerRequest, title: title)
-                    }
-                    requestContextGallery(for: ownerRequest)
-                    if let look {
-                        askCardBody(requestForOwner: ownerRequest, look: look)
-                            .disabled(!isInteractive)
-                    }
-                    if let handoff = activeHandoff(for: ask, card: ownerRequest), handoff.state == .shown,
-                        let surface = ownerRequest.desktopSurface, surface != .unknown
-                    {
-                        ComputerSurfacePreview(title: handoff.title, surface: surface)
-                            .appears(Motion.fade)
-                    }
-                } else if let card {
-                    // Answered: what it was and what raised it, as the card showed it, its answers off.
-                    if let visual = card.activeVisual {
-                        if let lead = card.leadQuestion(beside: title, drawsPeople: true) {
-                            MarkdownView(text: lead, isAnswer: true)
-                        }
-                        RichVisualView(visual: visual)
-                        if card.hasMatterEndingOption, let contextText = card.leadContext(beside: title) {
-                            MarkdownView(text: contextText, isAnswer: true)
-                        }
-                    } else {
-                        nonDraftLead(requestForOwner: card, title: title)
-                    }
-                    requestContextGallery(for: card)
-                    AskLook(requestForOwner: card).body { _ in }.disabled(true)
+        if let plugin = card?.plugin {
+            let question = (card?.question ?? ask.question).trimmingCharacters(in: .whitespacesAndNewlines)
+            let headline = question.isEmpty ? plugin.name : question
+            let stateLine: String? =
+                if isQueued {
+                    UICopy.queued
+                } else if !ask.isAnswerable {
+                    ThreadRequestPresentation.settledSummary(for: ask)
                 } else {
-                    if !ask.question.isEmpty, ask.question != title {
-                        MarkdownView(text: ask.question, isAnswer: true)
-                    }
-                    // A closed card read fresh: what raised it, as he saw it when he tapped.
-                    if let context = RequestForOwner.context(ask.closed?.context, beyond: [title, ask.question]) {
-                        MarkdownView(text: context, isAnswer: true)
+                    nil
+                }
+            PluginCardContent(
+                plugin: plugin,
+                headline: headline,
+                state: state,
+                stateLine: stateLine
+            )
+            .accessibilityValue(isQueued ? UICopy.queued : "")
+            .motion(Motion.standard, value: ask.state)
+            .motion(Motion.standard, value: action.isRunning)
+        } else {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                AskHeader(
+                    requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
+                    line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                    ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
+                )
+                .arrivesAfterLoading(1)
+
+                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                    // What and why first: a draft's reason sits under its title, then its supporting context. On iPhone Duo
+                    // open landscape (`isDuoSplitPane`), the recipient identity and incoming messages join the left pane with
+                    // the question while the outgoing draft and answers stay together on the right (SHARED-RULES §9).
+                    if let card, card.draft != nil {
+                        if let visual = card.activeVisual {
+                            if !card.question.isEmpty, card.question != title {
+                                MarkdownView(text: card.question, isAnswer: true)
+                            }
+                            RichVisualView(visual: visual)
+                            if let target = card.chatPage {
+                                let chatSource = zoomID(zoomScope, "visualChat")
+                                Button {
+                                    door?.open(
+                                        .chatPage(
+                                            ChatPagePresentation(
+                                                target: target, name: card.head?.name, revealsDraft: true)),
+                                        zoom: .from(chatSource)
+                                    )
+                                } label: {
+                                    HStack(spacing: Metrics.Spacing.xs) {
+                                        Text(DraftView.Recipient.of(card).name)
+                                            .font(.line)
+                                            .foregroundStyle(Palette.muted)
+                                        Spacer()
+                                        HStack(spacing: Metrics.Spacing.xs) {
+                                            Text(PhoneCopy.seeFullChat).font(.line)
+                                            Glyph(.open, size: Metrics.Chat.badge)
+                                        }
+                                        .foregroundStyle(Palette.ai)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .pageZoomSource(chatSource)
+                            }
+                            if card.hasMatterEndingOption, let why = card.leadContext(beside: title) {
+                                MarkdownView(text: why, isAnswer: true)
+                            }
+                        } else {
+                            if let why = card.leadContext(beside: title) {
+                                MarkdownView(text: why, isAnswer: true)
+                            }
+                            DuoDraftContext(requestForOwner: card)
+                        }
+                        if let earlierDraft, ask.isAnswerable {
+                            EarlierDraftRow(words: earlierDraft, face: look?.face, icon: .bubble)
+                        }
+                        requestContextGallery(for: card)
+                        if let look, ask.isAnswerable || isAnswered || isQueued {
+                            askCardBody(requestForOwner: card, look: look)
+                                .disabled(!isInteractive)
+                        }
+                    } else if let ownerRequest, ask.isAnswerable || isAnswered || isQueued {
+                        if let visual = ownerRequest.activeVisual {
+                            if let lead = ownerRequest.leadQuestion(beside: title, drawsPeople: true) {
+                                MarkdownView(text: lead, isAnswer: true)
+                            }
+                            RichVisualView(visual: visual)
+                            if ownerRequest.hasMatterEndingOption,
+                                let contextText = ownerRequest.leadContext(beside: title)
+                            {
+                                MarkdownView(text: contextText, isAnswer: true)
+                            }
+                        } else {
+                            nonDraftLead(requestForOwner: ownerRequest, title: title)
+                        }
+                        requestContextGallery(for: ownerRequest)
+                        if let look {
+                            askCardBody(requestForOwner: ownerRequest, look: look)
+                                .disabled(!isInteractive)
+                        }
+                        if let handoff = activeHandoff(for: ask, card: ownerRequest), handoff.state == .shown,
+                            let surface = ownerRequest.desktopSurface, surface != .unknown
+                        {
+                            ComputerSurfacePreview(title: handoff.title, surface: surface)
+                                .appears(Motion.fade)
+                        }
+                    } else if let card {
+                        // Answered: what it was and what raised it, as the card showed it, its answers off.
+                        if let visual = card.activeVisual {
+                            if let lead = card.leadQuestion(beside: title, drawsPeople: true) {
+                                MarkdownView(text: lead, isAnswer: true)
+                            }
+                            RichVisualView(visual: visual)
+                            if card.hasMatterEndingOption, let contextText = card.leadContext(beside: title) {
+                                MarkdownView(text: contextText, isAnswer: true)
+                            }
+                        } else {
+                            nonDraftLead(requestForOwner: card, title: title)
+                        }
+                        requestContextGallery(for: card)
+                        AskLook(requestForOwner: card).body { _ in }.disabled(true)
+                    } else {
+                        if !ask.question.isEmpty, ask.question != title {
+                            MarkdownView(text: ask.question, isAnswer: true)
+                        }
+                        // A closed card read fresh: what raised it, as he saw it when he tapped.
+                        if let context = RequestForOwner.context(ask.closed?.context, beyond: [title, ask.question]) {
+                            MarkdownView(text: context, isAnswer: true)
+                        }
                     }
                 }
+                .arrivesAfterLoading(2)
             }
-            .arrivesAfterLoading(2)
+            .accessibilityValue(isQueued ? UICopy.queued : "")
+            .motion(Motion.standard, value: ask.state)
+            .motion(Motion.standard, value: action.isRunning)
         }
-        .accessibilityValue(isQueued ? UICopy.queued : "")
-        .motion(Motion.standard, value: ask.state)
-        .motion(Motion.standard, value: action.isRunning)
     }
 
     /// Right pane on iPhone Duo open landscape (and directly below context in portrait/folded):

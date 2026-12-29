@@ -345,13 +345,16 @@ struct AskActionsSection: View {
         let suppressesSignInPick: Bool =
             showsOuterSignInPicks && recommendsSignIn
             && SiteSignIn.Flow.suppressesCardRecommendation(pickCount: signInPicks.count)
+        let isPluginCard = requestForOwner.plugin != nil
         let pick: String? =
             !allowRecommendation || suppressesSignInPick
             ? nil
             : requestForOwner.isMultiSelect
                 ? AppPillID.donePicks
-                // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
-                : requestForOwner.filledPick
+                : isPluginCard
+                    ? (requestForOwner.options.first { $0.id == "allow" }?.id ?? requestForOwner.filledPick)
+                    // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
+                    : requestForOwner.filledPick
         let blocked =
             !isConfirmed && isOnce && (failure?.canTryAgain == false || failure?.stopped?.remainder != nil)
             ? activeTapped : nil
@@ -412,14 +415,17 @@ struct AskActionsSection: View {
                 ? AppPillID.signInHere : hasGuess ? AppPillID.guess : pick,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
-            hasLater: !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
+            hasLater: !isPluginCard && !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
             laterEffect: laterEffect,
-            isOneRow: look.isYesNo,
+            isOneRow: !isPluginCard && look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
             busyStatus: busyStatus,
             confirmed: (isConfirmed ? tappedPill : picked).map { id in
                 if id == AnswerPills.later { return (id: id, label: UICopy.later) }
                 if id == AppPillID.donePicks { return (id: id, label: GlanceCopy.done) }
+                if isPluginCard {
+                    return (id: id, label: id == "allow" ? "Added" : "Not added")
+                }
                 let option = requestForOwner.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
                 // A command he approved is not "Done" until the computer says so: the card's header says how it goes.

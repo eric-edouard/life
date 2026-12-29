@@ -75,6 +75,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             }
         case .row:
             guard let card = ask.requestForOwner else { return .check }
+            if card.plugin != nil { return .review }
             if card.isAboutWho { return .answer }
             if card.draft != nil || card.options.contains(where: { $0.outgoing == true }) { return .review }
             return .check
@@ -107,6 +108,10 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             }
             if let answer = closed.answer {
                 let pickedIDs = Set(answer.options)
+                if (ask.asked?.plugin ?? ask.requestForOwner?.plugin) != nil {
+                    if pickedIDs.contains("allow") { return "Added" }
+                    if pickedIDs.contains("deny") { return "Not added" }
+                }
                 let options = closed.options ?? ask.asked?.options ?? []
                 let labels = options.filter { pickedIDs.contains($0.id) }.map(\.label)
                 if !labels.isEmpty { return labels.joined(separator: ", ") }
@@ -163,6 +168,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
             !isDiscarded,
             latestRef == ask.ref,
             let card = ask.requestForOwner,
+            card.plugin == nil,
             (card.reviewFiles ?? []).isEmpty,
             card.replacedBy == nil,
             !card.isBrokenSetup,
@@ -343,8 +349,13 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
 
     /// Reason shown above a standalone non-draft arrival when independent of the preceding turn.
     public static func standaloneReason(for ask: RequestThreadItem) -> String? {
-        guard let card = ask.requestForOwner else { return nil }
+        guard let card = ask.requestForOwner, card.plugin == nil else { return nil }
         let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return card.leadContext(beside: title)
+    }
+
+    /// Whether `ask` draws the dedicated plugin approval card and row instead of an ordinary request.
+    public static func isPluginCard(_ ask: RequestThreadItem) -> Bool {
+        (ask.requestForOwner?.plugin ?? ask.asked?.plugin) != nil
     }
 }

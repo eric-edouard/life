@@ -664,6 +664,48 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let computerHandoff: ComputerHandoff?
     /// Optional bespoke HTML/CSS/SVG/local-JS visual (`fetch("ask/visual")`) shown in place of dense prose; malformed/oversized payloads decode as nil.
     @LifeBlock.LossyVisual public var visual: LifeBlock.Visual?
+    /// Stamped by Life on a plugin approval card (`wire/plugin-card.ts`); nil on every other card.
+    public let plugin: PluginCard?
+
+    /// Plain facts and appearance stamped by Life for a plugin approval card (`wire/plugin-card.ts`).
+    public struct PluginCard: Decodable, Sendable, Equatable {
+        public enum FactIcon: String, UnknownTolerant, Sendable, Equatable {
+            case chat, computer, memory, microphone, money, network, tool
+            case unknown
+        }
+
+        public struct Fact: Decodable, Sendable, Equatable {
+            public let icon: FactIcon
+            public let title: String
+            public let detail: String?
+
+            public init(icon: FactIcon, title: String, detail: String? = nil) {
+                self.icon = icon
+                self.title = title
+                self.detail = detail
+            }
+        }
+
+        public let id: String
+        public let name: String
+        public let description: String?
+        public let appearance: IntegrationAppearance?
+        public let facts: [Fact]
+
+        public init(
+            id: String,
+            name: String,
+            description: String? = nil,
+            appearance: IntegrationAppearance? = nil,
+            facts: [Fact]
+        ) {
+            self.id = id
+            self.name = name
+            self.description = description
+            self.appearance = appearance
+            self.facts = facts
+        }
+    }
 
     /// A card's step handed off from the phone ("Show on my computer") to Life on his computer.
     public struct ComputerHandoff: Decodable, Sendable, Equatable {
@@ -794,7 +836,7 @@ extension RequestForOwner {
     /// The words of the link that opens its context: the code's, by what it asks, never the agent's (the context
     /// sheet's table, decision 81); nil with no context, so a card with none has no link.
     public var contextLinkTitle: String? {
-        guard context?.wordsOrNil != nil else { return nil }
+        guard plugin == nil, context?.wordsOrNil != nil else { return nil }
         if draft != nil { return "Why this reply?" }
         switch group {
         case .ending: return "Why done?"
