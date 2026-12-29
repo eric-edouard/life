@@ -35,6 +35,7 @@ How Life works:
 - [Sources](sources.md): what each source reads and how.
 - [Voice](voice/README.md): the pendant, the phone and the voice server.
 - [Schema](SCHEMA.md): every file in the memory.
+- [Onboarding grid](onboarding.md): what each setup step shows, on every computer and phone.
 - [Prompts](prompts.md): every prompt Life sends a model or an agent.
 - [How Life runs its agents](agent-harness.md): sessions, waits, alerts.
 - [The agent, the connector and actions](tasks.md), and the connector's [status reads](status-reads.md).
