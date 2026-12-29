@@ -1,0 +1,6 @@
+{
+  "label": "WhatsApp",
+  "logoutWarning": "bridge unreachable",
+  "network": "whatsapp",
+  "removed": true
+}

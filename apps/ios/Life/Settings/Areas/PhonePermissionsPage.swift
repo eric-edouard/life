@@ -10,6 +10,7 @@ import SwiftUI
 enum PhoneSheet {
     case permissions
     case signIn(source: String, label: String)
+    case removeNetwork(source: String, label: String)
 }
 
 struct PhoneSheetView: View {
@@ -23,6 +24,7 @@ struct PhoneSheetView: View {
                 .sheetScroll { SheetHeader(title: "Permissions", close: close) }
                 .fittedSheet()
         case .signIn(let source, let label): NetworkSignIn(source: source, label: label, close: close)
+        case .removeNetwork(let source, let label): RemoveNetworkSheet(source: source, label: label, close: close)
         }
     }
 }

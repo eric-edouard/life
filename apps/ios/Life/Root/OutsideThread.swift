@@ -33,7 +33,7 @@ enum OutsideThread {
     case voiceLanguages(VoiceLanguages)
     /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; Unlock from iPhone.
     case computerSleepNow(slept: () -> Void)
-    case computerBackup, computerUnlock
+    case computerBackup, computerUnlock, computerSpeechModels
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
     case finishAtComputer(FinishStep)
     /// Over Settings' first screen: everything that waits for him, one step of setup.
@@ -173,7 +173,7 @@ extension OutsideThread: TabbedPage {
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
-            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock,
+            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
             .voiceNamePicker, .voiceLanguages, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
             false
@@ -697,6 +697,7 @@ private struct ModalLevel: ViewModifier {
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
+        case .computerSpeechModels: SpeechModelsSheet { door.closeModal(from: level) }
         case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
         case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
         case .reachComputer: ReachSheet { door.closeModal(from: level) }

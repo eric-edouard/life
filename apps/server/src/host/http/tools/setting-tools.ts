@@ -8,6 +8,7 @@ import {
   settingDefinitionOf,
 } from "../../../wire/settings/setting-definitions";
 import { isOwnersApp } from "../../connector/tool-call";
+import { estimateHistoryForDate } from "../../integrations/backfill-estimate";
 import { chatFiltersOf } from "../../messaging/chat-filter-change";
 import { readChatMarks } from "../../messaging/chat-marks";
 import {
@@ -251,7 +252,22 @@ export const CHANGE_SETTING = sharedWrite({
   ],
 });
 
-export const SETTING_TOOLS = [READ_SETTINGS];
+export const ESTIMATE_HISTORY = connectorTool({
+  access: "read",
+  input: z
+    .object({
+      from: z.iso
+        .date()
+        .describe("Start date (YYYY-MM-DD) to estimate older history from"),
+    })
+    .strict(),
+  name: "estimate_history",
+  run: ({ from }) => estimateHistoryForDate(from),
+  says: "Estimates time and AI cost for reading older history starting at `from` (YYYY-MM-DD), matching setup's calculation.",
+  surfaces: ["connector"],
+});
+
+export const SETTING_TOOLS = [READ_SETTINGS, ESTIMATE_HISTORY];
 
 // A Mac step opened on his Mac (`openMacSetupStep`), his token only: Mac setup is one of his settings. It never takes a key or a
 // sign-in: those are Mac steps, taken on the Mac.

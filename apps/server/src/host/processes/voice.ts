@@ -43,6 +43,7 @@ import {
   effectiveVoiceTranscriberOf,
   isCloudVoiceAuthorized,
 } from "../platform/computer";
+import type { SpeechMode } from "../platform/computer-facts";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { nonHostRole } from "../platform/host-role";
@@ -55,7 +56,10 @@ import {
   isEmbedderModelDisabled,
   readVerifiedEmbedderModelPath,
 } from "./embedder-model";
-import { installSpeechOnMac } from "./speech-install-mac";
+import {
+  hasInstalledSpeechModels,
+  installSpeechOnMac,
+} from "./speech-install-mac";
 
 const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
   hostPlatform.launchd;
@@ -146,6 +150,8 @@ export interface VoiceInputs {
   secrets: Record<string, unknown>;
   /** His `voice.speakers` choice: recognition on unless he turned it off. */
   speakers: boolean;
+  /** Owner agreed to download Mac local speech models (`voice.speechModelsConsent`). */
+  speechModelsConsent?: boolean;
   /** Explicit stored `voice.transcriber` choice (`local`, `hybrid`, or `mai`), undefined when unset or legacy. */
   transcriber?: VoiceTranscriber;
   /** Whether this is the Windows host, where the supervisor keeps voice (server, speaker recognition and embedder) instead of launchd. */
@@ -222,13 +228,26 @@ const backupEnvOf = (v: VoiceInputs): Record<string, string | undefined> => ({
   RESTIC_REPOSITORY: v.backup?.repository,
 });
 
+/** Whether the speech service is allowed to download/run on this host: Windows uses explicit `install-speech`; on Mac, either already installed on disk or consented by the owner. */
+export const isSpeechModelAllowed = (
+  v: Pick<VoiceInputs, "at" | "speechModelsConsent" | "windows">,
+  mode: SpeechMode
+): boolean =>
+  v.windows ||
+  v.speechModelsConsent === true ||
+  hasInstalledSpeechModels(identityHomeOf(v.at), mode === "full");
+
 export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   const s = (key: string) => secretOf(v.secrets, key);
   const hash = (key: string) => {
     const t = s(key);
     return t === undefined ? undefined : sha256Hex(t);
   };
-  const mode = voiceSpeechModeOf(v);
+  const rawMode = voiceSpeechModeOf(v);
+  const mode =
+    rawMode !== undefined && isSpeechModelAllowed(v, rawMode)
+      ? rawMode
+      : undefined;
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("voiceProxyToken"),
@@ -387,6 +406,9 @@ export const VOICE_LAUNCHES: Record<
     if (!(mode && canTranscribeOf(v))) {
       return undefined;
     }
+    if (!isSpeechModelAllowed(v, mode)) {
+      return "speech models require owner consent";
+    }
     const { speech } = hostPlatformFor(windows);
     const service = speech?.installed(mode);
     const env: Record<string, string> = {
@@ -445,6 +467,7 @@ export async function readVoiceInputs(
     recordingChoice: current.voice?.recordingChoice,
     secrets,
     speakers: current.voice?.speakers !== false,
+    speechModelsConsent: current.voice?.speechModelsConsent,
     transcriber: current.voice?.transcriber,
     windows: hostPlatform.windows,
   };
@@ -705,10 +728,17 @@ export async function voiceRun(
   }
   if (child === "identity") {
     if (!hostPlatformFor(inputs.windows).speech) {
+      const mode = voiceSpeechModeOf(inputs);
+      if (!mode || !isSpeechModelAllowed(inputs, mode)) {
+        return {
+          reason: "speech models require owner consent",
+          state: "refused" as const,
+        };
+      }
       await installSpeechOnMac({
         env,
         home: identityHomeOf(at),
-        isFull: voiceSpeechModeOf(inputs) === "full",
+        isFull: mode === "full",
         project: identityProjectOf(at),
         python: launch.binary,
         uv: join(at.helpers, "uv"),
