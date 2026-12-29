@@ -290,7 +290,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   stops): a row per change with a green tick, folding past 3 behind "Show N more". An instruction or saved words show
   his words as a link, with "New instruction", "Instruction changed", "Instruction ended" or "Saved to memory" under
   them. A tap opens that exact thing over the chat: the instruction in force now, to edit or remove ("Earlier
-  instructions" once it ended or was deleted); the saved words, to read or remove ("Remove this from memory?" says what goes and what stays; words saved before 23 Dec 2026 are read only); a matter, person or project on its page. A
+  instructions" once it ended or was deleted); the saved words, to read or remove ("Remove this from memory?" says what goes and what stays: the cards withdrawn, whether he edited one, a message already being sent and the open drafts Life can't tell about; words saved before 23 Dec 2026 are read only); a matter, person or project on its page. A
   change with nothing to open is plain text (owner, 23 Dec 2026). Receipts come from the writers, never model text, and persist with the turn across history reads.
 - When he opens the app on the thread (not a glance at Control Center, and not while he types, dictates or reads further up), Life may have put one short message there, at most once a day: the one to three
   things that matter now, each a link to its record, as an ordinary message of Life's. Often there is none. It never
@@ -565,7 +565,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   written yet it shows its name, its requests and its history. What Life did, and why, is one tap down in History.
 - Where a draft shows follows one rule (`DRAFT_READERS`): the chat page hides a card he put off; its matter's page
   keeps it and says when it comes back, its matter's row still counts it, and his conversation keeps it as put off;
-  its notification leaves his phone and none comes while it is put off. A card he deleted, or one on a step he
+  its notification leaves his phone and none comes while it is put off. A card he deleted, or one written from something he
   deleted, shows nowhere, his conversation's history included. An open agent payment card whose cited message is gone
   (deleted by him or at its source) shows nowhere and can't be answered; once closed, it stays in his conversation's
   history with its bank details taken out. The gate's holds

@@ -145,6 +145,14 @@ and `histories/` never remove a file.
   phone's word only (`DeletionHostReads.mayRemoveSavedLine`, never a request's field). Its day's unit stays, so no other
   line's facts go. A matter event citing the unit goes only when its quote is in no remaining line.
 - The cards' lock covers the "already deleted?" check, the record and the withdrawal, never the reread or the to-dos.
+- Cards go by what they recorded, never by their words (`cardsReachedOf`): their step, `life:` links, message answered or
+  forwarded, told ask, and matter when the deleted source is no newer than the card; a revision, a merge or a remainder is the
+  same draft. Open, waiting, held and sent-back ones are withdrawn. His Send already given wins. A draft with no recorded
+  source stays and is named (`unlinkedDrafts`, outside the digest).
+- The reached cards are read again under that lock: a changed set writes nothing and returns a new preview; a deletion that
+  already stands reads as deleted. Each one gets a `draft:` key in `shownKeyOf`, so `not sent:`, Undo or a remainder never makes it sendable.
+- A turn begun before a deletion submits no card: `claim` refuses it and queues one wake in a fresh session, and
+  `STEP_DELETED` is never steered into it. Its packet withholds the words that started the work and its waits.
   Once a deletion stands nothing makes the call throw: a to-do left on the list is `todoError` and one report.
 - One of his instructions he deletes (`ins_…`, a bare ref like `obs_`) is one `deleted` correction naming its id, hidden
   at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
