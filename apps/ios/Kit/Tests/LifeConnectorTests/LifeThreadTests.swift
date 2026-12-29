@@ -1379,8 +1379,8 @@ func wireEntry(
     life3.asked = { _ in throw MCPError.offline }
     let thread3 = LifeThread(api: life3)
     let id3 = try #require(thread3.ask("Check calendar", screen: MainSessionScreen()))
-    try await until { thread3.entries.first(where: { $0.entry == 42 })?.phase == .waiting }
-    let key3 = try #require(thread3.entries.first(where: { $0.entry == 42 })?.key)
+    try await until { thread3.entries.first(where: { $0.id == id3 })?.phase == .waiting }
+    let key3 = try #require(thread3.entries.first(where: { $0.id == id3 })?.key)
     thread3.drop(waiting: id3)
     #expect(thread3.entries.isEmpty)
     let settled = try wireEntry(42, words: "Check calendar", answer: "Free at 3.", askKey: key3)
