@@ -9,6 +9,9 @@ struct PluginChatPage: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.layoutDirection) private var direction
     @FocusState private var focused: Bool
+    @State private var answerRoom = AnswerRoomViewport()
+    @State private var position = ScrollPosition(idType: String.self)
+    @ScaledMetric(relativeTo: .body) private var sentEndInset = Metrics.sentEndInset
     private var chat: PluginChat { session.chat }
 
     var body: some View {
@@ -33,9 +36,19 @@ struct PluginChatPage: View {
                     transcript
                 }
             }
-            .defaultScrollAnchor(chat.asksBeforeLeaving ? .top : .center, for: .alignment)
+            .defaultScrollAnchor(chat.asksBeforeLeaving ? .bottom : .center, for: .alignment)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .defaultScrollAnchor(chat.isReplying ? .top : .bottom, for: .sizeChanges)
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) {
+                max(0, $0.containerSize.height)
+            } action: { _, height in
+                if answerRoom.height != height { answerRoom.height = height }
+            }
+            .onChange(of: chat.messages.last(where: { $0.by == "owner" })?.id) { _, id in
+                guard id != nil else { return }
+                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+            }
             .scrollDismissesKeyboard(.interactively)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
@@ -121,43 +134,52 @@ struct PluginChatPage: View {
     }
 
     private var transcript: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            ForEach(chat.messages) { message in
-                if message.by == "owner" {
-                    ThreadTurnQuestion(words: message.text).environment(\.fillAsk, nil)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                } else {
-                    if !message.text.isEmpty {
-                        MarkdownView(text: message.text, isAnswer: true, allowsLinks: false)
-                            .environment(\.openURL, OpenURLAction { _ in .discarded })
-                    }
-                    if message.ended == "failed" || message.ended == "stopped" {
-                        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                            Text(message.ended == "failed" ? "The reply failed." : "Reply stopped.")
-                            if let why = message.why { Text(verbatim: why) }
-                            if message.id == chat.messages.last?.id, let text = chat.retryText {
-                                Button("Try again") { session.send(text) }
-                                    .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: true))
-                                    .disabled(session.busy)
+        let lastOwnerID = chat.messages.last(where: { $0.by == "owner" })?.id
+        return AnswerRoomContainer(viewport: answerRoom, sentEndInset: sentEndInset) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                ForEach(chat.messages) { message in
+                    if message.by == "owner" {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            ThreadTurnQuestion(words: message.text).environment(\.fillAsk, nil)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                            if message.id == lastOwnerID {
+                                Color.clear.frame(height: 0)
+                                    .alignmentGuide(.sentBubbleEnd) { $0[.bottom] }
                             }
-                        }.font(.line).foregroundStyle(Palette.muted)
+                        }
+                    } else {
+                        if !message.text.isEmpty {
+                            MarkdownView(text: message.text, isAnswer: true, allowsLinks: false)
+                                .environment(\.openURL, OpenURLAction { _ in .discarded })
+                        }
+                        if message.ended == "failed" || message.ended == "stopped" {
+                            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                                Text(message.ended == "failed" ? "The reply failed." : "Reply stopped.")
+                                if let why = message.why { Text(verbatim: why) }
+                                if message.id == chat.messages.last?.id, let text = chat.retryText {
+                                    Button("Try again") { session.send(text) }
+                                        .buttonStyle(.pill(.quiet, size: .compact, isCompactWidth: true))
+                                        .disabled(session.busy)
+                                }
+                            }.font(.line).foregroundStyle(Palette.muted)
+                        }
+                    }
+                }
+                if chat.isReplying {
+                    if session.reply.isEmpty {
+                        Spinner().accessibilityLabel("Replying")
+                    } else {
+                        MarkdownView(text: session.reply, isAnswer: true, isLive: true, allowsLinks: false)
+                            .environment(\.openURL, OpenURLAction { _ in .discarded })
+                            .disabled(true)
+                            .allowsHitTesting(false)
                     }
                 }
             }
-            if chat.isReplying {
-                if session.reply.isEmpty {
-                    Spinner().accessibilityLabel("Replying")
-                } else {
-                    MarkdownView(text: session.reply, isAnswer: true, isLive: true, allowsLinks: false)
-                        .environment(\.openURL, OpenURLAction { _ in .discarded })
-                        .disabled(true)
-                        .allowsHitTesting(false)
-                }
-            }
+            .font(.ownerMessage)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Metrics.Spacing.l).readingWidth()
         }
-        .font(.ownerMessage)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Metrics.Spacing.l).readingWidth()
     }
 
     private var footer: some View {

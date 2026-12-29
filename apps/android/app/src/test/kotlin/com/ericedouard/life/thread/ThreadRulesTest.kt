@@ -62,22 +62,62 @@ class ThreadRulesTest {
         assertEquals(ThreadScrollState.Mode.Reading, state.mode)
         assertFalse(state.keepsBottom)
         assertTrue(state.jumped(Jump.Target.Bottom).keepsBottom)
-        // His ask is pinned, and neither a short answer nor a long one lets it go.
-        state = state.jumped(Jump.Target.Pin("a"))
-        for (atBottom in listOf(true, false)) state = state.seen(atBottom).rested()
-        assertEquals("a", state.pinned("a"))
+        // Sending holds position so streaming never auto-follows, even if he scrolls up and back while still short.
+        state = state.jumped(Jump.Target.Sent)
         assertFalse(state.keepsBottom)
-        // The next ask takes the pin.
-        state = state.jumped(Jump.Target.Pin("b"))
-        assertNull(state.pinned("a"))
-        assertEquals("b", state.pinned("b"))
-        // Moved away by hand, it holds until he lets go.
-        state = state.dragged().seen(isAtBottom = false)
-        assertEquals("b", state.pinned("b"))
-        state = state.rested()
-        assertNull(state.pinned("b"))
-        assertTrue(state.seen(isAtBottom = true).keepsBottom)
+        state = state.dragged().seen(isAtBottom = false).rested()
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = true)
+        assertFalse(state.keepsBottom)
+        assertFalse(state.jumped(Jump.Target.Bottom, holdsAnswerRoom = true).keepsBottom)
+        // Once the answer fills the screen (no room left), going to the real bottom follows the end again.
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = false)
+        assertTrue(state.keepsBottom)
         assertEquals(ThreadScrollState.Mode.Reading, state.jumped(Jump.Target.Row("a")).mode)
+    }
+
+    @Test fun answerRoomHeightRule() {
+        val v = 600
+        val p = 68
+        val gap = 28
+        val thinking = 20
+        // 1-line bubble (48), 10-line bubble (260), taller-than-screen bubble (720): thinking line starts at the same y.
+        for (bubbleH in listOf(48, 260, 720)) {
+            val e = 1000 + bubbleH
+            val natural = e + gap + thinking
+            val h = ThreadAnswerRoom.contentHeight(natural, e, v, p)
+            val visibleTop = (h - v).coerceAtLeast(0)
+            assertEquals(p, e - visibleTop)
+            assertEquals(p + gap, (e + gap) - visibleTop)
+            assertTrue(ThreadAnswerRoom.hasRoom(natural, e, v, p))
+        }
+        // Answer shorter, equal, and taller than the room.
+        val e = 1048
+        val fullRoom = e + v - p
+        assertEquals(fullRoom, ThreadAnswerRoom.contentHeight(fullRoom - 100, e, v, p))
+        assertTrue(ThreadAnswerRoom.hasRoom(fullRoom - 100, e, v, p))
+        assertEquals(fullRoom, ThreadAnswerRoom.contentHeight(fullRoom, e, v, p))
+        assertFalse(ThreadAnswerRoom.hasRoom(fullRoom, e, v, p))
+        assertEquals(fullRoom + 250, ThreadAnswerRoom.contentHeight(fullRoom + 250, e, v, p))
+        assertFalse(ThreadAnswerRoom.hasRoom(fullRoom + 250, e, v, p))
+        // Second snug bubble moves E down and keeps the same start below it.
+        val e2 = e + 12 + 48
+        val h2 = ThreadAnswerRoom.contentHeight(e2 + gap + thinking, e2, v, p)
+        assertEquals(p, e2 - (h2 - v))
+        // Keyboard shrinks viewport: answer fits -> bubble end stays at P; answer taller -> natural height wins.
+        val vKey = 300
+        val shortNatural = e + 120
+        val hFit = ThreadAnswerRoom.contentHeight(shortNatural, e, vKey, p)
+        assertEquals(p, e - (hFit - vKey))
+        val tallNatural = e + 400
+        assertEquals(tallNatural, ThreadAnswerRoom.contentHeight(tallNatural, e, vKey, p))
+        assertFalse(ThreadAnswerRoom.hasRoom(tallNatural, e, vKey, p))
+        // No owner bubble: no room.
+        assertEquals(420, ThreadAnswerRoom.contentHeight(420, null, v, p))
+        assertFalse(ThreadAnswerRoom.hasRoom(420, null, v, p))
+        // Trailing-item form matches whole-content form for same item and subsequent items.
+        assertEquals(570, ThreadAnswerRoom.itemHeight(naturalItemHeight = 98, belowBubbleInLastItem = 48, belowBubbleBeforeLast = 0, viewportHeight = 600, sentEndInset = 68, bottomEdge = 12))
+        assertEquals(420, ThreadAnswerRoom.itemHeight(naturalItemHeight = 80, belowBubbleInLastItem = 80, belowBubbleBeforeLast = 100, viewportHeight = 600, sentEndInset = 68, bottomEdge = 12))
+        assertEquals(450, ThreadAnswerRoom.itemHeight(naturalItemHeight = 450, belowBubbleInLastItem = 450, belowBubbleBeforeLast = 100, viewportHeight = 600, sentEndInset = 68, bottomEdge = 12))
     }
 
     @Test fun wordsAreOfferedForAnEmptyFieldAlone() {

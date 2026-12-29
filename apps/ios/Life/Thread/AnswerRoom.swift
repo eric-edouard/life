@@ -1,0 +1,68 @@
+import LifeThreadState
+import SwiftUI
+
+/// Explicit vertical alignment guide marking the bottom edge of the owner's last bubble in a thread.
+private enum SentBubbleEndAlignment: AlignmentID {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat {
+        context[.bottom]
+    }
+}
+
+extension VerticalAlignment {
+    static let sentBubbleEnd = VerticalAlignment(SentBubbleEndAlignment.self)
+}
+
+/// Holds the live visible viewport height for `AnswerRoomLayout` without invalidating the enclosing view's `body`.
+@Observable final class AnswerRoomViewport {
+    var height: CGFloat = 0
+    /// Updated during layout so scroll geometry knows whether the last answer still fits inside the room,
+    /// without observing it in `ThreadView.body`.
+    @ObservationIgnored var hasRoom = false
+}
+
+/// Wraps a thread's content stack so `AnswerRoomViewport.height` is observed only here, never in `ThreadView.body`.
+struct AnswerRoomContainer<Content: View>: View {
+    let viewport: AnswerRoomViewport
+    let sentEndInset: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        AnswerRoomLayout(
+            viewportHeight: viewport.height,
+            sentEndInset: sentEndInset,
+            onRoom: { viewport.hasRoom = $0 }
+        ) {
+            content()
+        }
+    }
+}
+
+/// One-pass layout returning `max(naturalHeight, sentBubbleEnd + V - P)`.
+/// When no child sets `.sentBubbleEnd` (no owner bubble drawn), returns `naturalHeight` with zero room.
+struct AnswerRoomLayout: Layout {
+    let viewportHeight: CGFloat
+    let sentEndInset: CGFloat
+    let onRoom: (Bool) -> Void
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let natural = child.sizeThatFits(proposal)
+        let dims = child.dimensions(in: proposal)
+        let sentEnd = dims[explicit: .sentBubbleEnd]
+        let height = CGFloat(
+            ThreadAnswerRoom.contentHeight(
+                naturalHeight: Double(natural.height),
+                sentBubbleEnd: sentEnd.map(Double.init),
+                viewportHeight: Double(viewportHeight),
+                sentEndInset: Double(sentEndInset)
+            )
+        )
+        onRoom(height > natural.height + 0.5)
+        return CGSize(width: natural.width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
+    }
+}

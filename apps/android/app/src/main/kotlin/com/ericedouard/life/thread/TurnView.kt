@@ -114,6 +114,7 @@ internal fun Turn(
     voicePairingId: String? = null,
     isVoiceConfirmed: Boolean = false,
     onVoiceConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit = {},
+    onQuestionHeight: ((Int) -> Unit)? = null,
     drawn: () -> Unit,
 ) {
     SideEffect(drawn)
@@ -123,7 +124,7 @@ internal fun Turn(
         suppressesWorkingLine(line, timeline, timelineIndex, app.thread)
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
         val liveReaction = response?.let { app.thread.live[it.id]?.reaction }
-        if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction)
+        if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction, onQuestionHeight)
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
         else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
             Answer(
@@ -186,7 +187,7 @@ internal fun dayName(day: LocalDate, today: LocalDate, pattern: String, locale: 
 }
 
 @Composable
-private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: String?) {
+private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: String?, onHeight: ((Int) -> Unit)? = null) {
     val brand = Brand.current
     val design = LocalDesign.current
     val haptics = LocalHapticFeedback.current
@@ -197,7 +198,7 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
         isMenuOpen = true
     }
     Column(
-        Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp),
+        Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp).reportHeight(onHeight),
         verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End,
     ) {
         if (entry.files.isNotEmpty()) SentFiles(entry.files, app.tray) { app.pages.open(FilePage(it)) }

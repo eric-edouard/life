@@ -344,23 +344,23 @@ class ThreadPolishT2cTest {
         assertEquals(EntryLoadState.Found("row-42"), threadEntryLoadState(wanted, listOf(target), pagesRead = 1))
     }
 
-    /** A258 — While adding to a request, the original request row stays pinned at the top. */
-    @Test fun threadScrollKeepsOriginalRequestPinnedWhileAdding() {
-        var state = ThreadScrollState().jumped(Jump.Target.Pin("req-1"))
-        assertEquals("req-1", state.pinned("req-1"))
+    /** A258 — Sending while another ask is active still holds without auto-following. */
+    @Test fun threadScrollHoldsWithoutAutoFollowOnSend() {
+        var state = ThreadScrollState().jumped(Jump.Target.Sent)
+        assertFalse(state.keepsBottom)
 
-        // Follow-up added while req-1 is active: req-1 stays pinned instead of swapping to req-2.
-        state = state.jumped(Jump.Target.Pin("req-2", isAdding = true))
-        assertEquals("req-1", state.pinned("req-2", isAdding = true))
-        assertEquals("req-1", pinRowFor("req-2", isAdding = true, ThreadScrollState.Mode.Pinned("req-1")))
+        // Follow-up sent while active: still holds without auto-following.
+        state = state.jumped(Jump.Target.Sent)
+        assertFalse(state.keepsBottom)
 
-        // Normal new ask (not adding) pins the new ask as usual.
-        state = state.jumped(Jump.Target.Pin("req-3", isAdding = false))
-        assertEquals("req-3", state.pinned("req-3"))
+        // Scrolling away and back while the answer still fits in the room never re-enables auto-follow.
+        state = state.dragged().seen(isAtBottom = false).rested()
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = true)
+        assertFalse(state.keepsBottom)
 
-        // Dragging away and resting releases the pin cleanly.
-        state = state.seen(isAtBottom = false).dragged().rested()
-        assertNull(state.pinned("req-3", isAdding = true))
+        // Reaching bottom once no room remains re-enables bottom tracking.
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = false)
+        assertTrue(state.keepsBottom)
     }
 
     /** A052 — `screenContextFor` trims/caps titles at 500 chars and omits empty context. */

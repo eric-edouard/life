@@ -151,6 +151,80 @@ class ThreadPictures : Pictures() {
         seeNoKeyboard()
     }
 
+    @Test fun answerRoomOneLineThinking() = picture(
+        "answer-room-one-line-thinking", "Life", "One-line owner bubble with thinking indicator inside answer room.", Dark,
+        life = {
+            life(MadeUpDay.thread(day(1..8, "08") + listOf(
+                MadeUpDay.turn(9, "09:10", "Quick check on Tuesday?", answer = null) + mapOf(
+                    "askKey" to JsonPrimitive("ar-1"),
+                    "progress" to buildJsonObject {
+                        put("verb", "Thinking")
+                        put("what", "")
+                        put("at", "2026-12-17T09:10:05.000Z")
+                    },
+                ),
+            )))
+        },
+    ) {
+        see("Quick check on Tuesday?")
+        see("Thinking")
+    }
+
+    @Test fun answerRoomTenLineThinking() = picture(
+        "answer-room-ten-line-thinking", "Life", "Ten-line owner bubble whose end rests at the same y as a one-line bubble.", Dark,
+        life = {
+            life(MadeUpDay.thread(day(1..8, "08") + listOf(
+                MadeUpDay.turn(9, "09:10", TEN_LINES, answer = null) + mapOf(
+                    "askKey" to JsonPrimitive("ar-10"),
+                    "progress" to buildJsonObject {
+                        put("verb", "Thinking")
+                        put("what", "")
+                        put("at", "2026-12-17T09:10:05.000Z")
+                    },
+                ),
+            )))
+        },
+    ) {
+        see("Thinking")
+    }
+
+    @Test fun answerRoomShortSettled() = picture(
+        "answer-room-short-settled", "Life", "Short settled answer keeps answer room below the last owner bubble.", Dark,
+        life = {
+            life(MadeUpDay.thread(day(1..8, "08") + listOf(
+                MadeUpDay.turn(9, "09:10", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
+            )))
+        },
+    ) {
+        see("Tuesday is free after two")
+    }
+
+    @Test fun answerRoomScrollBack() = picture(
+        "answer-room-scroll-back", "Life", "After scrolling up and back to bottom, answer room persists.", Dark,
+        life = {
+            life(MadeUpDay.thread(day(1..8, "08") + listOf(
+                MadeUpDay.turn(9, "09:10", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
+            )))
+        },
+    ) {
+        see("Tuesday is free after two")
+        repeat(4) { scrollUp() }
+        repeat(4) { scrollDown() }
+        see("Tuesday is free after two")
+    }
+
+    @Test fun answerRoomKeyboardOpen() = picture(
+        "answer-room-keyboard-open", "Life", "Keyboard open with short settled answer keeps bubble end at the same y.", Dark,
+        life = {
+            life(MadeUpDay.thread(day(1..8, "08") + listOf(
+                MadeUpDay.turn(9, "09:10", "Quick check on Tuesday?", "Tuesday is free after two. The rest of the week is light."),
+            )))
+        },
+    ) {
+        see("Tuesday is free after two")
+        write("Follow up")
+    }
+
     private fun suggesting() = life(MadeUpDay.thread(listOf(BOILER)).with("promptSuggestion" to buildJsonObject {
         put("entry", 2)
         put("text", SUGGESTION)
@@ -168,6 +242,13 @@ class ThreadPictures : Pictures() {
 
     private companion object {
         const val SUGGESTION = "Tell her I’ll be home"
+        const val TEN_LINES =
+            "Here is a longer note about the trip next week so the bubble wraps to many lines. " +
+                "First, check whether the early train on Tuesday still has quiet-car seats. " +
+                "Second, confirm the luggage locker hours near the south exit of the station. " +
+                "Third, remind me to bring the charger, the folding umbrella, and the printed pass. " +
+                "Fourth, see if the corner bakery opens before seven so we can grab coffee on the way. " +
+                "Fifth, compare the two return trains on Friday evening and pick the calmer one."
         val BOILER = MadeUpDay.turn(
             2, "08:31", "Did the landlord answer about the boiler?",
             "Yes, last night. Marta Lindqvist is sending someone on Friday between 9 and 11, and she asks if you’ll be home.",

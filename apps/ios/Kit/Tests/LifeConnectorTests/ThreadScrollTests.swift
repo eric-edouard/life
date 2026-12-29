@@ -28,6 +28,76 @@ import Testing
     #expect(scroll.jump?.target == .bottom)
 }
 
+@Test func answerRoomHeightRule() {
+    let v = 600.0
+    let p = ThreadAnswerRoom.sentEndInset
+    let gap = 28.0
+    let thinking = 20.0
+
+    // 1-line bubble (48 pt), 10-line bubble (260 pt), taller-than-screen bubble (720 pt):
+    // thinking line always starts at the exact same y below the visible top.
+    for bubbleHeight in [48.0, 260.0, 720.0] {
+        let end = 1000.0 + bubbleHeight
+        let natural = end + gap + thinking
+        let height = ThreadAnswerRoom.contentHeight(
+            naturalHeight: natural, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
+        let visibleTop = max(0, height - v)
+        #expect(end - visibleTop == p)
+        #expect((end + gap) - visibleTop == p + gap)
+        #expect(
+            ThreadAnswerRoom.hasRoom(
+                naturalHeight: natural, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p))
+    }
+
+    // Answer shorter, equal, and taller than the room.
+    let end = 1048.0
+    let fullRoom = end + v - p
+    #expect(
+        ThreadAnswerRoom.contentHeight(
+            naturalHeight: fullRoom - 100, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
+            == fullRoom)
+    #expect(
+        ThreadAnswerRoom.hasRoom(naturalHeight: fullRoom - 100, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p))
+    #expect(
+        ThreadAnswerRoom.contentHeight(naturalHeight: fullRoom, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
+            == fullRoom)
+    #expect(!ThreadAnswerRoom.hasRoom(naturalHeight: fullRoom, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p))
+    #expect(
+        ThreadAnswerRoom.contentHeight(
+            naturalHeight: fullRoom + 250, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
+            == fullRoom + 250)
+    #expect(
+        !ThreadAnswerRoom.hasRoom(naturalHeight: fullRoom + 250, sentBubbleEnd: end, viewportHeight: v, sentEndInset: p)
+    )
+
+    // Second snug bubble moves E down and keeps the same thinking start below it.
+    let secondEnd = end + 12.0 + 48.0
+    let secondHeight = ThreadAnswerRoom.contentHeight(
+        naturalHeight: secondEnd + gap + thinking, sentBubbleEnd: secondEnd, viewportHeight: v, sentEndInset: p)
+    #expect(secondEnd - (secondHeight - v) == p)
+
+    // Keyboard shrinks viewport: answer fits -> bubble end stays at P; answer taller -> natural height wins.
+    let vKeyboard = 300.0
+    let shortNatural = end + 120.0
+    let hFit = ThreadAnswerRoom.contentHeight(
+        naturalHeight: shortNatural, sentBubbleEnd: end, viewportHeight: vKeyboard, sentEndInset: p)
+    #expect(end - (hFit - vKeyboard) == p)
+    let tallNatural = end + 400.0
+    #expect(
+        ThreadAnswerRoom.contentHeight(
+            naturalHeight: tallNatural, sentBubbleEnd: end, viewportHeight: vKeyboard, sentEndInset: p)
+            == tallNatural)
+    #expect(
+        !ThreadAnswerRoom.hasRoom(
+            naturalHeight: tallNatural, sentBubbleEnd: end, viewportHeight: vKeyboard, sentEndInset: p))
+
+    // No owner bubble: no room.
+    #expect(
+        ThreadAnswerRoom.contentHeight(naturalHeight: 420, sentBubbleEnd: nil, viewportHeight: v, sentEndInset: p)
+            == 420)
+    #expect(!ThreadAnswerRoom.hasRoom(naturalHeight: 420, sentBubbleEnd: nil, viewportHeight: v, sentEndInset: p))
+}
+
 @Test func scrollStateEnforcesAcceptanceCriteria1Through7() {
     let firstTurn = UUID()
     let secondTurn = UUID()
@@ -36,7 +106,6 @@ import Testing
     var state = ThreadScrollState()
     #expect(state.mode == .bottom)
     #expect(state.anchorsBottomOnSizeChanges == true)
-    #expect(state.pinnedTurnID(lastTurnID: firstTurn) == nil)
 
     // #3: Drag starting from .bottom and settling scrolled up switches to .reading (top-anchored on keyboard focus).
     state.beginUserDrag()
@@ -59,50 +128,43 @@ import Testing
     #expect(state.mode == .bottom)
     #expect(state.anchorsBottomOnSizeChanges == true)
 
-    // #5 & #6: Sending a message pins the new bubble to the top; streaming & rich visual growth never break the pin
-    // (whether short and geometrically touching bottom, or tall and growing below the fold).
-    state.applyJump(.pin(firstTurn))
-    #expect(state.mode == .pinned(firstTurn))
+    // #5 & #6: Sending a message holds position (.reading) so streaming & rich visual growth never auto-follow.
+    state.applyJump(.sent(firstTurn))
+    #expect(state.mode == .reading)
     #expect(state.hasUserScrolled == false)
     #expect(state.anchorsBottomOnSizeChanges == false)
-    #expect(state.pinnedTurnID(lastTurnID: firstTurn) == firstTurn)
 
-    // Short answer touches bottom: geometry reports fact only, never breaks .pinned.
-    state.applyGeometry(isAtBottom: true)
-    #expect(state.mode == .pinned(firstTurn))
-    #expect(state.anchorsBottomOnSizeChanges == false)
-
-    // Long streaming answer or rich visual grows past viewport: stays .pinned and top-anchored (no auto-follow).
-    state.applyGeometry(isAtBottom: false)
-    state.settleScrollIdle()
-    #expect(state.mode == .pinned(firstTurn))
-    #expect(state.anchorsBottomOnSizeChanges == false)
-
-    // #7: Sending a second message replaces the pin cleanly with the new turn.
-    state.applyJump(.pin(secondTurn))
-    #expect(state.mode == .pinned(secondTurn))
-    #expect(state.pinnedTurnID(lastTurnID: firstTurn) == nil)
-    #expect(state.pinnedTurnID(lastTurnID: secondTurn) == secondTurn)
-
-    // #7: Life's first message comes in under the pinned turn, which keeps its room until the jump takes it.
-    #expect(state.pinnedTurnID(lastTurnID: firstTurn, jump: .firstMessage) == secondTurn)
-    var spokenTo = state
-    spokenTo.applyJump(.firstMessage)
-    #expect(spokenTo.mode == .bottom)
-
-    // #7: User drags away while pinned — does not collapse minHeight during active drag, releases to .reading on idle.
+    // Short answer still streaming inside the room: scrolling up and back never re-enables auto-follow.
     state.beginUserDrag()
-    #expect(state.mode == .pinned(secondTurn))
-    state.applyGeometry(isAtBottom: false)
+    state.applyGeometry(isAtBottom: false, isHisScroll: true, holdsAnswerRoom: true)
+    state.settleScrollIdle()
+    state.applyGeometry(isAtBottom: true, isHisScroll: false, holdsAnswerRoom: true)
+    #expect(state.mode == .reading)
+    #expect(state.anchorsBottomOnSizeChanges == false)
+    state.applyJump(.bottom, holdsAnswerRoom: true)
+    #expect(state.mode == .reading)
+    #expect(state.anchorsBottomOnSizeChanges == false)
+
+    // Long streaming answer grows past viewport: stays .reading (no auto-follow).
+    state.applyGeometry(isAtBottom: false, holdsAnswerRoom: false)
     state.settleScrollIdle()
     #expect(state.mode == .reading)
-    #expect(state.pinnedTurnID(lastTurnID: secondTurn) == nil)
     #expect(state.anchorsBottomOnSizeChanges == false)
 
-    // Reaching bottom again from .reading automatically re-engages .bottom.
-    state.applyGeometry(isAtBottom: true)
+    // #7: Once the answer is taller than the screen (no room left), going to the real bottom follows again.
+    state.applyGeometry(isAtBottom: true, holdsAnswerRoom: false)
     #expect(state.mode == .bottom)
     #expect(state.anchorsBottomOnSizeChanges == true)
+
+    // Inline question reply holds position without scrolling.
+    state.applyJump(.hold)
+    #expect(state.mode == .reading)
+    #expect(state.anchorsBottomOnSizeChanges == false)
+
+    // Sending a second message holds again.
+    state.applyJump(.sent(secondTurn))
+    #expect(state.mode == .reading)
+    #expect(state.hasUserScrolled == false)
 
     // Jumping to a historical entry enters .reading (top-anchored).
     state.applyJump(.entry(firstTurn))
@@ -110,41 +172,10 @@ import Testing
     #expect(state.anchorsBottomOnSizeChanges == false)
 }
 
-/// #6 and #7: what he adds to a sent "Hey Life" request is no turn until it goes. It shows in the composer alone, so the
-/// request keeps its place at the top.
-@MainActor @Test func hisNewWordsToLifeNeverReleaseThePin() throws {
-    let start = Date(timeIntervalSinceReferenceDate: 787_924_900)
-    var time = start.addingTimeInterval(3)
-    let thread = LifeThread(api: FakeLife(), cache: nil, now: { time })
-    let calendar = Calendar(identifier: .gregorian)
-    thread.noteSpokenWake(start: start, end: start.addingTimeInterval(1))
-    let ask = try #require(thread.heyLife.shown?.id)
-    thread.heardWords("Hey Life, add test oat milk", start: start, end: time, ask: ask)
-    thread.speechEnded(wakeStart: start, at: time)
-    let sent = try #require(thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: time))
-    var state = ThreadScrollState()
-    state.applyJump(try #require(thread.scroll.jump?.target))
-    #expect(state.pinnedTurnID(in: thread.timeline(calendar: calendar)) == sent)
-
-    time = start.addingTimeInterval(6)
-    thread.heardLevel(0.8, at: time)
-    thread.heardWords("and test bread", start: start.addingTimeInterval(5), end: time, ask: ask)
-    let speaking = thread.timeline(calendar: calendar)
-    #expect(speaking.lines.last == .spokenWake(ask))
-    #expect(state.pinnedTurnID(in: speaking) == sent)
-
-    // Sent, they are a turn of their own: the new bubble takes the pin.
-    thread.speechEnded(wakeStart: start, at: time)
-    let added = try #require(thread.sendHeyLifeWords("and test bread", ask: ask, speechEnd: time))
-    #expect(state.pinnedTurnID(in: thread.timeline(calendar: calendar)) == nil)
-    state.applyJump(try #require(thread.scroll.jump?.target))
-    #expect(state.pinnedTurnID(in: thread.timeline(calendar: calendar)) == added)
-}
-
 /// Dedicated scroll-to-bottom taps always issue a fresh `.bottom` token: never blocked by a stale pending `.bottom`
-/// jump, interrupted jumps, pinned turns, late arrivals, or repeated taps, while stale yielded tasks cannot clear or
+/// jump, interrupted jumps, active sends, late arrivals, or repeated taps, while stale yielded tasks cannot clear or
 /// stomp newer jumps or user drags.
-@MainActor @Test func scrollToBottomAlwaysIssuesFreshTokensAndHandlesInterruptionsAndPinnedTurns() throws {
+@MainActor @Test func scrollToBottomAlwaysIssuesFreshTokensAndHandlesInterruptions() throws {
     let thread = LifeThread(api: FakeLife(), cache: nil)
     var state = ThreadScrollState()
 
@@ -187,18 +218,17 @@ import Testing
     thread.scroll.clear(thirdJump.token)
     #expect(thread.scroll.jump == nil)
 
-    // Pinned turn (short or tall): tapping scroll-to-bottom issues a fresh `.bottom` jump and releases the pin.
-    let pinnedID = UUID()
-    state.applyJump(.pin(pinnedID))
-    #expect(state.mode == .pinned(pinnedID))
+    // Active send whose answer exceeded the screen: tapping scroll-to-bottom switches to .bottom.
+    state.applyJump(.sent(UUID()))
+    #expect(state.mode == .reading)
     #expect(!state.anchorsBottomOnSizeChanges)
     thread.scroll.go(.bottom)
-    let unpinJump = try #require(thread.scroll.jump)
-    #expect(unpinJump.target == .bottom)
-    state.applyJump(unpinJump.target)
+    let followJump = try #require(thread.scroll.jump)
+    #expect(followJump.target == .bottom)
+    state.applyJump(followJump.target, holdsAnswerRoom: false)
     #expect(state.mode == .bottom)
     #expect(state.anchorsBottomOnSizeChanges)
-    thread.scroll.clear(unpinJump.token)
+    thread.scroll.clear(followJump.token)
     #expect(thread.scroll.jump == nil)
 }
 

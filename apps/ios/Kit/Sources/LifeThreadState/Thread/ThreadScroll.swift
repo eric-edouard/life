@@ -1,14 +1,18 @@
 import Foundation
 
-/// One explicit scroll jump on the thread (to the bottom on arrival/button tap, pinning a newly sent owner turn to the
-/// top, or revealing a specific historical entry on a quote/notification tap). Each jump carries a unique `token` so
-/// repeat jumps to the same target still land.
+/// One explicit scroll jump on the thread (to the bottom on arrival/button tap, scrolling to a newly sent owner turn
+/// and holding against streaming auto-follow, holding position for inline question replies, or revealing a historical
+/// entry). Each jump carries a unique `token` so repeat jumps to the same target still land.
 public struct ThreadScroll: Equatable, Sendable {
     public enum Target: Equatable, Sendable {
         case bottom
-        /// Life's first message came in under a pinned turn, which keeps its room until this jump takes it.
+        /// Life's first message came in on opening while at the bottom.
         case firstMessage
-        case pin(UUID)
+        /// Newly sent owner turn: animate the bubble in, scroll to bottom (where answer room places its end at P),
+        /// and hold against auto-following growth.
+        case sent(UUID)
+        /// Hold the current viewport position on size changes without scrolling (e.g. answering an inline question).
+        case hold
         case entry(UUID)
         /// The first of Life's words he hasn't read, at the top.
         case unread(UUID)
@@ -45,12 +49,38 @@ public struct ThreadScroll: Equatable, Sendable {
     }
 }
 
+/// Pure height rule for answer room: `max(naturalHeight, sentBubbleEnd + viewportHeight - sentEndInset)`.
+/// At the thread's bottom, a short last exchange always places the last owner bubble's bottom edge `sentEndInset`
+/// below the visible top, so thinking and streaming always start at the same y regardless of bubble length.
+public enum ThreadAnswerRoom {
+    public static let sentEndInset: Double = 68
+
+    public static func contentHeight(
+        naturalHeight: Double,
+        sentBubbleEnd: Double?,
+        viewportHeight: Double,
+        sentEndInset: Double = ThreadAnswerRoom.sentEndInset
+    ) -> Double {
+        guard let sentBubbleEnd, viewportHeight > 0 else { return naturalHeight }
+        return max(naturalHeight, sentBubbleEnd + viewportHeight - sentEndInset)
+    }
+
+    public static func hasRoom(
+        naturalHeight: Double,
+        sentBubbleEnd: Double?,
+        viewportHeight: Double,
+        sentEndInset: Double = ThreadAnswerRoom.sentEndInset
+    ) -> Bool {
+        guard let sentBubbleEnd, viewportHeight > 0 else { return false }
+        return sentBubbleEnd + viewportHeight - sentEndInset > naturalHeight + 0.5
+    }
+}
+
 /// Single-owner scroll state machine for `ThreadView` (`docs/design/thread-scroll-acceptance.md` #1–#9).
 public struct ThreadScrollState: Equatable, Sendable {
     public enum Mode: Equatable, Sendable {
         case bottom
         case reading
-        case pinned(UUID)
     }
 
     public private(set) var mode: Mode
@@ -63,28 +93,17 @@ public struct ThreadScrollState: Equatable, Sendable {
         self.hasUserScrolled = hasUserScrolled
     }
 
-    /// True only in `.bottom` mode — `.pinned` and `.reading` anchor to `.top` on size changes (keyboard open,
-    /// streaming text, late-rendering rich visuals) so the viewport never jumps.
+    /// True only in `.bottom` mode — `.reading` anchors to `.top` on size changes (streaming text, rich visuals,
+    /// or keyboard focus while scrolled up) so the viewport never jumps.
     public var anchorsBottomOnSizeChanges: Bool { mode == .bottom }
 
-    /// The pinned turn of `timeline` (`pinnedTurnID(lastTurnID:jump:)`). A spoken wake at its end draws nothing, so it
-    /// is no turn: his new words leave the pin (#6, #7).
-    public func pinnedTurnID(in timeline: ThreadTimeline, jump: ThreadScroll.Target? = nil) -> UUID? {
-        pinnedTurnID(lastTurnID: timeline.lastRead.map { timeline.lines[$0].turnID }, jump: jump)
-    }
-
-    /// The pinned turn ID while it is the last turn, or until `jump` to Life's first message under it begins.
-    func pinnedTurnID(lastTurnID: UUID?, jump: ThreadScroll.Target? = nil) -> UUID? {
-        guard case .pinned(let id) = mode, lastTurnID == id || jump == .firstMessage else { return nil }
-        return id
-    }
-
-    /// Geometry reports facts only; it never breaks an active `.pinned(id)`. `isHisScroll`: his finger or its fling took
-    /// him there, so he reads from the moment he leaves the bottom: still held to it, older turns drawn above a fling
-    /// would throw him to their top.
-    public mutating func applyGeometry(isAtBottom: Bool, isHisScroll: Bool = false) {
+    /// Geometry reports facts only. While `holdsAnswerRoom` is true (a short answer is still streaming inside the
+    /// room), returning to the bottom stays in `.reading` so growth past the fold never auto-follows (#6).
+    public mutating func applyGeometry(
+        isAtBottom: Bool, isHisScroll: Bool = false, holdsAnswerRoom: Bool = false
+    ) {
         self.isAtBottom = isAtBottom
-        if isAtBottom, mode == .reading {
+        if isAtBottom, mode == .reading, !holdsAnswerRoom {
             mode = .bottom
         } else if !isAtBottom, isHisScroll, mode == .bottom {
             mode = .reading
@@ -99,8 +118,7 @@ public struct ThreadScrollState: Equatable, Sendable {
         }
     }
 
-    /// Scroll settled (`phase == .idle`): reconciles drags away from bottom and releases `.pinned` once the user
-    /// scrolled away, without collapsing trailing minHeight underneath an active finger.
+    /// Scroll settled (`phase == .idle`): reconciles drags away from bottom.
     public mutating func settleScrollIdle() {
         if hasUserScrolled, !isAtBottom, mode != .reading {
             mode = .reading
@@ -108,14 +126,14 @@ public struct ThreadScrollState: Equatable, Sendable {
     }
 
     /// Applies an explicit `ThreadScroll.Target` jump.
-    public mutating func applyJump(_ target: ThreadScroll.Target) {
+    public mutating func applyJump(_ target: ThreadScroll.Target, holdsAnswerRoom: Bool = false) {
         switch target {
         case .bottom, .firstMessage:
-            mode = .bottom
-        case .pin(let id):
-            mode = .pinned(id)
+            mode = holdsAnswerRoom ? .reading : .bottom
+        case .sent:
+            mode = .reading
             hasUserScrolled = false
-        case .entry, .unread:
+        case .hold, .entry, .unread:
             mode = .reading
         }
     }

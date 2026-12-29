@@ -45,8 +45,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -79,6 +81,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.R
 import com.ericedouard.life.shell.READING_WIDTH
+import com.ericedouard.life.thread.AnswerRoomTracker
+import com.ericedouard.life.thread.ThreadAnswerRoom
+import com.ericedouard.life.thread.answerRoom
+import com.ericedouard.life.thread.reportHeight
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -559,25 +565,48 @@ private fun MessagesBody(
     onTryAgain: () -> Unit,
 ) {
     val design = LocalDesign.current
+    val density = LocalDensity.current
     val listState = rememberLazyListState()
+    val room = remember { mutableIntStateOf(0) }
+    val answerRoom = remember { AnswerRoomTracker() }
     val hasPendingBubble = pendingSend != null && messages.none { it.id == pendingSend.id }
     val showLiveRow = isReplying || hasPendingBubble
     val totalItems = messages.size + (if (hasPendingBubble) 1 else 0) + (if (showLiveRow) 1 else 0)
+    val lastOwnerIndex = remember(messages, hasPendingBubble) {
+        if (hasPendingBubble) messages.size else messages.indexOfLast { it.isOwner }
+    }
+    val lastIndex = totalItems - 1
+    val viewportBarsPx = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding()).roundToPx() }
+    val bottomEdgePx = with(density) { 16.dp.roundToPx() }
+    val sentEndInsetPx = with(density) { (ThreadAnswerRoom.SENT_END_INSET_DP * density.fontScale.coerceAtLeast(1f)).dp.roundToPx() }
+    val ownerCount = remember(messages, hasPendingBubble) {
+        messages.count { it.isOwner } + (if (hasPendingBubble) 1 else 0)
+    }
 
-    val isAtBottom by remember {
-        derivedStateOf {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems == 0 || lastVisible >= totalItems - 2
+    // Scroll to the bottom on initial load or when a new owner bubble is sent; never auto-follow streaming text (#6).
+    LaunchedEffect(ownerCount) {
+        if (totalItems > 0) {
+            listState.scrollToItem(lastIndex, 1_000_000)
         }
     }
 
-    LaunchedEffect(totalItems, streamingReply.length) {
-        if (totalItems > 0 && isAtBottom) {
-            listState.scrollToItem(totalItems - 1)
+    fun trailingRoomModifier(itemIndex: Int): Modifier =
+        if (lastOwnerIndex >= 0 && itemIndex == lastIndex) {
+            Modifier.answerRoom(
+                isSameItemAsOwner = lastOwnerIndex == itemIndex,
+                ownerListIndex = lastOwnerIndex,
+                lastListIndex = itemIndex,
+                list = listState,
+                tracker = answerRoom,
+                viewportHeight = { room.intValue - viewportBarsPx },
+                sentEndInset = { sentEndInsetPx },
+                bottomEdge = bottomEdgePx,
+            )
+        } else {
+            Modifier
         }
-    }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }, contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             state = listState,
             modifier = Modifier.widthIn(max = READING_WIDTH).fillMaxSize(),
@@ -593,33 +622,47 @@ private fun MessagesBody(
                 items = messages,
                 key = { index, msg -> msg.id.ifBlank { "msg-$index" } },
             ) { index, message ->
-                if (message.isOwner) {
-                    OwnerBubble(message.text)
-                } else {
-                    ModelReplyRow(
-                        message = message,
-                        isLatest = index == messages.lastIndex,
-                        canRetry = canRetry,
-                        onTryAgain = onTryAgain,
-                    )
+                val isLastOwner = index == lastOwnerIndex
+                Box(trailingRoomModifier(index)) {
+                    if (message.isOwner) {
+                        OwnerBubble(
+                            message.text,
+                            Modifier.reportHeight(if (isLastOwner) { h -> answerRoom.ownerBubbleHeightPx = h } else null),
+                        )
+                    } else {
+                        ModelReplyRow(
+                            message = message,
+                            isLatest = index == messages.lastIndex,
+                            canRetry = canRetry,
+                            onTryAgain = onTryAgain,
+                        )
+                    }
                 }
             }
 
             if (hasPendingBubble && pendingSend != null) {
+                val pendingIndex = messages.size
                 item(key = "pending-${pendingSend.id}") {
-                    OwnerBubble(pendingSend.text)
+                    Box(trailingRoomModifier(pendingIndex)) {
+                        OwnerBubble(
+                            pendingSend.text,
+                            Modifier.reportHeight(if (pendingIndex == lastOwnerIndex) { h -> answerRoom.ownerBubbleHeightPx = h } else null),
+                        )
+                    }
                 }
             }
 
             if (showLiveRow) {
                 item(key = "live-reply") {
-                    if (streamingReply.isNotEmpty()) {
-                        MarkdownWords(streamingReply, isAnswer = true, isLive = true)
-                    } else {
-                        ShimmerText(
-                            text = "Thinking…",
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
+                    Box(trailingRoomModifier(lastIndex)) {
+                        if (streamingReply.isNotEmpty()) {
+                            MarkdownWords(streamingReply, isAnswer = true, isLive = true)
+                        } else {
+                            ShimmerText(
+                                text = "Thinking…",
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
                     }
                 }
             }
@@ -628,11 +671,11 @@ private fun MessagesBody(
 }
 
 @Composable
-private fun OwnerBubble(text: String) {
+private fun OwnerBubble(text: String, modifier: Modifier = Modifier) {
     val brand = Brand.current
     val design = LocalDesign.current
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(start = design[DesignBasic.OwnerInset].dp),
         contentAlignment = Alignment.CenterEnd,
