@@ -3193,7 +3193,7 @@ What follows, if anything, is background so you understand what {{owner}} means 
 |---|---|
 | File | [prompts/main-session.v44.md](../prompts/main-session.v44.md), v44 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live claude/claude-opus-5-6, fabricated inputs, 29 Dec 2026). v44: manuals left to the tools' own help, repeats merged (plan/2026-12-29-trim-main-prompt.md) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live claude/claude-opus-5-6, fabricated inputs, 29 Dec 2026, again once the settings block took plugin keys). v44: manuals left to the tools' own help, repeats merged (plan/2026-12-29-trim-main-prompt.md) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
