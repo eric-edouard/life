@@ -62,6 +62,12 @@ test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chat
     throw new Error(found.why);
   }
   const shown = await readChatShown(found);
+  const protectedChat = await readChatShown({
+    ...found,
+    name: "Door code: 8271",
+  });
+  expect(protectedChat).not.toContain("8271");
+  expect(protectedChat).toContain(ref);
   const read = String(await readChatsPage({ chat: CHAT }, chats()));
   expect(shown).toContain(`Chat "Mai" on LINE (${ref})`);
   expect(shown).toEndWith(read.split("\n").slice(2).join("\n"));

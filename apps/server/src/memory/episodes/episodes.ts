@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { packed, topKeys } from "../../core/lists";
+import { redact } from "../../core/redact";
 import { callCharsOf } from "../../models/llm";
 import { isPromptVersion } from "../../models/prompt-parts";
 import type { Correction } from "../../records/correction";
@@ -484,7 +485,7 @@ export async function episodes(evidence: Evidence, limit = Infinity) {
                 people: unitNow(unit, refOf).people,
                 source: unit.source,
                 start: localTime(unit.start),
-                title: unit.title,
+                title: redact(unit.title),
                 ...(text === undefined
                   ? { read: verdictOf(verdicts, unit)?.reason }
                   : { text }),

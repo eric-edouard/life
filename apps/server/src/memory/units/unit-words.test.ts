@@ -223,6 +223,19 @@ test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another u
       (l) => l.speaker
     )
   ).toEqual([OWNER, "unknown:speaker_1"]);
+  const split = new Map([
+    [
+      "job-1",
+      [
+        { speakerId: "speaker_0", text: "Your login code" },
+        { speakerId: "speaker_1", text: "836201. Meet at noon" },
+      ],
+    ],
+  ]);
+  const lines = voiceLines([t(0, true), t(1, false)], split, () => null);
+  expect(lines[1]?.text).toContain("Meet at noon");
+  expect(JSON.stringify(lines)).not.toContain("836201");
+  expect(split.get("job-1")?.[1]?.text).toBe("836201. Meet at noon");
   // A named voice goes through the one resolver: a person Life inferred too, and one nobody knows stays unknown.
   const named = (name: string) => ({
     ...t(1, false),
