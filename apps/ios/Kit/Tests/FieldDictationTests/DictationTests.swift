@@ -613,16 +613,20 @@ func aPhoneThatCannotHearSaysWhichWithoutAskingForWords(_ failure: Dictation.Sta
     #expect(rig.dictation.shouldSend(sameDestinationLanded, to: .composer))
 }
 
-@MainActor @Test(arguments: ["composer:draft:call:answer:v1:called", "composer:matter:m1"])
-func ordinaryTranscriptFinishingAsTheFieldChanges(destination: String) async throws {
+@MainActor
+@Test(arguments: [
+    ("composer:draft:call:answer:v1:called", true), ("composer:draft:call:answer:v1:called", false),
+    ("composer:matter:m1", true),
+])
+func ordinaryTranscriptFinishingAsTheFieldChanges(destination: String, hasRecovery: Bool) async throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
-    let store = DictationRecoveryStore(directory: dir)
+    let store = hasRecovery ? DictationRecoveryStore(directory: dir) : nil
     let original = "composer:thread"
-    let audio = try store.begin(target: original, createdAt: .now)
-    try Data([1, 2, 3, 4]).write(to: audio.pcmURL)
+    let audio = try store?.begin(target: original, createdAt: .now)
+    if let audio { try Data([1, 2, 3, 4]).write(to: audio.pcmURL) }
     let run = Dictation(
-        begin: { _ in DictationRun(level: { 0.1 }, recoveryID: audio.recording.id, finish: { Data("pcm".utf8) }) },
+        begin: { _ in DictationRun(level: { 0.1 }, recoveryID: audio?.recording.id, finish: { Data("pcm".utf8) }) },
         words: { _ in .init(text: "Thread words") }, refused: { false })
     run.composes()
     run.recoveryStore = store
@@ -637,11 +641,16 @@ func ordinaryTranscriptFinishingAsTheFieldChanges(destination: String) async thr
     let claimed = run.claimLanded(result, in: destination)
     if destination == "composer:matter:m1" {
         #expect(claimed)
+    } else if !hasRecovery {
+        #expect(claimed)
+        #expect(result.words == "Thread words")
+        #expect(!run.shouldSend(result, to: .composer))
     } else {
         #expect(!claimed)
         #expect(run.landed == nil)
         #expect(!run.shouldSend(result, to: .composer))
-        #expect(store.latestPending(forTarget: original)?.id == audio.recording.id)
+        let saved = try #require(audio)
+        #expect(store?.latestPending(forTarget: original)?.id == saved.recording.id)
     }
 }
 
