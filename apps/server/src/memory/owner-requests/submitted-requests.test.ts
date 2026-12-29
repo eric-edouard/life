@@ -491,10 +491,13 @@ test("failed-send-forgotten: a refused Send stays on the open card, and his next
     NOW,
     readChat
   );
-  const stored = () =>
-    agentQuestionsNow(later(9)).find(
-      (d) => d.id === id
-    ) as SubmittedRequestForOwner;
+  const stored = () => {
+    const card = agentQuestionsNow(later(9)).find((d) => d.id === id);
+    if (!card) {
+      throw new Error("the card is gone");
+    }
+    return card;
+  };
   const send = (at: number, deliver: () => Promise<never>) =>
     answerSubmittedRequest(id, ["send"], undefined, {
       deliver,

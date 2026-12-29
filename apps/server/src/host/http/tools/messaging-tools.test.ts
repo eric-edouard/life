@@ -733,8 +733,10 @@ test("failed-send-forgotten: the page's draft card says its last Send did not go
   deps.cards = () => benCard(failed);
   deps.ownerRequestsStamp = () => "d-failed";
   try {
-    const page = await readMessagingChatPage();
-    expect(page.drafts[0]).toMatchObject({
+    const [card] = z
+      .object({ drafts: z.array(z.unknown()) })
+      .parse(await readMessagingChatPage()).drafts;
+    expect(card).toMatchObject({
       failedSend: {
         canRetry: true,
         reason: "WhatsApp isn't connected right now",
@@ -742,7 +744,7 @@ test("failed-send-forgotten: the page's draft card says its last Send did not go
       },
       notSent: null,
     });
-    expectWire("read_messaging_chat_page_failed_send", page.drafts[0]);
+    expectWire("read_messaging_chat_page_failed_send", card);
   } finally {
     deps.cards = was.cards;
     deps.ownerRequestsStamp = was.stamp;
