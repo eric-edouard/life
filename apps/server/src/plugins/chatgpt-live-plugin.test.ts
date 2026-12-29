@@ -572,4 +572,62 @@ describe("chatgpt-live plugin", () => {
       )
     ).rejects.toThrow("Invalid API key");
   });
+
+  test("caps transcription.prompt at OpenAI's 1024-char limit on whole contact names", async () => {
+    let capturedPrompt = "";
+    const server = Bun.serve({
+      fetch(req, srv) {
+        if (srv.upgrade(req)) return undefined;
+        return new Response("not ws", { status: 400 });
+      },
+      port: 0,
+      websocket: {
+        message(ws, raw) {
+          const parsed: unknown = JSON.parse(String(raw));
+          const msg = asRecord(parsed);
+          if (msg.type === "session.update") {
+            const audio = asRecord(asRecord(msg.session).audio);
+            const tx = asRecord(asRecord(audio.input).transcription);
+            capturedPrompt = typeof tx.prompt === "string" ? tx.prompt : "";
+            ws.send(JSON.stringify({ type: "session.updated" }));
+          }
+        },
+        open(ws) {
+          ws.send(JSON.stringify({ type: "session.created" }));
+        },
+      },
+    });
+    servers.push(server);
+
+    const longNames = Array.from(
+      { length: 100 },
+      (_, i) => `Alexander Bartholomew-Montgomery ${i}`
+    );
+    const session = new ChatGPTLiveSession({
+      apiKey: "sk-test",
+      conversation: "lv_cap",
+      greets: false,
+      instructions: "You are Life.",
+      io: {
+        callHost: () => Promise.resolve({}),
+        notify: () => undefined,
+        wsBase: `ws://127.0.0.1:${server.port}`,
+      },
+      names: longNames,
+      settings: {
+        language: "Automatic",
+        softTicks: false,
+        speed: "Normal",
+        voice: "marin",
+      },
+    });
+    await session.start();
+    session.end();
+
+    expect(capturedPrompt.length).toBeGreaterThan(900);
+    expect(capturedPrompt.length).toBeLessThanOrEqual(1_024);
+    for (const part of capturedPrompt.split(", ")) {
+      expect(longNames).toContain(part);
+    }
+  });
 });

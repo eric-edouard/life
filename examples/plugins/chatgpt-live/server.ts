@@ -13,6 +13,7 @@ const SOFT_TICK_INTERVAL_MS = 2_600;
 const QUIET_BEFORE_TICK_MS = 1_500;
 const ASK_LIFE_HEARD_WAIT_MS = 150;
 const MAX_EXCHANGE_CHARS = 8_000;
+const MAX_TRANSCRIPTION_PROMPT_CHARS = 1_024;
 const GOODBYE_DRAIN_MS = 8_000;
 const SETUP_TIMEOUT_MS = 12_000;
 const SAMPLE_TIMEOUT_MS = 12_000;
@@ -184,6 +185,20 @@ function parseWsFrame(data: unknown): Record<string, unknown> | undefined {
   }
 }
 
+function buildTranscriptionPrompt(names: readonly string[]): string {
+  const parts: string[] = [];
+  let len = 0;
+  for (const raw of names) {
+    const name = raw.trim();
+    if (name.length === 0) continue;
+    const added = parts.length === 0 ? name.length : name.length + 2;
+    if (len + added > MAX_TRANSCRIPTION_PROMPT_CHARS) break;
+    parts.push(name);
+    len += added;
+  }
+  return parts.join(", ");
+}
+
 function normalizeVoiceId(voiceId: string): string {
   const lower = voiceId.trim().toLowerCase();
   return OPENAI_REALTIME_VOICES.some((v) => v.id === lower) ? lower : "marin";
@@ -267,10 +282,13 @@ export class ChatGPTLiveSession {
       this.settings.language !== "Automatic"
         ? `\n\nPrimary language/accent: ${this.settings.language}.`
         : "";
+    const transcriptionPrompt = buildTranscriptionPrompt(this.names);
     const transcription: Record<string, unknown> = {
       model: TRANSCRIBE_MODEL,
       ...(isoLang !== undefined ? { language: isoLang } : {}),
-      ...(this.names.length > 0 ? { prompt: this.names.join(", ") } : {}),
+      ...(transcriptionPrompt.length > 0
+        ? { prompt: transcriptionPrompt }
+        : {}),
     };
     return {
       session: {
