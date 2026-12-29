@@ -510,10 +510,10 @@ export function expireTyping(db: Database, deps: ChatSyncDeps): void {
 }
 
 /**
- * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
- * never joined) once the portal joins gate is open, tried once while still invited (`tried`); none, ever, while it is
- * closed. The invites are read at the homeserver, so those from before the gate opened are joined too. A failed join
- * is skipped for that room alone and not retried while it is still an invite (a stale invite to a torn-down portal
+ * Joins the next of his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other
+ * invite is never joined) once the portal joins gate is open, tried once while still invited (`tried`); none, ever,
+ * while it is closed. One a call: a first pass can hold hundreds, and the homeserver refuses joins sent together. The
+ * invites are read at the homeserver, so those from before the gate opened are joined too. A failed join is skipped for that room alone and not retried while it is still an invite (a stale invite to a torn-down portal
  * keeps failing); the gate and double puppeting stay as they are for every other room. A restart forgets `tried`, so
  * such a room is tried once more per run.
  */
@@ -595,10 +595,15 @@ export function joinInvitedPortals(
     })();
     return;
   }
-  for (const room of portals) {
-    tried.add(room);
-    deps.join(room).catch((error: unknown) => {
-      log("run.error", { ...errorOf(error), room, step: "chat-sync.join" });
+  const [next] = portals;
+  if (next !== undefined) {
+    tried.add(next);
+    deps.join(next).catch((error: unknown) => {
+      log("run.error", {
+        ...errorOf(error),
+        room: next,
+        step: "chat-sync.join",
+      });
     });
   }
 }
@@ -806,6 +811,8 @@ export const IMESSAGE_TYPING_EVERY_MS = 5000;
 const REACH_EVERY_MS = 30_000;
 /** How long the `/sync` loop waits after a failed call, or while he has no homeserver account. */
 const SYNC_RETRY_MS = 30_000;
+/** How often one portal is joined at most: Synapse takes one join per 10 s of a user (`rc_joins.local`). */
+const JOIN_EVERY_MS = 12_000;
 /** How often an in-place store's files are stat'ed, and the fallback beside it. */
 const IN_PLACE_STAT_MS = 500;
 const IN_PLACE_FALLBACK_MS = 5000;
@@ -853,6 +860,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
 
   // The service lock owns this producer; each long poll publishes its own outcome.
   const tried = new Set<string>();
+  let joinedAt = 0;
   const syncJob = supervisedJob({
     every: SYNC_RETRY_MS,
     isQuietWhileFailing: true,
@@ -861,7 +869,10 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));
       if (!isStopped && answer) {
         applySyncAnswer(db, deps, answer);
-        joinInvitedPortals(deps, tried);
+        if (deps.now() - joinedAt >= JOIN_EVERY_MS) {
+          joinedAt = deps.now();
+          joinInvitedPortals(deps, tried);
+        }
       }
       return Boolean(answer);
     },

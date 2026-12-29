@@ -543,8 +543,10 @@ describe("chat sync 9", (): void => {
     const answers: ((a: SyncAnswer) => void)[] = [];
     const invited = ["!line-room"];
     const joins: string[] = [];
+    let at = Date.parse("2026-12-09T10:00:00.000Z");
     const m = made({
       invited: () => invited,
+      now: () => (at += 60_000),
       join: (room) => {
         joins.push(room);
         return room === "!line-room"
@@ -631,6 +633,54 @@ describe("chat sync 10", (): void => {
     invited.push("!not-allowed");
     joinInvitedPortals(deps, joined);
     expect(m.joins).toHaveLength(1000);
+  });
+});
+
+describe("chat sync joins, paced", (): void => {
+  // 1.7.0's first start sent 174 joins at once into a restarting homeserver: all were refused, and none tried again.
+  test("portal-joins-one-at-a-time: rooms waiting for the gate join one by one, never faster than the homeserver takes them", async (): Promise<void> => {
+    const answers: ((a: SyncAnswer) => void)[] = [];
+    const invited = Array.from({ length: 20 }, (_, i) => `!portal-${i}`);
+    let at = Date.parse("2026-12-09T10:00:00.000Z");
+    const m = made({
+      invited: () => invited,
+      now: () => at,
+      sync: () => new Promise<SyncAnswer>((resolve) => answers.push(resolve)),
+    });
+    const deps = {
+      ...m.deps,
+      sources: () =>
+        m.deps.sources().map((source) => ({
+          ...source,
+          messaging: {
+            ...source.messaging,
+            chatOfRoom: (room: string) => room,
+          },
+        })),
+    };
+    recordPortalJoinProof(
+      { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
+      deps.portalJoins
+    );
+    stops.push(startChatSync(deps));
+    const answer = async (): Promise<void> => {
+      while (answers.length === 0) {
+        await Bun.sleep(1);
+      }
+      answers.shift()?.({ next_batch: "made-up" });
+      await Bun.sleep(1);
+    };
+    // Every second an answer, as in a busy minute.
+    for (let second = 0; second < 60; second += 1) {
+      await answer();
+      at += 1000;
+    }
+    expect(m.joins).toStrictEqual(invited.slice(0, 5));
+    for (let i = 0; i < 20; i += 1) {
+      at += 30_000;
+      await answer();
+    }
+    expect(m.joins).toStrictEqual(invited);
   });
 });
 
