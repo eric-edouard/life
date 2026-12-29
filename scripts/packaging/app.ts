@@ -500,6 +500,8 @@ const embeddedCatalyst = await timedStep("catalyst app", () =>
     signWith,
     skip: skipCatalyst,
     version,
+    // A release's window comes from its own job, on the Xcode it needs (release.yml, `window`).
+    window: process.env.LIFE_APP_WINDOW,
   })
 );
 if (embeddedCatalyst) {

@@ -348,7 +348,7 @@ const take = async (
     if (built !== version) {
       throw new Error(`the build of ${version} says it is ${built}`);
     }
-    await checkUpdate(app, zip, appcast, installed, run);
+    await checkUpdate(app, zip, appcast, installed, facts.commit, run);
     const shape = await readFile(
       join(app, "Contents", "Resources", "rollback-shape.txt"),
       "utf-8"

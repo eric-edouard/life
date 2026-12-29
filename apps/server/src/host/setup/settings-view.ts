@@ -62,6 +62,7 @@ import type { HostComputer } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
 import { readUnlock } from "../platform/unlock-mac";
+import { readVoiceRecognition } from "../processes/voice-recognition";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   activeAccountLimitOf,
@@ -742,6 +743,13 @@ async function readSettingsViewBody(
     // What never sleep is doing now (Your Mac / Your PC's live line); unlock stays uncached.
     ...(includes("host") &&
       (readHost ? await readHost() : await readDefaultHost(windows, scopeKey))),
+    // Mac-only local speech model consent & download state (Windows asks via its own setup installer).
+    ...(!windows &&
+      (includes("host") || includes("pendant")) &&
+      (await (async () => {
+        const speechModels = await readVoiceRecognition().catch(() => null);
+        return speechModels ? { speechModels } : {};
+      })())),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||

@@ -63,7 +63,7 @@ Read receipts and typing indicators are off for each network until you turn them
 | GitHub, for updates | Your IP address, when Life checks for updates | On | **Updates** in **Settings**, **Computer** |
 | Hugging Face, for search by meaning | Your IP address, when the model is downloaded | On | **Search by meaning** in **Settings**, **AI usage**, **Accounts and models** |
 | Hugging Face, for photo descriptions on a Mac | Your IP address, when the model is downloaded | On when Photos is a source | Turn off Photos in **Settings**, **Privacy**, **Data sources** |
-| Hugging Face and GitHub, for speech and speaker recognition | Your IP address, when the models and their code are downloaded | Automatic on Macs that can transcribe locally, otherwise when speech is set up | Skip the speech step during setup. Macs that can transcribe locally have no switch for this download |
+| Hugging Face and GitHub, for speech and speaker recognition | Your IP address, when the models and their code are downloaded | Only after you agree to download them (computers that already have them keep working without asking again) | Tap **Not now** when asked in **Settings**, **Computer**, **Speech** (or skip the speech step on Windows) |
 | GitHub, for iMessage reactions, edits and unsends | Your IP address, when the tool is downloaded | Off | Do not [unlock those actions](../messaging/imessage.md) |
 | Astral, PyPI, npm and Anthropic | Your IP address, when speech or agent programs are installed | Off until you use them | Do not install those features |
 | PostHog, in the EU | Your IP address, platform, errors, feature counts and setup steps, under random IDs | On | **Usage and diagnostics** in **Settings**, **Privacy**, **People and services**, or on the first setup screen |

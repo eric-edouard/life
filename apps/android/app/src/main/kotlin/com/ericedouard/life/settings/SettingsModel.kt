@@ -292,11 +292,11 @@ class SettingsModel(
 
     /** What already stands on this phone, found by it or set by him outside Settings: saved with no question, and shown
      * whether Life has it yet or not. */
-    suspend fun save(key: String, value: JsonElement): SettingSave {
+    suspend fun save(key: String, value: JsonElement, confirmed: Boolean = false): SettingSave {
         val api = current() ?: return SettingSave.Refused(LifeError.NotPaired.reason)
         standing[key] = value
         val mine = picks(key, value)
-        val save = saves.pick(key) { send(api, key, value, confirmed = false) }
+        val save = saves.pick(key) { send(api, key, value, confirmed = confirmed) }
         if (newest[key] == mine) end(api, key, mine, save)
         if (save == SettingSave.Saved && holds(api) && standing[key] == value) standing.remove(key)
         return save

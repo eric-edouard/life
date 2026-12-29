@@ -21,9 +21,19 @@ import {
 const GB = 1024 ** 3;
 /** What `app.py download` fetches, in bytes, from the pinned revisions: the speaker model alone, or also the language,
  * speaker turn and Parakeet (MLX) models. */
-const FULL_BYTES = SPEAKER_BYTES + 85_241_696 + 396_956_673 + 1_254_942_657;
+export const FULL_BYTES =
+  SPEAKER_BYTES + 85_241_696 + 396_956_673 + 1_254_942_657;
 /** Free space asked for before a first install: Python and its packages (1.2 GB), the models, and as much again for uv. */
-const FREE_GB = { full: 6, recognition: 3 } as const;
+export const FREE_GB = { full: 6, recognition: 3 } as const;
+
+/** Whether the Mac speech models for `isFull` are already installed on disk (so this computer never asks again). */
+export const hasInstalledSpeechModels = (
+  home: string,
+  isFull: boolean,
+  python = join(home, "venv", "bin", "python3")
+): boolean =>
+  existsSync(python) &&
+  existsSync(join(home, "model", isFull ? "parakeet" : "mect-b2"));
 
 export async function installSpeechOnMac(
   of: {
@@ -69,10 +79,7 @@ export async function installSpeechOnMac(
   try {
     mkdirSync(home, { recursive: true });
     const free = of.isFull ? FREE_GB.full : FREE_GB.recognition;
-    const isFirst = !(
-      existsSync(of.python) &&
-      existsSync(join(model, of.isFull ? "parakeet" : "mect-b2"))
-    );
+    const isFirst = !hasInstalledSpeechModels(home, of.isFull, of.python);
     isShortOfSpace = isFirst && freeBytes() < free * GB;
     if (isShortOfSpace) {
       throw new Error(

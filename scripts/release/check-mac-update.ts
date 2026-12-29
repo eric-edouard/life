@@ -5,6 +5,7 @@ import { MIN } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 import { isNewerVersion } from "@life/server/src/host/windows/update";
 
+import { checkAppWindow } from "../packaging/app-window";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 import { isSignedBy } from "./sparkle-signature";
 
@@ -12,7 +13,8 @@ export { isSignedBy } from "./sparkle-signature";
 
 // The release's install, update and rollback proof, on the runner that built it, before anything is published:
 //   bun scripts/release/check-mac-update.ts <new Life-x.y.z.zip> <its appcast.xml> <previous release's Life zip>
-// Install: the new app passes Gatekeeper, its notarization ticket is stapled and its signature is whole.
+// Install: the new app passes Gatekeeper, its notarization ticket is stapled, its signature is whole, and it carries
+// its window, built from the same commit (`app-window.ts`). The previous release is not held to that.
 // Update: stricter than Sparkle in the previous release, which accepts either of the first two: the zip's EdDSA
 // signature under the previous app's own SUPublicEDKey, and the new app satisfying the previous app's designated
 // requirement (same signer); plus a higher CFBundleVersion. A deliberate key or signer change fails here on purpose.
@@ -62,12 +64,13 @@ export function edSignatureOf(appcast: string, zipName: string) {
   return signature;
 }
 
-/** Refuses unless the installed app `previous` would take `next`, unpacked from `newZip`, as its update. */
+/** Refuses unless `previous`, installed, would take `next`, built from `commit` and unpacked from `newZip`. */
 export async function checkUpdate(
   next: string,
   newZip: string,
   appcastFile: string,
   previous: string,
+  commit: string,
   run = runReal
 ) {
   const [nextVersion, previousVersion] = await Promise.all([
@@ -76,7 +79,10 @@ export async function checkUpdate(
   ]);
 
   await checkInstalls(next, run);
-  console.log(`install: ${nextVersion} passes Gatekeeper, stapled`);
+  await checkAppWindow(next, { commit, run });
+  console.log(
+    `install: ${nextVersion} passes Gatekeeper, stapled, with its window`
+  );
 
   if (!isNewerVersion(nextVersion, previousVersion)) {
     throw new Error(`${nextVersion} is not above ${previousVersion}`);
@@ -111,7 +117,8 @@ async function check(newZip: string, appcastFile: string, oldZip: string) {
   await withScratchDir("life-update-check-", async (dir) => {
     const next = await unpack(newZip, join(dir, "new"));
     const previous = await unpack(oldZip, join(dir, "old"));
-    await checkUpdate(next, newZip, appcastFile, previous);
+    const commit = await runReal(["git", "rev-parse", "HEAD"]);
+    await checkUpdate(next, newZip, appcastFile, previous, commit.trim());
     await checkInstalls(previous);
     console.log(
       "rollback: the previous release still installs and passes Gatekeeper"

@@ -19,9 +19,9 @@ const cased = (words: string) =>
     .join("|");
 
 const START = String.raw`(?<![\p{L}\p{M}\p{N}/.,:-])`;
-const DIGIT = "[0-9٠-٩]";
+const ADDRESS_DIGIT = "[0-9٠-٩]";
 /** A house number: 12, 12 bis, 4B, 99/1, 10-12; never a time, a price or a decimal. */
-const HOUSE = String.raw`${DIGIT}{1,5}(?:[/-]${DIGIT}{1,5}){0,2}(?:\s?(?:bis|ter|quater)|[a-dA-D])?(?![\p{L}\p{N}€$£฿%:/]|[.,]${DIGIT}|\s?[€$£฿%])`;
+const HOUSE = String.raw`${ADDRESS_DIGIT}{1,5}(?:[/-]${ADDRESS_DIGIT}{1,5}){0,2}(?:\s?(?:bis|ter|quater)|[a-dA-D])?(?![\p{L}\p{N}€$£฿%:/]|[.,]${ADDRESS_DIGIT}|\s?[€$£฿%])`;
 /** Between two words of one line. */
 const SPACE = String.raw`[ \t\u00A0\u202F]`;
 const GAP = `${SPACE}+`;
@@ -69,7 +69,7 @@ const PATTERNS = [
   // Calle Mayor 12, ul. Prosta 5, Via Roma, 12
   String.raw`${START}(?:(?:${STREET})${GAP}(?:${DAY}|${NAME})|(?:${NAMED_THEN_NUMBER})${GAP}(?:${DAY}|${PROPER_NAME}))${BEFORE_NUMBER}(?!\d{1,2}${GAP}(?:de${GAP})?(?:${MONTH})(?!\p{L}))${HOUSE}${TAIL}`,
   // 221B Baker Street, 99/1 Sukhumvit Rd., 99/1 Pattanakan 30 Rd
-  String.raw`${START}${HOUSE},?${GAP}(?:[NSEW]\.?${GAP})?${COUNTED}(?:(?:${CAPITAL}|\d{1,3}(?:st|nd|rd|th))${GAP}){1,4}(?:\d{1,3}\s?(?:[rR]d|[rR]oad)|${ENGLISH})(?![\p{L}\p{M}])\.?(?:${SPACE}${DIGIT}{1,3}(?![\p{L}\p{N}:.,%]))?${TAIL}`,
+  String.raw`${START}${HOUSE},?${GAP}(?:[NSEW]\.?${GAP})?${COUNTED}(?:(?:${CAPITAL}|\d{1,3}(?:st|nd|rd|th))${GAP}){1,4}(?:\d{1,3}\s?(?:[rR]d|[rR]oad)|${ENGLISH})(?![\p{L}\p{M}])\.?(?:${SPACE}${ADDRESS_DIGIT}{1,3}(?![\p{L}\p{N}:.,%]))?${TAIL}`,
   // 99/1 Sukhumvit Soi 11, Soi Ari 4, 99/1 Moo 5
   String.raw`${START}(?:${HOUSE},?${GAP})?(?:${CAPITAL}${GAP}){0,3}(?:${cased("soi")}|Moo|moo)${GAP}(?:${CAPITAL}${GAP}){0,3}${HOUSE}(?:,?${GAP}${CAPITAL}(?:${GAP}${CAPITAL}){0,2}${GAP}(?:Rd|Road|Alley)(?![\p{L}\p{M}])\.?)?${TAIL}`,
   // Lindenstraße 12, Berliner Str. 3, Keizersgracht 10, Storgatan 5

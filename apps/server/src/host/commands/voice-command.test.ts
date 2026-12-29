@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { MACHINE_DIR } from "../../core/platform";
 import { clearParkedState, writeParkedState } from "../backups/move-lease";
+import * as bridges from "../bridges/bridges";
+import * as voice from "../processes/voice";
 import { jobArgsOf } from "../processes/voice";
 import {
   satellitePaths,
@@ -39,6 +41,10 @@ describe("voice start while parked", (): void => {
         return true;
       }
     );
+    const stopBridgesSpy = spyOn(bridges, "stopBridges").mockResolvedValue(
+      undefined
+    );
+    const voiceStopSpy = spyOn(voice, "voiceStop").mockResolvedValue(undefined);
     writeParkedState({
       hostId: "host-parked-voice-test",
       parkedAt: "2026-12-25T10:00:00.000Z",
@@ -52,9 +58,12 @@ describe("voice start while parked", (): void => {
         "voice: parked for move\n",
         "voice: parked for move\n",
       ]);
+      expect(stopBridgesSpy).toHaveBeenCalledTimes(2);
     } finally {
       clearParkedState();
       writeSpy.mockRestore();
+      stopBridgesSpy.mockRestore();
+      voiceStopSpy.mockRestore();
     }
   });
 
@@ -66,6 +75,10 @@ describe("voice start while parked", (): void => {
         return true;
       }
     );
+    const stopBridgesSpy = spyOn(bridges, "stopBridges").mockResolvedValue(
+      undefined
+    );
+    const voiceStopSpy = spyOn(voice, "voiceStop").mockResolvedValue(undefined);
     const sat = satellitePaths(join(MACHINE_DIR, "satellite"));
     mkdirSync(sat.root, { recursive: true });
     writeSatelliteConfig(
@@ -82,9 +95,12 @@ describe("voice start while parked", (): void => {
         "voice: parked for move\n",
         "voice: parked for move\n",
       ]);
+      expect(stopBridgesSpy).not.toHaveBeenCalled();
     } finally {
       rmSync(sat.config, { force: true });
       writeSpy.mockRestore();
+      stopBridgesSpy.mockRestore();
+      voiceStopSpy.mockRestore();
     }
   });
 });
