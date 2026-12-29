@@ -84,3 +84,10 @@ spoke, and the turn held no question to Life, no telling of Life's answer and no
 - **More of the chat reaches Google** while he talks: whole exchanges instead of cut ones, and what lands meanwhile. He approved it; the situation page stops going. `SECURITY.md` says both.
 - **Small talk clutters the chat.** One quiet entry each. If it is too much, he will say.
 - **The voice's reading can be wrong too.** Life sees both and is told which one is his.
+
+## State, 29 Dec afternoon
+
+- T01 and T02 written, with their docs (T05). 69 focused tests pass; types and lint clear.
+- Live Gemini run with made-up facts (29 Dec): both readings of a question, a silent update between turns, an update sent while it spoke used afterwards, small talk kept as an exchange, a goodbye that ends it only once said (3 of 3).
+- Before landing: re-record the five live prompt receipts the code change made stale (`scripts/evals/prompt-versions.ts`), once, after the review's fixes: draft-ask, main-session-steer, main-session-carried, setup-interview, main-session-health.
+- Not part of this PR: the plugin card and the voice list (`docs/design/2026-12-29-plugin-card-and-voices/`), drawn, waiting for the owner's pick.
