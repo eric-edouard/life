@@ -47,3 +47,7 @@ Show the approved collapsed direct AI attempts row in Privacy above Data sources
 - The first saved reporting pair wins under the settings lock. Synthetic tests covered refusals, simultaneous answers, retries, restored switches, opted-out startup, revoked periods and Windows Overview authentication.
 - A fresh Mac shows sharing off. Check the native switch value before capturing a fresh view because AppKit’s bitmap cache can retain the original thumb position.
 - The historical restore fixture in #6584 confirms a fresh restore can bring back content hidden after that snapshot. No replay or new deletion writer.
+
+## Android Privacy reconnect
+
+The synthetic Android walkthrough reached activity in light and wide layouts. Dark showed retry and large text scrolled past it. On a connection change, Privacy discards its freshness flag but the foreground reader still writes to the original flag. Refresh on reconnect while Privacy is visible. Keep expansion and scroll position, clear stale activity immediately, cancel obsolete reads and do not poll. Preserve all other Settings reads and the current pairing guard. Reuse the existing picture test with a wait for the disclosure to load before scrolling to its entries. Check light, dark, 200% and wide on the hosted emulator, including successful expansion after the fixture changes hosts. No wire, storage or permission changes. Reverting restores the manual retry path.
