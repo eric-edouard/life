@@ -1050,13 +1050,13 @@
   {
     "after": [
       "sha256:8353303a22e3d2c2",
-      "{\"agent\":true,\"done\":true,\"fix\":true,\"requestForOwner\":true,\"setting\":true}"
+      "{\"agent\":true,\"done\":true,\"fix\":true,\"liveVoice\":true,\"requestForOwner\":true,\"setting\":true}"
     ],
     "before": [
       "{\"agent\":true,\"decision\":true,\"done\":true,\"fix\":true,\"setting\":true}"
     ],
     "key": "const:ACTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each thing Life did."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The computer overview the owner asked for (plan/2026-12-22-computer-overview.md, P1; PR #4733) adds a constant of the same name: the plain words for each thing Life did. Then the owner, 29 Dec 2026, on live voice (plan/2026-12-29-live-voice.md): \"my AI should recognize that I asked the instruction to talk live and trigger this behavior\": the main session can start a live voice conversation (`liveVoice`)."
   },
   {
     "after": ["\"agent:\""],
@@ -4016,5 +4016,17 @@
     "before": ["sha256:2767394bbff6f898"],
     "key": "tool:save_owner_words_to_memory",
     "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:42f39b6113078ce0"],
+    "before": ["sha256:9a402563bc7e4ef2"],
+    "key": "const:HEADERS",
+    "ruling": "29 Dec 2026 (#6433, 8a504ac8a): assistant pairing page serves DM Sans locally, tightening CSP in apps/server/src/host/connector/connector-http.ts to style-src 'self'; font-src 'self' (dropping Google Fonts)."
+  },
+  {
+    "after": null,
+    "before": ["\"dictation\""],
+    "key": "const:PHONE_DICTATION",
+    "ruling": "29 Dec 2026 (#6440, bd708bf3a): removed phone dictation quiet ranges in apps/voice-server/src/store/quiet-ranges.ts so dictation is treated as ordinary speech."
   }
 ]

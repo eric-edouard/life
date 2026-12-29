@@ -354,11 +354,11 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     expect(cmds.map((c) => c[1])).toStrictEqual([
       "cat",
       "backup",
+      "check",
       "tag",
       "forget",
-      "check",
     ]);
-    expect(cmds[2]).toStrictEqual([
+    expect(cmds[3]).toStrictEqual([
       "restic",
       "tag",
       "--add",
@@ -366,7 +366,7 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
       "test-snapshot",
       "--json",
     ]);
-    expect(cmds[3]).toContain("daily,life,complete");
+    expect(cmds[4]).toContain("daily,life,complete");
     expect(readBackup()).toStrictEqual({
       bytes: 999,
       okAt: "2026-10-25T12:00:05.000Z",
@@ -551,12 +551,14 @@ test("host-backup-verified-after-each-run: non-Sunday verification failure prese
     expect(
       await backup({ exec: run as never, stage: fakeStage })
     ).toMatchObject({ state: "failed" });
-    expect(calls).toStrictEqual(["cat", "backup", "tag", "check"]);
+    // Failed check must never tag `complete` so restore never offers the failed snapshot.
+    expect(calls).toStrictEqual(["cat", "backup", "check"]);
     expect(readBackup()).toMatchObject({
-      snapshot: "new",
       verifiedAt,
       verifiedSnapshot: "prior",
+      verifyError: "damaged repository",
     });
+    expect(readBackup()?.snapshot).toBeUndefined();
     expect(readBackup()?.error).toContain("damaged repository");
   } finally {
     setSystemTime();
@@ -582,5 +584,63 @@ test("isLocalRepository recognizes Windows drive-letter and UNC paths while keep
     "b2:bucket:path",
   ]) {
     expect(isLocalRepository(remote)).toBe(false);
+  }
+});
+
+test("verified backup writes active-host.json, refuses when another host is active, and never clobbers a mid-backup takeover", async (): Promise<void> => {
+  const { readActiveHostLease, writeActiveHostLease, clearParkedState } =
+    await import("./move-lease");
+  const before = settings().backup;
+  const dir = mkdtempSync(join(tmpdir(), "life-backup-lease-"));
+  const repo = join(dir, "Life backup", "restic");
+  mkdirSync(repo, { recursive: true });
+  setSettings({ backup: { password: "echo made-up", repository: repo } });
+  const okRun = (cmd: string[]) =>
+    Promise.resolve({
+      code: 0,
+      killed: null,
+      stderr: "",
+      stdout:
+        cmd[1] === "backup"
+          ? '{"snapshot_id":"snap-1","total_bytes_processed":10}\n'
+          : cmd[1] === "tag"
+            ? '{"message_type":"changed","old_snapshot_id":"snap-1","new_snapshot_id":"snap-1-ok"}\n'
+            : "",
+      timedOut: false,
+    });
+  try {
+    expect(await backup({ exec: okRun, stage: fakeStage })).toMatchObject({
+      state: "ok",
+    });
+    expect(readActiveHostLease(repo)).toMatchObject({
+      hostId: readOrCreateHostId(),
+      lifeSnapshotId: "snap-1-ok",
+      state: "active",
+    });
+
+    const otherId = "cccccccc-dddd-eeee-ffff-111111111111";
+    const midTakeoverRun = (cmd: string[]) => {
+      if (cmd[1] === "check") {
+        writeActiveHostLease(repo, {
+          hostId: otherId,
+          platform: "win32",
+          state: "active",
+          updatedAt: "2026-12-29T02:00:00.000Z",
+          version: 1,
+        });
+      }
+      return okRun(cmd);
+    };
+    await backup({ exec: midTakeoverRun, stage: fakeStage });
+    expect(readActiveHostLease(repo)?.hostId).toBe(otherId);
+
+    expect(await backup({ exec: okRun, stage: fakeStage })).toMatchObject({
+      error: "Another computer took over Life.",
+      state: "failed",
+    });
+  } finally {
+    clearParkedState();
+    setSettings({ backup: before ?? null });
+    rmSync(dir, { force: true, recursive: true });
   }
 });

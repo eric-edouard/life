@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { sweepAskFiles } from "../agent-service-reads/ask-files";
 import { clock, SECOND } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
+import { checkHostTakeover } from "../core/host-lease";
 import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
@@ -442,18 +443,18 @@ export function tick(agentService: AgentService, isPollDue = true) {
 
 const INTAKE = TICK_PHASES.filter((p) => p.name === "spoken_asks");
 
-/** His asks taken in alone, while a tick runs (`tickOnWrites`); off while the agent service is paused. */
+/** His asks taken in alone, while a tick runs (`tickOnWrites`); off while the agent service is paused or taken over. */
 export const intakeIfOn = (agentService: AgentService) =>
-  isOn("agentService")
+  isOn("agentService") && !checkHostTakeover().stopped
     ? runPhases(INTAKE, agentService, {
         isPollDue: false,
         people: readPeopleOnce(),
       })
     : Promise.resolve();
 
-/** The live helper respects pause; replay and isolated ticks still run their explicit work. */
+/** The live helper respects pause and host takeover; replay and isolated ticks still run their explicit work. */
 export function tickIfOn(agentService: AgentService, isPollDue = true) {
-  return isOn("agentService")
+  return isOn("agentService") && !checkHostTakeover().stopped
     ? tick(agentService, isPollDue)
     : Promise.resolve();
 }

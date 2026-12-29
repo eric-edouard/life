@@ -8,6 +8,7 @@ import { WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/life-thread/life-thread";
 import {
+  LIVE_VOICE_HELD,
   PARTLY_UNCONFIRMED,
   TURNED_AWAY,
 } from "../../memory/owner-requests/owner-request-delivery";
@@ -54,8 +55,9 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
     const id = insertThreadEntryWithFiles(db, {
       askedAt,
       files: ask.files,
-      isPartlyUnconfirmed: ask.isPartlyUnconfirmed === true,
       isFromNotification: ask.fromNotification === true,
+      isLiveVoice: ask.input === "live",
+      isPartlyUnconfirmed: ask.isPartlyUnconfirmed === true,
       key: ask.key ?? null,
       pressId: ask.press?.id,
       screen: ask.screen ? JSON.stringify(ask.screen) : null,
@@ -304,6 +306,9 @@ export function requestSendHoldOf(
   const entry = requestCloseOf(db, id);
   if (!entry) {
     throw new Error(`no thread entry ${id}`);
+  }
+  if (entry.isLiveVoice === 1) {
+    return LIVE_VOICE_HELD;
   }
   if (entry.isPartlyUnconfirmed === 1) {
     return PARTLY_UNCONFIRMED;

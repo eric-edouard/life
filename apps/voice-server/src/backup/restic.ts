@@ -11,6 +11,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { clock, HOUR, MIN, SECOND } from "@life/server/src/core/clock";
+import { checkHostTakeover } from "@life/server/src/core/host-lease";
 import {
   interpretResticBackup,
   isNoResticRepository,
@@ -50,7 +51,7 @@ const COLD_PACKS_TIMEOUT_MS = 10 * MIN;
 const UNLOCK_TIMEOUT_MS = 60 * SECOND;
 const STALE_LOCK_RE =
   /repository is (?:already )?locked|unable to create lock/i;
-const SUNDAY = [resticForgetArgs("voice"), RESTIC_CHECK_ARGS];
+const SUNDAY = [resticForgetArgs("voice")];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
 
@@ -180,6 +181,9 @@ export function resticFor(
   };
 
   async function snapshot(now: Date) {
+    if (checkHostTakeover({ repository: RESTIC_REPOSITORY }).stopped) {
+      throw new Error("Another computer took over Life.");
+    }
     // No repository there yet: the first snapshot makes it (the same read as Life's own backup).
     await ensureRepository();
     const date = localDate(now);
@@ -222,6 +226,11 @@ export function resticFor(
     const summary = parseResticSummary(backup.stdout);
     if (!summary) {
       throw new Error("restic backup: missing snapshot summary");
+    }
+    // Verify the repository before qualifying the snapshot as `complete` so a failed check is never offered for restore.
+    await run(RESTIC_CHECK_ARGS);
+    if (checkHostTakeover({ repository: RESTIC_REPOSITORY }).stopped) {
+      throw new Error("Another computer took over Life.");
     }
     await run(resticCompleteTagArgs(summary.snapshot_id));
     const missed: string[] = [];

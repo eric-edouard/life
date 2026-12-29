@@ -8,7 +8,7 @@ import { clock, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
-import { exec } from "../../core/proc";
+import { binaryPathOf, exec, resolveBinary } from "../../core/proc";
 import { isModelProviderReachable } from "../../models/llm";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { FileEntry } from "../../records/file-entry";
@@ -179,7 +179,7 @@ async function run(cmd: string[]) {
 /** `src` as a JPEG at `out` with its long side at most `px` pixels; false when `sips` failed (logged). */
 export async function toJpeg(src: string, out: string, px: number) {
   const made = await run([
-    ...["sips", "-s", "format", "jpeg", "-Z", String(px), src],
+    ...[binaryPathOf("sips"), "-s", "format", "jpeg", "-Z", String(px), src],
     ...["--out", out],
   ]);
   return made !== undefined;
@@ -187,8 +187,12 @@ export async function toJpeg(src: string, out: string, px: number) {
 
 /** A PDF's first `PDF_PAGES` pages as JPEGs beside `base`, in order (poppler's `pdftoppm`); none when it failed. */
 async function pdfPages(src: string, base: string) {
+  const pdftoppm = resolveBinary("pdftoppm");
+  if (pdftoppm === null) {
+    return [];
+  }
   const made = await run([
-    ...["pdftoppm", "-jpeg", "-r", String(PDF_DPI)],
+    ...[pdftoppm, "-jpeg", "-r", String(PDF_DPI)],
     ...["-l", String(PDF_PAGES), src, base],
   ]);
   if (made === undefined) {
@@ -202,10 +206,32 @@ async function pdfPages(src: string, base: string) {
     .map((n) => join(dir, n));
 }
 
+/**
+ * Extracts a PDF's text layer using `pdftotext` when available, else macOS built-in `PDFKit` via JXA (`osascript`)
+ * so PDFs are read on any Mac even without Homebrew poppler. Passes `src` via argv, never string interpolation.
+ */
+export async function readPdfText(
+  src: string,
+  {
+    osascript = resolveBinary("osascript"),
+    pdftotext = resolveBinary("pdftotext"),
+  }: { osascript?: string | null; pdftotext?: string | null } = {}
+): Promise<string | undefined> {
+  if (pdftotext !== null) {
+    return await run([pdftotext, src, "-"]);
+  }
+  if (osascript !== null) {
+    const script =
+      'function run(argv){ObjC.import("Foundation");ObjC.import("PDFKit");var doc=$.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(argv[0]));return doc&&!doc.isNil()?ObjC.unwrap(doc.string)||"":"";}';
+    return await run([osascript, "-l", "JavaScript", "-e", script, src]);
+  }
+  return undefined;
+}
+
 /** What a model is shown of a file at `src`: a scanned PDF's first pages, else one JPEG (a photo, a PDF without poppler). */
 async function extractImages(mime: string, src: string, base: string) {
   const pages =
-    mime === "application/pdf" && Bun.which("pdftoppm")
+    mime === "application/pdf" && resolveBinary("pdftoppm") !== null
       ? await pdfPages(src, base)
       : [];
   if (pages.length > 0) {
@@ -253,12 +279,18 @@ async function prepare(
     };
   }
   if (DOCUMENT.test(f.mime)) {
-    const out = await run(["textutil", "-convert", "txt", "-stdout", src]);
+    const out = await run([
+      binaryPathOf("textutil"),
+      "-convert",
+      "txt",
+      "-stdout",
+      src,
+    ]);
     return out === undefined ? undefined : { text: oneLineOf(out) };
   }
   const layer =
     f.mime === "application/pdf"
-      ? oneLineOf((await run(["pdftotext", src, "-"])) ?? "")
+      ? oneLineOf((await readPdfText(src)) ?? "")
       : "";
   if (layer) {
     return { text: layer };
@@ -453,7 +485,12 @@ export async function describeFiles(
       copied,
       described,
       // Without them a PDF or a photo is not read (checked here, not in `checks`: they have nothing to do with acting).
-      missing: ["ffmpeg", "pdftotext", "sips"].filter((b) => !Bun.which(b)),
+      // On macOS (`osascript` present), built-in PDFKit reads PDFs even without `pdftotext`.
+      missing: ["ffmpeg", "pdftotext", "sips"].filter(
+        (b) =>
+          !(b === "pdftotext" && resolveBinary("osascript") !== null) &&
+          resolveBinary(b) === null
+      ),
       read: read.length,
       waiting: waiting.size,
     });

@@ -27,6 +27,8 @@ struct DictationField: View {
     var send: (() -> Void)?
     /// The caller's own run, for one that also writes at the caret (`FieldDictationRun.insert`).
     var heldRun: FieldDictationRun?
+    /// Stable recovery key so failed dictation audio restores only to this field.
+    var recoveryTarget: String? = nil
     /// A private chat never enters dictation or its recovery store.
     var typingOnly = false
 
@@ -76,7 +78,8 @@ struct DictationField: View {
         }
         .modifier(
             Dictating(
-                run: run, text: $text, listens: listens, focused: focused, resetKey: "", target: .field
+                run: run, text: $text, listens: listens, focused: focused, resetKey: "",
+                recoveryTarget: recoveryTarget ?? "field:\(label ?? prompt)", target: .field
             ) { _ in send?() })
     }
 

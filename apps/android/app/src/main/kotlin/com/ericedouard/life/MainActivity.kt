@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
     /** Back from Android's own question too: he may just have let Life notify. */
     override fun onResume() {
         super.onResume()
+        app.dictationHost.dictation.pruneExpiredProblem()
         app.store.settlePushToken()
         app.store.proveWebAddress()
         app.store.refreshExactAlarmState()

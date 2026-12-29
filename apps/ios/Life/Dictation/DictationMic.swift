@@ -106,7 +106,7 @@ struct DictationMic: View {
         switch act {
         case .start: begin()
         case .stop: dictation.stop()
-        case .cancel: dictation.cancel()
+        case .cancel: dictation.abortInterruptedStart()
         case nil: break
         }
     }

@@ -39,6 +39,10 @@ if (args[0] === "backup") {
   );
   process.exit(there("partial") ? 3 : 0);
 }
+if (args[0] === "check" && there("fail-check")) {
+  process.stderr.write("Fatal: damaged pack in repository\n");
+  process.exit(1);
+}
 if (args[0] === "tag") {
   process.stdout.write(
     `${JSON.stringify({

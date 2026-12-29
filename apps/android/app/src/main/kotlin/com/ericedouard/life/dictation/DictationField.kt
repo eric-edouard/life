@@ -98,7 +98,7 @@ fun DictationMicKey(
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 dictation.stop()
             }
-            DictationPress.Act.Cancel -> dictation.cancel()
+            DictationPress.Act.Cancel -> dictation.abortInterruptedStart()
             null -> Unit
         }
     }

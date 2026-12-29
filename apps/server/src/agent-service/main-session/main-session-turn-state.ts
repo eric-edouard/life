@@ -65,6 +65,7 @@ export interface TurnState {
    */
   words: {
     ask: string;
+    isLive?: boolean;
     isPress?: boolean;
     isSpoken: boolean;
     /** A tapped suggestion or a press instruction in place of speech carries no consent. */
@@ -414,10 +415,15 @@ export function isSpokenWords(
   if (!state) {
     return false;
   }
+  const match = hisWordMatchOf(state, said);
+  if (state.words[0]?.isLive === true) {
+    // Typed words joining a live voice turn keep their typed power; prior entries remain non-typed.
+    return match?.isSpoken !== false;
+  }
   return (
     state.words[0]?.isSpoken === true ||
     // Prior entries do not prove typed origin. Only current typed words can authorize typed-only changes.
-    hisWordMatchOf(state, said)?.isSpoken !== false
+    match?.isSpoken !== false
   );
 }
 
@@ -493,6 +499,10 @@ export const askLifeRefOf = (
   args: unknown
 ) =>
   `tell-life:${askScopeOf(agentService, turn)}:${act}:${digest("sha256", JSON.stringify(args), 12)}`;
+
+/** `askLifeRefOf` for a worker's act, scoped by the told ask `ask` it quotes. */
+export const toldAskRefOf = (ask: string, act: string, args: unknown) =>
+  `tell-life:${ask}:${act}:${digest("sha256", JSON.stringify(args), 12)}`;
 
 /** His thread entry of main session turn `turn`; none outside a turn of his words. */
 export const entryOfTurn = (

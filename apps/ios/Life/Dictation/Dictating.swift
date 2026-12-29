@@ -22,6 +22,7 @@ struct Dictating: ViewModifier {
     var isSharedRun = false
 
     @Environment(\.isTopLayer) private var isTopLayer
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(LifeReachability.self) private var reachability: LifeReachability?
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
@@ -35,12 +36,8 @@ struct Dictating: ViewModifier {
         "\(reachability?.pairedOrigin?.absoluteString ?? "")\u{1F}\(reachability?.pairedClientID ?? "")\u{1F}\(sync.pairedServerID ?? "")"
     }
 
-    /// Scopes composer recovery to the exact destination (Ask Life, overlay, draft edit, or a specific chat).
-    /// Ordinary `.field` inputs are not journaled because they have no recovery UI.
-    private var recoveryTargetKey: String? {
-        guard target != .field else { return nil }
-        return recoveryTarget
-    }
+    /// Scopes dictation recovery to the exact destination (Ask Life, overlay, draft edit, chat, or ordinary text field).
+    private var recoveryTargetKey: String? { recoveryTarget }
 
     func body(content: Content) -> some View {
         let dictation = run.dictation
@@ -59,14 +56,14 @@ struct Dictating: ViewModifier {
                 guard ownsRun else { return }
                 let isContinuing = isSharedRun && run.dictation.phase != .rest
                 configure(suspending: !isContinuing)
-                if !isContinuing { restorePendingIfComposer() }
+                if !isContinuing { restorePendingRecovery() }
                 if listens { run.start(text: text, focused: focused) }
             }
             .onChange(of: ownsRun) { _, active in
                 guard active else { return }
                 let isContinuing = isSharedRun && run.dictation.phase != .rest
                 configure(suspending: !isContinuing)
-                if !isContinuing { restorePendingIfComposer() }
+                if !isContinuing { restorePendingRecovery() }
             }
             .onDisappear {
                 if !isSharedRun { run.suspend(clearProblem: false) }
@@ -75,21 +72,27 @@ struct Dictating: ViewModifier {
                 guard ownsRun else { return }
                 run.suspend(clearProblem: true)
                 configure(suspending: false)
-                restorePendingIfComposer()
+                restorePendingRecovery()
             }
             .onChange(of: recoveryTarget) {
                 guard ownsRun else { return }
+                if run.dictation.phase == .rest {
+                    run.suspend(clearProblem: true)
+                }
                 run.dictation.recoveryStore = recoveryTargetKey != nil ? .shared : nil
                 run.dictation.recoveryTarget = recoveryTargetKey
                 if run.dictation.phase == .rest {
-                    restorePendingIfComposer()
+                    restorePendingRecovery()
                 }
             }
             .onChange(of: routingKey) {
                 guard ownsRun else { return }
                 run.suspend(clearProblem: true)
                 configure(suspending: false)
-                restorePendingIfComposer()
+                restorePendingRecovery()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if ownsRun, phase == .active { run.dictation.pruneExpiredProblem() }
             }
             .onChange(of: dictation.phase) { _, now in if ownsRun, now == .rest { run.keepUnsure(text) } }
             .onChange(of: text) { _, now in if ownsRun { run.textChanged(to: now) } }
@@ -103,7 +106,7 @@ struct Dictating: ViewModifier {
             }
     }
 
-    private func restorePendingIfComposer() {
+    private func restorePendingRecovery() {
         defer { run.keepUnsure(text) }
         guard let targetKey: String = recoveryTargetKey else { return }
         guard
@@ -113,7 +116,7 @@ struct Dictating: ViewModifier {
         do {
             let pcm: Data = try DictationRecoveryStore.shared.loadPCM(id: pending.id)
             if !pcm.isEmpty {
-                run.dictation.restorePendingRecovery(id: pending.id, pcm: pcm)
+                run.dictation.restorePendingRecovery(id: pending.id, pcm: pcm, createdAt: pending.createdAt)
             }
         } catch { /* ignore unreadable recovery file */  }
     }
@@ -135,7 +138,7 @@ struct Dictating: ViewModifier {
             apple: { try await AppleSpeechDictation.live.hear(pcm16kMono: $0) })
         let capture: Dictation.Begin = DictationCapture.run(
             sync: sync,
-            recovery: target != .field
+            recovery: recoveryTargetKey != nil
                 ? .init(store: .shared, target: { [weak run] in run?.dictation.recoveryTarget })
                 : nil,
             preflight: AppleThenHost.preflight(isPaired: client != nil) {

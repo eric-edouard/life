@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isEventHandedToTurn } from "../../agent-service-reads/agent-reads";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
+import { checkHostTakeover } from "../../core/host-lease";
 import { requestAnswerEventIdOf } from "../../events/events";
 import {
   LATER,
@@ -232,6 +233,9 @@ const withdrawAndClose = async (
 };
 
 async function undo(ref: string, remove: typeof removeEventByHisWord) {
+  if (checkHostTakeover().stopped) {
+    throw new Error("Not done: Another computer took over Life.");
+  }
   const d = agentQuestionsNow(clock(), {
     includeOwnerComposedMessages: true,
   }).find((x) => x.id === ref);

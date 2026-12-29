@@ -261,6 +261,7 @@
     "error",
     "face_id",
     "fix",
+    "liveVoice",
     "reaction",
     "reply",
     "requestForOwner",

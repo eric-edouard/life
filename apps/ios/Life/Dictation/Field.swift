@@ -11,11 +11,14 @@ struct Field: View {
     var icon: String?
     /// Its one submit, when it has one: the field's Send (`DictationField.send`).
     var send: (() -> Void)?
+    /// Stable recovery key forwarded to `DictationField`.
+    var recoveryTarget: String? = nil
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.m) {
             if let icon { Image(systemName: icon).foregroundStyle(Palette.muted).accessibilityHidden(true) }
-            DictationField(prompt: prompt, text: $text, send: send).font(.body15).foregroundStyle(Palette.fg)
+            DictationField(prompt: prompt, text: $text, send: send, recoveryTarget: recoveryTarget)
+                .font(.body15).foregroundStyle(Palette.fg)
         }
         .padding(.horizontal, Metrics.gutter)
         .frame(minHeight: Metrics.askDisc)

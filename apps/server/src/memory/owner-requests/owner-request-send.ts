@@ -4,9 +4,10 @@ import type { z } from "zod";
 
 import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
+import { checkHostTakeover } from "../../core/host-lease";
 import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimePer } from "../../core/lock";
-import { cardMoved } from "../../core/refused";
+import { cardMoved, notSent, Refused } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Cursor, SentFrom, StoredDraft } from "../asks/draft";
 import { bubblesOf, isChatCheckedOf } from "../asks/draft";
@@ -207,13 +208,22 @@ const standingOf = (d: AnsweredSend) => {
 /** The answer a send carried no longer stands (his Undo, a newer answer): refused, nothing written, nothing sent. */
 const answerGone = () => cardMoved(STALE_WORDS);
 
-/** A pre-send failure's `not sent:` line, written only while the answer it carried still stands (in the owner-requests turn); else refused and nothing written. */
-const notSentIfStanding = (d: AnsweredSend, why: string) =>
+/** A pre-send failure's `not sent:` outcome, written only while the answer it carried still stands (in the owner-requests turn); else refused and nothing written. */
+const notSentOutcomeIfStanding = (
+  d: AnsweredSend,
+  outcome: Omit<SendFailed, "at" | "id" | "schemaVersion">
+) =>
   inOwnerRequestsTurn(() => {
     if (!standingOf(d)) {
       throw answerGone();
     }
-    return appendOutcome(d, { error: `not sent: ${why}`, kind: "send-failed" });
+    return appendOutcome(d, outcome);
+  });
+
+const notSentIfStanding = (d: AnsweredSend, why: string) =>
+  notSentOutcomeIfStanding(d, {
+    error: `not sent: ${why}`,
+    kind: "send-failed",
   });
 
 /**
@@ -257,7 +267,7 @@ async function sendInTurn(
       );
     }
   }
-  const begun = await inOwnerRequestsTurn(() => {
+  const checked = await inOwnerRequestsTurn(() => {
     const stored = standingOf(d);
     if (!stored) {
       throw answerGone();
@@ -266,7 +276,9 @@ async function sendInTurn(
     const hold =
       !stored.draft || draftVersionOf(stored.draft) !== named
         ? DRAFT_CHANGED
-        : heldNow?.();
+        : checkHostTakeover().stopped
+          ? "Another computer took over Life."
+          : heldNow?.();
     if (!stored.draft || hold !== undefined) {
       return {
         ended: appendOutcome(d, {
@@ -275,29 +287,22 @@ async function sendInTurn(
         }),
       };
     }
-    const started: z.infer<typeof SendStarted> = {
-      at: clock().toISOString(),
-      id: d.id,
-      kind: "send-started",
-      schemaVersion: OWNER_REQUESTS_VERSION,
-    };
-    appendJsonl(OWNER_REQUESTS, SendStarted, [started]);
-    return { draft: stored.draft, started, stored };
+    return { draft: stored.draft, stored };
   }).catch((e: unknown) => {
-    // Only a turn never taken handed nothing off; a write that failed in it may have landed, and stands as it is.
     if (e instanceof Error && e.message.endsWith(OWNER_REQUESTS_BUSY)) {
       return { why: OWNER_REQUESTS_BUSY };
     }
     throw e;
   });
-  if ("why" in begun) {
-    return await notSentIfStanding(d, begun.why);
+  if ("why" in checked) {
+    return await notSentIfStanding(d, checked.why);
   }
-  if ("ended" in begun) {
-    return begun.ended;
+  if ("ended" in checked) {
+    return checked.ended;
   }
-  const { draft, started, stored } = begun;
-  running.set(key, Date.parse(started.at) + sendLimitMs(draft) + ACT_GRACE);
+  let { draft, stored } = checked;
+  const startedState = { value: false };
+  running.set(key, clock().getTime() + sendLimitMs(draft) + ACT_GRACE);
   try {
     const rev = answerRevisionOf(d);
     const storedBubbles = bubblesOf(draft);
@@ -315,7 +320,44 @@ async function sendInTurn(
           }
         : {};
     };
+    const beforeHandOff = async () => {
+      const begun = await inOwnerRequestsTurn(() => {
+        const latest = standingOf(d);
+        if (!latest) {
+          throw answerGone();
+        }
+        const named = d.answer.draftVersion ?? draftVersionOf(d.draft);
+        const hold =
+          !latest.draft || draftVersionOf(latest.draft) !== named
+            ? DRAFT_CHANGED
+            : heldNow?.();
+        if (!latest.draft || hold !== undefined) {
+          throw notSent(hold ?? DRAFT_CHANGED);
+        }
+        const started: z.infer<typeof SendStarted> = {
+          at: clock().toISOString(),
+          id: d.id,
+          kind: "send-started",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        };
+        appendJsonl(OWNER_REQUESTS, SendStarted, [started]);
+        return { draft: latest.draft, started, stored: latest };
+      }).catch((e: unknown) => {
+        if (e instanceof Error && e.message.endsWith(OWNER_REQUESTS_BUSY)) {
+          throw notSent(OWNER_REQUESTS_BUSY);
+        }
+        throw e;
+      });
+      startedState.value = true;
+      draft = begun.draft;
+      stored = begun.stored;
+      running.set(
+        key,
+        Date.parse(begun.started.at) + sendLimitMs(begun.draft) + ACT_GRACE
+      );
+    };
     const outcome = await deliver(draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
+      beforeHandOff,
       ...((stored.bubblesByOwner?.length ?? 0) > 0
         ? { bubblesByOwner: stored.bubblesByOwner }
         : {}),
@@ -342,6 +384,13 @@ async function sendInTurn(
         kind: "sent" as const,
       }),
       (e: unknown) => {
+        if (
+          !startedState.value &&
+          e instanceof Refused &&
+          e.kind === "card_moved"
+        ) {
+          throw e;
+        }
         const fields = typeof e === "object" && e !== null ? e : {};
         const sentIds =
           "sentIds" in fields && Array.isArray(fields.sentIds)
@@ -370,6 +419,9 @@ async function sendInTurn(
         };
       }
     );
+    if (!startedState.value && outcome.kind === "send-failed") {
+      return await notSentOutcomeIfStanding(d, outcome);
+    }
     // The card as stored at its turn, with the draft that went: a remainder copies those words, never the answer's read.
     return appendOutcome({ ...stored, draft }, outcome);
   } finally {
