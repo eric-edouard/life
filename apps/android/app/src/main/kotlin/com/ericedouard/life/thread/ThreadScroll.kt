@@ -22,6 +22,9 @@ object ThreadAnswerRoom {
     /** How much lower a last bubble with a reply header rests, so its header shows whole too. */
     const val REPLY_HEADER_ROOM_DP: Float = 56f
 
+    /** The same for "Pendant button pressed" above it: its line and the gap under it. */
+    const val PRESS_LINE_ROOM_DP: Float = 28f
+
     /** Trailing-item form for `LazyColumn`: returns `naturalItemHeight` plus any remaining room needed below the last
      * owner bubble so its bottom sits [sentEndInset] below the visible top when scrolled to the bottom. */
     fun itemHeight(

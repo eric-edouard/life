@@ -39,3 +39,15 @@ private let key = "made-up-backup-key"
     #expect(BackupKeys(items: items).list().map(\.place) == ["iCloud Drive", "OneDrive"])
     #expect(items.reads.isEmpty)
 }
+
+@Test func keyIdIsFirstEightSha256BytesAsLowercaseHex() {
+    let id = BackupKeys.id(of: key)
+    #expect(BackupKeys.isValidID(id))
+    #expect(id.count == 16)
+    #expect(id == id.lowercased())
+    #expect(!id.contains(key))
+    #expect(!BackupKeys.isValidID(""))
+    #expect(!BackupKeys.isValidID("0123456789abcde"))
+    #expect(!BackupKeys.isValidID("0123456789ABCDEF"))
+    #expect(!BackupKeys.isValidID("0123456789abcdeg"))
+}

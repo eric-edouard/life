@@ -3,8 +3,11 @@ package com.ericedouard.life.e2e
 import android.content.Intent
 import android.os.Build
 import androidx.core.net.toUri
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.SearchCondition
@@ -13,6 +16,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.ericedouard.life.App
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
 import com.ericedouard.life.onboarding.SetupPage
@@ -79,29 +83,29 @@ class GoldenFlowsE2ETest {
         see("Scan the code")
 
         withSetup("power" to "needed", "backup" to "needed").use { life ->
-            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor())
+            launch(life = life, setup = SetupRecord(isBegun = true, isOpen = true), cursor = SetupWalkCursor(laterPages = listOf(SetupPage.Health.id, SetupPage.Notifications.id)))
             see("Let’s switch on your day")
-            see("Start with the night")
+            see("Continue")
             waitUntil("settings and integrations loaded") {
                 val model = Store.of(context).settingsModel
                 model.view != null && model.integrations != null
             }
 
-            tap("Start with the night")
-            see("Keep your computer awake")
+            tap("Continue")
+            see("Allow location")
 
-            tap("Later")
-            see("Keep a spare copy")
+            tap("Not now")
+            see("Do you wear a pendant?")
 
             val persisted = Store.of(context).setup.cursor
-            assertTrue("deferred Awake step should be recorded", SetupPage.Awake.id in persisted.laterPages)
-            assertEquals("walk cursor should advance to Backup", SetupPage.Backup.id, persisted.page)
+            assertTrue("deferred location should be recorded", SetupPage.Place.id in persisted.laterPages)
+            assertEquals("walk cursor should advance to pendant", SetupPage.Pendant.id, persisted.page)
 
             // Relaunch without resetting pairing or SetupStore to verify resume skips intro and deferred step.
             relaunch()
-            see("Keep a spare copy")
+            see("Do you wear a pendant?")
             assertFalse("resumed walk must not return to intro", device.hasObject(By.textContains("Let’s switch on your day")))
-            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Keep your computer awake")))
+            assertFalse("resumed walk must not revisit deferred step", device.hasObject(By.textContains("Allow location")))
         }
     }
 
@@ -150,19 +154,18 @@ class GoldenFlowsE2ETest {
             launch(life = life)
             see("Lunch with Inês")
             // Seen, and kept as read.
-            Thread.sleep(1_500)
+            waitUntil("initial read recorded") { currentReadThrough() != null }
+            val beforeRead = currentReadThrough()!!
 
             device.pressHome()
             says["read_life_conversation"] = MadeUpDay.thread(listOf(before, MadeUpDay.turn(2, "09:00", "And the week?", week)))
             relaunch()
             see("That is all.")
             see("1 new message")
-            // Above what his agents are on, never over it.
-            assertTrue(
-                "the pill stands clear of the agents' one",
-                device.wait(Until.findObject(By.text("1 new message")), WAIT_MILLIS).visibleBounds.bottom <=
-                    device.wait(Until.findObject(By.desc("2 agents working")), WAIT_MILLIS).visibleBounds.top,
-            )
+            // Over the field, and what his agents are on up in the session pill: neither covers the other.
+            val news = find(By.text("1 new message"), "1 new message").visibleBounds
+            assertTrue("the pill stands clear of the field", news.bottom <= find(By.clazz("android.widget.EditText"), "the field").visibleBounds.top)
+            assertTrue("his agents stand at the top", find(By.descEndsWith("2 agents working"), "2 agents working").visibleBounds.bottom < news.top)
             // Away with the pill up: nothing is read meanwhile.
             device.pressHome()
             Thread.sleep(1_500)
@@ -170,6 +173,8 @@ class GoldenFlowsE2ETest {
             tap("1 new message")
             see("Here is your whole week.")
             waitUntilGone(By.text("1 new message"))
+            // Wait for ThreadScreen's 600ms reading-dwell to persist readThrough before relaunching.
+            waitUntil("catch-up read recorded") { currentReadThrough()?.isAfter(beforeRead) == true }
 
             relaunch()
             see("That is all.")
@@ -292,7 +297,7 @@ class GoldenFlowsE2ETest {
         }
     }
 
-    /** Golden flow `core-delegate`: active agent delegation pill renders on the thread and opens Working on with running/subtask/finished rows. */
+    /** Golden flow `core-delegate`: the session pill holds his agents: closed their count, open each one, and a tap opens its matter. */
     @Test fun agentDelegationRendersWorkCard() {
         MadeUpLife(
             mapOf(
@@ -301,10 +306,9 @@ class GoldenFlowsE2ETest {
             ),
         ).use { life ->
             launch(life = life)
-            see("2 agents working")
-            tapIcon("2 agents working")
+            tapSpokenEnd("2 agents working")
 
-            see("Working on")
+            find(By.desc("Change model"), "Change model")
             see("Car for Saturday")
             see("Comparing the last two quotes")
             see("Step 4 of 5")
@@ -312,8 +316,17 @@ class GoldenFlowsE2ETest {
             see("Just finished")
             see("Gym membership")
 
-            tapIcon("Back")
-            see("2 agents working")
+            device.pressBack()
+            tapSpokenEnd("2 agents working")
+            see("Just finished")
+
+            // The link to his agents, from another tab with a page left over the thread: both go, and the pill stands open.
+            tapRow("Car for Saturday")
+            waitUntilGone(By.text("Just finished"))
+            follow("life://open?screen=messaging")
+            follow("life://open?screen=agent-work")
+            see("Just finished")
+            find(By.desc("Change model"), "Change model")
         }
     }
 
@@ -354,6 +367,12 @@ class GoldenFlowsE2ETest {
         dismissSystemDialogs()
     }
 
+    /** A link while the app is open: the activity there takes it. */
+    private fun follow(link: String) {
+        context.startActivity(Intent(context, MainActivity::class.java).setData(link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        device.waitForIdle()
+    }
+
     private fun relaunch(link: String? = null) {
         instrumentation.startActivitySync(
             Intent(context, MainActivity::class.java)
@@ -379,6 +398,8 @@ class GoldenFlowsE2ETest {
     private fun tap(words: String) = click(By.text(words), words)
 
     private fun tapIcon(name: String) = click(By.desc(name), name)
+
+    private fun tapSpokenEnd(words: String) = click(By.descEndsWith(words), words)
 
     private fun tapRow(words: String) = click(By.textStartsWith(words), words)
 
@@ -428,6 +449,15 @@ class GoldenFlowsE2ETest {
 
     private fun find(selector: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
         device.wait(Until.findObject(selector), within) ?: error("“$words” never showed (${screenSummary()})")
+
+    private fun currentReadThrough(): Instant? {
+        var result: Instant? = null
+        instrumentation.runOnMainSync {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? MainActivity
+            result = activity?.let { ViewModelProvider(it)[App::class.java].thread.readThrough }
+        }
+        return result
+    }
 
     private fun screenSummary(): String {
         val pkg = device.currentPackageName ?: "unknown"

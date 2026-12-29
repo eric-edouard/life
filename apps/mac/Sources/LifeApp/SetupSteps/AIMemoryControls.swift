@@ -197,7 +197,7 @@ internal struct AIMemoryControls: View {
                     .padding(.leading, Brand.Spacing.flowIndent)
                 }
                 if !isAccountsPage, setup.canDeferAISetup {
-                    QuietChip(words: "Set up \(setup.aiProviderName) later") { setup.advance() }
+                    QuietChip(words: "Set up \(setup.aiProviderName) later") { setup.deferAISetup() }
                         .padding(.leading, Brand.Spacing.flowIndent)
                 }
             }

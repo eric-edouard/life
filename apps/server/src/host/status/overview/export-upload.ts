@@ -16,10 +16,10 @@ import { EXPORT_UPLOADS_DIR } from "../../../core/paths";
 import { ImportPreview } from "../../../wire/overview";
 import type { SetupRunner } from "../../platform/host-platform-contract";
 
-// An assistant's export on Windows: a browser gives the page its bytes, never its path, so they are streamed into a file
+// An assistant's export given to Life's window, on a Mac or a PC: a browser gives the page its bytes, never its path, so they are streamed into a file
 // of Life's own, looked at (`life import --dry`), and imported only once he chooses Import. The file goes as soon as it is
 // refused, broken off, imported, replaced by another, or left waiting for half an hour.
-// Privacy: it stays on this PC, in Life's state folder; what the import reads of it goes where every import's does.
+// Privacy: it stays on this computer, in Life's state folder; what the import reads of it goes where every import's does.
 
 /** No export is this large, pictures included. */
 const MOST_BYTES = 8 * 1024 ** 3;
@@ -47,7 +47,7 @@ function roomProblemOf(bytes: number, dir: string, most: number) {
   const { bavail, bsize } = statfsSync(dir);
   const missing = bytes + SPARE_BYTES - bavail * bsize;
   return missing > 0
-    ? `This PC needs ${Math.ceil(missing / 1e9)} GB more space to open this file.`
+    ? `This computer needs ${Math.ceil(missing / 1e9)} GB more space to open this file.`
     : undefined;
 }
 
@@ -169,7 +169,7 @@ export function exportUploads({
         : undefined;
     } catch (error) {
       if (isDiskFull(error)) {
-        return "This PC has no space left to open this file.";
+        return "This computer has no space left to open this file.";
       }
       throw error;
     } finally {

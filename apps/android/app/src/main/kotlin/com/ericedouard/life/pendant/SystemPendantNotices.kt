@@ -16,6 +16,7 @@ import androidx.work.workDataOf
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
+import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.shell.ScreenLink
 import java.util.concurrent.TimeUnit
 
@@ -38,18 +39,18 @@ class SystemPendantNotices(private val context: Context) : PendantNotices {
     }
 
     /** A receipt that he was heard pressing, never that a request was heard. Silent: he has the pendant in his hand. */
-    fun pressed() {
+    fun pressed(isPaused: Boolean = false) {
         manager.createNotificationChannel(NotificationChannel("press", "Pendant button", NotificationManager.IMPORTANCE_LOW))
-        val notification = Notification.Builder(context, "press")
+        val builder = Notification.Builder(context, "press")
             .setSmallIcon(R.drawable.ic_mark)
-            .setContentTitle("On it")
+            .setContentTitle(PressWording.PRESSED)
             .setTimeoutAfter(180_000)
             .setContentIntent(PendingIntent.getActivity(context, 0,
                 Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
-            .build()
-        manager.notify("pendant-press", 0, notification)
+        if (isPaused) builder.setContentText(PressWording.PAUSED_NOTIFICATION)
+        manager.notify("pendant-press", 0, builder.build())
     }
 
     fun clearPress() = manager.cancel("pendant-press", 0)

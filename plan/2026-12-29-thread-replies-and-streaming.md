@@ -53,13 +53,11 @@ Reviewed 29 Dec 2026 (reshape); every blocker is folded in below.
 - Handed work, acts, pushes and the Live Activity follow the entry they are stored on, as now.
 
 ### 3. Words
-- Fade the newest range with TextKit 2 rendering attributes (colour alpha), set in the same pass that assigns the text, so
-  nothing flashes. Never layout, never height. One display link for the one live tail, stopped when caught up.
-- Prototype first and count layouts. If UIKit ignores the attributes or redraws cost frames, sweep a layer mask over the
-  tail instead. SwiftUI `Text` is ruled out unless its wrapping matches: a paragraph would jump when it settles.
-- All at once, Reduce Motion, VoiceOver, scrolled away, reopened or settled: no fade.
+- Fade the newest words with a layer mask over the text view (`NewWordsMask`), swept by Core Animation. Never layout, never
+  height, nothing per frame on the main thread. TextKit rendering attributes were dropped: they need a redraw per frame.
+- All at once, Reduce Motion, reopened or settled: no fade. VoiceOver reads the whole words: a mask hides nothing from it.
 - `WorkingLine` waits for the end of the fade, one fade at most, then comes in with the same curve.
-- Android: a draw-phase brush on the newest range.
+- Android: the same, in the draw phase alone (`NewWords`).
 
 ## Checks
 

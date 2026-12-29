@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readlinkSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
 import { MIN, realTime } from "@life/server/src/core/clock";
@@ -9,13 +9,19 @@ import {
   pickFreePortBlock,
   runPackagedOnboarding,
 } from "../e2e/packaged-onboarding";
+import { checkAppWindow, windowOf } from "../packaging/app-window";
+import { CATALYST_MACOS_MINIMUM, versionAtLeast } from "../packaging/catalyst";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import { detachDmg, verifyDmgVolumeLayout } from "./dmg-layout";
 import { finderLayout } from "./finder-layout";
 
+export { detachDmg, verifyDmgVolumeLayout } from "./dmg-layout";
+
 // Release DMG gate (M5): mounts the exact signed/notarized `Life-<version>.dmg` read-only without modifying it,
-// verifies `/Applications` symlink, signature/Gatekeeper/stapled ticket on both the DMG and copied `Life.app`,
+// verifies `/Applications` symlink, signature/Gatekeeper/stapled ticket on both the DMG and copied `Life.app`, its window,
 // runs the genuine zero-fake packaged onboarding suite (`packaged-onboarding.ts`) against `Contents/Helpers/life`
-// under hostile clean-env, and verifies `Contents/MacOS/Life` stays alive for a bounded 15-second launch smoke.
+// under hostile clean-env, and verifies `Contents/MacOS/Life` stays alive for a bounded 15-second launch smoke,
+// as does its window where macOS can open it.
 
 const run = (cmd: string[]) => execOk(cmd, { timeout: 10 * MIN });
 
@@ -30,50 +36,6 @@ export function parseHdiutilMountPoint(plistXml: string): string {
     throw new Error("hdiutil attach plist contained no mount-point");
   }
   return mount;
-}
-
-/** Verifies the mounted DMG contains `Life.app` and an `/Applications` symlink. */
-export function verifyDmgVolumeLayout(mountDir: string): {
-  appPath: string;
-  applicationsTarget: string;
-} {
-  const appPath = join(mountDir, "Life.app");
-  if (!existsSync(appPath)) {
-    throw new Error(`mounted DMG at ${mountDir} has no Life.app`);
-  }
-  const appsLink = join(mountDir, "Applications");
-  if (!existsSync(appsLink) && !lstatSafe(appsLink)) {
-    throw new Error(`mounted DMG at ${mountDir} has no Applications symlink`);
-  }
-  const stat = lstatSync(appsLink);
-  if (!stat.isSymbolicLink()) {
-    throw new Error(`mounted DMG Applications entry is not a symlink`);
-  }
-  const target = readlinkSync(appsLink);
-  if (target !== "/Applications") {
-    throw new Error(
-      `mounted DMG Applications symlink points to ${target}, expected /Applications`
-    );
-  }
-  return { appPath, applicationsTarget: target };
-}
-
-function lstatSafe(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Detaches a mounted DMG volume cleanly, falling back to `-force` if Finder/Spotlight briefly holds it. */
-export async function detachDmg(mountDir: string): Promise<void> {
-  try {
-    await run(["hdiutil", "detach", mountDir]);
-  } catch {
-    await run(["hdiutil", "detach", "-force", mountDir]);
-  }
 }
 
 const MAX_LAUNCH_STDERR_BYTES = 64 * 1024;
@@ -278,8 +240,10 @@ export async function checkMacDmg(
         await run(["codesign", "--verify", "--deep", "--strict", copiedApp]);
         await run(["spctl", "--assess", "--type", "execute", "-vv", copiedApp]);
         await run(["xcrun", "stapler", "validate", copiedApp]);
+        const commit = await run(["git", "rev-parse", "HEAD"]);
+        await checkAppWindow(copiedApp, { commit: commit.trim() });
         process.stdout.write(
-          "dmg: copied Life.app passes Gatekeeper and stapler\n"
+          "dmg: copied Life.app passes Gatekeeper and stapler, with its window\n"
         );
       }
 
@@ -310,6 +274,16 @@ export async function checkMacDmg(
         await checkAppLaunchAlive(copiedApp, launchSeconds);
         process.stdout.write(
           `dmg: Life.app launch-alive check passed (${launchSeconds}s)\n`
+        );
+        const macOS = (await run(["sw_vers", "-productVersion"])).trim();
+        const canOpenWindow = versionAtLeast(macOS, CATALYST_MACOS_MINIMUM);
+        if (!skipSignature && canOpenWindow) {
+          await checkAppLaunchAlive(windowOf(copiedApp), launchSeconds);
+        }
+        process.stdout.write(
+          !skipSignature && canOpenWindow
+            ? `dmg: the app window launch-alive check passed (${launchSeconds}s)\n`
+            : `dmg: the app window was NOT opened here (macOS ${macOS})\n`
         );
       }
     });

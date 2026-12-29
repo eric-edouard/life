@@ -30,14 +30,18 @@ class ShellPictures : Pictures() {
         tap("Messaging")
         waitFor("the app's shortcuts") {
             context.getSystemService(ShortcutManager::class.java).dynamicShortcuts.map { "${it.shortLabel}" }.toSet() ==
-                setOf("Ask Life", "Sync now", "Pendant status")
+                setOf("Ask Life")
         }
         context.startActivity(Shortcuts.ask(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         seeKeyboard()
     }
 
     @Test fun card() = picture("card", "A card", "A message Life drafted, whole, with its answers.", Light, Dark, LargeText) {
-        tap(MadeUpDay.DRAFT_TITLE)
+        see(MadeUpDay.WORKING)
+        repeat(6) {
+            if (has("Hi Inês")) return@repeat
+            scrollUp()
+        }
         see("Hi Inês")
     }
 

@@ -51,7 +51,6 @@ extension LifeStore {
             let copy = ChatMessageNotification.formatted(payload)
             let content = UNMutableNotificationContent()
             content.title = copy.title
-            content.subtitle = copy.subtitle
             content.body = copy.body
             content.threadIdentifier = payload.pushId
             content.categoryIdentifier =

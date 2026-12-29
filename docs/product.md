@@ -107,7 +107,8 @@ that safe.
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). When Life registers a spoken request,
     the thread shows it as heard. It ends with an answer, a card or a reason. A short Pendant press hands
     Life what was just heard, whoever said it, with his button instruction (`voice.pressInstruction`), even in silence.
-    Its immediate acknowledgement confirms only the press. A greeting from a voice not
+    Its immediate acknowledgement, “Pendant button pressed”, confirms only the press, since a press may do anything (the owner, 29 Dec 2026).
+    On a paused Pendant the thread says so and offers Resume recording. A greeting from a voice not
     named yet runs at once (his ruling of 19 Dec 2026); one named as someone else starts nothing.
     On the notification, Reply opens Life with his typed follow-up about that exchange. Stop is offered while
     the request is running. Both require unlock and a fresh match from the same paired Life. If Life cannot
@@ -319,7 +320,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   bubble. Words sent from the page of a request, a matter or a person go to the thread, their bubble headed by what they
   are about (its title and state), which opens that page. One he deleted or hid is not named. What Life had said when a
   follow-up came stays above it, and what it says next comes under it, including on reload; the one activity line is under
-  his newest message still open. Longer work can
+  his newest message still open. New words fade in from left to right, and that line comes in after them the same way. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
 - When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
@@ -334,14 +335,17 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   by how the voice sounds. A plugin's approval card shows its own tile, "Add Gemini Live?", its one line and what it
   receives, does and reaches in plain rows; in the chat it is one row, "New plugin". With no `live_voice` plugin
   enabled, none of the voice UI or tool appears.
-- While any of Life's workers runs a turn (never the main session's own), a glass pill floats just above the Life tab's
-  field (on the thread and the pages pushed on it), with one progress ring per turn (three at most): its task list's
-  steps done, else the time since it started over its own estimate (never past 90 %), else a turning arc; still when no
-  call was heard from it for an hour. A small mark of its provider sits inside each ring (Claude, OpenAI, Antigravity
-  for Gemini, as T3 draws them); the page adds the provider and model, quietly, on each row's meta line. The worker can name the subject in its opening text, without a separate call or a progress estimate. A real plan replaces that subject. The pill shows a short step, subject or title (up to 20 characters), otherwise the end of the subject with an ellipsis. For several it shows "N agents working". It
-  rises in and sinks away with the toasts' spring, hides while he types, and opens "Working on" by zooming out of
-  itself: each turn's title (opening its matter), its step and "Step 3 of 5 · 6 min", then "Just finished" for ten
-  minutes; "Nothing running." when empty. The owner's design of 21 Dec 2026.
+- While any of Life's workers runs a turn (never the main session's own), the top pill (the model and effort) grows a
+  second row, smaller and muted, and is exactly as tall as the buttons beside it: up to three small rings, then the one
+  agent's step (else its title), or "N agents working", cut at its end. Nothing about agents stands over the composer. A
+  tap opens the pill into one list: Life (its warmth and how full its context is, and **Change** for its model), then each
+  agent, "Just finished" for ten minutes, then an enabled plugin's chat. An agent's row has its ring (its task list's
+  steps done, else the time since it started over its own estimate, never past 90 %, else a turning arc; still when no call
+  was heard from it for an hour) with its provider's mark inside, its title, its step, "Step 3 of 5 · 6 min" and what runs
+  it. It opens its matter; one without a matter already shows all Life has. Many agents scroll inside the pill, Life
+  staying on top. The worker can name the subject in its opening text, without a separate call or a progress estimate; a
+  real plan replaces it. A tap outside, Back on Android or Escape on a Mac closes it. The pill is on the thread alone, not
+  on the pages pushed over it. The owner's pick of 29 Dec 2026 (B, "One list").
 - Photos and files go with an ask from the field's + (Camera, Current screen, Photos, Files); Current screen attaches
   a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026), shown only while
   Settings › Computer › Connection and setup › Developer's Screen capture in composer is on (off by default, his pick of 19 Dec 2026). Send waits until all are up, and his sent
@@ -359,6 +363,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its own after a second. Each bubble of a multi-message draft turns solid only when that message is confirmed sent, and
   confirmed bubbles stay solid however the send ends. A failure returns the buttons with Life's reason on one line under
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
+  A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
+  every device and after the app starts again.
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026).
 - Voices to name open on their list: each waiting voice with Life's question and its reason, or where and when it was
@@ -435,29 +441,24 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - **Computer setup** keeps the same choices on Mac and Windows. Welcome shows platform readiness. Mac offers
   Full Disk Access before identity. Both show name and optional email, with phone under a disclosure. **Set up later**
   on the AI picker creates the local folder without signing in. The optional `aiDeferred` setting blocks provider
-  calls until an explicit engine choice clears it. Backup and pairing remain available. **Pair later** offers AI,
+  calls until an explicit engine choice clears it. Apps and chats come next. History requires ready AI and connected input. Backup precedes pairing. **Pair later** offers AI,
   phone pairing, apps and backup directly. Sleep and remote unlock stay separate.
 - **The phone's setup is one day** (owner's pick of 23 Dec 2026, `docs/design/2026-12-23-phone-onboarding/`): after
-  pairing, one page for each moment, from the night to the evening, with a sun on its way above. A page switches one
-  thing on. `SetupWalk` (Kit) picks the pages from what the computer and this iPhone say now: what is done, chosen off
-  or unreadable is never asked. Scanning the code pairs at once on a phone without Life; a link opened from elsewhere is
-  shown first.
-- **Later** leaves a page for the end, never for good. Closing the app comes back to the same page. The day plays once at
-  the end, each moment lit or dim, with **Set this up** on what is off and **Open Life** always in the same place under it. While the computer hasn't answered, setup can't
-  end: **Open Life, finish later** sets it aside until the next launch. A phone that finished setup never sees it
-  again, unless it is paired with another computer.
+  pairing, Health, notifications and location each offer Not now before the system sheet. Pendant follows.
+  A local pendant can lead to transcription, voice and recording privacy. Setup never repeats computer
+  questions. Later leaves a phone choice for the finale. Open Life stays available offline.
 - What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
   is paired, the computer's own setup ends on "Go on with your phone" and asks nothing more beside it.
 - The pendant's page looks only for the model he picked and never offers Next before it is paired; its first sync goes on
   in the background. "I don't have one" is an answer; **Later** isn't.
 - Pages arrive part by part and leave the same way, reversed going back; within a page only the words change. Reduce
   Motion fades.
-- **Setup from the phone** (his "Yes, to all" of 23 Dec 2026): Backup's page starts it from the phone in a cloud folder his
-  computer offers. Its key goes into his Keychain by itself; "Show backup key", behind Face ID or his passcode, is in
+- **Setup from the phone** (his "Yes, to all" of 23 Dec 2026): Backup in Settings can start it from the phone in a cloud folder his
+  computer offers. The phone verifies the key in Keychain or Android Keystore; "Show backup key", behind Face ID or his passcode, is in
   Settings → Backup and in the pairing page's help, so it works with no computer. With no folder to offer, or on "Do it on
   my computer", the computer's window does it. Once he allows notifications, one real one arrives: "Notifications work".
 - **Signing in happens here** (his "Yes, to all" of 23 Dec 2026): for an AI account or Google, "Sign in" opens the
-  sign-in page in the system's sheet on the phone, in setup and wherever Settings or an answer asked for the computer to
+  sign-in page in the system's sheet on the phone wherever Settings or an answer asked for the computer to
   do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
   type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
@@ -518,7 +519,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   he is at the newest drops into place as the chat slides up; scrolled up, nothing moves and one glass pill says
   what waits: "2 new messages", "❤️ to your message" for a reaction out of view, or "Draft ready", and past a screen with
   nothing new it is an arrow down. A reaction to a message he is looking at pops onto it with a light tap; the chat's
-  row says "Reacted ❤️ to your message" until something newer comes. A message in another language carries its
+  row says "Reacted ❤️ to your message" until something newer comes. A street address or a phone number in a
+  message is underlined: a tap opens the address in his maps app (he picks when the phone has several) or offers the call. A message in another language carries its
   translation inside its bubble, in its own inset, made on his computer as the message arrives; one still being made holds
   its room ("Translating…"). A voice message is its words, lit as they are heard; a tap on one
   plays from it. A photo or video with no words is the picture alone, never its file's name; what Life can't show says
@@ -814,4 +816,4 @@ Settings → AI usage shows how much is left of each AI in use as a bar, a mark 
 
 ## Plugin chat
 
-The model menu shows the enabled plugin’s name under **Change model**. Models appear by readable name with quiet build detail and variant choices rather than raw ids. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies, dictate, and attach up to 10 files (pictures on models that accept them, UTF-8 text files and readable PDFs, up to 10 MB each and 40 MB together, within 120,000 characters total). While a reply is under way before its words start, the thread shows the same step line as Ask Life. Try again on a failed message with files reuses its stored text and attachments without uploading them again. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes purging the thread, sessions and attached files.
+The model menu shows the enabled plugin’s name under **Change model**. Models appear by readable name with quiet build detail and variant choices rather than raw ids. A tap on the model’s name at the top opens it in place, as in the main thread: what is left with the plugin’s host, a bar that is full at the last top-up, and Change model. A host that doesn’t say what is left shows no bar. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies, dictate, and attach up to 10 files (pictures on models that accept them, UTF-8 text files and readable PDFs, up to 10 MB each and 40 MB together, within 120,000 characters total). While a reply is under way before its words start, the thread shows the same step line as Ask Life. Try again on a failed message with files reuses its stored text and attachments without uploading them again. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes purging the thread, sessions and attached files.

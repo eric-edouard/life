@@ -1,8 +1,10 @@
+import LifeUI
 import SwiftUI
 
 /// Paste button: native `PasteButton` on iPhone so iOS grants pasteboard access without a system prompt.
 struct PasteKey: View {
     var isLarge = false
+    var isMain = false
     let onPaste: (String) -> Void
 
     var body: some View {
@@ -12,7 +14,7 @@ struct PasteKey: View {
         .buttonBorderShape(.capsule)
 
         if isLarge {
-            button.labelStyle(.titleAndIcon).controlSize(.large)
+            button.labelStyle(.titleAndIcon).controlSize(.large).tint(isMain ? Palette.fg : nil)
         } else {
             button.labelStyle(.titleOnly)
         }

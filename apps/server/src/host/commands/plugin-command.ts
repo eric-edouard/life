@@ -6,7 +6,7 @@ import { OWNER_ASKER } from "../../core/life-names";
 import { PluginId } from "../../core/plugin-id";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import type { PluginManifest } from "../../plugins/contract";
-import { pluginCardOf } from "../../plugins/plugin-card";
+import { pluginCardOf } from "../../plugins/plugin-card-facts";
 import {
   listPluginSecretNames,
   setPluginSecret,
@@ -171,9 +171,11 @@ function printPluginList(): number {
     const state =
       plugin.pendingApproval === true
         ? `pending-approval${plugin.requestId === undefined ? "" : ` (${plugin.requestId})`}`
-        : plugin.enabled
-          ? "enabled"
-          : "disabled";
+        : plugin.needsApproval === true
+          ? "needs-approval"
+          : plugin.enabled
+            ? "enabled"
+            : "disabled";
     if (plugin.error !== undefined) {
       writeLine(
         `${plugin.dir}  invalid  ${state}  error: ${plugin.error ?? "unknown"}`

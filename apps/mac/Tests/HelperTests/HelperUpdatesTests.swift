@@ -78,10 +78,11 @@ import Testing
     /// A background updater for `target`, told so without starting Sparkle: the app it is given can't be replaced.
     private func following(
         _ target: String, reads: @escaping () async -> String? = { nil },
-        report: @escaping (String, String) async -> Void = { _, _ in }, relaunch: @escaping () -> Void = {}
+        report: @escaping (String, String) async -> Void = { _, _ in }, relaunch: @escaping () -> Void = {},
+        now: @escaping () -> Date = { Date() }
     ) async -> HelperUpdates {
         let updates = HelperUpdates(
-            releaseFeed: latest, readTarget: reads, report: report, prepareToRelaunch: relaunch)
+            releaseFeed: latest, readTarget: reads, report: report, prepareToRelaunch: relaunch, now: now)
         await updates.follow(target, app: URL(filePath: "/System/Applications/Calculator.app"))
         await updates.reporting?.value
         return updates
@@ -112,6 +113,29 @@ import Testing
         #expect(await end(offline) == "available 1.7.0")
         #expect(await end(offline) == "available 1.7.0")
         #expect(await end(refused) == "needsClick 1.7.0")
+    }
+
+    @Test("helper-update-progress: a download that moves says so every 5 minutes, one that stalls says nothing")
+    func progress() async {
+        var said: [String] = []
+        var now = Date(timeIntervalSince1970: 0)
+        let updates = await following("1.6.0", report: { said.append("\($0) \($1)") }, now: { now })
+        func after(_ minutes: Double, _ event: () -> Void) async -> [String] {
+            now += minutes * 60
+            said = []
+            event()
+            await updates.reporting?.value
+            return said
+        }
+        #expect(await after(0) { updates.showDownloadInitiated {} } == ["updating 1.6.0"])
+        #expect(await after(4) { updates.showDownloadDidReceiveData(ofLength: 1) } == [])
+        #expect(await after(1) { updates.showDownloadDidReceiveData(ofLength: 1) } == ["updating 1.6.0"])
+        #expect(await after(30) { updates.showDownloadDidReceiveData(ofLength: 0) } == [])
+        #expect(await after(0) { updates.showExtractionReceivedProgress(0.5) } == ["updating 1.6.0"])
+        #expect(await after(5) { updates.showExtractionReceivedProgress(0.5) } == [])
+        #expect(await after(0) { updates.showExtractionReceivedProgress(0.6) } == ["updating 1.6.0"])
+        // A second try starts afresh.
+        #expect(await after(0) { updates.showDownloadInitiated {} } == ["updating 1.6.0"])
     }
 
     /// Sparkle builds these itself and offers no initializer.
@@ -294,6 +318,7 @@ import Testing
             now += seconds
             done = []
             await mac.tick(now: now)
+            await mac.restarting?.value
             return done
         }
         #expect(await tick() == [])
@@ -306,9 +331,9 @@ import Testing
         #expect(await tick() == ["retire"])
         // An unreadable status changes nothing and is read again a minute later.
         current = try status(paired: true, updateTo: "1.6.0")
-        #expect(await tick(after: 60) == ["login true", "collector", "follow 1.6.0"])
+        #expect(await tick(after: 60) == ["login true", "follow 1.6.0", "collector"])
         collectorStarts = true
-        #expect(await tick(after: 60) == ["login true", "collector", "follow 1.6.0"])
+        #expect(await tick(after: 60) == ["login true", "follow 1.6.0", "collector"])
         #expect(await tick(after: 60) == [])
         // A newer host is followed at the next tick, then tried again only after 15 minutes.
         current = try status(paired: true, updateTo: "1.7.0")
@@ -321,5 +346,32 @@ import Testing
         #expect(await tick(after: 60) == ["login true", "follow none"])
         current = try status(paired: false)
         #expect(await tick() == ["login false"])
+    }
+
+    @Test("helper-slow-collector: a collector restart that takes long is started once and holds back no update")
+    func slowCollector() async throws {
+        let current = try status(paired: true, updateTo: "1.6.0")
+        var restarts = 0
+        var follows = 0
+        var finish: CheckedContinuation<Bool, Never>?
+        let mac = HelperMac(
+            .init(
+                role: { .helper }, retireHost: { true }, readStatus: { current }, openAtLogin: { _ in },
+                restartCollector: {
+                    restarts += 1
+                    return await withCheckedContinuation { finish = $0 }
+                },
+                follow: { _ in follows += 1 }))
+        for minutes in [0.0, 15, 30] {
+            await mac.tick(now: Date(timeIntervalSince1970: minutes * 60))
+            while finish == nil { await Task.yield() }
+        }
+        #expect(follows == 3)
+        #expect(restarts == 1)
+        finish?.resume(returning: true)
+        await mac.restarting?.value
+        await mac.tick(now: Date(timeIntervalSince1970: 45 * 60))
+        #expect(mac.restarting == nil)
+        #expect(restarts == 1)
     }
 }

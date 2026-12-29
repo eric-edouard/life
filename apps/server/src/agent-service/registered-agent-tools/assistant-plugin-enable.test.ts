@@ -142,22 +142,35 @@ test("connected assistant cannot turn on a denied or disabled plugin directly or
 
   // 1. Direct change_setting from connected assistant: denied & disabled, true & null & batch.
   for (const id of [deniedId, disabledId]) {
-    for (const value of [true, null] as const) {
-      const res = ToolCallAnswer.parse(
-        (
-          await rpc(assistantToken, "tools/call", {
-            arguments: {
-              changes: [{ key: `plugin.${id}._enabled`, value }],
-              said: `Turn on ${id}`,
-            },
-            name: "change_setting",
-          })
-        ).json
-      ).result;
-      expect(res.isError, `direct ${id} value=${String(value)}`).toBe(true);
-      expect(firstText(res)).toContain("Life app");
-      expect(await isEnabled(id)).toBe(false);
-    }
+    const res = ToolCallAnswer.parse(
+      (
+        await rpc(assistantToken, "tools/call", {
+          arguments: {
+            changes: [{ key: `plugin.${id}._enabled`, value: true }],
+            said: `Turn on ${id}`,
+          },
+          name: "change_setting",
+        })
+      ).json
+    ).result;
+    expect(res.isError, `direct ${id} value=true`).toBe(true);
+    expect(firstText(res)).toContain("Life app");
+    expect(await isEnabled(id)).toBe(false);
+
+    // Resetting to null resolves to the default (false), never turning a plugin on.
+    const nullRes = ToolCallAnswer.parse(
+      (
+        await rpc(assistantToken, "tools/call", {
+          arguments: {
+            changes: [{ key: `plugin.${id}._enabled`, value: null }],
+            said: `Reset ${id}`,
+          },
+          name: "change_setting",
+        })
+      ).json
+    ).result;
+    expect(nullRes.isError, `direct ${id} value=null`).not.toBe(true);
+    expect(await isEnabled(id)).toBe(false);
   }
 
   // Batch change containing a valid narrowing + a refused plugin enable must fail all-or-nothing.
@@ -265,7 +278,7 @@ test("connected assistant cannot turn on a denied or disabled plugin directly or
           said: words,
         })
       );
-      expect(nullRes).toContain("Life app");
+      expect(nullRes).not.toContain("Not done");
       expect(await isEnabled(id)).toBe(false);
 
       fake.hear(ref, { kind: "words", text: "Needs the Life app." });
@@ -337,12 +350,13 @@ test("connected assistant cannot turn on a denied or disabled plugin directly or
     fake.exit(laterRef, true);
     await laterAskPromise;
 
-    // 3. Owner's own phone app CAN turn on both plugins directly, and assistant CAN turn one OFF.
+    // 3. Owner's own phone app CAN turn on a plugin with explicit confirmation, and assistant CAN turn one OFF.
     const phoneEnable = ToolCallAnswer.parse(
       (
         await rpc(phoneToken, "tools/call", {
           arguments: {
             changes: [{ key: `plugin.${deniedId}._enabled`, value: true }],
+            confirmed: true,
           },
           name: "change_setting",
         })
@@ -368,7 +382,7 @@ test("connected assistant cannot turn on a denied or disabled plugin directly or
     );
     expect(await isEnabled(deniedId)).toBe(false);
 
-    // 4. Owner's own words via phone ask_life -> main session CAN turn on a plugin.
+    // 4. Unconfirmed ask_life -> main session cannot turn on a plugin without an explicit Settings tap.
     const ownerWords = `Turn on plugin ${disabledId}`;
     const beforeOwner = fake.said.length;
     const ownerAskPromise = rpc(phoneToken, "tools/call", {
@@ -383,9 +397,9 @@ test("connected assistant cannot turn on a denied or disabled plugin directly or
         said: ownerWords,
       })
     );
-    expect(ownerTurnRes).not.toContain("Not done");
-    expect(await isEnabled(disabledId)).toBe(true);
-    fake.hear(ownerRef, { kind: "words", text: "Turned it on." });
+    expect(ownerTurnRes).toContain("Not done");
+    expect(await isEnabled(disabledId)).toBe(false);
+    fake.hear(ownerRef, { kind: "words", text: "Turn it on in Settings." });
     fake.exit(ownerRef, true);
     await ownerAskPromise;
   } finally {

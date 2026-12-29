@@ -31,6 +31,23 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
         } == ["Renew the lease"])
 }
 
+/// failed-send-forgotten: the row holds Life's record until the next read, so it never says "Not sent" over a newer Send
+/// that runs, went or may have gone.
+@Test func aRowSaysNotSentOnlyUntilHeAnswersAgain() throws {
+    let failed = try card(
+        "agent question",
+        #","notSent":{"at":"2026-12-29T18:34:22Z","canRetry":true,"reason":"WhatsApp isn't connected right now","wrote":null}"#
+    )
+    let line = "Not sent: WhatsApp isn't connected right now"
+    let refused = ActionFailure(reason: "No", retry: .no, mayHaveHappened: false)
+    let dropped = ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true)
+    #expect(failed.notSentLine(answer: .idle) == line)
+    #expect(failed.notSentLine(answer: .failed(refused, steps: [])) == line)
+    #expect(failed.notSentLine(answer: .failed(dropped, steps: [])) == nil)
+    #expect(failed.notSentLine(answer: .running(steps: [], limit: nil)) == nil)
+    #expect(try card("agent question").notSentLine(answer: .idle) == nil)
+}
+
 @Test func theLeadQuestionNeverRepeatsTheTitleNorThePickersPrompt() throws {
     let plain = try card("agent question")
     #expect(plain.leadQuestion(beside: "Is it done?", drawsPeople: true) == "Is the lease renewed?")

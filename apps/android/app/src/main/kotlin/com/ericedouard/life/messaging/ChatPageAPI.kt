@@ -109,7 +109,10 @@ data class ChatPageDraft(
     val draft: Draft? = null,
     val matter: String? = null,
     val multiSelect: Boolean = false,
+    /** Why an earlier card's run stopped, on the card that holds its rest. */
     val notSent: String? = null,
+    /** His last Send of this very card that did not go (`RequestForOwner.notSent`). */
+    val failedSend: RequestForOwner.NotSent? = null,
     val options: List<RequestForOwner.Option> = emptyList(),
     val remainderOf: String? = null,
     val handEditedAt: String? = null,
@@ -148,6 +151,7 @@ data class ChatPageDraft(
                 matter = obj["matter"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
                 multiSelect = obj["multiSelect"]?.let { tolerant { wireJson.decodeFromJsonElement<Boolean>(it) } } ?: false,
                 notSent = obj["notSent"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
+                failedSend = obj["failedSend"]?.let { tolerant { wireJson.decodeFromJsonElement<RequestForOwner.NotSent?>(it) } },
                 options = obj["options"]?.let { tolerant { wireJson.decodeFromJsonElement<List<RequestForOwner.Option>>(it) } }.orEmpty(),
                 remainderOf = obj["remainderOf"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
                 handEditedAt = obj["handEditedAt"]?.let { tolerant { wireJson.decodeFromJsonElement<String>(it) } },
@@ -253,6 +257,8 @@ typealias PluginAnnotation = com.ericedouard.life.ui.PluginAnnotation
     val call: Call? = null, val delivery: String? = null, val voice: Voice? = null, val unavailable: Unavailable? = null,
     /** Resolved `@mentions` inside `text` (`ChatWire.swift`). */
     val mentions: List<Mention> = emptyList(),
+    /** The street addresses in `text`, as written (glossary "message address"). */
+    val addresses: List<String> = emptyList(),
     /** He hid it in Life. */
     val hidden: Boolean = false,
     /** The card ref that sent this message, when sent through Life. */

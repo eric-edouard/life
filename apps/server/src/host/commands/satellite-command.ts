@@ -263,6 +263,7 @@ async function installLaunchAgent(binaryPath?: string): Promise<number> {
   const bin =
     binaryPath ??
     (existsSync(lifeHelperBin) ? lifeHelperBin : process.execPath);
+  hostPlatform.launchd.refuseJobChange();
   const paths = satellitePaths();
   mkdirSync(paths.logDir, { mode: 0o700, recursive: true });
   const plistDir = join(homedir(), "Library", "LaunchAgents");
@@ -343,6 +344,7 @@ function clearAcknowledgedCollect(
 }
 
 function uninstallLaunchAgent(): void {
+  hostPlatform.launchd.refuseJobChange();
   const plistPath = join(
     homedir(),
     "Library",
@@ -382,6 +384,10 @@ export async function runSatelliteCli(
       if ("error" in parsed) {
         err(parsed.error);
         return 2;
+      }
+      if (root === SATELLITE_ROOT) {
+        // Before the one-time code is used: the helper's job could not be installed after.
+        hostPlatform.launchd.refuseJobChange();
       }
       const code = await pairSatellite(
         parsed.origin,
@@ -460,16 +466,22 @@ export async function runSatelliteCli(
       const parsed = z
         .enum(["available", "needsClick", "updating"])
         .safeParse(rest[0]);
+      const clientId = readSatelliteToken(root)?.clientId;
       const target = satelliteUpdateTo({ root });
       // Only about the version it tried: a late report never marks the next one.
-      if (!parsed.success || target === undefined || rest[1] !== target) {
+      if (
+        !parsed.success ||
+        clientId === undefined ||
+        target === undefined ||
+        rest[1] !== target
+      ) {
         err(
           "Usage: life satellite update-state <available|needsClick|updating> <version>, while that update is due"
         );
         return 2;
       }
       writeHelperUpdateState(
-        { at: clock().toISOString(), state: parsed.data, target },
+        { at: clock().toISOString(), clientId, state: parsed.data, target },
         root
       );
       return (await sendSatelliteHeartbeat("awake", { root })) === "ok" ? 0 : 1;
@@ -581,6 +593,10 @@ export async function runSatelliteCli(
       return 2;
     }
     case "unpair": {
+      if (root === SATELLITE_ROOT) {
+        // Before the other computer hears of it: a refusal later would leave this one half unpaired.
+        hostPlatform.launchd.refuseJobChange();
+      }
       const remoteRevoked = await sendSatelliteUnpair({ root }).catch(
         () => false
       );

@@ -34,10 +34,13 @@ class ThreadTimeline private constructor(val lines: List<Line>) {
             /** A late reply, a notice of Life's own, or an answer sitting directly under its question block has no bubble of his. */
             val hasQuestion: Boolean get() = origin == null && entry.isAsked && !isAnsweredAbove
 
+            /** Quiet right-aligned pendant button line shown above every press turn, live or in history. */
+            val hasPressLine: Boolean get() = origin == null && entry.pressId != null
+
             val hasPressStep get() = isPendingPress && entry.pressStep != null
 
             /** Whether anything of Life's stands under his words. With nothing there, his next words follow them closely. */
-            fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || isWorking || hasPressStep ||
+            fun showsLife(live: LiveAnswer?, isWorking: Boolean): Boolean = origin != null || isWorking || hasPressStep || entry.isPendantPaused || entry.isTimedOutPress ||
                 !entry.answer.isNullOrBlank() || entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped ||
                 live?.runs?.isNotEmpty() == true || live?.isCutOff == true || live?.faceID != null || entry.handed.any { it.standing != null } ||
                 entry.memoryReceipt?.isEmpty == false

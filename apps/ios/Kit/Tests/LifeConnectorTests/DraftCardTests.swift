@@ -204,6 +204,43 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
             == .busy(option: "mine"))
 }
 
+/// failed-send-forgotten (29 Dec 2026): after a restart nothing said that his Send had been refused. Life's own record says
+/// it, with Try again, and gives way to anything newer.
+@Test func aSendLifeSaysDidNotGoStaysOnTheCard() throws {
+    func notSent(_ canRetry: Bool, wrote: String = "null") throws -> RequestForOwner.NotSent {
+        try JSONDecoder.wire.decode(
+            RequestForOwner.NotSent.self,
+            from: Data(
+                #"{"at":"2026-12-29T18:34:22Z","canRetry":\#(canRetry),"reason":"WhatsApp isn't connected right now","wrote":\#(wrote)}"#
+                    .utf8))
+    }
+    func bar(
+        _ notSent: RequestForOwner.NotSent?, action: ActionState<ActionProof> = .idle, tapped: String? = nil,
+        isRedrafting: Bool = false, laterUntil: Date? = nil, isAnswerable: Bool = true
+    ) -> DraftBarState {
+        .of(
+            action: action, tapped: tapped, send: "send", isRedrafting: isRedrafting, laterUntil: laterUntil,
+            isAnswerable: isAnswerable, notSent: notSent)
+    }
+    let line = "Not sent: WhatsApp isn't connected right now"
+    let failed = try notSent(true)
+    #expect(bar(failed) == .notSent(line) && bar(failed).controls.contains(.tryAgain))
+    // Another tap could not work: why, with no Try again.
+    #expect(try bar(notSent(false)) == .open(failure: line))
+    // Someone wrote first: the card says who, as when it happens.
+    #expect(
+        try bar(notSent(true, wrote: #"{"at":"2026-12-29T18:34:20Z","by":"Ben","text":"Wait"}"#)) == .open(failure: nil)
+    )
+    // His next tap, his Later, Life's rewrite and a settled card all come before it.
+    #expect(bar(failed, action: .running(steps: [], limit: nil), tapped: "send") == .sending)
+    let unsure = ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true)
+    #expect(bar(failed, action: .failed(unsure, steps: []), tapped: "send") == .mayHaveGone)
+    let until = Date(timeIntervalSince1970: 1000)
+    #expect(bar(failed, laterUntil: until) == .later(until: until))
+    #expect(bar(failed, isRedrafting: true) == .redrafting)
+    #expect(bar(failed, isAnswerable: false) == .done)
+}
+
 /// The owner's table of 23 Dec 2026 ("The draft's controls"): what stands under a draft in each state. A Send that may
 /// have gone is never offered twice.
 @Test func theRowUnderADraftFollowsWhereItStands() {

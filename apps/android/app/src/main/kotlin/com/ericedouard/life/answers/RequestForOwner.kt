@@ -140,6 +140,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     /** The newest message that stopped a send of its draft: this version's Send goes after it. Null when none did, or once
      * the words are his own. */
     val blockedBy: BlockedBy? = null,
+    /** His last Send of this card that did not go, while it still waits on him; never one that may have gone. */
+    val notSent: NotSent? = null,
     val desktopSurface: DesktopSurface? = null,
     val computerHandoff: ComputerHandoff? = null,
     /** Stamped by Life for a plugin approval card (`wire/plugin-card.ts`); null for all other cards. */
@@ -403,6 +405,17 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     @Serializable data class Revised(val at: String, val words: String)
 
     @Serializable data class BlockedBy(val at: String, val by: String, val text: String)
+
+    @Serializable data class NotSent(
+        val at: String,
+        /** Whether the same Send could work now. */
+        val canRetry: Boolean,
+        val reason: String,
+        /** Someone wrote before it went: the card says who (`blockedBy`). */
+        val wrote: BlockedBy? = null,
+    ) {
+        val line: String get() = reason.trim().let { if (it.isEmpty()) "Not sent" else "Not sent: $it" }
+    }
 
     /** What changed on a card that replaces another (`CHANGES`, `memory/owner-requests/request-submission.ts`). */
     @Serializable(with = Change.Reader::class)

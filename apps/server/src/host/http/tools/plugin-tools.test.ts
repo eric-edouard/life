@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -58,6 +65,19 @@ function writePlugin(
   mkdirSync(pluginDir, { recursive: true });
   writeFileSync(join(pluginDir, "plugin.json"), JSON.stringify(manifest));
   writeFileSync(join(pluginDir, entryFile), entrySource);
+  const statePath = join(root, "state.json");
+  const prev: unknown = existsSync(statePath)
+    ? JSON.parse(readFileSync(statePath, "utf8"))
+    : null;
+  const installs =
+    typeof prev === "object" &&
+    prev !== null &&
+    "installs" in prev &&
+    typeof prev.installs === "object" &&
+    prev.installs !== null
+      ? { ...prev.installs, [dirName]: `test-${dirName}` }
+      : { [dirName]: `test-${dirName}` };
+  writeFileSync(statePath, JSON.stringify({ disabled: [], installs }));
 }
 
 const McpResponseSchema = z.object({

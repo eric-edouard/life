@@ -26,7 +26,7 @@ import {
   blockedByOf,
   sendBlockOf,
   isRevisingOf,
-  notSentOf,
+  openNotSentOf,
   readAll,
 } from "../owner-requests/submitted-request-state";
 import type { MatterId } from "./owner-request-context";
@@ -62,7 +62,7 @@ export const submittedRequestOf = (
   gathered: d.gathered ?? null,
   ...(d.multiSelect ? { multiSelect: true } : {}),
   needs: needsShownOf(d.needs, access, payWith),
-  notSent: notSentOf(d),
+  notSent: openNotSentOf(d),
   options: d.options.map((option) => {
     const { closesReply, ...o } = option;
     const icon = answerIconOf(o);

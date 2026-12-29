@@ -49,6 +49,7 @@ Owner-only lifecycle commands (`plugin` write verbs are in `OWNER_WRITES`, refus
 
 - [examples/plugins/github/README.md](../../../../examples/plugins/github/README.md) — zero-dependency subprocess plugin implementing `source`, `tools`, `actions`, and declarative `settings`.
 - [examples/plugins/gemini-live/README.md](../../../../examples/plugins/gemini-live/README.md) — zero-dependency Bun `live_voice` plugin using Google Gemini Live (`gemini-live-1`).
+- [examples/plugins/chatgpt-live/README.md](../../../../examples/plugins/chatgpt-live/README.md) — zero-dependency Bun `live_voice` plugin using OpenAI Realtime (`gpt-realtime-2.1`).
 
 ## Chat manifest
 

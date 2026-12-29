@@ -73,12 +73,13 @@ test("read_chat_list says sendsFromHere only to his phone's token (the `phone` c
   expect(again.owner.sendsFromHere).toBe(true);
 });
 
-test("chat-list-offered-with-no-source: with no messaging source only read_chat_list and adding an app from his phone are offered, and the list answers no chats", async () => {
+test("chat-list-offered-with-no-source: with no messaging source only read_chat_list and adding/removing an app from his phone are offered, and the list answers no chats", async () => {
   set.sources([]);
   const listed = await callTool("tools/list", {});
   expect(listed.tools.map((t: { name: string }) => t.name)).toEqual([
     "read_chat_list",
     "reconnect_messaging_network",
+    "remove_messaging_network",
   ]);
   const answer = await toolAnswerOf("read_chat_list", {});
   expect(answer).toMatchObject({
@@ -716,6 +717,40 @@ test("multi-bubble-remainder-never-resends: the page's draft card names a remain
   }
 });
 
+test("failed-send-forgotten: the page's draft card says its last Send did not go, until he answers it again", async () => {
+  const was = { cards: deps.cards, stamp: deps.ownerRequestsStamp };
+  const failed = {
+    bubblesByOwner: undefined,
+    handEditedAt: undefined,
+    notSent: {
+      at: "2020-01-01T00:01:00.000Z",
+      error: "not sent: WhatsApp isn't connected right now",
+      id: "dec_00000000000c",
+      kind: "send-failed",
+      schemaVersion: 3,
+    },
+  };
+  deps.cards = () => benCard(failed);
+  deps.ownerRequestsStamp = () => "d-failed";
+  try {
+    const [card] = z
+      .object({ drafts: z.array(z.unknown()) })
+      .parse(await readMessagingChatPage()).drafts;
+    expect(card).toMatchObject({
+      failedSend: {
+        canRetry: true,
+        reason: "WhatsApp isn't connected right now",
+        wrote: null,
+      },
+      notSent: null,
+    });
+    expectWire("read_messaging_chat_page_failed_send", card);
+  } finally {
+    deps.cards = was.cards;
+    deps.ownerRequestsStamp = was.stamp;
+  }
+});
+
 /** Ben's chat page, as the connector's tool answers it. */
 function readMessagingChatPage() {
   return toolAnswerOf(
@@ -1066,4 +1101,70 @@ test("read_chat_notification: phone/Mac reads compact rich context by pushId or 
   expect(
     afterHide.messages.some((m) => m.text.includes("Hidden secret text"))
   ).toBe(false);
+});
+
+test("read_messaging_chat_page names the street addresses in a message, as written, none in a message without", async () => {
+  wa.add(BEN, {
+    at: "2026-12-09T11:00:00.000Z",
+    fromMe: false,
+    id: id("address"),
+    sender: "+33600000001",
+    senderName: "Ben",
+    text: "On se retrouve au 12 rue des Tilleuls\n69002 Lyon ? Sinon 3 rue Bleue",
+  });
+  const page: unknown = await readMessagingChatPage();
+  expectWire("read_messaging_chat_page_addresses", steadyTokens(page));
+  const shown = z
+    .object({
+      messages: z.array(
+        z.object({ addresses: z.array(z.string()).optional(), id: z.string() })
+      ),
+    })
+    .parse(page).messages;
+  expect(shown.flatMap((m) => m.addresses ?? [])).toEqual([
+    "12 rue des Tilleuls\n69002 Lyon",
+    "3 rue Bleue",
+  ]);
+  expect(shown.filter((m) => m.addresses)).toHaveLength(1);
+});
+
+test("read_chat_notification keeps the newest message when what he read before it fills the room", async () => {
+  const add = (n: number, fromMe: boolean, text: string) =>
+    wa.add(BEN, {
+      at: `2026-12-09T11:0${n}:00.000Z`,
+      fromMe,
+      id: id(`room-${n}`),
+      sender: fromMe ? "me" : "+33600000001",
+      senderName: fromMe ? "" : "Ben",
+      text,
+    });
+  add(0, false, "Read before");
+  add(1, true, "His answer");
+  for (const n of [2, 3, 4, 5, 6]) {
+    add(n, false, `New ${n}`);
+  }
+  wa.through(BEN, {
+    mine: { at: "2026-12-09T11:01:00.000Z", id: id("room-1") },
+    unread: 5,
+  });
+  const reply = z
+    .object({ content: z.tuple([z.object({ text: z.string() })]) })
+    .parse(
+      await callTool(
+        "read_chat_notification",
+        { chat: chatRefOf("whatsapp", BEN) },
+        { ...HIS_APP, extra: { phone: true } }
+      )
+    );
+  const { messages } = z
+    .object({ messages: z.array(z.object({ text: z.string() })) })
+    .parse(JSON.parse(reply.content[0].text));
+  expect(messages.map((m) => m.text)).toEqual([
+    "His answer",
+    "New 2",
+    "New 3",
+    "New 4",
+    "New 5",
+    "New 6",
+  ]);
 });

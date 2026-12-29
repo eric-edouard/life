@@ -33,7 +33,7 @@ const val THREAD_TAB = "thread"
 @Serializable data class PhoneChange(val at: WireInstant, val key: String, val value: String)
 
 @Serializable data class PressTurn(val who: String, val text: String)
-@Serializable data class PressAsk(val id: String, val at: String, val turns: List<PressTurn>)
+@Serializable data class PressAsk(val id: String, val at: String, val turns: List<PressTurn>, val isPaused: Boolean? = null)
 
 /** One call to `ask_life` (`MainSessionWire.swift`): his words, his Stop, that he opened the app on the thread, or, with
  * nothing in it, that he is here. */

@@ -33,9 +33,17 @@ struct ItemRow: View {
         return isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
     }
 
+    private var notSentLine: String? {
+        ask.requestForOwner.flatMap {
+            $0.notSentLine(answer: life.cardActionState(for: $0.ref, version: $0.cardVersion))
+        }
+    }
+
     private var subtitle: String? {
         if let pluginCard { return pluginCard.asks == .add ? "New plugin" : "Plugin" }
         if let card = ask.requestForOwner {
+            // What went wrong comes before when it is due.
+            if let notSentLine { return notSentLine }
             if let deadline = card.deadline {
                 return "Due \(deadline.relativeDay(now: life.now()))"
             }
@@ -127,7 +135,7 @@ struct ItemRow: View {
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(.line)
-                                .foregroundStyle(Palette.muted)
+                                .foregroundStyle(notSentLine != nil ? Palette.flag : Palette.muted)
                                 .accessibleLineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

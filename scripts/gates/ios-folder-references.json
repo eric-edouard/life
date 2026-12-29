@@ -1,5 +1,4 @@
 {
-  "AgentWork": ["Connector", "Items", "Root"],
   "Blocks": ["Items", "Thread"],
   "ComputerScreen": ["Connector", "Root", "Settings", "Toasts"],
   "ConnectedLives": [
@@ -50,6 +49,7 @@
     "Blocks",
     "Connector",
     "Messaging",
+    "Pendant",
     "People",
     "Playback",
     "Profile",
@@ -114,7 +114,6 @@
     "Toasts"
   ],
   "Root": [
-    "AgentWork",
     "ComputerScreen",
     "Connection",
     "Connector",

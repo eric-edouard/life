@@ -27,10 +27,12 @@ public enum DraftBarState: Sendable, Equatable {
     case mayHaveGone
 
     /// The bar's state: `tapped` is the option he tapped on this screen (nil: none yet), `send` the card's outgoing
-    /// option, `action` the card's answer action as it stands.
+    /// option, `action` the card's answer action as it stands, `notSent` his last Send as Life holds it, for a card
+    /// nothing was tapped on here since.
     public static func of(
         action: ActionState<ActionProof>, tapped: String?, send: String?, isRedrafting: Bool,
-        laterUntil: Date? = nil, isAnswerable: Bool = true, stopLine: String? = nil
+        laterUntil: Date? = nil, isAnswerable: Bool = true, stopLine: String? = nil,
+        notSent: RequestForOwner.NotSent? = nil
     ) -> Self {
         let isSend = tapped != nil && tapped == send
         if let tapped {
@@ -60,7 +62,9 @@ public enum DraftBarState: Sendable, Equatable {
         if let laterUntil { return .later(until: laterUntil) }
         if !isAnswerable { return .done }
         if let stopLine { return .partlySent(stopLine, canSend: true) }
-        return isRedrafting ? .redrafting : .open(failure: nil)
+        if isRedrafting { return .redrafting }
+        guard let notSent, notSent.wrote == nil else { return .open(failure: nil) }
+        return notSent.canRetry ? .notSent(notSent.line) : .open(failure: notSent.line)
     }
 
     /// What the row under the draft offers, in order.

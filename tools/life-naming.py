@@ -730,6 +730,8 @@ def main():
         "settle_reminder",
         "read_work_result",
         "reconnect_messaging_network",
+        "remove_messaging_network",
+        "estimate_history",
         "report_work_result",
         "request_host_update",
         "request_owner_face_id",

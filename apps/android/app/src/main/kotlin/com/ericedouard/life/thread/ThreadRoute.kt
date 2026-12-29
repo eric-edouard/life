@@ -1,5 +1,6 @@
 package com.ericedouard.life.thread
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +31,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
@@ -40,6 +45,7 @@ import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pluginchat.PluginChatRoute
+import com.ericedouard.life.settings.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
@@ -72,8 +78,12 @@ data object PluginChatPage : Page {
         val network by app.store.network.network.collectAsStateWithLifecycle()
         PluginChatRoute(
             model = app.pluginChat,
+            dictationHost = app.dictationHost,
             isPaired = pairing.life != null,
             network = network,
+            onAttach = { _, uris, from, copied -> app.attachPluginChat(uris, from, copied) },
+            onToast = app.toasts::say,
+            onOpenFile = { app.pages.open(com.ericedouard.life.files.FilePage(it, isPluginChat = true)) },
             onGone = { if (app.pages.top.page == PluginChatPage) app.pages.back() },
             onLeave = app.pages::back,
         )
@@ -94,8 +104,9 @@ fun ThreadRoute(app: App) {
         }
         return
     }
-    val isInterviewing = app.setup.isInterviewing(app.thread)
+    val isInterviewing = app.showsFirstConversation()
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
+    val focus = LocalFocusManager.current
     // The interview and the main thread share one field and dismiss it after a send.
     // While the paired computer is moving, replace AskField with a clear paused-move bar and direct scanner entry.
     val field = @Composable {
@@ -106,23 +117,42 @@ fun ThreadRoute(app: App) {
                 onManualCode = { app.openHostMoveScanner(autoScan = false) },
             )
         } else {
-            val focus = LocalFocusManager.current
             AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB)) {
                 focus.clearFocus()
                 app.setup.finishInterview()
             }
         }
     }
-    var isModelExpanded by remember { mutableStateOf(false) }
+    val isPillOpen = app.isSessionPillOpen
     var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(isModelExpanded) {
+    LaunchedEffect(isPillOpen) {
         now = Instant.now()
-        if (isModelExpanded) app.pluginChat.refreshAvailability()
-        while (isModelExpanded) {
+        if (isPillOpen) {
+            focus.clearFocus()
+            app.pluginChat.refreshAvailability()
+        }
+        while (isPillOpen) {
             delay(30_000L)
             now = Instant.now()
         }
     }
+    val agents = app.store.agents
+    // The app's own state, not the tabs': leaving the app ends the reads at once, coming back starts them.
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isInFront = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && app.pages.isThreadOnTop && !app.setup.isShowing
+    // The thread in front follows his agents: at once as it comes forward, as Life's page changes and as the pill opens.
+    LaunchedEffect(isPillOpen) { if (isPillOpen) agents.refreshWork() }
+    LaunchedEffect(isInFront, app.thread.pagesRead) {
+        while (isInFront) {
+            agents.refreshWork()
+            delay(if (agents.work?.running.isNullOrEmpty()) 30_000L else 10_000L)
+        }
+    }
+    LaunchedEffect(app.pages.isThreadOnTop, isInterviewing) {
+        if (!app.pages.isThreadOnTop || isInterviewing) app.isSessionPillOpen = false
+    }
+    BackHandler(isPillOpen && app.pages.isThreadOnTop) { app.isSessionPillOpen = false }
+    val hasAgents by remember { derivedStateOf { agents.work?.label != null } }
     val pluginChatName = app.pluginChat.entryName
     val mainSessionPill = remember(app.thread.page?.mainSession, app.store.settingsModel.view, app.thread.isCompacting, app.thread.isWorking, app.thread.outOfReachSince != null, now) {
         MainSessionPillPresentation.of(
@@ -134,14 +164,15 @@ fun ThreadRoute(app: App) {
             now = now,
         )
     }
-    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null || pluginChatName != null)
+    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null || pluginChatName != null || hasAgents || isPillOpen)
     PageFrame(
         app,
         "Life",
         isRoot = true,
         actionsLeading = {
             if (showModelPill) {
-                MainSessionPill(mainSessionPill, onClick = { isModelExpanded = !isModelExpanded })
+                val work = agents.work.takeIf { app.thread.outOfReachSince == null }
+                MainSessionPill(mainSessionPill, work, onClick = { app.isSessionPillOpen = !isPillOpen })
             }
         },
         field = field,
@@ -174,28 +205,46 @@ fun ThreadRoute(app: App) {
                 }
             }
             if (showModelPill) {
+                if (isPillOpen) {
+                    Box(
+                        Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Close") {
+                            app.isSessionPillOpen = false
+                        },
+                    )
+                }
                 MainSessionDetails(
                     mainSessionPill,
-                    isExpanded = isModelExpanded,
+                    isExpanded = isPillOpen,
+                    onClose = { app.isSessionPillOpen = false },
                     onChangeModel = {
-                        isModelExpanded = false
+                        app.isSessionPillOpen = false
                         app.openSettings(SettingsOpening(listOf(SettingsPath.Ai(AiPage.Agents))))
                     },
                     pluginChatName = pluginChatName,
                     onOpenPluginChat = {
-                        isModelExpanded = false
+                        app.isSessionPillOpen = false
                         app.pages.open(PluginChatPage)
                     },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()),
-                )
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+                ) {
+                    AgentWorkList(app, isOutOfReach = app.thread.outOfReachSince != null, now = now) { matter ->
+                        app.isSessionPillOpen = false
+                        app.pages.open(matter)
+                    }
+                }
             }
         }
     }
 }
 
+private fun App.showsFirstConversation(): Boolean =
+    store.settingsModel.view?.setupStep("agents")?.state == com.ericedouard.life.settings.ListedSetupStep.State.Done &&
+        setup.isInterviewing(thread)
+
 @Composable
 internal fun SetupLineNotice(app: App) {
-    if (app.setup.isInterviewing(app.thread) && app.thread.timeline.lines.isEmpty()) return
+    if (app.showsFirstConversation() && app.thread.timeline.lines.isEmpty()) return
     val isOutOfReach = app.thread.outOfReachSince != null
     val threadPage = app.thread.page
     val pairingId = app.store.api()?.pairingId

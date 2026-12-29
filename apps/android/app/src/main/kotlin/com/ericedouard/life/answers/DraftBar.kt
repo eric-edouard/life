@@ -36,15 +36,17 @@ sealed interface DraftBarState {
     }
 
     companion object {
-        /** `tapped`: the option he tapped (null: none yet); `send`: the card's outgoing option; `action`: its answer. */
+        /** `tapped`: the option he tapped (null: none yet); `send`: the card's outgoing option; `action`: its answer; `notSent`: his last Send as Life holds it. */
         fun of(
             action: ActionState, tapped: String?, send: String?, isRedrafting: Boolean, laterUntil: Instant? = null,
-            isAnswerable: Boolean = true,
+            isAnswerable: Boolean = true, notSent: RequestForOwner.NotSent? = null,
         ): DraftBarState {
             if (tapped == null) return when {
                 laterUntil != null -> Later(laterUntil)
                 !isAnswerable -> Done
-                else -> if (isRedrafting) Redrafting else Open()
+                isRedrafting -> Redrafting
+                notSent == null || notSent.wrote != null -> Open()
+                else -> if (notSent.canRetry) NotSent(notSent.line) else Open(notSent.line)
             }
             val isSend = tapped == send
             val delivery = DraftDelivery.of(action)

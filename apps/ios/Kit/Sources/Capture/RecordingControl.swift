@@ -49,7 +49,12 @@ public struct RecordingControl: Sendable {
     /// out of reach logs its idle switch on flash, so a drain without mode evidence means nothing changed.
     private var before: Observed<Bool>?
 
-    public init() {}
+    /// Mode to persist with the pairing: used as a fallback only after a drain that says nothing.
+    public var persistedMode: Observed<Bool>? { enabled ?? before }
+
+    public init(before: Observed<Bool>? = nil) {
+        self.before = before
+    }
 
     public mutating func handle(_ event: RecordingEvent) -> [RecordingEffect] {
         switch event {

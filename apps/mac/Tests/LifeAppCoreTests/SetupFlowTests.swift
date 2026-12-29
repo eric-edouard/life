@@ -148,7 +148,8 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "phone")
         #expect(SetupStep.opened("phone", try setupCatalog()) == nil)
         setup.openPage("pair")
-        #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
+        // Explicit visits never overwrite the durable first-run cursor.
+        #expect(replay.defaults.string(forKey: Setup.keptStep) == "phone")
     }
 
     @Test(
@@ -1950,18 +1951,18 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
     defer { setup.pause() }
     await setup.refresh()
 
-    // Deferred source flow (`sources -> messaging -> far`) uses its own 3-step dots.
+    // Deferred source flow (`sources -> messaging -> far`) groups sources + messaging under one progress dot.
     setup.openPage(SetupStep.sources.rawValue)
     #expect(setup.step == .sources)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
     setup.advance()
     #expect(setup.step == .messaging)
     #expect(setup.canGoBack)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
     setup.advance()
     #expect(setup.step == .far)
     #expect(setup.canGoBack)
-    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    #expect(setup.progressSteps == [.sources, .far])
 
     // Opening messaging directly (e.g. Imports -> Older WhatsApp chats...) clears inSourceFlow, hides Back and dots.
     setup.openPage(SetupStep.messaging.rawValue)

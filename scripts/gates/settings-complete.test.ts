@@ -119,6 +119,7 @@ const MUST_LEAVE = [
   "todoList",
   "transcription",
   "voice.ai",
+  "voice.speechModelsConsent",
   "voice.transcriber",
   "voice.url",
 ];
@@ -287,6 +288,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   e2eAwayLimit: "debug end-to-end launch argument, not a production preference",
   e2eClock: "debug end-to-end launch argument, not a production preference",
   e2eDir: "debug end-to-end launch argument, not a production preference",
+  e2eEveryApp: "debug end-to-end launch argument, not a production preference",
   e2eFaceID: "debug end-to-end launch argument, not a production preference",
   e2eFixtures: "debug end-to-end launch argument, not a production preference",
   e2eHeyLife: "debug end-to-end launch argument, not a production preference",
@@ -355,6 +357,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   onboarding: "device-local onboarding progress",
   pairedServer: "paired voice endpoint; device-local pairing state",
   pairedServerMacLink: "paired Mac relay link; device-local pairing state",
+  pendantRecordingMode:
+    "whether this pendant was last recording or paused, a fallback after a relaunch; the pendant owns it",
   pendantChanges: "last notified pendant state",
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",

@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// This is the one Life that runs (`OneLife`). Until then nothing opens, and links wait.
     private var isRunning = false
     private var links: [URL] = []
+    /// Said once per run why the app itself didn't open.
+    private var hasToldProblem = false
     private lazy var helperUpdates = HelperUpdates(
         releaseFeed: HelperUpdates.releaseFeed(
             bundled: updates == nil ? nil : Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String))
@@ -42,13 +44,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     register: { try SMAppService.mainApp.register() },
                     unregister: { try await SMAppService.mainApp.unregister() })
             },
-            restartCollector: { await Helper.runSatellite(["satellite", "install-agent"]).code == 0 },
+            restartCollector: {
+                let args = ["satellite", "install-agent"]
+                let code = await Helper.runSatellite(args).code
+                Helper.logSatellite(args, code: code)
+                return code == 0
+            },
             follow: { [weak self] in await self?.helperUpdates.follow($0) }))
     private var helperLoop: Task<Void, Never>?
     private(set) lazy var quitting = Quitting(
         stop: { [supervisor] in
             UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
             UserDefaults.standard.removeObject(forKey: Setup.returningPermissionRow)
+            UserDefaults.standard.removeObject(forKey: Setup.returningPage)
+            UserDefaults.standard.removeObject(forKey: Setup.returningOrigin)
             supervisor.stop()
         },
         lift: {
@@ -83,24 +92,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let updated = LaunchOrigin.takeUpdate()
         let origin = LaunchOrigin.of(
             NSAppleEventManager.shared().currentAppleEvent, arguments: ProcessInfo.processInfo.arguments,
-            updated: updated)
+            updated: updated?.at)
+        let reopens = updated?.hadWindow == true
         guard RunningLife.takeLock() == .held else {
-            run(origin)
+            run(origin, reopens: reopens)
             return
         }
         Task {
             if await RunningLife.settle(showsLife: origin != .machine, links: { links }) {
-                run(origin)
+                run(origin, reopens: reopens)
             } else {
                 // The mark belongs to the Life an update opens, not to this one.
-                if let updated { LaunchOrigin.markUpdate(now: updated) }
+                if let updated { LaunchOrigin.markUpdate(now: updated.at, hadWindow: updated.hadWindow) }
                 NSApp.terminate(nil)
             }
         }
     }
 
     /// The one Life on this Mac starts.
-    private func run(_ origin: LaunchOrigin) {
+    private func run(_ origin: LaunchOrigin, reopens: Bool) {
         isRunning = true
         syncActivationPolicy(showsNativeWindow: false)
         NSApp.disableRelaunchOnLogin()
@@ -122,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     applyUnlockDaemonSetting(false)
                 }
                 if origin == .person && links.isEmpty { showLife() }
+                if reopens { Task { await launcher.reopen(role: role) } }
                 observeHelperSleep()
             })
         if Bundle.main.bundleURL.path == Files.app.path {
@@ -247,8 +258,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openClientOrWindow(links: [URL] = []) {
         Task {
-            if !(await openOrFocusApp(links: links)) { showNativeWindow() }
+            guard !(await openOrFocusApp(links: links)) else { return }
+            showNativeWindow()
+            tellProblem()
         }
+    }
+
+    /// Why this window came up instead of the app. Never over a recovery or a paused Life, which open it on purpose.
+    private func tellProblem() {
+        let isRecovering =
+            updates?.session.needsRecoveryWindow(role: role) ?? UpdateSession.needsRecoveryWindow(role: role)
+        guard !hasToldProblem, !isRecovering, role != .parked,
+            let window = OverviewWindow.window ?? SetupWindow.window
+        else { return }
+        hasToldProblem = true
+        let alert = NSAlert()
+        (alert.messageText, alert.informativeText) = launcher.problem
+        alert.addButton(withTitle: "OK")
+        // An update still ends Life while it shows.
+        alert.window.preventsApplicationTerminationWhenModal = false
+        Task { await alert.beginSheetModal(for: window) }
     }
 
     func showLife() {
@@ -277,14 +306,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Unfinished setup, at Move when parked, or the recovery key an earlier run left unsaved.
+    /// Unfinished setup: automatic resume carries no explicit page argument; parked move and unsaved key keep precedence.
     private func showSetup() {
         syncActivationPolicy(showsNativeWindow: true)
-        let step = supervisor.info.flatMap { info -> SetupStep? in
-            if info.moveParked == true { return .move }
-            return Setup.unsavedKeyPage(info)
-        }
-        SetupWindow.show(supervisor: supervisor, step: step?.rawValue)
+        SetupWindow.show(supervisor: supervisor, step: nil)
     }
 
     /// The helper's first answer: an installation set up before the map existed is known as such, and a window opened on a

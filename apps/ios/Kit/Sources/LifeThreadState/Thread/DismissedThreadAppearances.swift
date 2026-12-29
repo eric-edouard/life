@@ -104,6 +104,8 @@ public struct DismissedThreadAppearances: Codable, Equatable, Sendable {
         feed("onSilence", card.onSilence)
         feed("blockedBy", card.blockedBy?.at)
         feed("handEditedAt", card.handEditedAt)
+        // A Send that failed brings a hidden row back; with none, what he hid before this stays hidden.
+        if let notSent = card.notSent { feed("notSent", notSent.at) }
 
         feedSaid("said", card.said)
         feedSaid("since", card.since)

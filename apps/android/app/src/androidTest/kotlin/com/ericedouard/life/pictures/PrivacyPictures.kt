@@ -90,11 +90,12 @@ class PrivacyPictures : Pictures() {
     @Test fun sources() = at("settings-sources", "Settings, Data sources", "What Life reads now, each with its state, then what else it could.", "privacy", Light, Dark, LargeText) {
         scrollTo("Data sources")
         tap("Data sources")
-        see("Pendant")
+        see("Recordings")
     }
 
     @Test fun source() = at("settings-source", "Settings, one data source", "In memory, hidden or off, and what that means.", "privacy", Light, LargeText) {
-        scrollTo("Data sources")
+        // Past the row so the floating bar never covers Data sources at 200% text.
+        scrollTo("About you")
         tap("Data sources")
         tap("WhatsApp")
         see("Hidden from memory")
@@ -108,20 +109,20 @@ class PrivacyPictures : Pictures() {
         see("Hide WhatsApp from memory?")
     }
 
-    @Test fun apps() = at("settings-apps", "Settings, Connected apps", "Everything paired with Life, one row for each app.", "privacy", Light, LargeText, life = ::withApps) {
+    @Test fun apps() = at("settings-apps", "Settings, Connected apps", "Everything paired with Life, one row for each app.", "security", Light, LargeText, life = ::withApps) {
         scrollTo("Connected apps")
         tap("Connected apps")
         see("Lumio notes")
     }
 
-    @Test fun app() = at("settings-app", "Settings, one connected app", "What it can reach, and Revoke for each pairing.", "privacy", life = ::withApps) {
+    @Test fun app() = at("settings-app", "Settings, one connected app", "What it can reach, and Revoke for each pairing.", "security", life = ::withApps) {
         scrollTo("Connected apps")
         tap("Connected apps")
         tap("Claude")
         see("Pairing 2")
     }
 
-    @Test fun thisPhone() = at("settings-app-this-phone", "Settings, revoking this phone", "Which pairing is the phone in his hand, and what ending it does.", "privacy", life = ::withApps) {
+    @Test fun thisPhone() = at("settings-app-this-phone", "Settings, revoking this phone", "Which pairing is the phone in his hand, and what ending it does.", "security", life = ::withApps) {
         scrollTo("Connected apps")
         tap("Connected apps")
         tap("Life for Android")
@@ -130,7 +131,7 @@ class PrivacyPictures : Pictures() {
         see("This phone loses Life")
     }
 
-    @Test fun connect() = at("settings-connect-app", "Settings, Connect an app", "The address to add and a code that works once.", "privacy", Light, LargeText, life = ::withApps) {
+    @Test fun connect() = at("settings-connect-app", "Settings, Connect an app", "The address to add and a code that works once.", "security", Light, LargeText, life = ::withApps) {
         scrollTo("Connected apps")
         tap("Connected apps")
         scrollTo("Connect an app")

@@ -60,6 +60,10 @@ class FakeLimitless(var storageInstance: Long = 1) : LimitlessDevice {
     /** It says no to a pause. */
     var refusesPause = false
 
+    /** When non-null, DeviceStatus replies carry this request id override; when true (default) they echo the command's request number. */
+    var numberStatusReplies = true
+    var statusReplyRequestOverride: Long? = null
+
     fun pressLong() {
         recording = if (recording == 1L) 0 else 1
         say { message(8) { number(1, 2) } }
@@ -88,6 +92,10 @@ class FakeLimitless(var storageInstance: Long = 1) : LimitlessDevice {
                 message(1) { bytes(2, "LP-1".encodeToByteArray()); bytes(3, "1.1.5".encodeToByteArray()); number(5, storageInstance) }
             }
             LimitlessCommand.DeviceStatus -> say {
+                if (numberStatusReplies) {
+                    val req = statusReplyRequestOverride ?: sent.size.toLong()
+                    message(6) { number(1, req) }
+                }
                 message(5) { message(5) { number(1, pages.keys.firstOrNull() ?: next); number(2, next); number(4, maxOf(capacity - pages.size, 0).toLong()); number(5, capacity.toLong()) }; recording?.let { message(7) { number(1, it) } } }
             }
             LimitlessCommand.SendPages -> {

@@ -33,7 +33,7 @@ enum OutsideThread {
     case voiceLanguages(VoiceLanguages)
     /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; Unlock from iPhone.
     case computerSleepNow(slept: () -> Void)
-    case computerBackup, computerUnlock
+    case computerBackup, computerUnlock, computerSpeechModels
     /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
     case finishAtComputer(FinishStep)
     /// Over Settings' first screen: everything that waits for him, one step of setup.
@@ -104,8 +104,6 @@ enum OutsideThread {
     case pairOtherOptions
     /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
     case gallery
-    /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
-    case agentWork
     /// A project he found: its goal, where it stands and its matters (`ProjectPage`).
     case project(ProjectPresentation)
 
@@ -162,7 +160,7 @@ extension OutsideThread: TabbedPage {
     var isPushed: Bool {
         switch self {
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .agentWork, .pendant, .settings(nil), .settingsPage, .project:
+            .pluginChat, .draftLanding, .pendant, .settings(nil), .settingsPage, .project:
             true
         default: false
         }
@@ -173,7 +171,7 @@ extension OutsideThread: TabbedPage {
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
-            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock,
+            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
             .voiceNamePicker, .voiceLanguages, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
             false
@@ -697,6 +695,7 @@ private struct ModalLevel: ViewModifier {
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }
         case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
+        case .computerSpeechModels: SpeechModelsSheet { door.closeModal(from: level) }
         case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
         case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
         case .reachComputer: ReachSheet { door.closeModal(from: level) }
@@ -755,7 +754,7 @@ private struct ModalLevel: ViewModifier {
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .agentWork, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
+            .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }
@@ -879,6 +878,19 @@ extension View {
             }
             // Without a role: a menu out of a button leaves a cancel role out, and Cancel is drawn.
             Button(PhoneCopy.cancel) { /* the system closes it */  }
+        }
+    }
+
+    /// Which maps app opens an address tapped in a chat: the system's own menu.
+    func mapsMenu(_ address: Binding<String?>, opens: [MapsApp], open: @escaping (MapsApp, String) -> Void) -> some View
+    {
+        confirmationDialog(
+            address.wrappedValue ?? "",
+            isPresented: Binding(get: { address.wrappedValue != nil }, set: { if !$0 { address.wrappedValue = nil } }),
+            titleVisibility: .visible, presenting: address.wrappedValue
+        ) { address in
+            ForEach(opens, id: \.self) { app in Button("Open in \(app.name)") { open(app, address) } }
+            Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
         }
     }
 }

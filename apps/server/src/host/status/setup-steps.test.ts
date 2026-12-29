@@ -93,6 +93,10 @@ test("setup-steps-google: stopped only when an account it had stopped; unread is
 
 test("setup-steps-ai: set is not tested; offline or an unread balance is unknown, not missing", () => {
   const signIn = { done: false, kind: "sign_in", with: "claude" } as const;
+  expect(aiStepOf({ requirements: [], state: "off" }, true).state).toBe(
+    "needed"
+  );
+  expect(aiStepOf(undefined).state).toBe("unknown");
   expect(aiStepOf({ requirements: [], state: "working" })).toEqual({
     isTested: false,
     state: "done",
@@ -175,6 +179,9 @@ test("setup-steps-backup: tested once one was made, broken when it stopped, neve
   expect(of(true, { okAt: "2026-12-15T03:10:00Z" }).state).toBe("broken");
   expect(of(true, { error: "no such disk" }).state).toBe("needed");
   expect(of(false, { okAt }).state).toBe("broken");
+  expect(
+    backupStepOf({ repository: "/made/up" }, true, undefined, NOW, true).state
+  ).toBe("needed");
   expect(backupStepOf(undefined, false, undefined, NOW).state).toBe("needed");
   expect(
     backupStepOf({ off: true, repository: "/made/up" }, false, { okAt }, NOW)

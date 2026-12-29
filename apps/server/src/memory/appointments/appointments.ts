@@ -92,6 +92,7 @@ export const readAppointmentEvents = () =>
       byMessage: new Map<string, string[]>(),
       created: new Map<string, { first: string; latest: string }>(),
       refused: new Map<string, string[]>(),
+      restored: new Map<string, string>(),
     }),
     (acc, e) => {
       acc.byAppointment.set(e.appointment, e);
@@ -110,6 +111,10 @@ export const readAppointmentEvents = () =>
       }
       if (e.op === "restored") {
         acc.refused.delete(e.appointment);
+        const prev = acc.restored.get(e.appointment);
+        if (prev === undefined || Date.parse(e.at) > Date.parse(prev)) {
+          acc.restored.set(e.appointment, e.at);
+        }
       }
     }
   );
@@ -120,7 +125,13 @@ export function readCalendarArrivals(
   events: ReturnType<typeof readAppointmentEvents>,
   receipts?: ReadonlyMap<string, CitedReceipt>
 ) {
-  return readArrivalAppointments(now).map((a) => {
+  return readArrivalAppointments(
+    now,
+    undefined,
+    undefined,
+    undefined,
+    events.restored
+  ).map((a) => {
     const line = events.byAppointment.get(a.id);
     if (a.zone || !(receipts?.get(a.id)?.isGone || line?.op === "refused")) {
       return a;

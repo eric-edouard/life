@@ -64,6 +64,8 @@ struct LifeApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if let state = PluginChatPreview.selected {
                 PluginChatDemo(state: state).stores(of: appDelegate)
+            } else if let state = SessionPillStates.selected {
+                SessionPillStates(state: state).stores(of: appDelegate)
             } else if let liveVoiceState = LiveVoiceDemo.selected {
                 LiveVoiceDemo(state: liveVoiceState).stores(of: appDelegate)
             } else if OmiUpdateStates.isSelected {
@@ -334,12 +336,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         ]
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
         capture.onShortPress = { [weak self] in self?.receivedButton($0) }
+        capture.onRecordingModeEvidence = { [weak self] in self?.applyRecordingMode($0) }
         life.thread.onPressReset = { [capture] in
             capture.transcribesPresses = false
             capture.wakePresses.disconnect()
         }
+        life.thread.onPressUnanswered = {
+            Self.logPressFast(id: $0, outcome: "no_entry", soundMs: 0, checkMs: 0, sendMs: 0)
+        }
         life.thread.onPressHistory = { [weak self] entries in
-            self?.resolveButtons { entries.releasesPress(heldUnder: $0, now: .now) }
+            let pressIDs = Set(entries.compactMap(\.pressId))
+            self?.resolveButtons(historyPressIDs: pressIDs) { entries.releasesPress(heldUnder: $0, now: .now) }
         }
         life.thread.onCancelHeyLife = { [weak self] in
             self?.heyLifeRun.cancelCheck()

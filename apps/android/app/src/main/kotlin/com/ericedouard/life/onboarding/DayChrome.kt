@@ -142,10 +142,10 @@ fun DayPage(
 fun DayIntro(onStart: () -> Unit) {
     DayPage(
         heading = "Let’s switch on your day",
-        lead = "Hour by hour, from the night on.\nStop anytime. Life keeps your place.",
+        lead = "A few quick choices on this phone.\nSkip anything for later.",
         picture = { DayIntroPicture() },
         foot = {
-            Pill("Start with the night", primary = true, Modifier.fillMaxWidth(), onClick = onStart)
+            Pill("Continue", primary = true, Modifier.fillMaxWidth(), onClick = onStart)
         },
     )
 }
@@ -166,8 +166,8 @@ fun DayWait(words: String) {
 
 /**
  * The finale (`DayFinale.swift`): plays through the day once on the arc, shows each moment's picture and what is on or
- * off with "Set this up", brand-styled developer reporting toggle, and "Open Life". Without the computer's answer it
- * waits and never guesses.
+ * off, "Set this up" for the phone's own steps, the developer reporting toggle, and "Open Life". It can finish offline.
+ * Computer moments are read-only status.
  */
 @Composable
 fun DayFinale(
@@ -175,27 +175,24 @@ fun DayFinale(
     walk: SetupWalk,
     hasPlayed: Boolean,
     onPlayed: () -> Unit,
+    onRetry: () -> Unit,
     onSetUp: (SetupPage) -> Unit,
     onFinish: () -> Unit,
-    onFinishLater: () -> Unit,
-    onReread: suspend () -> Unit,
     pairedKind: PendantKind? = null,
 ) {
-    if (!walk.canEnd) {
-        NoAnswerFromComputer(onReread = onReread, onFinishLater = onFinishLater)
-        return
-    }
     val brand = Brand.current
     val reduceMotion = isReducedMotion
     val presence = LocalDayPresence.current
     val pages = walk.dayPages
-    val off = pages.filter { walk.standing(it) != SetupWalk.Standing.Lit }
-    var selected by remember { mutableStateOf(off.firstOrNull() ?: pages.firstOrNull() ?: SetupPage.Awake) }
+    val off = pages.filter { it.isPhonePage && walk.standing(it) != SetupWalk.Standing.Lit }
+    var selected by remember(pages) { mutableStateOf(off.firstOrNull() ?: pages.firstOrNull() ?: SetupPage.Health) }
     var isPlaying by remember { mutableStateOf(false) }
 
-    LaunchedEffect(presence.isShown) {
+    LaunchedEffect(presence.isShown, pages) {
         if (!presence.isShown || pages.size <= 1) return@LaunchedEffect
         if (hasPlayed) {
+            // The computer's moments can arrive mid-play and restart this: the buttons must come back.
+            isPlaying = false
             selected = off.firstOrNull() ?: pages.last()
             return@LaunchedEffect
         }
@@ -323,18 +320,20 @@ fun DayFinale(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (walk.hasPendantHere && walk.list == SetupWalk.StepList.Unread) {
+                BasicText("Check your computer for voice setup.", style = small(brand.muted))
+                Pill("Check again", primary = false, onClick = onRetry)
+            }
             if (off.isEmpty()) {
                 Pill("Open Life", primary = true, Modifier.fillMaxWidth(), onClick = onFinish)
             } else {
-                val primaryLabel = if (!isPlaying && !isOn) "Set this up" else "See what’s off"
+                val isSettingUp = !isPlaying && selected.isPhonePage && !isOn
+                val primaryLabel = if (isSettingUp) "Set this up" else "See what’s off"
                 Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (isPlaying) 0f else 1f }) {
                     Pill(primaryLabel, primary = true, Modifier.fillMaxWidth()) {
                         if (isPlaying) return@Pill
-                        if (!isOn) onSetUp(selected)
-                        else off.firstOrNull()?.let {
-                            isPlaying = false
-                            selected = it
-                        }
+                        if (isSettingUp) onSetUp(selected)
+                        else off.firstOrNull()?.let { selected = it }
                     }
                 }
                 Pill("Open Life", primary = false, Modifier.fillMaxWidth(), onClick = onFinish)
@@ -347,36 +346,6 @@ fun DayFinale(
 }
 
 private fun <T> List<T>.dropFirst(): List<T> = if (size <= 1) emptyList() else subList(1, size)
-
-@Composable
-private fun NoAnswerFromComputer(onReread: suspend () -> Unit, onFinishLater: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var isTrying by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(4_000L)
-            onReread()
-        }
-    }
-
-    DayPage(
-        heading = "No answer from your computer",
-        lead = "It may be asleep or offline.\nWake it, and Life picks up where you were.",
-        picture = { LinkPicture(if (isTrying) LinkPictureState.Going else LinkPictureState.Apart) },
-        foot = {
-            Pill(if (isTrying) "Trying…" else "Try again", primary = true, Modifier.fillMaxWidth()) {
-                if (isTrying) return@Pill
-                isTrying = true
-                scope.launch {
-                    onReread()
-                    isTrying = false
-                }
-            }
-            Pill("Open Life, finish later", primary = false, Modifier.fillMaxWidth(), onClick = onFinishLater)
-        },
-    )
-}
 
 /**
  * Developer reporting toggle styled with Life's brand tokens (quiet chip, matching `DayFinale.swift:95-103`),

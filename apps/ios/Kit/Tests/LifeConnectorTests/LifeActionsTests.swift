@@ -318,6 +318,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func reconnectMessagingNetwork(_: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
         try await decodeWire(try wireText("life/reconnect_messaging_network_done.json"), as: NetworkReconnectReply.self)
     }
+    func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply {
+        NetworkRemoveReply(network: request.network, label: request.network.capitalized, removed: true)
+    }
+    func estimateHistory(from: String) async throws -> HistoryEstimate {
+        HistoryEstimate(
+            from: from, hours: 3, tokens: 6_000_000, usd: 4.2, engine: "openrouter", engineLabel: "OpenRouter",
+            isBilled: true)
+    }
     func webAddressProof(_: WebAddressProof.Proof?, for _: PairingTarget)
         -> WebAddressProof.Answer
     { .later }
@@ -337,9 +345,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
-    func readHostBackup() -> HostBackup { HostBackup(folders: []) }
-    func startHostBackup(_: String) -> String { "made-up" }
-    func saidBackupKeyKept() { /* nothing to answer */  }
+    var hostBackupRead: @Sendable () async throws -> HostBackup = { HostBackup(folders: []) }
+    var hostBackupStart: @Sendable (String) async throws -> String = { _ in "made-up" }
+    var hostBackupKeySaved: @Sendable (String) async throws -> Void = { _ in }
+    func readHostBackup() async throws -> HostBackup { try await hostBackupRead() }
+    func startHostBackup(_ folder: String) async throws -> String { try await hostBackupStart(folder) }
+    func saidBackupKeyKept(keyId: String) async throws { try await hostBackupKeySaved(keyId) }
     func readComputerSignIn() -> ComputerSignInOffer { ComputerSignInOffer(accounts: []) }
     func startComputerSignIn(_: [String: String]) -> ComputerSignInStart { ComputerSignInStart(atComputer: true) }
     func finishComputerSignIn(flow _: String, callback _: String) { /* nothing to answer */  }

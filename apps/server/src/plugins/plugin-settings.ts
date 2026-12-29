@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { sliceWellFormedOf } from "../core/clip-words";
 import { readJsonIfThere, writeJson } from "../core/files";
 import { pathInside } from "../core/path-inside";
 import { LIFE_STATE_DIR } from "../core/paths";
@@ -8,6 +9,8 @@ import { notDone } from "../core/refused";
 import { isObject } from "../core/settings-schema";
 import type { SettingsPlugin } from "../wire/live-voice";
 import type { PluginSettingField } from "./contract";
+import { reachNameOf } from "./plugin-card-facts";
+import { listPluginSecretNames } from "./plugin-secrets";
 import { listInstalledPlugins, setPluginEnabled } from "./plugin-state";
 import type { InstalledPluginInfo } from "./plugin-state";
 
@@ -167,7 +170,7 @@ export interface PluginSettingRow {
   isChanged: boolean;
   key: string;
   label: string;
-  rules: readonly ["typed"];
+  rules: readonly ("confirm" | "typed")[];
   section: "plugins";
   value: boolean | number | string | null;
 }
@@ -193,24 +196,71 @@ function pluginReadsMessages(plugin: InstalledPluginInfo): boolean {
   return plugin.events?.includes("message.received") === true;
 }
 
-/** Returns `read_settings.plugins` summaries for all valid installed plugins. */
-export function listSettingsPlugins(pluginsDir?: string): SettingsPlugin[] {
+function safePluginErrorOf(raw: string): string {
+  if (raw.includes("symlinked plugin folder")) {
+    return "Symlinked plugin folders aren’t allowed.";
+  }
+  if (raw.includes("ENOENT") && raw.includes("plugin.json")) {
+    return "Its plugin.json file is missing.";
+  }
+  if (raw.includes("does not match folder")) {
+    return "Its plugin.json id doesn’t match its folder.";
+  }
+  if (raw.includes("JSON")) {
+    return "Its plugin.json file isn’t valid JSON.";
+  }
+  return "Its plugin.json file has invalid settings.";
+}
+
+/** Returns `read_settings.plugins` summaries for every folder in Life's plugins directory (including unapproved and invalid). */
+export function listSettingsPlugins(
+  pluginsDir?: string,
+  secretsDir?: string
+): SettingsPlugin[] {
   const result: SettingsPlugin[] = [];
   for (const plugin of listInstalledPlugins(pluginsDir)) {
     if (plugin.error !== undefined || plugin.id === undefined) {
+      const id = sliceWellFormedOf(plugin.dir, 64);
+      const name = sliceWellFormedOf(plugin.name ?? plugin.dir, 120);
+      result.push({
+        error: safePluginErrorOf(plugin.error ?? "invalid plugin"),
+        id,
+        isEnabled: false,
+        isPendingApproval: false,
+        name,
+      });
       continue;
     }
+    const reads = plugin.permissions?.memoryRead
+      ? [...new Set(plugin.permissions.memoryRead)]
+      : [];
+    const hosts = [
+      ...new Set([
+        ...(plugin.permissions?.network ?? []).map(reachNameOf),
+        ...(plugin.chat ? [reachNameOf(new URL(plugin.chat.url).host)] : []),
+      ]),
+    ];
+    const setSecrets = new Set(listPluginSecretNames(plugin.id, secretsDir));
+    const missingSecrets = (plugin.permissions?.secrets ?? []).filter(
+      (s) => !setSecrets.has(s)
+    );
+    const capabilities = plugin.capabilities ?? [];
     result.push({
       ...(plugin.appearance !== undefined
         ? { appearance: plugin.appearance }
         : {}),
+      ...(capabilities.length > 0 ? { capabilities } : {}),
       ...(plugin.description !== undefined
         ? { description: plugin.description }
         : {}),
-      id: plugin.id,
+      id: sliceWellFormedOf(plugin.id, 64),
       isEnabled: plugin.enabled,
       isPendingApproval: plugin.pendingApproval === true,
-      name: plugin.name ?? plugin.id,
+      ...(missingSecrets.length > 0 ? { missingSecrets } : {}),
+      name: sliceWellFormedOf(plugin.name ?? plugin.id, 120),
+      ...(plugin.needsApproval === true ? { needsApproval: true } : {}),
+      ...(reads.length > 0 ? { reads } : {}),
+      ...(hosts.length > 0 ? { talksTo: hosts } : {}),
     });
   }
   return result;
@@ -223,6 +273,8 @@ function enabledCaptionOf(plugin: InstalledPluginInfo): string {
   }
   if (plugin.pendingApproval === true) {
     parts.push("pending approval");
+  } else if (plugin.needsApproval === true) {
+    parts.push("not turned on yet");
   } else if (!plugin.enabled) {
     parts.push("disabled");
   }
@@ -285,17 +337,17 @@ export function listPluginSettingRows(
     rows.push({
       caption: enabledCaption,
       control: { kind: "switch" },
-      default: true,
+      default: false,
       info: {
-        default: "true",
+        default: "false",
         effect: "Enables or disables this plugin.",
         title: pluginLabel,
         what: enabledCaption,
       },
-      isChanged: !plugin.enabled,
+      isChanged: plugin.enabled,
       key: `plugin.${plugin.id}._enabled`,
       label: pluginLabel,
-      rules: ["typed"],
+      rules: ["typed", "confirm"],
       section: "plugins",
       value: plugin.enabled,
     });
@@ -374,7 +426,7 @@ export function preparePluginSettingChange(
   value: unknown,
   pluginsDir?: string,
   dataRoot = defaultDataRoot(),
-  options?: { isFromConnectedAssistant?: boolean }
+  options?: { confirmed?: boolean; isFromConnectedAssistant?: boolean }
 ): PreparedPluginSettingChange {
   const parts = key.split(".");
   if (parts.length !== 3 || parts[0] !== "plugin") {
@@ -402,7 +454,7 @@ export function preparePluginSettingChange(
     if (value !== null && typeof value !== "boolean") {
       throw notDone(`\`plugin.${pluginId}._enabled\` expects a boolean.`);
     }
-    const nextEnabled = value ?? true;
+    const nextEnabled = value ?? false;
     if (plugin.pendingApproval === true) {
       throw notDone(
         `plugin "${pluginId}" is pending approval; approve it via the approval card on your phone or run \`bun life plugin enable ${pluginId} --yes\`.`
@@ -413,6 +465,11 @@ export function preparePluginSettingChange(
         `plugin "${pluginId}" can only be turned on in the Life app or on your computer's command line.`
       );
     }
+    if (nextEnabled && options?.confirmed !== true) {
+      throw notDone(
+        `\`plugin.${pluginId}._enabled\` needs your confirmation in Settings or --yes before turning a plugin on.`
+      );
+    }
     const wasEnabled = plugin.enabled;
     return {
       commit: async () => {
@@ -420,7 +477,7 @@ export function preparePluginSettingChange(
         return {
           after: nextEnabled,
           before: wasEnabled,
-          default: true,
+          default: false,
           label: pluginLabel,
         };
       },

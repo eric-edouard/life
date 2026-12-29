@@ -37,14 +37,6 @@ data class SetupWalk(
         Absent,
     }
 
-    /** The walk ends only once the computer answered with all it was asked. */
-    val canEnd: Boolean
-        get() = when (list) {
-            StepList.Unread -> false
-            StepList.Older -> true
-            is StepList.Steps -> integrations != null
-        }
-
     fun standing(page: SetupPage): Standing = when (page) {
         SetupPage.Awake -> of("power")
         SetupPage.Backup -> of("backup")
@@ -72,11 +64,15 @@ data class SetupWalk(
 
     /** The next page still to do after `page` (wrapping around), skipping `later`. Null: only the day finale is left. */
     fun next(after: SetupPage?, later: Set<SetupPage>): SetupPage? {
-        val all = SetupPage.entries
+        val all = SetupPage.phonePages
         val from = after?.let { all.indexOf(it) + 1 } ?: 0
         val ordered = all.subList(from, all.size) + all.subList(0, from)
         return ordered.firstOrNull { it != after && it !in later && standing(it) == Standing.Open }
     }
+
+    /** Where an interrupted walk comes back: its saved phone page if still to do, else the next one. */
+    fun resume(saved: SetupPage, later: Set<SetupPage>): SetupPage? =
+        if (saved.isPhonePage && saved !in later && standing(saved) == Standing.Open) saved else next(saved, later)
 
     /** The sources the computer may read now and doesn't: what the past page offers, ticked. */
     val offeredSources: List<Integration>
@@ -96,7 +92,11 @@ data class SetupWalk(
             return shown.filter { it.isSetupBegun } + shown.filter { !it.isSetupBegun }
         }
 
-    /** The pages the day at the end shows: all except those that don't exist here. */
+    /** The pages the top progress track shows: phone pages that exist here. */
+    val phoneDayPages: List<SetupPage>
+        get() = SetupPage.phonePages.filter { standing(it) != Standing.Absent }
+
+    /** The pages the day at the end shows: phone pages plus the computer's moments, read-only, when known. */
     val dayPages: List<SetupPage>
         get() = SetupPage.entries.filter { standing(it) != Standing.Absent }
 
@@ -114,7 +114,7 @@ data class SetupWalk(
 
     private fun onPhone(id: String): Standing = when (phone[id]) {
         true -> Standing.Lit
-        false -> Standing.Open
+        false -> if (step(id)?.state == ListedSetupStep.State.Skipped) Standing.Skipped else Standing.Open
         null -> Standing.Absent
     }
 
@@ -130,7 +130,7 @@ data class SetupWalk(
 
     /** Speech that becomes words is not yet a voice Life knows. Only offered once a pendant is paired. */
     private fun voiceStanding(): Standing {
-        if ((!hasPendantHere && !hasPendantElsewhere) || (hasNoPendant && !hasPendantElsewhere)) return Standing.Absent
+        if (!hasPendantHere || hasNoPendant) return Standing.Absent
         val both = of("transcription", "owner_voice")
         return if (both == Standing.Lit) of("owner_voice") else both
     }

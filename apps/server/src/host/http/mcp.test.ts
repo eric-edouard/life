@@ -255,6 +255,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
         "manage_connected_life",
         "mint_pairing_code",
         "reconnect_messaging_network",
+        "remove_messaging_network",
         "revoke_paired_app",
         "sleep_host",
         "change_ai_account",
@@ -939,12 +940,12 @@ test("Gap 4 caller matrix: connected assistant cannot approve plugins or confirm
   const pluginDir = join(pluginsDir, "gap4-plugin");
   mkdirSync(pluginDir, { recursive: true });
   writeFileSync(
-    join(pluginDir, "manifest.json"),
+    join(pluginDir, "plugin.json"),
     JSON.stringify({
       capabilities: ["actions"],
+      command: ["bun", "index.mjs"],
       id: "gap4-plugin",
       name: "Gap 4 Plugin",
-      version: "1.0.0",
     })
   );
   try {

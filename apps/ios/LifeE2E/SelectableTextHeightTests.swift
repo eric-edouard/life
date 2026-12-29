@@ -442,4 +442,89 @@ import XCTest
             XCTAssertLessThanOrEqual(measured, expected + 1)
         }
     }
+
+    /// An answer keeps its height as its last words come in: nothing moves once it is written.
+    internal func testAWrittenAnswerIsAsHighAsWhileItIsWritten() async throws {
+        let text =
+            "Five errands for Friday.\n\n" + Self.longMultiParagraph.prefix(3).joined(separator: "\n\n")
+            + "\n\n## Then\n\n- Bread\n- Soup\n\n> The van fits in the yard.\n\nThat is all."
+        var (heights, passages): ([CGFloat], [Int]) = ([], [])
+        for isLive in [true, false] {
+            let host = UIHostingController(rootView: AnyView(MarkdownView(text: text, isAnswer: true, isLive: isLive)))
+            let unmount = mount(host, size: CGSize(width: 340, height: 1600))
+            defer { unmount() }
+            // Nothing asks a window made by hand for its layout. The words are parsed off the main actor.
+            for _ in 0..<40 where findTextViews(in: host.view).isEmpty {
+                try await Task.sleep(for: .milliseconds(50))
+                host.view.setNeedsLayout()
+                host.view.layoutIfNeeded()
+            }
+            XCTAssertFalse(findTextViews(in: host.view).isEmpty, "the words are drawn")
+            heights.append(host.sizeThatFits(in: CGSize(width: 340, height: 10_000)).height)
+            passages.append(findTextViews(in: host.view).count)
+        }
+        XCTAssertGreaterThan(passages[0], passages[1], "block by block while it is written, then as a whole")
+        // Each passage's height is a whole point.
+        XCTAssertEqual(heights[0], heights[1], accuracy: CGFloat(passages[0]))
+    }
+
+    /// New words of a live answer fade in under a mask alone: the same heights, and no layout or measure more than
+    /// without the fade.
+    internal func testNewWordsFadeInWithoutAnotherLayout() async throws {
+        let words = Self.longMultiParagraph[3].split(separator: " ").map(String.init)
+        func write(revealing: Bool) -> (heights: [CGFloat], layouts: Int, view: WidthSyncedTextView) {
+            let view = SelectableText.makeTextView()
+            view.revealsNewWords = revealing
+            var (assigned, heights): (NSAttributedString?, [CGFloat]) = (nil, [])
+            var layouts = 0
+            for count in stride(from: 4, through: words.count, by: 4) {
+                let text = makeAttributed(
+                    paragraphs: [words.prefix(count).joined(separator: " ")], fontSize: 17, lineSpacing: 9,
+                    paragraphGap: 0)
+                let height = SelectableText.measureHeight(of: text, width: 340, in: view, assigned: &assigned)
+                heights.append(height)
+                // A height known already sets no words, as SwiftUI's update then does.
+                if assigned !== text {
+                    view.take(text)
+                    assigned = text
+                }
+                view.frame = CGRect(x: 0, y: 0, width: 340, height: height)
+                view.layoutIfNeeded()
+                layouts += view.layer.needsLayout() ? 1 : 0
+            }
+            return (heights, layouts, view)
+        }
+        let (still, fading) = (write(revealing: false), write(revealing: true))
+        XCTAssertEqual(still.heights, fading.heights)
+        XCTAssertEqual(still.layouts, 0)
+        XCTAssertEqual(fading.layouts, 0, "the mask asks for no layout")
+        XCTAssertNotNil(still.view.textLayoutManager, "TextKit 2, which the mask reads")
+        XCTAssertNil(still.view.layer.mask)
+        XCTAssertNotNil(fading.view.layer.mask)
+
+        // Every line of new words has its one fade, the last one too.
+        let wrapped = SelectableText.makeTextView()
+        (wrapped.revealsNewWords, wrapped.frame) = (true, CGRect(x: 0, y: 0, width: 340, height: 300))
+        wrapped.take(
+            makeAttributed(paragraphs: [Self.wrappedOneParagraph], fontSize: 17, lineSpacing: 9, paragraphGap: 0))
+        wrapped.layoutIfNeeded()
+        let fades = (wrapped.layer.mask?.sublayers ?? []).filter { $0 is CAGradientLayer }.map(\.frame.minY)
+        XCTAssertGreaterThan(fades.count, 2)
+        XCTAssertEqual(fades, Set(fades).sorted(), "one fade a line, from the top")
+        try await Task.sleep(for: .seconds(HeardWords.revealDuration + 0.3))
+        XCTAssertNil(fading.view.layer.mask, "nothing stays over words that are in")
+
+        // Words written over (a link's address folding away) keep no ink of their own.
+        var ink = NewWordsMask()
+        ink.grew(from: 0, to: 50, at: 0)
+        ink.grew(from: 50, to: 10, at: 0.01)
+        XCTAssertNil(ink.ends)
+
+        // An answer that comes whole, or that he comes back to, stands at once.
+        let whole = SelectableText.makeTextView()
+        (whole.revealsNewWords, whole.frame) = (true, CGRect(x: 0, y: 0, width: 340, height: 900))
+        whole.take(makeAttributed(paragraphs: Self.longMultiParagraph, fontSize: 17, lineSpacing: 9, paragraphGap: 9))
+        whole.layoutIfNeeded()
+        XCTAssertNil(whole.layer.mask)
+    }
 }

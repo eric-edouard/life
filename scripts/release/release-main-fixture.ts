@@ -483,6 +483,7 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     /** Another landing on main, of one file; the checkout stays behind. */
     land: async (file: string) => {
       const at = await git(repo, "rev-parse", "HEAD");
+      await git(repo, "reset", "-q", "--hard", "origin/main");
       await writeFile(join(repo, file), "landed");
       await git(repo, "add", ".");
       await git(repo, "commit", "-qm", `lands ${file}`);

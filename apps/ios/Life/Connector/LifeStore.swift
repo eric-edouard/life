@@ -106,7 +106,7 @@ final class LifeStore {
         get { agentsStore[""] }
         set { agentsStore.replace(newValue) }
     }
-    /// What his workers are doing now (`read_agent_work`): the pill above the field and "Working on".
+    /// What his workers are doing now (`read_agent_work`): the session pill's second row and its list.
     let agentWorkStore: ReadStore<AgentWorkNow>
     var agentWork: ReadState<AgentWorkNow> {
         get { agentWorkStore[""] }
@@ -1174,6 +1174,16 @@ final class LifeStore {
 
     internal func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
         try await api.reconnectMessagingNetwork(request)
+    }
+
+    internal func removeMessagingNetwork(_ network: String) async throws -> NetworkRemoveReply {
+        let reply = try await api.removeMessagingNetwork(NetworkRemoveRequest(network: network, confirmed: true))
+        await refreshNetworks()
+        return reply
+    }
+
+    internal func estimateHistory(from: String) async throws -> HistoryEstimate {
+        try await api.estimateHistory(from: from)
     }
 
     func signInCard(for source: String) -> RequestForOwner? {

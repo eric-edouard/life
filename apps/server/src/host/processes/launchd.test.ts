@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 
-import { plistOf, reloadJob } from "../platform/launchd-mac";
+import {
+  isUnloaded,
+  MAC_JOBS,
+  mayChangeJobsOf,
+  onLiveJobs,
+  plistOf,
+  reloadJob,
+  stopJob,
+} from "../platform/launchd-mac";
 
 test("launchd-plist-preserves-schedule-and-identities", (): void => {
   const persistent = plistOf(
@@ -60,4 +69,100 @@ test("launchd-reload: a job is loaded again only once the one before is gone", a
     execOk: (cmd) => Promise.resolve(answer(cmd).stdout),
   });
   expect(calls).toEqual(["bootout", "print", "print", "enable", "bootstrap"]);
+});
+
+// A slow removal used to end the restart there: nothing ran until the next login.
+test("launchd-reload-slow-removal: a job whose removal fails is still started", async () => {
+  const calls: string[] = [];
+  await reloadJob("com.example.job", "/tmp/com.example.job.plist", {
+    exec: (cmd) => {
+      calls.push(cmd[1] ?? "");
+      return Promise.reject(new Error("no answer"));
+    },
+    execOk: (cmd) => {
+      calls.push(cmd[1] ?? "");
+      return Promise.resolve("");
+    },
+  });
+  expect(calls).toEqual(["bootout", "enable", "bootstrap"]);
+});
+
+test("launchd-stop-unknown: a look at launchd that times out or never ran is no proof the job is gone", async () => {
+  const quiet = { killed: null, stderr: "", stdout: "", timedOut: false };
+  const looks = [
+    { ...quiet, code: 143, killed: "SIGTERM" as const, timedOut: true },
+    { ...quiet, code: -1 },
+    { ...quiet, code: 113 },
+  ];
+  await stopJob("com.example.job", (cmd) =>
+    Promise.resolve(
+      cmd[1] === "print"
+        ? (looks.shift() ?? { ...quiet, code: 0 })
+        : { ...quiet, code: 0 }
+    )
+  );
+  expect(looks).toEqual([]);
+});
+
+// 29 Dec 2026: a test file run in a checkout stopped the live bridges, and his WhatsApp Send was refused.
+test("live-jobs-stopped-by-a-test: only Life.app's helper, or a command on the app's own state, changes the real jobs", async () => {
+  const checkout = { isHelper: false, isLiveState: false, isTest: false };
+  const cases = [
+    { may: true, who: { ...checkout, isHelper: true } },
+    { may: true, who: { ...checkout, isLiveState: true } },
+    { may: false, who: checkout },
+    { may: false, who: { ...checkout, isTest: true } },
+    { may: false, who: { ...checkout, isLiveState: true, isTest: true } },
+  ];
+  for (const { may, who } of cases) {
+    const acted: string[] = [];
+    const act = onLiveJobs(
+      (job: string) => {
+        acted.push(job);
+        return Promise.resolve();
+      },
+      () => mayChangeJobsOf(who)
+    );
+    const isRefused = await act("bridges").then(
+      () => false,
+      () => true
+    );
+    expect({ acted, isRefused, who }).toEqual({
+      acted: may ? ["bridges"] : [],
+      isRefused: !may,
+      who,
+    });
+  }
+  // This very run is a test: refused by default.
+  expect(mayChangeJobsOf()).toBe(false);
+});
+
+test("live-jobs-stopped-by-a-test: the jobs every caller uses are guarded, before a plist is written", async () => {
+  // A made-up job: with the guard broken, no real one is touched.
+  const job = "made-up-guard-check";
+  const refused = /would change the Life running on this Mac/;
+  await expect(MAC_JOBS.keepRunning(job, "/tmp", ["true"])).rejects.toThrow(
+    refused
+  );
+  await expect(MAC_JOBS.stopRunning(job)).rejects.toThrow(refused);
+  await expect(
+    MAC_JOBS.reloadJob(`com.example.${job}`, "/tmp/none.plist")
+  ).rejects.toThrow(refused);
+  expect(existsSync(plistOf(job, "", []).path)).toBe(false);
+  // The raw calls the release tools use reach no real launchctl in a test either.
+  await expect(stopJob(`com.example.${job}`)).rejects.toThrow(
+    /never runs the real launchctl/
+  );
+});
+
+test("launchd-unloaded: only launchd's own not-found says a job is gone", async () => {
+  const seen = { killed: null, stderr: "", stdout: "", timedOut: false };
+  const isGone = (r: { code: number; killed?: "SIGTERM"; timedOut?: true }) =>
+    isUnloaded("example", () => Promise.resolve({ ...seen, ...r }));
+  expect(await isGone({ code: 113 })).toBe(true);
+  expect(await isGone({ code: 0 })).toBe(false);
+  expect(await isGone({ code: -1 })).toBe(false);
+  expect(await isGone({ code: 143, killed: "SIGTERM", timedOut: true })).toBe(
+    false
+  );
 });

@@ -337,7 +337,7 @@ const checks: Record<string, () => void> = {
     }
     // What an edge blur does on each way of holding the phone is one table, `EdgeBlur`: no screen decides its own.
     const edges = app("Root/EdgeBlur");
-    for (const value of ["top(", "bottom(", "isBehindWorkPill("]) {
+    for (const value of ["top(", "bottom("]) {
       expect(edges).toContain(`static func ${value}`);
     }
     for (const screen of [

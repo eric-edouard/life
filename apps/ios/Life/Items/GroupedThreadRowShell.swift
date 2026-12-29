@@ -42,6 +42,11 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
     @State private var row = UUID()
     @State private var rowState = ThreadRequestRowState()
 
+    /// A Send of his that did not go: it comes before the row's own words, its due day among them.
+    private var notSentLine: String? {
+        card.notSentLine(answer: life.cardActionState(for: card.ref, version: card.cardVersion))
+    }
+
     private var isOnCard: Bool { isInThread && !isOnTheirMatter }
 
     var body: some View {
@@ -61,7 +66,8 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
                     face: face,
                     faceSize: faceSize,
                     heading: heading,
-                    subtitle: subtitle,
+                    subtitle: notSentLine ?? subtitle,
+                    isSubtitleTrouble: notSentLine != nil,
                     verb: verb,
                     isPrimaryVerb: isSoloOpen,
                     isExpanded: isExpanded,

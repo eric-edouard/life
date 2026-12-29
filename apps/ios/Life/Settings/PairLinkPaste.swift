@@ -8,11 +8,12 @@ import SwiftUI
 struct PairLinkPaste: View {
     @Binding var refusal: String?
     var isLarge: Bool = false
+    var isMain: Bool = false
     var onAccepted: () -> Void = {}
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        PasteKey(isLarge: isLarge) { raw in
+        PasteKey(isLarge: isLarge, isMain: isMain) { raw in
             let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return }
             if let url = URL(string: text), PairOffer(link: url) != nil {

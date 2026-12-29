@@ -76,6 +76,7 @@ struct SettingsHome: View {
                     .transition(.opacity)
                 }
                 FixRows(fixes: fixes)
+                phoneSetupRow
                 things(view, marked: needs.marked)
                 let isReading = settingsRead[""].isAwaitingFirstValue
                 TileGrid {
@@ -121,6 +122,20 @@ struct SettingsHome: View {
             }
             await refresh
             forgetSolved()
+        }
+    }
+
+    /// The phone's own setup, while some is left: it opens again over everything, this sheet closed.
+    @ViewBuilder private var phoneSetupRow: some View {
+        if PhoneServices.needsPhoneSetup, let onboarding, case let left = onboarding.walk.phoneLeft.count, left > 0 {
+            SettingsRowButton(
+                title: "Set up your phone", detail: left == 1 ? "1 thing left" : "\(left) things left",
+                id: "settings.phoneSetup"
+            ) {
+                door.closeAll(in: door.selectedTab)
+                onboarding.reopen()
+            }
+            .settingsCard("Set up your phone", id: "settings.phoneSetup.card")
         }
     }
 

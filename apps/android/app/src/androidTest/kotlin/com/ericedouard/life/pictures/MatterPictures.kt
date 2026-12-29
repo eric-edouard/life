@@ -19,7 +19,7 @@ class MatterPictures : Pictures() {
     ) {
         openIt(PIANO_NAME)
         see("Needs you")
-        see("Also open")
+        scrollTo("Also open")
     }
 
     @Test fun nothingForHimToDo() = picture(

@@ -641,6 +641,25 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let text: String
     }
 
+    /// His last Send of this card that did not go, while the card still waits on him: known on every device, and after
+    /// the app starts again. Never one that may have gone.
+    public let notSent: NotSent?
+
+    public struct NotSent: Decodable, Sendable, Equatable {
+        public let at: String
+        /// Whether the same Send could work now.
+        public let canRetry: Bool
+        public let reason: String
+        /// Someone wrote before it went: the card says who (`blockedBy`).
+        public let wrote: BlockedBy?
+
+        /// "Not sent: WhatsApp isn't connected right now", as the card says it the moment it fails.
+        public var line: String {
+            let detail = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            return detail.isEmpty ? "Not sent" : "Not sent: \(detail)"
+        }
+    }
+
     /// What changed on a replacing card (`CHANGES`, `memory/owner-requests/request-submission.ts`): `edit:tap` and `edit:words` mark a redraft,
     /// `edit:hand` his own text in the draft.
     public enum Change: String, UnknownTolerant, Sendable {
