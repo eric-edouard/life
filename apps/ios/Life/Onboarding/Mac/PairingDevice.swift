@@ -84,7 +84,7 @@ struct LocalPairButton: View {
     }
 
     /// The host's private socket, connected and checked to be this user's own.
-    private nonisolated static func openHost() -> Int32? {
+    nonisolated private static func openHost() -> Int32? {
         var entry = passwd()
         var result: UnsafeMutablePointer<passwd>?
         var buffer = [CChar](repeating: 0, count: 16384)
