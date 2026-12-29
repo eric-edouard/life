@@ -90,6 +90,18 @@ class ToldTest {
         val read = LifeAPI.parseThread(File("../../../fixtures/wire/life/read_life_conversation_late_reply.json").readText())
         assertEquals(true, "The plumber comes Thursday." in textsOf(Told(), read))
     }
+
+    @Test fun `a paused press answer with no words is told`() {
+        val paused = WireEntry(
+            id = 7,
+            at = Instant.parse("2026-01-01T00:00:00Z"),
+            words = null,
+            answer = "Your pendant is paused, so Life didn’t hear you.",
+            pressId = "press-1",
+            isPendantPaused = true,
+        )
+        assertEquals(listOf("Your pendant is paused, so Life didn’t hear you."), textsOf(Told(), page(paused)))
+    }
 }
 
 class ToldStoreTest {

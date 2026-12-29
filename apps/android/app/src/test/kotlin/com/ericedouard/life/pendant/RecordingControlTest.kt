@@ -107,4 +107,34 @@ class RecordingControlTest {
         control.reported(RecordingReport.of(9), t0 + 2, isAnswer = false)
         assertEquals(RecordingState.Unknown, control.state)
     }
+
+    @Test fun persistedBeforeIsFallbackOnlyAndNeverOverridesToggledModeOnRelaunch() {
+        var saved: RecordingSign? = null
+        val beforeCrash = RecordingControl(null) { saved = it }.apply {
+            ask(false)
+            reported(RecordingReport.NotRecording, t0, isAnswer = true)
+        }
+        assertEquals(RecordingState.Paused, beforeCrash.state)
+        assertEquals(RecordingSign(false, t0), saved)
+
+        // Relaunch: saved mode never claims Paused on NOT_RECORDING before drain finishes.
+        val relaunched = RecordingControl(saved) { saved = it }
+        relaunched.reported(RecordingReport.NotRecording, t0 + 60_000, isAnswer = false)
+        assertEquals(RecordingState.Unknown, relaunched.state)
+        // Quiet empty drain falls back to saved Paused.
+        relaunched.paged(null)
+        assertEquals(RecordingState.Paused, relaunched.state)
+
+        // Relaunch where user resumed while app was dead: fresh Recording page wins over saved Paused.
+        val resumedWhileDead = RecordingControl(RecordingSign(false, t0))
+        resumedWhileDead.reported(RecordingReport.NotRecording, t0 + 60_000, isAnswer = false)
+        resumedWhileDead.paged(RecordingSign(true, t0 + 30_000))
+        assertEquals(RecordingState.Recording, resumedWhileDead.state)
+
+        // Relaunch where user paused while app was dead: fresh Paused page wins over saved Recording.
+        val pausedWhileDead = RecordingControl(RecordingSign(true, t0))
+        pausedWhileDead.reported(RecordingReport.NotRecording, t0 + 60_000, isAnswer = false)
+        pausedWhileDead.paged(RecordingSign(false, t0 + 30_000))
+        assertEquals(RecordingState.Paused, pausedWhileDead.state)
+    }
 }

@@ -21,6 +21,20 @@ extension [ThreadWireEntry] {
     }
 }
 
-extension ThreadEntry {
-    public static let pressLabel = "On it"
+/// Single source of truth for every pendant-press string on iPhone and Mac.
+public enum PressCopy {
+    /// Shown on the notification, Live Activity, and above the turn in the thread.
+    public static let pressed = "Pendant button pressed"
+    /// Life's working line before the first real step arrives.
+    public static let processing = "Processing your request"
+    /// Notification body when the pendant is paused.
+    public static let pausedNotification = "Your pendant is paused"
+    /// Shown in the thread when the pendant was paused and no custom answer arrived yet.
+    public static let pausedSentence = "Your pendant is paused, so Life didn’t hear you."
+    /// Action pill on the phone holding the pendant while paused.
+    public static let resumeRecording = "Resume recording"
+    /// Shown in place of the resume button once recording has resumed.
+    public static let recordingAgain = "Recording again"
+    /// Shown when neither mode evidence nor an answer arrived within the limit.
+    public static let heardNothing = "Life heard nothing from your pendant."
 }

@@ -1,8 +1,10 @@
 package com.ericedouard.life.pendant
 
 import com.ericedouard.life.press.ButtonReport
+import com.ericedouard.life.press.PressMode
 
 import java.util.TreeSet
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -44,8 +46,8 @@ class LimitlessCopies(
     private val rest: () -> Unit,
     /** Sends what waits; `isNew`: some of it just came. */
     private val upload: (isNew: Boolean) -> Unit,
-    /** He pressed its button once; `isPaused`: it recorded nothing meanwhile. */
-    private val pressed: (ButtonReport, isPaused: Boolean) -> Unit,
+    /** He pressed its button once; `mode`: what the phone knew of recording (never collapses Unknown to Recording). */
+    private val pressed: (ButtonReport, PressMode) -> Unit,
     private val phoneFree: () -> Long,
     private val watchedMillis: () -> Long,
     private val now: () -> Long = System::currentTimeMillis,
@@ -115,6 +117,7 @@ class LimitlessCopies(
             applyWantedLight(device)
             while (true) copyLife(device, settled)
         } finally {
+            endPressStatus(null)
             recording.linkLost()
             tellRecording()
             outbox.close()
@@ -141,7 +144,10 @@ class LimitlessCopies(
     /** Whose pages come, and of which life of its flash: another's never go under numbers already used. */
     private fun beginLife(info: LimitlessInfo?) = synchronized(outbox) {
         val life = info?.flashLife
-        if (store.lifeOmi != pendant) store.recording = RecordingControl()
+        if (store.lifeOmi != pendant) {
+            store.recordingBefore = null
+            store.recording = store.newRecordingControl(null)
+        }
         val isAnother = store.lifeOmi != pendant || life != null && store.flashLife != null && life != store.flashLife
         if (isAnother) store.newLife(pendant, ringId = null, flashLife = life)
         else if (life != null) store.flashLife = life
@@ -220,8 +226,9 @@ class LimitlessCopies(
         isLive = true
         try {
             rest()
-            while (look.isActive) {
-                val message = next(device, if (waiting.isEmpty()) null else waits.flush, look)
+            while (look.isActive || pressStatusLeft() > 0) {
+                val flush = if (waiting.isEmpty()) null else waits.flush
+                val message = if (look.isActive) next(device, flush, look) else next(device, minOf(flush ?: Long.MAX_VALUE, pressStatusLeft()))
                 if (message != null) {
                     stayAwake()
                     take(device, message, pages)
@@ -236,6 +243,7 @@ class LimitlessCopies(
             true
         } finally {
             isLive = false
+            endPressStatus(null)
             look.cancel()
         }
     }
@@ -261,6 +269,8 @@ class LimitlessCopies(
                     }
                 }
                 isCharging = message.status.isCharging
+                // Any other status proves nothing, and the copy waits no longer.
+                pressStatus?.let { endPressStatus(message.status.takeIf { _ -> reply.request == it.request }) }
                 message.status.recording?.let { report ->
                     val asked = recording.asked
                     // An answer without a number is to the only question open.
@@ -270,7 +280,11 @@ class LimitlessCopies(
                 }
             }
             is LimitlessMessage.Button -> {
-                store.pressGate.accept(message, Uploader.LIMITLESS_SOURCE, now())?.let { pressed(it.copy(device = pendant), recording.state is RecordingState.Paused) }
+                store.pressGate.accept(message, Uploader.LIMITLESS_SOURCE, now())?.let {
+                    val mode = PressMode.of(recording.state)
+                    if (mode != PressMode.Paused) askPressStatus(device)
+                    pressed(it.copy(device = pendant), mode)
+                }
                 if (message.isHeld) {
                     recording.toggled()
                     tellRecording()
@@ -294,6 +308,31 @@ class LimitlessCopies(
     private class Confirming(val command: Long, val until: Long, var question: Long?, var askAt: Long)
 
     private var confirming: Confirming? = null
+
+    /** The numbered status asked at a press. Only live, and never beside another open question. */
+    private class PressStatus(val request: Long, val until: Long, val answer: CompletableDeferred<LimitlessStatus?>)
+
+    private var pressStatus: PressStatus? = null
+    private var statusQueryOpen = false
+
+    private suspend fun askPressStatus(device: LimitlessDevice) {
+        endPressStatus(null)
+        val answer = CompletableDeferred<LimitlessStatus?>()
+        store.pressStatus = answer
+        if (!isLive || confirming != null || statusQueryOpen) {
+            answer.complete(null)
+            return
+        }
+        pressStatus = PressStatus(device.send(LimitlessCommand.DeviceStatus), System.nanoTime() + minOf(waits.reply, PRESS_STATUS_WAIT_MS) * 1_000_000, answer)
+    }
+
+    /** How long the copy a press asks for still waits for its status, so the two never overlap. */
+    private fun pressStatusLeft(): Long = pressStatus?.let { (it.until - System.nanoTime()) / 1_000_000 } ?: 0
+
+    private fun endPressStatus(status: LimitlessStatus?) {
+        pressStatus?.answer?.complete(status)
+        pressStatus = null
+    }
 
     private suspend fun askRecording(device: LimitlessDevice, toRecord: Boolean) {
         if (!recording.ask(toRecord)) return
@@ -381,13 +420,18 @@ class LimitlessCopies(
 
     /** Its answer to `command`, which often doesn't say so: the first message of that kind. Null when none comes in time. */
     private suspend fun <T : Any> ask(device: LimitlessDevice, command: LimitlessCommand, pages: Pages? = null, answer: (LimitlessMessage) -> T?): T? {
-        device.send(command)
-        val until = System.nanoTime() + waits.reply * 1_000_000
-        while (true) {
-            val left = (until - System.nanoTime()) / 1_000_000
-            val message = (if (left > 0) next(device, left) else null) ?: return null
-            take(device, message, pages)
-            answer(message.content)?.let { return it }
+        statusQueryOpen = true
+        try {
+            device.send(command)
+            val until = System.nanoTime() + waits.reply * 1_000_000
+            while (true) {
+                val left = (until - System.nanoTime()) / 1_000_000
+                val message = (if (left > 0) next(device, left) else null) ?: return null
+                take(device, message, pages)
+                answer(message.content)?.let { return it }
+            }
+        } finally {
+            statusQueryOpen = false
         }
     }
 
@@ -432,6 +476,7 @@ class LimitlessCopies(
 
         /** Until its own pages say: 254 of them held 4 minutes of audio (`docs/voice/pendant.md`). */
         private const val TYPICAL_PAGE_MILLIS = 1_000L
+        private const val PRESS_STATUS_WAIT_MS = 500L
     }
 }
 

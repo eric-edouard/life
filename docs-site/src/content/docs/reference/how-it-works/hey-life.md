@@ -157,7 +157,9 @@ Instant detection is off by default and requires an iPhone or Android phone with
 
 - **Pendant button** (Pendant): Hands Life the preceding speech and the button instruction on a short button press, without “Hey Life”.
 
-   The press works backwards: it comes after the request, not before it. It needs no detection on the iPhone, but it always uses Full recording transcription, so it is slower than the Transcription fast track.
+   The press works backwards: it comes after the request, not before it. It needs no detection on the phone. The phone first sends the last 30 seconds of live sound to the computer for transcription. If some of that sound is missing, Full recording transcription answers instead, which is slower.
+
+   The phone shows “Pendant button pressed” at once. If the pendant is paused, nothing was recorded: Life says so and offers **Resume recording**. A button instruction that needs no speech still runs.
 
    It works with a short press on a Limitless pendant and with one tap on an Omi that streams live. A long press on a Limitless pendant is different: it pauses or resumes recording. The iPhone ignores presses that the pendant repeats after a reconnection.
 
