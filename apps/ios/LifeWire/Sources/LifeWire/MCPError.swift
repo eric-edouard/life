@@ -33,7 +33,7 @@ public enum MCPError: Error, Equatable, Sendable {
     public static let unreadable = MCPError.failed("Update the app or try again")
 
     private static func thisDevice(_ phone: String) -> String {
-        ProcessInfo.processInfo.isMacCatalystApp ? "Mac" : phone
+        ProcessInfo.processInfo.isMacCatalystApp ? "device" : phone
     }
 
     /// In words, for a screen.
