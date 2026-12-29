@@ -392,11 +392,11 @@ export async function bringBackBridges({
     if (!(isServed() && isHost() && (await isStopped()) && isHost())) {
       return false;
     }
+    await restart();
     log("run.error", {
       error: "launchd had lost the bridges' job: started again",
       step: "watch.bridges",
     });
-    await restart();
     forgetBridgeChecks();
     return true;
   });

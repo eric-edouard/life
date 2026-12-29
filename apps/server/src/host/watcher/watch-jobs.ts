@@ -311,6 +311,8 @@ async function syncEmbedderModelOnce(deps: {
 /** Named jobs retain their original startup order and individual cadence. */
 const WATCH_JOB_DEFINITIONS: {
   every: number;
+  isOn?: () => boolean;
+  isQuietWhileFailing?: boolean;
   name: JobName;
   run: () => unknown;
   timeout?: number;

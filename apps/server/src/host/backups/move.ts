@@ -641,6 +641,10 @@ function backfillPhotoFingerprintsBestEffort(deps: MoveDeps): void {
 export async function prepareMove(
   deps: MoveDeps = {}
 ): Promise<PrepareMoveResult> {
+  if (!(TEST || deps.stopHelpers || deps.stopVoice)) {
+    // It stops the real jobs: refused before the phone is told or the gate is written.
+    hostPlatform.launchd.refuseJobChange();
+  }
   const machineDir = deps.machineDir ?? MACHINE_DIR;
   const hostId = readOrCreateHostId(machineDir);
   const platform = deps.platform ?? currentLeasePlatform();

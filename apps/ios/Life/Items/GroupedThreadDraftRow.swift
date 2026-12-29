@@ -24,8 +24,6 @@ struct GroupedThreadDraftRow: View {
     }
 
     private var subtitle: String {
-        // What went wrong comes before when it is due.
-        if let notSent = card.notSent { return notSent.line }
         let base: String =
             if let reason = info.reason, !reason.isEmpty {
                 "\(info.channelName) · \(reason)"
@@ -56,7 +54,6 @@ struct GroupedThreadDraftRow: View {
             face: shownFace,
             heading: heading,
             subtitle: subtitle,
-            isSubtitleTrouble: card.notSent != nil,
             verb: isOnTheirMatter ? nil : .review,
             hasLocalState: isEditing,
             messaging: messaging,

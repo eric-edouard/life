@@ -7,6 +7,7 @@ import com.ericedouard.life.cards.buttonLabel
 import com.ericedouard.life.cards.sendBlock
 import com.ericedouard.life.cards.deliveryOf
 import com.ericedouard.life.cards.isUnsure
+import com.ericedouard.life.cards.notSentLine
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.openLine
 import com.ericedouard.life.cards.quickEdits
@@ -584,7 +585,14 @@ class AnswersTest {
         val mayHaveGone = failed(CallError.TimedOut)
         assertTrue(line(card, mayHaveGone, send) != why)
         assertEquals("Send", label(card, mayHaveGone, send))
-        assertTrue(line(card, unsure = mapOf(card.ref to UnsureSend(card.cardVersion, false)))!!.startsWith("Your send may have gone."))
+        val unsure = mapOf(card.ref to UnsureSend(card.cardVersion, false))
+        assertTrue(line(card, unsure = unsure)!!.startsWith("Your send may have gone."))
+        // Its row holds Life's record until the next read: never "Not sent" over a newer Send that may have gone.
+        assertEquals(why, card.notSentLine(null, null, emptyMap()))
+        assertEquals(why, card.notSentLine(failed(CallError.Refused("not sent: no")), send, emptyMap()))
+        assertNull(card.notSentLine(ActionState.Running(), send, emptyMap()))
+        assertNull(card.notSentLine(mayHaveGone, send, emptyMap()))
+        assertNull(card.notSentLine(null, null, unsure))
     }
 
     @Test fun aSendStoppedByAMessageSaysWhoAndGoesAnywayOnTheCardThatShowsIt() {

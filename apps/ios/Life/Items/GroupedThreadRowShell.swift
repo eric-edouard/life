@@ -26,8 +26,6 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
     let face: ItemFace?
     let heading: String
     let subtitle: String?
-    /// The subtitle says what went wrong.
-    var isSubtitleTrouble = false
     let verb: ThreadRequestPresentation.Verb?
     let hasLocalState: Bool
     var messaging: MessagingStore?
@@ -43,6 +41,11 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
     @ScaledMetric(relativeTo: .body) private var faceSize: CGFloat = 15
     @State private var row = UUID()
     @State private var rowState = ThreadRequestRowState()
+
+    /// A Send of his that did not go: it comes before the row's own words, its due day among them.
+    private var notSentLine: String? {
+        card.notSentLine(answer: life.cardActionState(for: card.ref, version: card.cardVersion))
+    }
 
     private var isOnCard: Bool { isInThread && !isOnTheirMatter }
 
@@ -63,8 +66,8 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
                     face: face,
                     faceSize: faceSize,
                     heading: heading,
-                    subtitle: subtitle,
-                    isSubtitleTrouble: isSubtitleTrouble,
+                    subtitle: notSentLine ?? subtitle,
+                    isSubtitleTrouble: notSentLine != nil,
                     verb: verb,
                     isPrimaryVerb: isSoloOpen,
                     isExpanded: isExpanded,

@@ -251,6 +251,18 @@ extension DraftDelivery {
     }
 }
 
+extension RequestForOwner {
+    /// Its row's words for a Send that did not go, `answer` being his answer to this version here: none while a newer one
+    /// runs, went or may have gone, for Life's record may not have reached this phone yet.
+    public func notSentLine(answer: ActionState<ActionProof>) -> String? {
+        switch answer {
+        case .idle: notSent?.line
+        case .failed: DraftDelivery(answer) == .notSent ? notSent?.line : nil
+        case .running, .succeeded: nil
+        }
+    }
+}
+
 extension ActionState where Proof == ActionProof {
     /// Whether his tap went through: a send (`isSend`) only once its chat shows it `sent` (Life's answer may be lost),
     /// so an edit or undo sharing the card's action never flashes `✓ Sent`; an answer once Life took it, unless it

@@ -593,6 +593,10 @@ export async function runSatelliteCli(
       return 2;
     }
     case "unpair": {
+      if (root === SATELLITE_ROOT) {
+        // Before the other computer hears of it: a refusal later would leave this one half unpaired.
+        hostPlatform.launchd.refuseJobChange();
+      }
       const remoteRevoked = await sendSatelliteUnpair({ root }).catch(
         () => false
       );

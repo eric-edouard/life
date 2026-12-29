@@ -57,6 +57,10 @@ describe("job overlap", (): void => {
     expect(new Set(WATCH_JOBS.map((job) => job.name)).size).toBe(
       WATCH_JOBS.length
     );
+    // Bridges that vanished are looked for often: his sends fail until they are back.
+    expect(
+      WATCH_JOBS.find((job) => job.name === "watch.bridges")?.every
+    ).toBeLessThanOrEqual(10_000);
     for (const job of WATCH_JOBS) {
       expect(job.every).toBeGreaterThan(0);
       expect(job.timeout).toBeGreaterThan(0);

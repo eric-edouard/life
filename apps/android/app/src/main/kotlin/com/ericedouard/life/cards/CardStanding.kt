@@ -267,6 +267,13 @@ fun RequestForOwner.offered(
 fun RequestForOwner.isUnsure(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): Boolean =
     oneTapOptions.any { option -> answer(option)?.let { mayHaveGone(it, state, given, unsureSends) } == true }
 
+/** Its row's words for a Send that did not go: none while a newer answer of his runs, went or may have gone, for Life's record
+ * may not have reached this phone yet. */
+fun RequestForOwner.notSentLine(state: ActionState?, given: AnswerRequest?, unsureSends: Map<String, UnsureSend>): String? =
+    notSent?.line?.takeUnless {
+        state?.isRunning == true || state is ActionState.Succeeded || isSentInPart(state, given) || isUnsure(state, given, unsureSends)
+    }
+
 /** The web address of the chat this draft goes into, for him to look there: never a guessed one, nor an `sms:` one, which on Android
  * is another chat than the computer's Messages. */
 val RequestForOwner.chatAddress: String?
