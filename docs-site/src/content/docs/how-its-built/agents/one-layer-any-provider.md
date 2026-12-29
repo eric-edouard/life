@@ -40,7 +40,7 @@ The new session receives the matter, working notes, active waits, unread events,
 
 The previous conversation transcript is not copied. The new session receives a link to it when one exists. Any finding not saved in working notes, the matter, or a file can be lost.
 
-If the owner switches back within 24 hours, Life attempts to reopen the previous session. An agent with no pending work has no 30-minute start timeout until work arrives.
+If the owner switches back within 24 hours, Life attempts to reopen the previous session. For Ask Life, the reopened session receives the exchanges that happened on other providers in between as data. An agent with no pending work has no 30-minute start timeout until work arrives.
 
 ## In the code
 

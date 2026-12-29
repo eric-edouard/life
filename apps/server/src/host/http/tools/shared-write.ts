@@ -34,15 +34,17 @@ export interface WriteCaller extends Caller {
   askedVia: { via: "connector" | "session"; why: string };
   askLifeRefOf: (
     tool: string,
-    detail: Record<string, unknown>
+    detail: Record<string, unknown> & { words: string }
   ) => string | undefined;
   byOf: (said: string | undefined) => ChatMarksBy;
-  /** His thread entry the words `hisWords` found are in, typed, spoken or tapped: the main session's alone. */
+  /** His thread entry the words `hisWords` found are in, typed, spoken or tapped; none at the connector. */
   hisWordsEntryOf: (words: string) => number | undefined;
   hisWords: (
     said: string | undefined,
     mode?: "act" | "consent" | "quote"
   ) => string;
+  /** Whether agent `agent` is the main session. */
+  isMainSession: (agent: string | undefined) => boolean;
   isSpoken: (said: string) => boolean;
   needsTapConfirm: boolean;
   ownsFaceIdRequest: (
@@ -137,6 +139,8 @@ export interface TurnRules {
   whileInactive?: true;
 }
 
+/** A worker's shared write rests on his words: it waits until the worker read the newest ones. */
+export const ACTS_ON_HIS_WORDS: TurnRules = { isActOf: () => true };
 /** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */
 export const SUBMITS_OWNER_REQUEST: TurnRules = {
   isActOf: (args) => !(args.withdraw || args.keep),
@@ -217,6 +221,7 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
   }),
   hisWordsEntryOf: () => undefined,
   hisWords: (said) => said ?? "",
+  isMainSession: () => false,
   isSpoken: () => false,
   needsTapConfirm: true,
 });

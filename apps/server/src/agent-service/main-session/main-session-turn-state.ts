@@ -500,6 +500,10 @@ export const askLifeRefOf = (
 ) =>
   `tell-life:${askScopeOf(agentService, turn)}:${act}:${digest("sha256", JSON.stringify(args), 12)}`;
 
+/** `askLifeRefOf` for a worker's act, scoped by the told ask `ask` it quotes. */
+export const toldAskRefOf = (ask: string, act: string, args: unknown) =>
+  `tell-life:${ask}:${act}:${digest("sha256", JSON.stringify(args), 12)}`;
+
 /** His thread entry of main session turn `turn`; none outside a turn of his words. */
 export const entryOfTurn = (
   agentService: AgentService,

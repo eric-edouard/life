@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { notDone } from "../../../core/refused";
 import { DeletionRequest } from "../../../memory/delete-from-memory";
+import { refuseSendControl } from "../../../memory/matters/instructions";
 import {
   Fix,
   FORWARD_KINDS,
@@ -46,7 +47,7 @@ export const CORRECT_MEMORY = sharedWrite({
     },
     omit: [...Object.keys(Fix.shape), "kind"],
   },
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: Fix.extend({
     correction: MEMORY_CORRECTION_DESCRIBED.optional(),
     kind: CORRECTION_KINDS.optional(),
@@ -62,7 +63,11 @@ export const CORRECT_MEMORY = sharedWrite({
     if (!correction) {
       throw notDone("give the `correction`.");
     }
-    if (caller.can.word === "agent" && isHisOnly(correction)) {
+    if (
+      caller.can.word === "agent" &&
+      (caller.askedVia.via !== "session" || a.said === undefined) &&
+      isHisOnly(correction)
+    ) {
       throw notHis();
     }
     const { matter } = correction;
@@ -134,11 +139,14 @@ export function correctionReceiptOf(c: Record<string, unknown>) {
 
 export const DELETE_FROM_MEMORY = sharedWrite({
   access: "write",
-  allowedAgentRoles: ["main"],
+  allowedAgentRoles: ["main", "worker"],
   input: DeletionRequest,
   isHisOnly: true,
   name: "delete_from_memory",
   run: async (request, caller) => {
+    if (caller.can.word === "agent") {
+      refuseSendControl([...request.refs, ...request.cuts.map((c) => c.ref)]);
+    }
     const said = caller.hisWords(request.said, "consent");
     // A connected assistant (non-owner OAuth app) may preview, but confirmation must happen on his own phone or Mac app.
     if (
@@ -167,6 +175,10 @@ export const DELETE_FROM_MEMORY = sharedWrite({
         mayRemoveSavedLine: caller.isHisPhone === true,
         onDeleted: () =>
           caller.acted({ kind: "done", what: "Deleted from your memory" }),
+        onPlanned:
+          caller.can.word === "agent"
+            ? (refs) => refuseSendControl(refs)
+            : undefined,
       }
     );
   },

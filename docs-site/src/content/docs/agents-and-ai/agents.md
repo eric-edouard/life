@@ -34,7 +34,7 @@ Code picks each turn's access level:
 | You, or people you know | Full access: programs, files and apps as your computer user |
 | An unknown sender, another Life, or a reminder check | Read only: your memory, with no shell, files or web |
 
-Before each tool call, Life checks what that agent may do. A background agent cannot send messages through Life, pair devices, enable plugins, delete from memory or edit your directory. Ask Life can change settings, edit your directory, delete from memory and send a message when you ask it to.
+Before each tool call, Life checks what that agent may do. An agent you gave work through Ask Life can change your to-dos, settings, memory, people, preferences and chat marks, and start or stop other agents. Each change needs an exact quote of what you asked in that work, and waits until the agent has read any newer message you sent it. An agent cannot send messages through Life without your approval, change the rules for when Life sends on your request, pair or remove devices, or enable plugins. Ask Life can send a message when you ask it to.
 
 This check is not a sandbox. An agent with full access runs programs as your computer user. It can run scripts that read your files, contact external services or send through another app on your computer. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
 

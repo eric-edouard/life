@@ -183,3 +183,63 @@ test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed ma
   );
   expect(aged?.switch).toBeUndefined();
 });
+
+test("reopened-session-missed-exchanges: returning to a parked provider session within 24h tells it what was said on the other provider in between, and nothing extra when nothing was said", async () => {
+  await askedOf(t, "Remember alpha", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Noted alpha." })
+  );
+  const id = main()?.id ?? "";
+  const originalSession = main()?.session;
+  if (typeof originalSession !== "string" || originalSession === "") {
+    throw new Error("expected original session");
+  }
+
+  const other = fakeRuntime();
+  t.agentService.runtimes.other = other.runtime;
+
+  // Switch pi -> other and have an exchange there.
+  advance(MIN);
+  await switchTo(id, "other");
+  expect(main()?.runtime).toBe("other");
+  const onOther = askLife(
+    t.agentService,
+    { words: "Actually switch to beta" },
+    () => undefined
+  );
+  for (let i = 0; i < 40 && !other.said.length; i += 1) {
+    await flush();
+  }
+  const otherRef = other.said[0]?.ref ?? "";
+  other.hear(otherRef, { kind: "words", text: "Switched to beta." });
+  other.exit(otherRef, true);
+  expect(await onOther).toEqual(reply("Switched to beta."));
+
+  // Switch back other -> pi within 24h: pi's parked session is reopened and told the missed exchange.
+  advance(5 * MIN);
+  await switchTo(id, "pi");
+  expect(main()?.runtime).toBe("pi");
+  expect(main()?.session).toBe(originalSession);
+
+  const beforeCount = t.fake.said.length;
+  await askedOf(t, "Which option are we using?", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Beta." })
+  );
+  const reopenedMsg = t.fake.said[beforeCount]?.message ?? "";
+  expect(t.fake.said[beforeCount]?.ref).toBe(originalSession);
+  expect(reopenedMsg).toContain('<life-data from="missed_exchanges"');
+  expect(reopenedMsg).toContain("Actually switch to beta");
+  expect(reopenedMsg).toContain("Switched to beta.");
+  expect(reopenedMsg).not.toContain("Remember alpha");
+
+  // Switch pi -> other -> pi with zero asks on other: no missed_exchanges block.
+  advance(5 * MIN);
+  await switchTo(id, "other");
+  advance(5 * MIN);
+  await switchTo(id, "pi");
+  const beforeQuiet = t.fake.said.length;
+  await askedOf(t, "Still here?", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Yes." })
+  );
+  const quietMsg = t.fake.said[beforeQuiet]?.message ?? "";
+  expect(quietMsg).not.toContain("missed_exchanges");
+});
