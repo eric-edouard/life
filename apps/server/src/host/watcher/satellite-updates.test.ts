@@ -311,7 +311,8 @@ test("a host back after a restart is asked its version at once, not at the next 
   const timer = setTimeout(() => stop.abort(), 20_000);
   let configs = 0;
   await runSatelliteLoop(stop.signal, {
-    fetchFn: (url: string) => {
+    fetchFn: (input) => {
+      const { url } = new Request(input);
       if (url.endsWith("/satellite/heartbeat")) {
         seen.push("heartbeat");
         if (seen.includes("down")) {
