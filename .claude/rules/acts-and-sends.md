@@ -241,7 +241,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   `revoke_paired_app` aside: it takes words typed in the current message, which a worker never holds. Each rests on `said`, a
   verbatim quote of an ask handed from his thread to that assignment (`toldWordsOf`): never `assignment.said`, another
   assignment's, a deleted ask's, tapped words for a deletion (`consent`), nor a pendant-press standing order for `consent` or
-  `quote`. Each write (and `publish_web_page`/`take_down_web_page`) waits until the worker read his newest words
+  `quote`. Each write (and public web page writes) waits until the worker read his newest words
   (`ACTS_ON_HIS_WORDS`). A worker never changes itself, the main session, or a send control (`refuseSendControl`, including
   cascading deletions via `onPlanned`), and a `start` it asks never lands on itself (`startedBy`). A `reads` turn lists none of
   them. Sends are unchanged.
