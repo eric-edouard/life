@@ -80,6 +80,16 @@ internal final class LifeSettingsActions {
         await life?.turnOnScreenOnPhone()
     }
 
+    internal func removeMessagingNetwork(_ network: String) async throws -> NetworkRemoveReply {
+        guard let life else { throw URLError(.cancelled) }
+        return try await life.removeMessagingNetwork(network)
+    }
+
+    internal func estimateHistory(from: String) async throws -> HistoryEstimate {
+        guard let life else { throw URLError(.cancelled) }
+        return try await life.estimateHistory(from: from)
+    }
+
     internal func unlockState(for view: SettingsView?) -> UnlockState {
         life?.unlock.state(view) ?? .unknown
     }

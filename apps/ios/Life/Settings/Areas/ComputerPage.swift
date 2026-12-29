@@ -320,6 +320,11 @@ struct ComputerRows: View {
             detail: sleep.line ?? "Unknown", id: AID.settingsRow("host.neverSleep"),
             zooming: { door.openSettings(.computerSleep, zoom: .from($0)) }
         )
+        if let speechModels = view?.speechModels {
+            SpeechModelsRow(state: speechModels) {
+                door.open(.computerSpeechModels, zoom: .system)
+            }
+        }
         let backup = ComputerBackup(view)
         SettingsRowButton(
             title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup"),

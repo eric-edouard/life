@@ -47,6 +47,8 @@ data class SettingsView(
     val hostScreen: HostScreen? = null,
     /** Null on a Windows computer. */
     val hostUnlock: HostUnlock? = null,
+    /** Mac local speech model consent & download status; null on Windows or when not applicable. */
+    val speechModels: SpeechModelsState? = null,
     /** How many of its rows and parts this app could not read: left out, and said (`unreadLine`). */
     val unread: Int = 0,
     /** Every app and phone paired with his Life. */
@@ -86,6 +88,16 @@ data class SettingsView(
     @Serializable data class HostScreen(val isLocked: Boolean? = null, val givesStills: Boolean = false)
 
     @Serializable data class HostUnlock(val isLocked: Boolean? = null)
+
+    @Serializable data class SpeechModelsState(
+        val state: String,
+        val mode: String? = null,
+        val downloadBytes: Long? = null,
+        val requiredFreeGb: Int? = null,
+        val line: String? = null,
+        val percent: Int? = null,
+        val reason: String? = null,
+    )
 
     /** How much Life does without being asked: four settings under one name. */
     @Serializable data class Automation(
@@ -209,6 +221,7 @@ data class SettingsView(
             val hostPower = part("hostPower")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostPower>(it) } }
             val hostScreen = part("hostScreen")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostScreen>(it) } }
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
+            val speechModels = part("speechModels")?.let { reading { LifeAPI.json.decodeFromJsonElement<SpeechModelsState>(it) } }
             val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
             val nightlyReport = part("nightlyReport")?.let { reading { LifeAPI.json.decodeFromJsonElement<NightlyReport>(it) } }
             val myConversationsNeeds = part("myConversationsNeeds")?.text?.let(MyConversationsNeeds::of)
@@ -217,7 +230,7 @@ data class SettingsView(
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
-                hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
+                hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, speechModels, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
                 nightlyReport, myConversationsNeeds, plugins,
             )
         }

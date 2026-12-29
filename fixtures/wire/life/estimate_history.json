@@ -1,0 +1,12 @@
+{
+  "countingSources": ["Apple Mail"],
+  "earliest": "2025-01-01",
+  "engine": "openrouter",
+  "engineLabel": "OpenRouter",
+  "from": "2026-01-01",
+  "hours": 1.49381,
+  "isBilled": true,
+  "readySources": 2,
+  "tokens": 2987620,
+  "usd": 0.29278676000000003
+}

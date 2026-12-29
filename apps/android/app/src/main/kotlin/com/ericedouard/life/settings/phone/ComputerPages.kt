@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings.phone
 
 import com.ericedouard.life.connector.OutOfReachReason
+import com.ericedouard.life.settings.SettingsPlace
 
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
@@ -284,6 +285,9 @@ internal fun ComputerArea(app: App) {
                     else "This phone can’t reach your computer."
                 )
             }
+        }
+        view.speechModels?.let {
+            SpeechModelsRow(it, isEnabled = app.isLifeReached != false) { app.pages.open(SpeechModelsPage) }
         }
         AreaRows(app, view, SettingsArea.Computer)
     }
@@ -792,4 +796,18 @@ private fun ConnectionSettings(app: App, view: SettingsView) {
     view.macSteps.filter { it.section == "devicesAndPairing" }.forEach { StepRow(app, view, it) }
     SettingsHeading("Connect an assistant")
     AssistantAddress(app, view)
+}
+
+internal data object SpeechModelsPage : SettingsPlace {
+    @Composable
+    override fun Content(app: App) {
+        PageFrame(app, "Speech") { padding ->
+            SpeechModelsContent(
+                padding = padding,
+                model = app.store.settingsModel,
+                isReached = app.isLifeReached != false,
+                onClose = { app.pages.back() },
+            )
+        }
+    }
 }

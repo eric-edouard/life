@@ -79,7 +79,7 @@ struct BackupSheet: View {
     @State private var selectedFolderPath: String?
     @State private var isKeepingHostKey = false
     @State private var hostKeyKept = false
-    @State private var pendingConfirm: (keyId: String, generation: UUID?)?
+    @State private var pendingConfirm: (keyId: String, generation: Int?)?
     @State private var hostFailure: String?
     @State private var keyRowsRefresh = 0
 
@@ -229,7 +229,7 @@ struct BackupSheet: View {
         }
     }
 
-    private func retryConfirmation(_ keyId: String, generation: UUID?) {
+    private func retryConfirmation(_ keyId: String, generation: Int?) {
         (isKeepingHostKey, hostFailure) = (true, nil)
         Task {
             let result = await life.confirmSavedBackupKey(keyId: keyId, generation: generation)
@@ -237,7 +237,7 @@ struct BackupSheet: View {
         }
     }
 
-    private func applyHostBackupResult(_ result: HostBackupCustodyResult, generation: UUID?) async {
+    private func applyHostBackupResult(_ result: HostBackupCustodyResult, generation: Int?) async {
         switch result {
         case .confirmed:
             await settingsActions.refreshSettings()
