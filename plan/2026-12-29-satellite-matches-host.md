@@ -48,6 +48,11 @@ Life signed. This replaces decision 4 of `2026-12-29-mac-follows-production.md` 
 - Live, on the version after the one installed by hand: the MacBook reaches it without a click, its collector runs and
   its pairing holds.
 
+## Left over
+
+`release.yml` still passes on `public_mac`, now always empty and read by nothing: two lines to delete with a GitHub login
+that may change workflow files.
+
 ## Milestones
 
 - [x] P1 Plan review: its one blocker (1.6.0 cannot follow) resolved by decision 7
