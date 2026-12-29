@@ -45,39 +45,41 @@ struct MainSessionPillHost: ViewModifier {
                     #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
             .overlay(alignment: .top) {
-                if isVisible {
-                    ZStack(alignment: .top) {
-                        if isExpanded {
-                            Color.clear
-                                .contentShape(.rect)
-                                .ignoresSafeArea()
-                                .onTapGesture {
-                                    Motion.animate(Motion.toast) { isExpanded = false }
-                                }
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityLabel("Dismiss session details")
-                            // Escape, on a keyboard: only while the thread shows, where Back has nothing to close.
-                            Button("Close") { Motion.animate(Motion.toast) { isExpanded = false } }
-                                .keyboardShortcut(.cancelAction)
-                                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
-                        }
-
-                        MainSessionPill(
-                            isExpanded: $isExpanded,
-                            collapsedMaxWidth: collapsedMaxWidth,
-                            expandedWidth: expandedWidth,
-                            openRoom: openRoom,
-                            openModelSettings: {
+                ZStack(alignment: .top) {
+                    if isExpanded {
+                        Color.clear
+                            .contentShape(.rect)
+                            .ignoresSafeArea()
+                            .onTapGesture {
                                 Motion.animate(Motion.toast) { isExpanded = false }
-                                door.openSettings(.ai(.agents), zoom: .system)
                             }
-                        )
-                        // One slot, as tall as the buttons beside it: the pill, one row or two, is centred in it by itself.
-                        .frame(minHeight: Metrics.tapTarget)
-                        .offset(y: topOffset)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityLabel("Dismiss session details")
+                        // Escape, on a keyboard: only while the thread shows, where Back has nothing to close.
+                        Button("Close") { Motion.animate(Motion.toast) { isExpanded = false } }
+                            .keyboardShortcut(.cancelAction)
+                            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
                     }
-                    .ignoresSafeArea(.container, edges: .top)
+
+                    MainSessionPill(
+                        isExpanded: $isExpanded,
+                        collapsedMaxWidth: collapsedMaxWidth,
+                        expandedWidth: expandedWidth,
+                        openRoom: openRoom,
+                        openModelSettings: {
+                            Motion.animate(Motion.toast) { isExpanded = false }
+                            door.openSettings(.ai(.agents), zoom: .system)
+                        }
+                    )
+                    // One slot, as tall as the buttons beside it: the pill, one row or two, is centred in it by itself.
+                    .frame(minHeight: Metrics.tapTarget)
+                    .offset(y: topOffset)
                 }
+                .ignoresSafeArea(.container, edges: .top)
+                // Hidden, never taken out: taken out while it opens, it could stay drawn over the page a tap in it opened.
+                .opacity(isVisible ? 1 : 0)
+                .allowsHitTesting(isVisible)
+                .accessibilityHidden(!isVisible)
             }
     }
 
