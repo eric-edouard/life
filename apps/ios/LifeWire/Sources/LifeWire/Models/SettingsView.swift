@@ -482,6 +482,29 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
     public let backupInstanceId: String?
     /// Each signed-in account's plan usage; nil before T3 is read.
     public let accounts: [AccountPlanUsage]?
+    public let privacy: Activity?
+
+    public struct Activity: Decodable, Sendable, Equatable {
+        public struct Attempt: Decodable, Sendable, Equatable {
+            public let at: Date
+            public let recipient: String
+            public let categories: [String]
+            public let outcome: String
+
+            public var materials: String {
+                switch categories {
+                case ["text"]: "Text"
+                case ["image"]: "Pictures"
+                case ["text", "image"], ["image", "text"]: "Text and pictures"
+                default: "Unknown"
+                }
+            }
+        }
+
+        public let events: [Attempt]
+        public let coverage: String
+        public let since: Date?
+    }
 }
 
 /// Whether an OpenRouter model's hosts promise zero data retention, as reported by the server.

@@ -51,6 +51,10 @@ import com.ericedouard.life.settings.phone.ConnectionContent
 import com.ericedouard.life.settings.phone.DiagnosticsContent
 import com.ericedouard.life.settings.phone.HeyLifeContent
 import com.ericedouard.life.settings.privacy.DataSharing
+import com.ericedouard.life.settings.privacy.RecentAIActivity
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.privacy.DataSourcesRows
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
 import com.ericedouard.life.settings.phone.InterruptionsArea
@@ -96,6 +100,22 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
     SettingsPath.Area(SettingsArea.Security) -> SecurityArea(app)
     SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
+    SettingsPath.Area(SettingsArea.Privacy) -> key(app.store.api()?.pairingId) {
+        val model = app.store.settingsModel
+        val scope = rememberCoroutineScope()
+        var fresh by remember { mutableStateOf(false) }
+        val refresh: suspend () -> Unit = {
+            fresh = false
+            fresh = model.refresh() != null
+        }
+        SettingsFrame(app, SettingsArea.Privacy.title, ask = SettingsAsk.of(SettingsArea.Privacy), refresh = refresh) { view ->
+            val offline by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+            DataSharing(app, view)
+            val live = fresh && !offline && model.failure == null && view.readFrom == app.store.api()?.pairingId
+            RecentAIActivity(if (live) view.aiOverview?.privacy else null) { scope.launch { refresh() } }
+            AreaRows(app, view, SettingsArea.Privacy)
+        }
+    }
     is SettingsPath.Area -> SettingsFrame(app, path.area.title, ask = SettingsAsk.of(path.area)) { AreaRows(app, it, path.area) }
     SettingsPath.More(SettingsArea.Computer) -> ConnectionAndSetupPage(app)
     is SettingsPath.More -> SettingsFrame(app, path.area.placeTitle, ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
@@ -378,7 +398,6 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
         // Its choice, drawn by `AutomationArea`.
         SettingsArea.Automation -> {}
         SettingsArea.Privacy -> {
-            DataSharing(app, view)
             PrivacyPage.entries.filter { it != PrivacyPage.ConnectedApps }.forEach {
                 val line = when (it) {
                     PrivacyPage.Sources -> sourcesLine(view, model)

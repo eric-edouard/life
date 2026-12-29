@@ -110,7 +110,10 @@ struct SharedWithPage: View {
         let (received, notShared) = DataRecipient.microsoftShared(in: view)
         ReceivedList(items: received)
         NotShared(what: notShared)
-        SettingsAside(text: "Microsoft keeps no recordings. They reach it through OpenRouter, which keeps none either.")
+        SettingsAside(
+            text:
+                "OpenRouter passes audio and up to 100 spelling hints to Microsoft. Hints can include your custom words, names and nicknames."
+        )
         ForEach(DataRecipient.speechKeys.compactMap(view.setting)) { setting in
             SettingsRowButton(
                 title: setting.label, detail: setting.now, id: AID.settingsRow(setting.key),

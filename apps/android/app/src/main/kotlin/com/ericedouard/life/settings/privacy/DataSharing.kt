@@ -51,6 +51,8 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
 import kotlinx.serialization.json.JsonElement
 import com.ericedouard.life.settings.AiPage
+import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.IntegrationAppearance
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.phone.ComputerState
@@ -323,7 +325,7 @@ private fun held(model: SettingsModel, view: SettingsView): (String) -> JsonElem
 private fun SharedWithMicrosoft(app: App, view: SettingsView) {
     val (gets, never) = DataRecipient.microsoft(held(app.store.settingsModel, view))
     Received(gets, never)
-    Said("Microsoft keeps no recordings. They reach it through OpenRouter, which keeps none either.")
+    Said("OpenRouter passes audio and up to 100 spelling hints to Microsoft. Hints can include your custom words, names and nicknames.")
     DataRecipient.speechKeys.mapNotNull(view::setting).forEach { SettingLine(app, view, it) }
 }
 
@@ -366,4 +368,49 @@ data object OtherServicesPage : SettingsPlace {
 
     @Composable override fun Content(app: App) =
         SettingsFrame(app, "Other services", ask = SettingsAsk.of(SettingsArea.Privacy)) { services.forEach { (name, gets) -> PlainRow(name, gets) } }
+}
+
+@Composable
+internal fun RecentAIActivity(activity: AiOverview.Activity?, retry: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    SettingsRow("Recent AI activity", "Direct requests Life tried to send") { expanded = !expanded }
+    if (!expanded) return
+    if (activity == null) {
+        PlainRow("Life can’t read this right now", "Check the connection to your computer.")
+        SettingsRow("Try again", open = retry)
+        return
+    }
+    val since = activity.since
+    if (activity.coverage != "partial" || activity.events.isEmpty() || since == null) {
+        PlainRow("No attempts recorded", "Life can’t tell whether any were made. This list starts again whenever Life restarts on your computer.")
+    } else {
+        val clock = hisClock()
+        var all by remember { mutableStateOf(false) }
+        Said("Attempted means Life tried to send. It doesn’t prove anything arrived. Blocked means Life stopped before sending.")
+        val shown = activity.events.take(if (all) 50 else 6)
+        shown.forEachIndexed { index, event ->
+            val day = clock.day(event.at)
+            if (index == 0 || day != clock.day(shown[index - 1].at)) SettingsHeading(day)
+            val known = event.recipient == "openrouter"
+            val outcome = when (event.outcome) {
+                "attempted" -> "Attempted"
+                "blocked" -> "Blocked"
+                else -> "Unknown"
+            }
+            PlainRow(
+                if (known) "OpenRouter" else "Unknown recipient", event.materials,
+                leading = { if (known) Disc("OpenRouter", colorOf(Product.OpenRouter), 40.dp) },
+                trailing = {
+                    val brand = Brand.current
+                    Column(horizontalAlignment = Alignment.End) {
+                        BasicText(outcome, style = small(if (event.outcome == "blocked") brand.flag else brand.ink))
+                        BasicText(clock.time(event.at), style = small(brand.muted))
+                    }
+                },
+            )
+        }
+        if (!all && activity.events.size > 6) SettingsRow("Show earlier") { all = true }
+        Said("A partial list of up to 50 direct requests since ${clock.moment(since)}. Request contents aren’t shown. This list starts again whenever Life restarts on your computer.")
+    }
+    Said("Agents, speech and AI subscriptions aren’t included.")
 }

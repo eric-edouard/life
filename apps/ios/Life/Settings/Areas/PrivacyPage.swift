@@ -12,6 +12,8 @@ struct PrivacyPage: View {
     @Environment(ReadStore<RegisteredAgents>.self) private var agentsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.openURL) private var openURL
+    @State private var refreshedClient: String?
+    @State private var retry = 0
 
     /// Life's published privacy policy, the same page its App Store listing names.
     private static let policy = URL(string: "https://hostedbyme.app/privacy")
@@ -30,12 +32,21 @@ struct PrivacyPage: View {
                 ReadWait(state: settingsRead[""])
             }
         }
+        .id(life.pairedClientID)
+        .task(id: retry) { await refreshActivity() }
         .task {
-            async let settings: Void = life.refreshSettings()
             async let integrations: Void = life.refreshIntegrations()
             async let agents: Void = life.refreshRegisteredAgents()
-            _ = await (settings, integrations, agents)
+            _ = await (integrations, agents)
         }
+    }
+
+    private func refreshActivity() async {
+        refreshedClient = nil
+        guard let client = life.pairedClientID, await life.rereadSettings(),
+            !Task.isCancelled, life.pairedClientID == client
+        else { return }
+        refreshedClient = client
     }
 
     @ViewBuilder private func map(_ view: SettingsView, _ sources: [DataSource]?) -> some View {
@@ -57,6 +68,11 @@ struct PrivacyPage: View {
 
     @ViewBuilder private func rows(_ view: SettingsView, _ sources: [DataSource]?) -> some View {
         let on = sources?.count(where: \.isOn)
+        let current =
+            refreshedClient != nil && refreshedClient == life.pairedClientID
+            && !life.isOutOfReach && settingsRead[""].phase == .loaded
+        RecentAIActivity(activity: current ? view.aiOverview?.privacy : nil) { retry += 1 }
+
         row("Data sources", on.map { $0 == 1 ? "1 source on" : "\($0) sources on" } ?? "Unknown", .sources)
         row("About you", "Profile, language, people", .aboutYou)
         row("Connected Lives", "Whose Life can ask yours", .connectedLives)
@@ -71,6 +87,77 @@ struct PrivacyPage: View {
         SettingsRowButton(
             title: title, detail: detail, id: AID.settingsSection("privacy.\(part)"),
             zooming: { door.openSettings(.privacy(part), zoom: .from($0)) }
+        )
+    }
+}
+
+private struct RecentAIActivity: View {
+    let activity: AIAccountsOverview.Activity?
+    let retry: () -> Void
+    @State private var expanded = false
+    @State private var all = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if let activity {
+                    if activity.coverage == "partial", let since = activity.since, !activity.events.isEmpty {
+                        attempts(activity.events, since: since)
+                    } else {
+                        SettingsFactRow(
+                            title: "No attempts recorded",
+                            detail:
+                                "Life can’t tell whether any were made. This list starts again whenever Life restarts on your computer."
+                        )
+                    }
+                    SettingsAside(text: "Agents, speech and AI subscriptions aren’t included.")
+                } else {
+                    SettingsFactRow(
+                        title: "Life can’t read this right now", detail: "Check the connection to your computer.")
+                    Button("Try again", action: retry)
+                }
+            }
+            .padding(.bottom, Metrics.Spacing.m)
+        } label: {
+            SettingsRowWords(
+                title: "Recent AI activity", detail: "Direct requests Life tried to send", isFlagged: false
+            )
+            .frame(maxWidth: .infinity, minHeight: Metrics.Settings.row, alignment: .leading)
+            .contentShape(.rect)
+            .onTapGesture { expanded.toggle() }
+        }
+        .onChange(of: expanded) { if !expanded { all = false } }
+    }
+
+    @ViewBuilder private func attempts(_ events: [AIAccountsOverview.Activity.Attempt], since: Date) -> some View {
+        SettingsAside(
+            text:
+                "Attempted means Life tried to send. It doesn’t prove anything arrived. Blocked means Life stopped before sending."
+        )
+        ForEach(events.prefix(all ? 50 : 6).indices, id: \.self) { i in
+            let event = events[i]
+            if i == 0 || !Calendar.current.isDate(events[i - 1].at, inSameDayAs: event.at) {
+                SettingsGroupTitle(title: event.at.formatted(date: .abbreviated, time: .omitted))
+            }
+            let known = event.recipient == "openrouter"
+            let outcome =
+                event.outcome == "blocked" ? "Blocked" : event.outcome == "attempted" ? "Attempted" : "Unknown"
+            HStack(spacing: Metrics.Spacing.s) {
+                if known {
+                    ProductTile(product: .openRouter, name: "OpenRouter", size: Metrics.Settings.rowTile, isRound: true)
+                }
+                SettingsFactRow(title: known ? "OpenRouter" : "Unknown recipient", detail: event.materials) {
+                    VStack(alignment: .trailing) {
+                        Text(outcome).foregroundStyle(event.outcome == "blocked" ? Palette.flag : Palette.fg)
+                        Text(event.at, style: .time).foregroundStyle(Palette.muted)
+                    }.font(.line)
+                }
+            }
+        }
+        if events.count > 6 && !all { Button("Show earlier") { all = true } }
+        SettingsAside(
+            text:
+                "A partial list of up to 50 direct requests since \(since.formatted(date: .abbreviated, time: .shortened)). Request contents aren’t shown. This list starts again whenever Life restarts on your computer."
         )
     }
 }
