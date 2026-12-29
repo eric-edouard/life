@@ -189,19 +189,30 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     stream_options: { include_usage: true },
   };
   const hasImages = pictures.length > 0;
-  const hosts = (
-    await Promise.all(
-      rawHosts.map(async (route) => {
-        const decision = await checkedRoute(route, hasImages);
-        return decision.hosts.map((host) => ({
-          ...route,
-          host,
-          isCurrent: decision.isCurrent,
-          provider: providerOfHosts([host], decision.provider.zdr === true),
-        }));
-      })
-    )
-  ).flat();
+  const routes = await Promise.all(
+    rawHosts.map(async (route) => ({
+      route,
+      decision: await checkedRoute(route, hasImages),
+    }))
+  );
+  const hosts = routes.flatMap(({ route, decision }) =>
+    decision.hosts.map((host) => ({
+      ...route,
+      host,
+      isCurrent: decision.isCurrent,
+      provider: providerOfHosts([host], decision.provider.zdr === true),
+    }))
+  );
+  if (
+    !hosts.length &&
+    routes.some(({ decision }) => decision.isWaitingForHost === true)
+  ) {
+    recordModelAttempt("openrouter", hasImages, "blocked");
+    throw failureOf(
+      "model_paused",
+      "Life is waiting for a zero-retention host. It will try again."
+    );
+  }
   if (!hosts.length)
     throw failureOf("no_host", "No available host for this model.");
   const deadline = AbortSignal.timeout(leftMs(call));

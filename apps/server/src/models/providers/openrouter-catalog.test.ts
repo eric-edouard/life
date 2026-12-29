@@ -10,6 +10,7 @@ import {
   settings,
 } from "../../core/settings";
 import fixture from "../../test-data/openrouter-catalog-fixture.json" with { type: "json" };
+import { readModelPrivacy } from "../ai-privacy";
 import { callCharsOf, llmFor, llmSpec, providerOf } from "../llm";
 import { OPENROUTER_MODELS, piRouteOf } from "./api-engines";
 import { askRoutes } from "./api-routes";
@@ -17,6 +18,7 @@ import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";
 import {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
+  isMemoryModelPaused,
   openRouterCatalogList,
   openRouterHostsOf,
   openRouterLimits,
@@ -233,7 +235,8 @@ describe("openrouter offline fallback", (): void => {
         "balanced",
         { fetcher: offline }
       );
-      expect(flash.provider?.zdr).toBe(true);
+      if (flash.pause) throw new Error(flash.pause);
+      expect(flash.provider.zdr).toBe(true);
       expect(flash.hosts).toStrictEqual(["deepinfra/fp8", "morph/fp8"]);
 
       const pro = await readOpenRouterRoute(
@@ -500,8 +503,36 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
       down = true;
       sent.length = 0;
       setSystemTime(nextColdTime());
-      await expect(ask()).rejects.toMatchObject({ name: "no_host" });
+      expect(await isMemoryModelPaused("openrouter")).toBe(true);
+      const before = readModelPrivacy().events[0];
+      await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
+      expect(sent).toEqual([]);
+      expect(readModelPrivacy().events.slice(0, 2)).toEqual([
+        {
+          at: new Date().toISOString(),
+          categories: ["text"],
+          outcome: "blocked",
+          recipient: "openrouter",
+        },
+        before,
+      ]);
+      await expect(
+        ask(`${llm.model} ${sibling}@anthropic`)
+      ).resolves.toMatchObject({ text: "{}" });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ only: ["anthropic"], zdr: true });
+      expect(readModelPrivacy().events[1]?.outcome).toBe("blocked");
       down = false;
+      setSystemTime(nextColdTime());
+      expect(await isMemoryModelPaused("openrouter")).toBe(false);
+      await expect(ask()).resolves.toMatchObject({ text: "{}" });
+      expect(sent[1]).toMatchObject({
+        only: ["openai"],
+        zdr: true,
+        allow_fallbacks: false,
+        data_collection: "deny",
+      });
+      sent.length = 0;
       offline = true;
       setSystemTime(nextColdTime());
       await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
@@ -525,9 +556,10 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
     await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
     expect(sent).toHaveLength(1);
     const previous = await readOpenRouterRoute(sibling, "balanced");
-    expect(previous.isCurrent?.()).toBe(true);
+    if (previous.pause) throw new Error(previous.pause);
+    expect(previous.isCurrent()).toBe(true);
     await readOpenRouterCatalog(fetch, true);
-    expect(previous.isCurrent?.()).toBe(false);
+    expect(previous.isCurrent()).toBe(false);
   } finally {
     fetcher.mockRestore();
     setSystemTime();

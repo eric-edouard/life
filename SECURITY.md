@@ -589,7 +589,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   It cannot establish that nothing else was sent. There is no global zero-retention switch.
 - OpenRouter memory and agents use the model he chooses. Life pins the hosts, disables fallback and denies data
   collection on every request. It uses only hosts explicitly marked `safety_retention: false` when listed, with
-  `zdr: true`. If those hosts are down, the request waits. Otherwise a host may keep flagged messages for safety
+  `zdr: true`. If those hosts are down, automatic selection waits without counting a backfill failure.
+  Otherwise a host may keep flagged messages for safety
   checks or make no promise at all. Only his tap accepting that model permits this, across memory and agents.
   Without it Life pauses before sending his words. A changed promise triggers the same check. A refusal or credit
   error never forwards the request to another provider. If a saved provider is unavailable, processing stops until the owner selects a replacement in Settings.
