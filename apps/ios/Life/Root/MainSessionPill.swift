@@ -321,7 +321,6 @@ struct MainSessionPill: View {
                         name {
                             modelName(model, font: .rowTitle, effortFont: .body15)
                         }
-                        .lineLimit(isStacked ? nil : 1)
                         if model.isCompacting {
                             HStack(spacing: Metrics.Spacing.xs) {
                                 Spinner(size: .small)
@@ -349,7 +348,6 @@ struct MainSessionPill: View {
             } label: {
                 Text("Change")
                     .font(.lineStrong)
-                    .lineLimit(1)
                     .fixedSize()
                     .foregroundStyle(Palette.fg)
                     .padding(.horizontal, Metrics.Spacing.m)

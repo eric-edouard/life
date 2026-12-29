@@ -134,7 +134,6 @@ private struct AgentWorkRow: View {
     let work: AgentWork
     let now: Date
     let open: (MatterPresentation) -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(LifeReachability.self) private var reachability
     @Environment(ThreadRequests.self) private var cards
 
@@ -176,7 +175,6 @@ private struct AgentWorkRow: View {
                     .contentTransition(.numericText())
                     .font(.meta)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)

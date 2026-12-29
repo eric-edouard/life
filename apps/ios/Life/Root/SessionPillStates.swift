@@ -36,9 +36,13 @@
         ]
 
         private static var pendingSwitch: AIAccountsOverview.SwitchState? {
-            try? JSONDecoder().decode(
-                AIAccountsOverview.SwitchState.self,
-                from: Data(#"{"status":"pending","target":"Sonnet 5.6","reason":""}"#.utf8))
+            decoded(#"{"status":"pending","target":"Sonnet 5.6","reason":""}"#)
+        }
+
+        private static func decoded<Value: Decodable>(_ json: String) -> Value {
+            do { return try JSONDecoder().decode(Value.self, from: Data(json.utf8)) } catch {
+                preconditionFailure("The made-up state no longer reads: \(error)")
+            }
         }
 
         private var work: AgentWorkNow? {
@@ -77,10 +81,8 @@
                 {"name":"Side chat","model":{"id":"m","name":"M"},"models":[],"messages":[],"isReplying":false,
                 "switches":{"continueConversation":true,"knowsSituation":true,"accessToLife":false}}
                 """
-            guard words.contains("plugin"), let origin = URL(string: "https://example.invalid"),
-                let chat = try? JSONDecoder().decode(PluginChat.self, from: Data(json.utf8))
-            else { return nil }
-            return PluginChatSession(chat, target: PairingTarget(origin: origin, clientID: "preview"))
+            guard words.contains("plugin"), let origin = URL(string: "https://example.invalid") else { return nil }
+            return PluginChatSession(Self.decoded(json), target: PairingTarget(origin: origin, clientID: "preview"))
         }
 
         var body: some View {
