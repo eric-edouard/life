@@ -266,9 +266,11 @@ function startFailureMessageOf(error: unknown): string {
 export async function readLiveVoiceContext(): Promise<LiveVoiceContext> {
   const basePrompt = briefText(LIVE_VOICE_PROMPT);
   // The page alone: `readCurrentSituation` adds his sleep records, which never go to a voice provider.
-  const situation = readOwnerSituationNow();
-  const [conversation, people] = await Promise.all([
+  const readSituation = async () =>
+    await Promise.resolve(readOwnerSituationNow());
+  const [conversation, situation, people] = await Promise.all([
     withTimeout(readLifeConversation({}), CONTEXT_TIMEOUT_MS),
+    withTimeout(readSituation(), CONTEXT_TIMEOUT_MS),
     withTimeout(readPeople(), CONTEXT_TIMEOUT_MS),
   ]);
 
@@ -283,7 +285,7 @@ export async function readLiveVoiceContext(): Promise<LiveVoiceContext> {
     infoParts.push(`Current date and time: ${clock().toISOString()}`);
   }
 
-  const summary = extractSituationSections(situation.text);
+  const summary = extractSituationSections(situation?.text ?? "");
   if (summary.length > 0) {
     infoParts.push(`Current situation (Now and Coming up):\n${summary}`);
   }

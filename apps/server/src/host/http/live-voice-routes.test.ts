@@ -762,6 +762,13 @@ describe("live-voice routes and conversation manager", () => {
       expect(instructions).toContain("Lunch with Nora.");
       expect(instructions).not.toContain("Apple Health");
       expect(sleep).not.toHaveBeenCalled();
+      // A page that can't be read leaves the voice without it, never without a conversation.
+      page.mockImplementation(() => {
+        throw new Error("index is locked");
+      });
+      const without = await readLiveVoiceContext();
+      expect(without.instructions).toContain("ask_life");
+      expect(without.instructions).not.toContain("Lunch with Nora.");
     } finally {
       page.mockRestore();
       sleep.mockRestore();
