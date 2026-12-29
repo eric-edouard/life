@@ -409,7 +409,7 @@ it("latest messages: told whole once, then delta, whole after compaction, and la
         app: "Phone & FaceTime",
         at: "2026-10-12 18:20",
         fromMe: true,
-        ref: "msg:phone:+33500000001/1",
+        ref: "msg:phone|phone:+33500000001/1",
         seconds: 98,
         video: false,
         who: "+33500000001",
