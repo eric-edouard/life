@@ -1,7 +1,6 @@
 package com.ericedouard.life.settings
 
-import android.media.AudioAttributes
-import android.media.MediaPlayer
+import android.os.LocaleList
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -14,13 +13,21 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -34,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,13 +51,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeAPI
@@ -57,22 +68,24 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.livevoice.LiveVoiceVoice
 import com.ericedouard.life.livevoice.readLiveVoiceSample
 import com.ericedouard.life.livevoice.readLiveVoiceVoices
+import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
+import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.title
-import java.io.File
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Lists installed plugins from `read_settings.plugins`, each with its symbol, accent, and status. */
@@ -122,10 +135,14 @@ internal fun PluginsAreaRows(
 /** In-memory cache of loaded voices per `(pairingId, pluginId)` so the Voice row shows the name and the voice picker opens immediately. */
 internal object PluginVoiceCache {
     private val cache = mutableMapOf<Pair<String, String>, List<LiveVoiceVoice>>()
+    private val filters = mutableStateMapOf<String, VoiceFilter>()
     @Volatile private var activeSampleStopper: (() -> Unit)? = null
 
     fun get(pairingId: String, pluginId: String): List<LiveVoiceVoice>? = synchronized(cache) { cache[pairingId to pluginId] }
     fun put(pairingId: String, pluginId: String, voices: List<LiveVoiceVoice>) = synchronized(cache) { cache[pairingId to pluginId] = voices }
+    fun filterOf(pluginId: String): VoiceFilter? = filters[pluginId]
+    fun setFilter(pluginId: String, filter: VoiceFilter) { filters[pluginId] = filter }
+    fun clearFilter(pluginId: String) { filters.remove(pluginId) }
     fun registerSampleStopper(stopper: () -> Unit) { activeSampleStopper = stopper }
     fun clearSampleStopper(stopper: () -> Unit) {
         if (activeSampleStopper === stopper) activeSampleStopper = null
@@ -243,7 +260,10 @@ internal fun PluginDetailRows(
             }
             SettingControl.Kind.Voice -> {
                 val voiceName = voiceDisplayName(loadedVoices, shown?.text)
-                SettingsRow(setting.label, voiceName) { onOpenVoicePicker(setting.key) }
+                SettingsRow(setting.label, voiceName) {
+                    PluginVoiceCache.clearFilter(pluginId)
+                    onOpenVoicePicker(setting.key)
+                }
             }
             else -> {
                 SettingsRow(setting.label, setting.now(shown)) { onOpenSetting(setting) }
@@ -253,17 +273,71 @@ internal fun PluginDetailRows(
     }
 }
 
-/** Voice list page for `SettingControl.Kind.Voice`: hero wave that moves while a sample plays, play button per voice, tick on chosen. */
+/** The languages the picker filters by, how many voices each has, and a tick on the chosen one. */
 @Composable
-internal fun PluginVoicePickerRows(
+internal fun PluginVoiceLanguageRows(
+    options: List<VoiceLanguageOption>,
+    selectedCode: String?,
+    padding: PaddingValues,
+    onPick: (String?) -> Unit,
+) {
+    val brand = Brand.current
+    Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = READING_WIDTH).fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+        ) {
+            items(options, key = { it.code ?: "__any__" }) { option ->
+                val isChosen = option.code == selectedCode
+                val rowSemantics = Modifier.semantics(mergeDescendants = true) { selected = isChosen }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 54.dp)
+                        .clickable(role = Role.Button) { onPick(option.code) }
+                        .then(rowSemantics)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BasicText(
+                            option.name,
+                            style = body(brand.ink).copy(fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal),
+                        )
+                        option.subtitle?.let { sub ->
+                            BasicText(sub, style = small(brand.muted))
+                        }
+                    }
+                    BasicText(option.count.toString(), style = small(brand.muted))
+                    if (isChosen) {
+                        Icon(
+                            painterResource(R.drawable.ic_tick),
+                            contentDescription = "Selected",
+                            tint = brand.ink,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PluginVoicePickerBody(
     view: SettingsView,
     pluginId: String,
     settingKey: String,
     model: SettingsModel,
     api: () -> LifeAPI?,
+    contentPadding: PaddingValues,
+    onOpenLanguages: (List<VoiceLanguageOption>, String?) -> Unit,
 ) {
     val brand = Brand.current
-    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val isDark = isSystemInDarkTheme()
@@ -271,36 +345,25 @@ internal fun PluginVoicePickerRows(
     val accent = plugin?.appearance?.accent?.resolveArgb(isDark)?.let(::Color) ?: brand.ai
     val setting = view.setting(settingKey)
     val selectedId = setting?.let(model::shown)?.text
+    val listState = rememberLazyListState()
 
     var voices by remember(view.readFrom, pluginId) {
         mutableStateOf(PluginVoiceCache.get(view.readFrom, pluginId))
     }
     var loadError by remember(pluginId) { mutableStateOf<String?>(null) }
-    var playingId by remember { mutableStateOf<String?>(null) }
-    var loadingSampleId by remember { mutableStateOf<String?>(null) }
-    var playError by remember { mutableStateOf<String?>(null) }
-    var activePlayer by remember { mutableStateOf<MediaPlayer?>(null) }
-    var activeSampleFile by remember { mutableStateOf<File?>(null) }
-    var playJob by remember { mutableStateOf<Job?>(null) }
+    val sample = remember(scope) { VoiceSamplePlayer(scope) }
 
-    fun stopSample() {
-        playJob?.cancel()
-        playJob = null
-        loadingSampleId = null
-        playingId = null
-        runCatching { activePlayer?.stop() }
-        runCatching { activePlayer?.release() }
-        activePlayer = null
-        runCatching { activeSampleFile?.delete() }
-        activeSampleFile = null
+    fun togglePlay(voice: LiveVoiceVoice) {
+        val current = api() ?: return
+        sample.toggle(voice.id) { withContext(Dispatchers.IO) { current.readLiveVoiceSample(voice.id) } }
     }
 
     DisposableEffect(Unit) {
-        val stopper: () -> Unit = { scope.launch(Dispatchers.Main.immediate) { stopSample() } }
+        val stopper: () -> Unit = { scope.launch(Dispatchers.Main.immediate) { sample.stop() } }
         PluginVoiceCache.registerSampleStopper(stopper)
         onDispose {
             PluginVoiceCache.clearSampleStopper(stopper)
-            stopSample()
+            sample.stop()
         }
     }
 
@@ -320,117 +383,345 @@ internal fun PluginVoicePickerRows(
         }
     }
 
-    PluginHeroCard(
-        accent = accent,
-        iconRes = R.drawable.ic_wave,
-        isWave = true,
-        isPlayingSample = playingId != null,
-    )
-
-    playError?.let { Said(it, isProblem = true) }
-
-    when {
-        loadError != null -> Said(loadError!!, isProblem = true)
-        voices == null -> {
-            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = brand.muted)
-            }
+    val allVoices = voices
+    // Seed initial language once voices arrive: chosen voice's language, else Any language.
+    LaunchedEffect(allVoices != null, pluginId) {
+        if (allVoices != null && PluginVoiceCache.filterOf(pluginId) == null) {
+            PluginVoiceCache.setFilter(pluginId, VoiceFilter(language = initialLanguageFor(allVoices, selectedId)))
         }
-        voices!!.isEmpty() -> Said("No voices available.", isLarge = true)
-        else -> {
-            for (voice in voices!!) {
-                val isSelected = selectedId == voice.id
-                val isPlaying = playingId == voice.id
-                val isLoading = loadingSampleId == voice.id
-                Row(
+    }
+    val filter = PluginVoiceCache.filterOf(pluginId)
+        ?: remember(allVoices, selectedId) {
+            VoiceFilter(language = allVoices?.let { initialLanguageFor(it, selectedId) })
+        }
+
+    val phoneLanguages = remember {
+        val list = LocaleList.getDefault()
+        (0 until list.size()).map { list[it].toLanguageTag() }
+    }
+    val displayLocale = Locale.getDefault()
+    val languageOptions = remember(allVoices, phoneLanguages, displayLocale) {
+        allVoices?.let { buildLanguageOptions(it, phoneLanguages, displayLocale) }.orEmpty()
+    }
+    val chips = remember(allVoices, filter.language) {
+        allVoices?.let { chipsForLanguage(it, filter.language) }.orEmpty()
+    }
+    val filteredVoices = remember(allVoices, filter) {
+        allVoices?.let { filterVoices(it, filter) }.orEmpty()
+    }
+
+    LaunchedEffect(filter) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
+        when {
+            loadError != null -> {
+                Column(
                     Modifier
+                        .widthIn(max = READING_WIDTH)
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clickable(role = Role.Button) {
-                            if (setting != null && !isSelected) {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                model.change(setting, JsonPrimitive(voice.id))
-                            }
-                        }
-                        .inset
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(contentPadding)
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
                 ) {
-                    FilledIconButton(
-                        onClick = {
-                            if (isPlaying || isLoading) {
-                                stopSample()
-                                return@FilledIconButton
-                            }
-                            stopSample()
-                            val current = api() ?: return@FilledIconButton
-                            playError = null
-                            loadingSampleId = voice.id
-                            playJob = scope.launch {
-                                try {
-                                    val wav = withContext(Dispatchers.IO) { current.readLiveVoiceSample(voice.id) }
-                                    val tmp = withContext(Dispatchers.IO) {
-                                        File.createTempFile("voice-sample-", ".wav", context.cacheDir).apply { writeBytes(wav) }
-                                    }
-                                    val player = MediaPlayer().apply {
-                                        setAudioAttributes(
-                                            AudioAttributes.Builder()
-                                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                                .build(),
-                                        )
-                                        setDataSource(tmp.absolutePath)
-                                        setOnCompletionListener { stopSample() }
-                                        setOnErrorListener { _, _, _ -> stopSample(); true }
-                                        prepare()
-                                        start()
-                                    }
-                                    activeSampleFile = tmp
-                                    activePlayer = player
-                                    loadingSampleId = null
-                                    playingId = voice.id
-                                } catch (_: Throwable) {
-                                    stopSample()
-                                    playError = "Could not play this voice."
-                                }
-                            }
-                        },
-                        modifier = Modifier.size(40.dp).semantics {
-                            contentDescription = if (isPlaying) "Stop ${voice.name} sample" else "Play ${voice.name} sample"
-                        },
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = brand.card,
-                            contentColor = brand.ink,
-                        ),
+                    Said(loadError!!, isProblem = true)
+                }
+            }
+            allVoices == null -> {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(contentPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = brand.muted)
+                }
+            }
+            allVoices.isEmpty() -> {
+                Column(
+                    Modifier
+                        .widthIn(max = READING_WIDTH)
+                        .fillMaxWidth()
+                        .padding(contentPadding)
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                ) {
+                    Said("Could not load voices.", isProblem = true)
+                }
+            }
+            else -> {
+                Column(
+                    Modifier
+                        .widthIn(max = READING_WIDTH)
+                        .fillMaxSize()
+                        .padding(top = contentPadding.calculateTopPadding()),
+                ) {
+                    VoiceLanguageButton(
+                        languageName = languageDisplayName(filter.language, displayLocale),
+                        countLabel = voiceCountLabel(filteredVoices.size),
+                        onClick = { onOpenLanguages(languageOptions, filter.language) },
+                    )
+
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.ink)
-                        } else {
-                            Icon(
-                                painterResource(if (isPlaying) R.drawable.ic_stop else R.drawable.ic_play),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                        items(
+                            chips,
+                            key = { chip ->
+                                when (chip) {
+                                    is VoiceChip.Gender -> "g:${chip.value.wire}"
+                                    is VoiceChip.Pitch -> "p:${chip.value.wire}"
+                                    is VoiceChip.Place -> "a:${chip.value}"
+                                }
+                            },
+                        ) { chip ->
+                            val isSelected = when (chip) {
+                                is VoiceChip.Gender -> filter.gender == chip.value
+                                is VoiceChip.Pitch -> filter.pitch == chip.value
+                                is VoiceChip.Place -> filter.place == chip.value
+                            }
+                            VoiceFilterChip(
+                                label = chip.label,
+                                isSelected = isSelected,
+                                accent = accent,
+                                onClick = {
+                                    val next = when (chip) {
+                                        is VoiceChip.Gender -> filter.toggleGender(chip.value)
+                                        is VoiceChip.Pitch -> filter.togglePitch(chip.value)
+                                        is VoiceChip.Place -> filter.togglePlace(chip.value)
+                                    }
+                                    PluginVoiceCache.setFilter(pluginId, next)
+                                },
                             )
                         }
                     }
 
-                    Column(Modifier.weight(1f)) {
-                        BasicText(voice.name, style = body(brand.ink))
-                        voice.detail?.takeIf { it.isNotBlank() }?.let { detail ->
-                            BasicText(detail, style = small(brand.muted))
+                    sample.problem?.let { Said(it, isProblem = true) }
+
+                    if (filteredVoices.isEmpty()) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(horizontal = 24.dp, vertical = 48.dp)
+                                .padding(bottom = contentPadding.calculateBottomPadding()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            BasicText(
+                                if (filter.language == null) "No voice like that" else "No voice like that in ${languageDisplayName(filter.language, displayLocale)}",
+                                style = body(brand.muted).copy(textAlign = TextAlign.Center),
+                            )
+                            if (filter.hasActiveChips) {
+                                Pill("Clear filters", primary = false) {
+                                    PluginVoiceCache.setFilter(pluginId, filter.clearChips())
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentPadding = PaddingValues(
+                                top = 4.dp,
+                                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                            ),
+                        ) {
+                            items(filteredVoices, key = { it.id }) { voice ->
+                                val isSelected = selectedId == voice.id
+                                val isPlaying = sample.playingId == voice.id
+                                val isLoading = sample.loadingId == voice.id
+                                val subtitle = remember(voice) { voiceSubtitle(voice) }
+                                VoicePickerRow(
+                                    voice = voice,
+                                    subtitle = subtitle,
+                                    isSelected = isSelected,
+                                    isPlaying = isPlaying,
+                                    isLoading = isLoading,
+                                    accent = accent,
+                                    onPlayToggle = { togglePlay(voice) },
+                                    onSelect = {
+                                        if (setting != null && !isSelected) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                            model.change(setting, JsonPrimitive(voice.id))
+                                        }
+                                        togglePlay(voice)
+                                    },
+                                )
+                            }
                         }
                     }
-
-                    if (isSelected) {
-                        Icon(
-                            painterResource(R.drawable.ic_tick),
-                            contentDescription = "Selected",
-                            tint = accent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceLanguageButton(
+    languageName: String,
+    countLabel: String,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    val baseModifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 6.dp)
+        .clip(RoundedCornerShape(Brand.block))
+        .background(brand.card)
+        .clickable(role = Role.Button, onClickLabel = "Change language", onClick = onClick)
+        .semantics(mergeDescendants = true) {}
+        .heightIn(min = 52.dp)
+        .padding(horizontal = 16.dp, vertical = 14.dp)
+
+    if (isLargeText) {
+        Column(baseModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BasicText(languageName, style = heading(brand.ink))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(countLabel, style = small(brand.muted))
+                Icon(
+                    painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    tint = brand.muted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    } else {
+        Row(
+            baseModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BasicText(languageName, Modifier.weight(1f), style = heading(brand.ink))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(countLabel, style = small(brand.muted))
+                Icon(
+                    painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    tint = brand.muted,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceFilterChip(
+    label: String,
+    isSelected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    val isDark = isSystemInDarkTheme()
+    val fill = if (isSelected) accent.copy(alpha = if (isDark) 0.28f else 0.18f) else brand.card
+    val textColor = if (isSelected) brand.ink else brand.muted
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .background(fill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { selected = isSelected }
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 15.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            label,
+            style = small(textColor).copy(fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal),
+            maxLines = 1,
+        )
+    }
+}
+
+/** One voice row: play button kept separate for TalkBack, and the voice details + selection merged as one tappable item. */
+@Composable
+private fun VoicePickerRow(
+    voice: LiveVoiceVoice,
+    subtitle: String?,
+    isSelected: Boolean,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    accent: Color,
+    onPlayToggle: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    val brand = Brand.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FilledIconButton(
+            onClick = onPlayToggle,
+            modifier = Modifier.size(44.dp).semantics {
+                contentDescription = if (isPlaying) "Stop ${voice.name} sample" else "Play ${voice.name} sample"
+            },
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = brand.card,
+                contentColor = if (isPlaying) accent else brand.ink,
+            ),
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.ink)
+            } else {
+                Icon(
+                    painterResource(if (isPlaying) R.drawable.ic_stop else R.drawable.ic_play),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                .clip(RoundedCornerShape(Brand.control))
+                .clickable(role = Role.Button, onClick = onSelect)
+                .semantics(mergeDescendants = true) { selected = isSelected }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                BasicText(
+                    voice.name,
+                    style = body(brand.ink).copy(fontWeight = FontWeight.Medium),
+                    maxLines = if (isLargeText) 3 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                subtitle?.let {
+                    BasicText(
+                        it,
+                        style = small(brand.muted),
+                        maxLines = if (isLargeText) 3 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (isSelected) {
+                Icon(
+                    painterResource(R.drawable.ic_tick),
+                    contentDescription = "Selected",
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

@@ -26,7 +26,7 @@ bun life plugin install <folder>
 bun life plugin status
 ```
 
-1. Installing without `--yes` leaves the plugin disabled in pending approval and sends a 24-hour approval card to your phone. Tap **Allow** to approve it, or pass `--yes` to enable it from the terminal without a phone card.
+1. Installing without `--yes` leaves the plugin disabled in pending approval and sends a 24-hour approval card to your phone. The card lists what the plugin receives, does and connects to. Tap **Add plugin** to approve it, or pass `--yes` to enable it from the terminal without a phone card.
 2. Life starts the approved plugin automatically.
 
 To replace an installed plugin that has the same id, add `--force`.

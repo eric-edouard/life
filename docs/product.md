@@ -327,7 +327,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
   answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
   notification tap). Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
-  page (switch, voice picker with samples for `live_voice` plugins, and custom fields). With no `live_voice` plugin
+  page (switch, voice picker with samples for `live_voice` plugins, and custom fields). The picker holds every voice of the provider:
+  the language first ("Any language" for those that speak them all), then women or men, pitch and place, each row titled
+  by how the voice sounds. A plugin's approval card shows its own tile, "Add Gemini Live?", its one line and what it
+  receives, does and reaches in plain rows; in the chat it is one row, "New plugin". With no `live_voice` plugin
   enabled, none of the voice UI or tool appears.
 - While any of Life's workers runs a turn (never the main session's own), a glass pill floats just above the Life tab's
   field (on the thread and the pages pushed on it), with one progress ring per turn (three at most): its task list's
