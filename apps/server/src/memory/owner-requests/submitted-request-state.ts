@@ -395,11 +395,18 @@ const withRequiredOptionsOf = (
 /** Why Life withdraws a card whose step or words he deleted, as its asker reads it (`withdrawRequestsForDeletedSources`). */
 export const STEP_DELETED = "he deleted what it rests on";
 
-/** Whether his deletion (`deletionsNow().refs`) hides card `d`: its own ref, or the step it rests on. */
+/** Whether his deletion (`deletionsNow().refs`) hides card `d`: its own ref, the step it rests on, or Life withdrew it for what else it was written from. */
 export const isHiddenByDeletion = (
   deleted: ReadonlySet<string>,
-  d: { id: string; subject?: string | undefined }
-) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
+  d: {
+    id: string;
+    subject?: string | undefined;
+    withdrawn?: { why: string } | undefined;
+  }
+) =>
+  deleted.has(d.id) ||
+  (d.subject !== undefined && deleted.has(d.subject)) ||
+  d.withdrawn?.why === STEP_DELETED;
 
 /** Folds one validated line into `all` (shared by `readAll` and narrow request readers). */
 export function foldSubmittedRequestEvent(

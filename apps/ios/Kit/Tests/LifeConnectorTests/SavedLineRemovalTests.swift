@@ -9,14 +9,16 @@ private func answer(_ json: String) throws -> SavedLineAnswer {
 }
 
 private func preview(
-    _ confirm: String = "a", cards: Int = 0, matters: Int = 0, todos: Int = 0, copies: Int = 0, aloud: Bool = false
+    _ confirm: String = "a", cards: [String] = [], matters: Int = 0, todos: Int = 0, copies: Int = 0,
+    aloud: Bool = false
 ) throws -> SavedLinePreview {
     func ids(_ count: Int) -> String { "[\((0..<count).map { #""x\#($0)""# }.joined(separator: ","))]" }
+    let lines = cards.map { "\"\($0)\"" }.joined(separator: ",")
     let retained = (0..<copies).map { #"{"id":"ins_\#($0)"}"# }.joined(separator: ",")
     let asked = try answer(
         """
-        {"confirm":"\(confirm)","matters":\(ids(matters)),"retained":[\(retained)],"saidAloud":\(aloud),
-        "reaches":{"cards":\(ids(cards)),"todoItems":\(ids(todos)),"matters":["one that stays"]}}
+        {"confirm":"\(confirm)","cardLines":[\(lines)],"matters":\(ids(matters)),"retained":[\(retained)],"saidAloud":\(aloud),
+        "reaches":{"todoItems":\(ids(todos)),"matters":["one that stays"]}}
         """)
     guard case .asks(let preview) = asked else { throw MCPError.unreadable }
     return preview
@@ -41,18 +43,20 @@ private final class Script: Sendable {
     #expect(SavedLinePreview.title == "Remove this from memory?")
     #expect(try preview().message == facts)
     #expect(
-        try preview(cards: 2, matters: 1, todos: 1, copies: 1, aloud: true).message == """
+        try preview(
+            cards: ["This also withdraws 2 cards.", "1 open draft stays."], matters: 1, todos: 1, copies: 1, aloud: true
+        ).message == """
             \(facts)
             You said this aloud. The recording stays, so Life can still learn from it.
             This also withdraws 2 cards.
+            1 open draft stays.
             1 matter goes with it.
             1 to-do goes with it.
             Your chat or instructions still contain these words.
             """)
     #expect(
-        try preview(cards: 1, matters: 2, todos: 3).message == """
+        try preview(matters: 2, todos: 3).message == """
             \(facts)
-            This also withdraws 1 card.
             2 matters go with it.
             3 to-dos go with it.
             """)
@@ -65,7 +69,13 @@ private final class Script: Sendable {
         return
     }
     #expect(asked.confirm == "0123456789abcdef")
-    #expect(asked.message == "Life forgets this and the facts it took from it.\n1 matter goes with it.")
+    #expect(
+        asked.message == """
+            Life forgets this and the facts it took from it.
+            This also withdraws 1 card. You edited it.
+            1 open draft stays. Life can’t tell if it uses this.
+            1 matter goes with it.
+            """)
     #expect(try answer(try wireText("life/delete_from_memory.saved_line_done.json")) == .removed())
     #expect(
         try answer(#"{"at":"2026-11-18T10:00:00.000Z","todosLeft":2,"todoError":"left","rebuildError":"later"}"#)
@@ -86,7 +96,7 @@ private final class Script: Sendable {
 }
 
 @MainActor @Test func aSetThatChangedIsAskedAgain() async throws {
-    let (first, next) = (try preview("a"), try preview("b", cards: 1))
+    let (first, next) = (try preview("a"), try preview("b", cards: ["This also withdraws 1 card."]))
     let removal = Script([.success(.asks(first)), .success(.asks(next)), .success(.removed())]).removal()
     await removal.read()
     #expect(await removal.remove(first))

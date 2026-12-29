@@ -29,6 +29,10 @@ export const PARTLY_UNCONFIRMED =
 export const LIVE_VOICE_HELD =
   "this request was heard over a live voice microphone open to the room, so Life waits for his own Send on the card.";
 
+/** Why a message asked in a turn begun before he deleted something waits for his own Send (`sendHoldOf`): that turn still holds what he deleted. */
+export const DELETED_HELD =
+  "he deleted something since this request began, so Life waits for his own Send on the card.";
+
 /** Why a send on his ask waits for his own Send after all, else undefined. */
 export type HeldNow = () => string | undefined;
 

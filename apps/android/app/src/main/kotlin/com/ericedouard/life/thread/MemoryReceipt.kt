@@ -82,12 +82,14 @@ fun toggleOwnerReaction(current: String?, tapped: String): String? =
 @Serializable
 data class SavedLinePreview(
     val confirm: String,
+    /** What it does to his cards and drafts, in Life's words. */
+    val cardLines: List<String>,
     val matters: List<String> = emptyList(),
     val reaches: Reaches = Reaches(),
     val retained: List<Copy> = emptyList(),
     val saidAloud: Boolean = false,
 ) {
-    @Serializable data class Reaches(val cards: List<String> = emptyList(), val todoItems: List<String> = emptyList())
+    @Serializable data class Reaches(val todoItems: List<String> = emptyList())
     @Serializable data class Copy(val id: String)
 
     /** The to-dos that go with it. */
@@ -95,21 +97,14 @@ data class SavedLinePreview(
 
     /** Exact plain confirmation text explaining what goes and what stays. */
     val message: String
-        get() {
-            val cards = reaches.cards.size
-            return listOfNotNull(
-                "Life forgets this and the facts it took from it.",
-                if (saidAloud) "You said this aloud. The recording stays, so Life can still learn from it." else null,
-                when (cards) {
-                    0 -> null
-                    1 -> "This also withdraws 1 card."
-                    else -> "This also withdraws $cards cards."
-                },
-                goes(matters.size, "matter"),
-                goes(todos, "to-do"),
-                if (retained.isNotEmpty()) "Your chat or instructions still contain these words." else null,
-            ).joinToString("\n")
-        }
+        get() = listOfNotNull(
+            "Life forgets this and the facts it took from it.",
+            if (saidAloud) "You said this aloud. The recording stays, so Life can still learn from it." else null,
+            *cardLines.toTypedArray(),
+            goes(matters.size, "matter"),
+            goes(todos, "to-do"),
+            if (retained.isNotEmpty()) "Your chat or instructions still contain these words." else null,
+        ).joinToString("\n")
 
     companion object {
         const val TITLE = "Remove this from memory?"

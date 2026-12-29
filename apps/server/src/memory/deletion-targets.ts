@@ -170,7 +170,11 @@ async function readRefTarget(
     }
     case "observation": {
       const o = readObservationById(id);
-      if (!o || isObservationDeleted(o, deletionsNow())) {
+      const gone = deletionsNow();
+      if (gone.refs.has(id) || (o && isObservationDeleted(o, gone))) {
+        throw new Error(`Not done: ${id} is already deleted.`);
+      }
+      if (!o) {
         throw new Error(`Not done: no observation ${id}.`);
       }
       return namedTargetOf(id, "observation", o.text, o.date, o.unit);

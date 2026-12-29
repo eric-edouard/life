@@ -31,7 +31,10 @@ import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitte
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { observationsNow } from "../../memory/observations/observations-now";
 import { OWNER_REQUESTS_LOCK } from "../../memory/owner-requests/owner-requests-lock";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  SubmittedRequestEvent,
+} from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";
@@ -251,21 +254,49 @@ const matters = async () =>
   (await readMatterBook(await readPeople(), DAY)).map((m) => m.id).toSorted();
 const openCards = () =>
   agentQuestionsNow().flatMap((d) => (d.state === "open" ? [d.id] : []));
-const card = async (over: Record<string, unknown>) =>
+const card = async (
+  over: Record<string, unknown>,
+  resolve?: Parameters<typeof submitOwnerRequest>[3]
+) =>
   (
-    await submitOwnerRequest("planner", {
-      context: "A made-up question.",
-      deadline: new Date(Date.now() + 86_400_000).toISOString(),
-      onSilence: "wait",
+    await submitOwnerRequest(
+      "planner",
+      {
+        context: "A made-up question.",
+        deadline: new Date(Date.now() + 86_400_000).toISOString(),
+        onSilence: "wait",
+        options: [
+          { id: "yes", label: "Yes" },
+          { id: "wait", label: "Wait" },
+        ],
+        question: "Shall we?",
+        title: "A question",
+        ...over,
+      },
+      undefined,
+      resolve
+    )
+  ).id;
+/** A made-up draft into chat `chat`, already resolved. */
+const draftCard = async (chat: string, context: string) => {
+  const draft = {
+    channel: "whatsapp" as const,
+    styleDigest: "none",
+    text: "No nuts for Kit",
+    to: "Test Ana",
+  };
+  return await card(
+    {
+      context,
+      draft,
       options: [
-        { id: "yes", label: "Yes" },
+        { id: "send", label: "Send", outgoing: true },
         { id: "wait", label: "Wait" },
       ],
-      question: "Shall we?",
-      title: "A question",
-      ...over,
-    })
-  ).id;
+    },
+    () => Promise.resolve({ ...draft, chat: `${chat}@s.whatsapp.net` })
+  );
+};
 const situation = (subject: string, shown: string[]) =>
   writeJson(situationPath(subject), {
     built: at("20"),
@@ -708,6 +739,20 @@ const PreviewReply = z.looseObject({
 test("saved-line-callers: his phone's app alone, at the connector; what each answer looks like to it", async () => {
   await day();
   seedMatterEvents([onFact(MATTER.b, FACT.b, B)]);
+  // A draft written from it that he edited, and one that recorded no source: what his phone reads out.
+  const edited = await draftCard("33600000001", `[It](life:${FACT.b})`);
+  const { draft } = agentQuestionsNow().find((d) => d.id === edited) ?? {};
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    SubmittedRequestEvent.parse({
+      at: new Date().toISOString(),
+      bubblesByOwner: [0],
+      draft: { ...draft, text: "No nuts at all for Kit" },
+      id: edited,
+      kind: "draft-edited",
+      schemaVersion: 3,
+    }),
+  ]);
+  await draftCard("33600000002", "She asked about dinner.");
   const call = async (bearer: Record<string, unknown>, args: object) => {
     const reply = await rpc(await token(bearer), "tools/call", {
       arguments: args,

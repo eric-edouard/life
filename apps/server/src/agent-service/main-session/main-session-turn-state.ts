@@ -1,10 +1,15 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
+import { turnOf } from "../../agent-service-reads/agent-service-read";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
 import { notDone } from "../../core/refused";
-import { TURNED_AWAY } from "../../memory/owner-requests/owner-request-delivery";
+import { hasDeletedSince } from "../../memory/corrections/corrections";
+import {
+  DELETED_HELD,
+  TURNED_AWAY,
+} from "../../memory/owner-requests/owner-request-delivery";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
 import { isRedraftOf } from "../../memory/owner-requests/request-submission";
 import { folded, locate } from "../../memory/units/quote-check";
@@ -325,7 +330,8 @@ const entryOfScope = (db: AgentService["db"], scope: string) =>
  * Why a send on his words `said` waits for his own Send now, asked again until it goes: an ask of this turn that holds
  * them closed because he turned to something else, so a "don't" he said after it never reached Life. The same words
  * asked again count by the newest ask, which frees them; asks with other words around them could each be the one meant,
- * so any of them holds. An ask that can't be found or read holds too.
+ * so any of them holds. An ask that can't be found or read holds too. So does anything he deleted since the turn began
+ * (his ruling of 29 Dec 2026): the message may have been written from it, and only his own Send says it goes.
  */
 export function sendHoldOf(
   agentService: AgentService,
@@ -353,7 +359,10 @@ export function sendHoldOf(
           return why;
         }
       }
-      return undefined;
+      const began = turn === undefined ? null : turnOf(db, turn)?.started_at;
+      return began && hasDeletedSince(new Date(began))
+        ? DELETED_HELD
+        : undefined;
     } catch {
       return TURNED_AWAY;
     }

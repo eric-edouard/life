@@ -4,10 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { writePrivate } from "../../core/secret";
+import { readCorrections } from "../../memory/corrections/corrections";
+import type { DeletionThreadReads } from "../../memory/delete-from-memory";
 import {
   isPendingDeletion,
   PENDING_DELETION_TTL_MS,
   pendingDeletionAskOf,
+  refuseChangedPendingDeletion,
   settlePendingDeletion,
 } from "./pending-deletions";
 
@@ -35,14 +38,66 @@ describe("pendingDeletionAskOf", () => {
         refs: ["obs_000000000001"],
         said: secretSaid,
       },
+      ["This also withdraws 2 cards."],
       new Date("2026-12-29T10:00:00Z")
     );
     const serialized = JSON.stringify(ask);
     expect(serialized).not.toContain(secretSaid);
     expect(serialized).not.toContain(secretCut);
     expect(serialized).not.toContain("Project Falcon");
+    // What it does to his cards is said before he taps Delete.
+    expect(ask.context.split("\n")).toContain("This also withdraws 2 cards.");
     expect(ask.title).toBe("Delete from memory");
     expect(ask.options.map((o) => o.id)).toEqual(["allow", "deny"]);
+  });
+});
+
+describe("a deletion that changed since he was asked", () => {
+  const ID = "dec_live00000001";
+  const pending = () => {
+    const dir = tempDir();
+    writePrivate(
+      join(dir, "pending-deletions.json"),
+      `${JSON.stringify({
+        [ID]: {
+          expiresAt: new Date(Date.now() + PENDING_DELETION_TTL_MS),
+          request: {
+            confirm: "2222222222222222",
+            refs: ["thread:7"],
+            said: "x",
+          },
+          requestedAt: new Date(),
+        },
+      })}\n`
+    );
+    return dir;
+  };
+  const thread: DeletionThreadReads = {
+    entryWords: () => "a made-up line",
+    holding: () => [],
+    reminderWords: () => undefined,
+    saidAloud: () => false,
+  };
+  const deleted = () => readCorrections().length;
+
+  test("his Delete is refused before it is written as his answer, the card still pending; Keep is not", async () => {
+    const dir = pending();
+    const before = deleted();
+    await expect(
+      refuseChangedPendingDeletion(ID, ["allow"], dir, Date.now(), thread)
+    ).rejects.toThrow("nothing was deleted");
+    expect(isPendingDeletion(ID, dir)).toBe(true);
+    await refuseChangedPendingDeletion(ID, ["deny"], dir, Date.now(), thread);
+    expect(deleted()).toBe(before);
+  });
+
+  test("one that changes in between deletes nothing and says so, never `deleted: true`", async () => {
+    const dir = pending();
+    const before = deleted();
+    await expect(
+      settlePendingDeletion(ID, ["allow"], dir, Date.now(), thread)
+    ).rejects.toThrow("nothing was deleted");
+    expect(deleted()).toBe(before);
   });
 });
 

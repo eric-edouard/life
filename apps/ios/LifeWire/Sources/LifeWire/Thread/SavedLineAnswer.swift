@@ -26,13 +26,12 @@ public enum SavedLineAnswer: Decodable, Equatable, Sendable {
 
 /// What goes with one saved line. `confirm` stands for exactly this set.
 public struct SavedLinePreview: Decodable, Equatable, Sendable {
-    private struct Reaches: Decodable, Equatable {
-        let cards: [String]
-        let todoItems: [String]
-    }
+    private struct Reaches: Decodable, Equatable { let todoItems: [String] }
     private struct Copy: Decodable, Equatable { let id: String }
 
     public let confirm: String
+    /// What it does to his cards and drafts, in Life's words.
+    private let cardLines: [String]
     /// The matters that go; those that only lose a mention stay, unsaid.
     private let matters: [String]
     private let reaches: Reaches
@@ -46,14 +45,15 @@ public struct SavedLinePreview: Decodable, Equatable, Sendable {
 
     /// What the question says goes, and what stays.
     public var message: String {
-        let cards = reaches.cards.count
-        return [
+        let before = [
             "Life forgets this and the facts it took from it.",
             saidAloud ? "You said this aloud. The recording stays, so Life can still learn from it." : nil,
-            cards == 0 ? nil : "This also withdraws \(cards) \(cards == 1 ? "card" : "cards").",
+        ]
+        let after = [
             Self.goes(matters.count, "matter"), Self.goes(todos, "to-do"),
             retained.isEmpty ? nil : "Your chat or instructions still contain these words.",
-        ].compactMap(\.self).joined(separator: "\n")
+        ]
+        return (before.compactMap(\.self) + cardLines + after.compactMap(\.self)).joined(separator: "\n")
     }
 
     private static func goes(_ count: Int, _ what: String) -> String? {

@@ -38,7 +38,6 @@ import {
   agentQuestionsNow,
   readOpenSubmittedRequests,
   readSubmittedRequestById,
-  readSubmittedRequestsForRefs,
 } from "../owner-requests/submitted-requests";
 import { peopleReadsOf } from "../people/people-reads";
 import { readPeople } from "../people/read-people";
@@ -760,12 +759,6 @@ test("request cross-card parity: lapsed, waiting behind same chat, merged, send-
         includeOwnerComposedMessages: true,
       })
     ).toEqual(whole.filter((d) => d.state === "open"));
-
-    // Ref lookup matches agentQuestionsNow filtered to cards citing that ref or subject.
-    const byRef = readSubmittedRequestsForRefs(["area:work"], checkAt, {
-      includeOwnerComposedMessages: true,
-    });
-    expect(byRef).toEqual(whole.filter((d) => d.subject === "area:work"));
   } finally {
     rmSync(OWNER_REQUESTS, { force: true });
     rmSync(CORRECTIONS, { force: true });

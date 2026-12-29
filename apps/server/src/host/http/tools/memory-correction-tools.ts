@@ -165,7 +165,10 @@ export const DELETE_FROM_MEMORY = sharedWrite({
           "confirmation digest did not match the current preview; preview again."
         );
       }
-      const pending = await submitPendingDeletion({ ...request, said });
+      const pending = await submitPendingDeletion(
+        { ...request, said },
+        preview.cardLines
+      );
       caller.acted({ kind: "requestForOwner", requestForOwner: pending.ref });
       return pending;
     }
@@ -187,6 +190,6 @@ export const DELETE_FROM_MEMORY = sharedWrite({
   },
   says: [
     "Only on {{owner}}'s explicit request. Search first if needed. Preview whole refs or cuts inside a message or turn, then repeat the exact request with its confirm. Originals and backups stay. For a person, project or area use change_directory_entry.",
-    "Use refs for whole records (including ins_… or thread:<id>) and cuts for phrases. Check what the preview reaches. Retained matches stay visible. Add only intended copies by ID to refs and preview again. A matter opening hides that matter. Never claim unresolved copies or originals were erased.",
+    "Use refs for whole records (including ins_… or thread:<id>) and cuts for phrases. Check what the preview reaches, and tell {{owner}} every line of `cardLines` before the confirm. `unlinkedDrafts` are open drafts that recorded no source: read them, and say which seem to use it. Retained matches stay visible. Add only intended copies by ID to refs and preview again. A matter opening hides that matter. Never claim unresolved copies or originals were erased.",
   ],
 });

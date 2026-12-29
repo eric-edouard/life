@@ -21,6 +21,7 @@ import {
   readMatterById,
   readMergedInto,
 } from "../memory/matters/matter-index-reads";
+import { STEP_DELETED } from "../memory/owner-requests/submitted-request-state";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import type {
   AssignmentRow,
@@ -64,6 +65,8 @@ const OwnerAction = z
     subjectRef: z.string().optional().catch(undefined),
   })
   .nullish();
+
+const DeletionWake = z.object({ why: z.literal(STEP_DELETED) });
 
 /** The facts a queued `matter.woke` keeps for `isStandingAskOf`. */
 const WokenFor = z.object({
@@ -395,6 +398,13 @@ export const readHandedToTurn = (
     )
     .all(assignment, turn);
 
+/**
+ * Whether queued event `e` wakes its agent over what he deleted: a card of its own withdrawn, or one refused
+ * (`submitAgentRequest`). Only a turn begun since may take it: an older one still holds the words.
+ */
+export const isDeletionWake = (e: Pick<EventRow, "payload">): boolean =>
+  DeletionWake.safeParse(JSON.parse(e.payload)).success;
+
 /** The message or turn a `matter.woke` tells of, one key however it reached the matter (its watch, or the observer's news). */
 const wokenKeyOf = (e: SelectedEvent): string =>
   refKeyOf(
@@ -452,8 +462,13 @@ export const requestedWakeOf = (
       if (boundary && e.rowid <= boundary.event && !isHisCardAnswer(e)) {
         return false;
       }
-      if (e.name === WORK_REPORTED || e.name === PEER_REPLY_EVENT) {
-        // Named by the wait itself (`isAwaitedResult`) or a correlated reply to this assignment's own `ask_peer_life`.
+      if (
+        e.name === WORK_REPORTED ||
+        e.name === PEER_REPLY_EVENT ||
+        isDeletionWake(e)
+      ) {
+        // Named by the wait itself (`isAwaitedResult`), a correlated reply to this assignment's own `ask_peer_life`, or
+        // this assignment's own draft that he deleted from under it.
         return Date.parse(e.receivedAt) >= cutoff;
       }
       const at = ownerActionAt(e, s.matter_id, boundary?.ref);

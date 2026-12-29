@@ -559,7 +559,7 @@ describe("3. Recurring wall-time schedule on set_assignment_wake_conditions", ()
     expect(
       agentRow !== null &&
         asgRow !== null &&
-        waitLinesOf(agentRow, asgRow, false, saved)
+        waitLinesOf(t.agentService.db, agentRow, asgRow, false, saved)
           .join("\n")
           .includes("Schedule:")
     ).toBe(true);

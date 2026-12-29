@@ -8,6 +8,7 @@ import { newId } from "../../core/hash";
 import { OWNER_ASKER } from "../../core/life-names";
 import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { notDone } from "../../core/refused";
 import { writePrivate } from "../../core/secret";
 import type { DeletionThreadReads } from "../../memory/delete-from-memory";
 import { DeletionRequest } from "../../memory/delete-from-memory";
@@ -113,9 +114,14 @@ export function isPendingDeletion(
 
 /**
  * Builds the plain request card for confirming a connected assistant's deletion request.
- * Never includes `said` or raw `cuts` phrases so deleted words never enter append-only `requests-for-owner.jsonl`.
+ * Never includes `said` or raw `cuts` phrases so deleted words never enter append-only `requests-for-owner.jsonl`;
+ * `cardLines` is what the preview says it does to his cards.
  */
-export function pendingDeletionAskOf(request: DeletionRequest, now: Date) {
+export function pendingDeletionAskOf(
+  request: DeletionRequest,
+  cardLines: readonly string[],
+  now: Date
+) {
   const refCount = request.refs.length;
   const cutCount = request.cuts.length;
   const parts: string[] = [];
@@ -128,6 +134,7 @@ export function pendingDeletionAskOf(request: DeletionRequest, now: Date) {
   const summaryLines = [
     "A connected assistant asked to delete from your memory.",
     ...(parts.length > 0 ? [`Scope: ${parts.join(" and ")}.`] : []),
+    ...cardLines,
     "Originals in your apps and backups are not affected.",
   ];
   return {
@@ -151,6 +158,7 @@ export function pendingDeletionAskOf(request: DeletionRequest, now: Date) {
  */
 export async function submitPendingDeletion(
   request: DeletionRequest,
+  cardLines: readonly string[],
   dir = LIFE_STATE_DIR
 ): Promise<{
   confirm: string;
@@ -171,7 +179,7 @@ export async function submitPendingDeletion(
   });
   const submitted = await submitOwnerRequest(
     OWNER_ASKER,
-    pendingDeletionAskOf(request, now),
+    pendingDeletionAskOf(request, cardLines, now),
     now,
     undefined,
     { requestId: id }
@@ -188,9 +196,44 @@ export async function submitPendingDeletion(
   };
 }
 
+const NOTHING_DELETED =
+  "What this would delete has changed since Life asked you, so nothing was deleted. Ask the assistant again.";
+
+/**
+ * Refuses his Delete on card `requestId`, before his answer is written, when the deletion now reaches something else than
+ * he was shown: the card stays open and says so under its buttons.
+ */
+export async function refuseChangedPendingDeletion(
+  requestId: string,
+  chosenOptions: readonly string[],
+  dir = LIFE_STATE_DIR,
+  nowMs = clock().getTime(),
+  thread: DeletionThreadReads | null = registeredThreadReads
+): Promise<void> {
+  if (!chosenOptions.includes("allow") || thread === null) {
+    return;
+  }
+  const entry = withSyncLock(
+    pendingDeletionsLockOf(dir),
+    () => readPendingDeletionsUnlocked(dir, nowMs).entries[requestId]
+  );
+  if (entry === undefined) {
+    return;
+  }
+  const now = await deleteFromMemoryAndTodoItems(
+    { ...entry.request, confirm: undefined },
+    thread,
+    { mayRemoveSavedLine: false }
+  );
+  if (!("confirm" in now) || now.confirm !== entry.request.confirm) {
+    throw notDone(NOTHING_DELETED);
+  }
+}
+
 /**
  * Settles a card-bound pending memory deletion strictly once on owner answer from his own Life app.
- * Deletes the persisted entry before executing so a failed or repeated call never retries, and enforces expiry.
+ * Deletes the persisted entry before executing so a failed or repeated call never retries, and enforces expiry. Throws
+ * when nothing was deleted because the set changed since `refuseChangedPendingDeletion` read it.
  */
 export async function settlePendingDeletion(
   requestId: string,
@@ -227,5 +270,8 @@ export async function settlePendingDeletion(
   const result = await deleteFromMemoryAndTodoItems(entry.request, thread, {
     mayRemoveSavedLine: false,
   });
+  if (!("reindexed" in result)) {
+    throw notDone(NOTHING_DELETED);
+  }
   return { deleted: true, result };
 }

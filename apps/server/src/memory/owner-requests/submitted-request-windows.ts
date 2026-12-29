@@ -3,12 +3,17 @@ import type {
   SubmittedRequestForOwner,
   Withdrawn,
 } from "./submitted-request-events";
-import { actDueOf, actOutcomeOf } from "./submitted-request-state";
+import {
+  actDueOf,
+  actOutcomeOf,
+  STEP_DELETED,
+} from "./submitted-request-state";
 
-/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself or withdrew it by his word (`byOwner`), or another asker's card took its place (`replacedBy`; its own revision is its own act). */
+/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself withdrew it by his word (`byOwner`), or deleted what it was written from (`STEP_DELETED`, told so it may be drawn again without it), or another asker's card took its place (`replacedBy`; its own revision is its own act). */
 const isWithdrawnForIt = (w?: Withdrawn) =>
   w?.answeredInChatAt !== undefined ||
   w?.byOwner === true ||
+  w?.why === STEP_DELETED ||
   (w?.replacedBy !== undefined &&
     w.why !== CHANGED_DRAFT &&
     w.why !== REPLACED_WORK_REVISION);

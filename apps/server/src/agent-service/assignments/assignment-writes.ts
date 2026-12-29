@@ -35,6 +35,7 @@ import {
 } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/acts/asks";
+import { hasDeletedSince } from "../../memory/corrections/corrections";
 import { isOpenableRef } from "../../memory/lookups/find-refs";
 import type { MatterEventRefusal } from "../../memory/matters/matter-direct";
 import {
@@ -601,6 +602,13 @@ export async function setAssignmentWakeConditions(
     !isCurrent && r.scheduleAction === "keep" ? "clear" : r.scheduleAction;
   const resolved = { ...r, scheduleAction };
   const asked = resolved.wait;
+  // A turn that began before he deleted something may quote it: when it wakes and on what stay, its words don't.
+  const began = openTurn(agentService.db, s.agent_id)?.started_at;
+  if (began !== undefined && hasDeletedSince(new Date(began))) {
+    asked.reason =
+      "(left out: he deleted something while the turn that wrote this ran)";
+    delete asked.fallbackReason;
+  }
   const stranger = asked.results?.find(
     (from) => reportingWorkOf(agentService.db, from, s.id).length === 0
   );

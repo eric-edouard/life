@@ -139,7 +139,6 @@ test("a derived read shown deleted words shows again only once it is redone afte
 });
 
 const layers = (over: Partial<DeletionLayers> = {}): DeletionLayers => ({
-  cards: [],
   matters: [],
   observations: [],
   shown: [],
@@ -148,14 +147,8 @@ const layers = (over: Partial<DeletionLayers> = {}): DeletionLayers => ({
   ...over,
 });
 
-test("what a deletion reaches: a message its unit, the unit its facts, the facts their matter and the cards on them", () => {
+test("what a deletion reaches: a message its unit, the unit its facts, the facts their matter", () => {
   const dependents = dependentsOf(["m1"], {
-    cards: [
-      { id: "dec_aaaaaaaaaaaa", subject: "obs_1" },
-      { id: "dec_bbbbbbbbbbbb" },
-      { id: "dec_cccccccccccc", refs: ["m1"] },
-      { id: "dec_dddddddddddd", refs: ["m2"] },
-    ],
     matters: [
       { id: "matter_1", steps: ["obs_1", "unit_1"] },
       { id: "matter_2", steps: ["obs_9"] },
@@ -175,8 +168,6 @@ test("what a deletion reaches: a message its unit, the unit its facts, the facts
     ],
   });
   expect(dependents).toEqual({
-    // A card is withdrawn when a step or a link of it is reached, never because it names nothing.
-    cards: ["dec_aaaaaaaaaaaa", "dec_cccccccccccc"],
     facts: ["obs_1"],
     matters: ["matter_1"],
     shown: ["situation:person:kit"],
@@ -284,12 +275,8 @@ test("source-qualified deletions isolate identical raw message ids across source
     isDeleted({ channel: "imessage", id: "obs_im_cut", ref: "99" }, d)
   ).toBe(false);
 
-  // dependentsOf over source-qualified layers reaches only the matching source's unit, fact, and card.
+  // dependentsOf over source-qualified layers reaches only the matching source's unit and fact.
   const dep = dependentsOf(["msg:whatsapp|42"], {
-    cards: [
-      { id: "dec_wa", subject: "obs_wa" },
-      { id: "dec_im", subject: "obs_im" },
-    ],
     matters: [],
     observations: [
       {
@@ -312,7 +299,6 @@ test("source-qualified deletions isolate identical raw message ids across source
   });
   expect(dep.units).toEqual(["unit_wa"]);
   expect(dep.facts).toEqual(["obs_wa"]);
-  expect(dep.cards).toEqual(["dec_wa"]);
 });
 
 test("a numeric WhatsApp chat id is a source message ref, never a voice turn", () => {

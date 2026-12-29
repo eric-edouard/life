@@ -24,6 +24,7 @@ import {
   openStepsOf,
 } from "../matters/matter-steps";
 import { readThreadBook } from "../matters/matters";
+import { isWithdrawable } from "../owner-requests/cards-reached-by-deletion";
 import { readHisMailTo, resolveDraft } from "../owner-requests/draft-ask";
 import {
   contestOfAskIn,
@@ -100,8 +101,9 @@ import { dayNow } from "../time/zone-store";
 // written), its keep and withdrawal, and Life's withdrawal of the cards a deletion reaches. Reads are `submitted-requests.ts`.
 
 /**
- * Withdraws the open cards a deletion reaches (`dependentsOf`: their step, or the words they rest on, are gone), by Life's
- * word: nothing is asked from what he deleted. Returns the ids withdrawn.
+ * Withdraws the cards a deletion takes back (`cardsReachedOf`), by Life's word: nothing is asked from what he deleted, now
+ * or once a wait or a hold ends. One whose deletion is recorded already reads as withdrawn (`ownReadOf`): it gets its line
+ * here all the same. Returns the ids withdrawn.
  */
 export function withdrawRequestsForDeletedSources(
   ids: readonly string[],
@@ -109,9 +111,14 @@ export function withdrawRequestsForDeletedSources(
 ) {
   // Read and withdraw in one turn: a card answered meanwhile is never withdrawn under his answer.
   return inOwnerRequestsTurn(() => {
+    const stored = readAll();
     const open = new Set(
       agentQuestionsNow(now, { includeOwnerComposedMessages: true }).flatMap(
-        (d) => (d.state === "open" ? [d.id] : [])
+        (d) =>
+          isWithdrawable(d) ||
+          (d.withdrawn?.why === STEP_DELETED && !stored.get(d.id)?.withdrawn)
+            ? [d.id]
+            : []
       )
     );
     const lines = ids

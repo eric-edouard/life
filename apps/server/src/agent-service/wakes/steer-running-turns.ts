@@ -15,6 +15,7 @@ import type { IsHeld } from "../../agent-service-reads/requested-work";
 import {
   hasSubjectChanged,
   isClosedSubject,
+  isDeletionWake,
   readIsHeld,
   requestedWakeOf,
   wakingEventsOf,
@@ -23,10 +24,12 @@ import { isHisOwn } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { requestedWorkSince } from "../../core/settings";
+import { hasDeletedSince } from "../../memory/corrections/corrections";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
 import { forwardedWordsOf } from "../assignments/forwarded-ask";
+import { waitReasonOf } from "../assignments/packet-records";
 import { isUnaskedReplyAssignmentOf } from "../assignments/reply-assignment";
 import type { IsDirect } from "../contracts/wake-rule";
 import { assignmentWakeOf, eventsDataOf } from "../contracts/wake-rule";
@@ -36,6 +39,11 @@ import type { AgentService } from "../store/agent-service-writes";
 
 // A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). What would wake an
 // assignment (`assignmentWakeOf`, the one wake rule) goes into its agent's running turn.
+
+type RunningTurn = Pick<
+  TurnRow,
+  "agent_id" | "assignment_id" | "id" | "started_at"
+>;
 
 /**
  * What came for a worker's assignment while its turn ran, given to that turn mid-run (`Runtime.steer`), with Nod's
@@ -82,7 +90,8 @@ function siblingWakesOf(
   others: readonly AssignmentRow[],
   isHeld: IsHeld,
   isDirect: IsDirect,
-  steered: ReadonlySet<string>
+  steered: ReadonlySet<string>,
+  isTold: (e: SelectedEvent) => boolean
 ) {
   const now = clock().getTime();
   return (requestedWorkSince() === undefined ? others : []).flatMap((s) => {
@@ -99,7 +108,7 @@ function siblingWakesOf(
       return [];
     }
     const lines = d.selectedEvents
-      .filter((e) => isFresh(`${s.id} ${e.rowid}`))
+      .filter((e) => isTold(e) && isFresh(`${s.id} ${e.rowid}`))
       .flatMap((e) => eventsDataOf([e]));
     if (d.isFirst) {
       if (isFresh(`${s.id} first`)) {
@@ -110,7 +119,7 @@ function siblingWakesOf(
       isFresh(`${s.id} deadline ${s.wait_until ?? s.opened_at}`)
     ) {
       lines.push(
-        `its wait ended${s.wait_reason ? ` (${s.wait_reason})` : ""}.`
+        `its wait ended${s.wait_reason ? ` (${waitReasonOf(db, s, s.wait_reason)})` : ""}.`
       );
     }
     return lines.length > 0
@@ -156,14 +165,15 @@ const isSteerableTurn = (db: AgentService["db"], id: number) => {
  *   consumes them, and his words among them refuse its next `finish_assignment` or card once (`refusalOf`);
  * - what is due now on its agent's other assignments (`assignmentWakeOf`, never a retry), as facts naming each: not
  *   handed, so that assignment's own turn still acts on them, and kept on the turn (`steeredFacts`) so each goes once.
- * A full-power turn is never told what an unknown sender's message brings (`leaveOutStrangers`).
+ * A full-power turn is never told what an unknown sender's message brings (`leaveOutStrangers`), nor one begun before he
+ * deleted something that his deletion took a draft (`isDeletionWake`): it could draw it again from memory.
  * Refused, all of it waits for the next wake.
  */
 export async function steerRunningTurns(agentService: AgentService) {
   const { db } = agentService;
   const running = db
-    .query<Pick<TurnRow, "agent_id" | "assignment_id" | "id">, []>(
-      "select id, agent_id, assignment_id from turn where begun_at is not null and ended_at is null"
+    .query<RunningTurn, []>(
+      "select id, agent_id, assignment_id, started_at from turn where begun_at is not null and ended_at is null"
     )
     .all()
     .filter((t) => activeTurnOf(db, t.id)?.isWatched);
@@ -186,7 +196,7 @@ export async function steerRunningTurns(agentService: AgentService) {
 /** `steerRunningTurns` for one running turn `t`: what woke its agent's assignments since, in one steer. */
 async function steerTurn(
   agentService: AgentService,
-  t: Pick<TurnRow, "agent_id" | "assignment_id" | "id">,
+  t: RunningTurn,
   assignments: readonly AssignmentRow[],
   isHeld: IsHeld,
   isDirect: IsDirect,
@@ -212,7 +222,11 @@ async function steerTurn(
   if (!own || isClosedSubject(own) || isUnaskedReplyAssignmentOf(own)) {
     return;
   }
-  const fresh = ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e));
+  const isOlder = hasDeletedSince(new Date(t.started_at));
+  const isTold = (e: SelectedEvent) => !(isOlder && isDeletionWake(e));
+  const fresh = ownEventsOf(db, own, isHeld).filter(
+    (e) => isTold(e) && !isHandedBefore(e)
+  );
   const news = await leaveOutStrangers(
     db,
     t.id,
@@ -235,7 +249,8 @@ async function steerTurn(
       ),
       isHeld,
       isDirect,
-      active.steeredFacts
+      active.steeredFacts,
+      isTold
     )
   );
   const facts = siblings.flatMap((x) => x.facts);

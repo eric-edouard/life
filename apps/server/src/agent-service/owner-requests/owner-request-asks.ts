@@ -11,6 +11,7 @@ import {
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { isRequestedAssignment } from "../../agent-service-reads/requested-work";
+import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
@@ -18,7 +19,10 @@ import { isOnlyWhatHeAsks, requestedWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import { adminRunProblem } from "../../host/acts/admin-readiness";
 import type { StoredDraft } from "../../memory/asks/draft";
-import { deletionsNow } from "../../memory/corrections/corrections";
+import {
+  deletionsNow,
+  hasDeletedSince,
+} from "../../memory/corrections/corrections";
 import { effectOf } from "../../memory/matters/instructions";
 import { isClosedMatterNow } from "../../memory/matters/matter-events";
 import {
@@ -42,6 +46,7 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import {
   isDiscardedOf,
   isDroppedOf,
+  STEP_DELETED,
 } from "../../memory/owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
@@ -50,7 +55,7 @@ import {
 } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import type { AgentService } from "../store/agent-service-writes";
-import { markTurnHeard } from "../store/agent-service-writes";
+import { markTurnHeard, queue } from "../store/agent-service-writes";
 import { lastToldAtOf } from "../store/forwarded-ask-reads";
 import { owedNow } from "../store/handed-results";
 import { answeredAskProblemOf, isStandingAskCard } from "./answered-ask";
@@ -492,6 +497,23 @@ export async function submitAgentRequest(
     merging: string | undefined,
     write: (stamps: { assignment: string }) => void
   ) => {
+    // Under the cards' lock, as his deletion is written: this turn still holds what he deleted, so its next one asks.
+    if (!stop && asking && hasDeletedSince(new Date(asking.started_at))) {
+      queue(db, ASSIGNMENT_RESUMED, [
+        {
+          assignment: s.id,
+          eventId: `deleted:${asking.id}`,
+          payload: {
+            at: clock().toISOString(),
+            subject: s.matter_id,
+            why: STEP_DELETED,
+          },
+        },
+      ]);
+      throw notDone(
+        "he deleted something since this turn began, and this request could rest on it. End this turn with `set_assignment_wake_conditions`: your next one starts at once, on the records as they stand. Ask from there."
+      );
+    }
     if (stop && onMatter !== matter) {
       throw notDone("the approval must be on the stopped turn's matter.");
     }

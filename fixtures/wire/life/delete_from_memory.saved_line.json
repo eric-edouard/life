@@ -1,10 +1,13 @@
 {
   "askAgain": "nothing is deleted yet: repeat the same call with `confirm` to write it",
+  "cardLines": [
+    "This also withdraws 1 card. You edited it.",
+    "1 open draft stays. Life can’t tell if it uses this."
+  ],
   "copies": [],
   "cuts": [],
   "days": ["2026-10-14"],
   "reaches": {
-    "cards": [],
     "facts": ["obs_0000000000b1"],
     "matters": ["matter_0000000000b1"],
     "shown": [
@@ -12,10 +15,12 @@
       "day-record:2026-10-15",
       "day-record:2026-10-16",
       "day-record:2026-10-17",
-      "situation:person:me"
+      "situation:person:me",
+      "draft:dec_000000000001"
     ],
     "todoItems": [],
-    "units": []
+    "units": [],
+    "cards": ["dec_000000000001"]
   },
   "refs": [
     {
@@ -26,6 +31,7 @@
     }
   ],
   "retained": [],
+  "unlinkedDrafts": ["dec_000000000002"],
   "matters": ["matter_0000000000b1"],
   "saidAloud": false,
   "confirm": "0123456789abcdef",

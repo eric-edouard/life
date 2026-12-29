@@ -66,6 +66,7 @@ import {
 } from "../acts/change-directory-entry";
 import {
   isPendingDeletion,
+  refuseChangedPendingDeletion,
   settlePendingDeletion,
 } from "../acts/pending-deletions";
 import {
@@ -512,7 +513,7 @@ async function settlePluginActionSafe(
   }
 }
 
-async function settlePendingDeletionSafe(
+async function settlePendingDeletionByTap(
   ref: string,
   options: readonly string[],
   via: Extract<Answered["via"], "ask" | "connector">,
@@ -525,6 +526,8 @@ async function settlePendingDeletionSafe(
     await settlePendingDeletion(ref, options);
   } catch (error) {
     log("run.error", { ...errorOf(error), step: "deletion.settle-pending" });
+    // He tapped Delete: he hears that it did not happen.
+    throw error;
   }
 }
 
@@ -562,6 +565,9 @@ async function answer(
     throw notDone(
       "Confirm or cancel this deletion in Life on your phone or Mac."
     );
+  }
+  if (ownerApp) {
+    await refuseChangedPendingDeletion(ref, a.options);
   }
   if (
     proposed?.draft?.replacesMessage !== undefined &&
@@ -685,7 +691,7 @@ async function answer(
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
     await settlePluginApprovalSafe(ref, asRead.options, via, isOwnersApp(call));
     await settlePluginActionSafe(ref, asRead.options, via, isOwnersApp(call));
-    await settlePendingDeletionSafe(
+    await settlePendingDeletionByTap(
       ref,
       asRead.options,
       via,

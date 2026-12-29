@@ -20,7 +20,10 @@ import {
   eventIdsOf,
   sentIdsOf,
 } from "../memory/owner-requests/submitted-request-events";
-import { isPaidRequestOf } from "../memory/owner-requests/submitted-request-state";
+import {
+  isPaidRequestOf,
+  STEP_DELETED,
+} from "../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 import { directChats } from "../memory/people/closeness";
 import type { People } from "../memory/people/read-people";
@@ -184,7 +187,7 @@ const OWNER_REQUEST_EVENT_OF: Record<
   },
   [OWNER_REQUEST_WITHDRAWN]: {
     about:
-      "A request you asked with a draft was withdrawn for you (`why`): he answered in its chat himself, or another card took its place (`replacedBy`: the newer card he sent, or the holder's card that merged yours, whose answer you hear too): read the chat again, then finish or ask something new.",
+      "A request you asked with a draft was withdrawn for you (`why`): he answered in its chat himself, or another card took its place (`replacedBy`: the newer card he sent, or the holder's card that merged yours, whose answer you hear too): read the chat again, then finish or ask something new. When he deleted what it rests on, its question is left out: draw it again only from what the records still hold, or finish.",
     states: ["withdrawn"],
   },
 };
@@ -501,7 +504,8 @@ export function pollOwnerRequests(
     events: settled.map(({ at, d }) => {
       const revision = isRevision ? d.revision : undefined;
       // A merged card's asker hears his answer, never the holder's words or its `onSilence`.
-      const isOwn = d.asker === agent;
+      // Nor what a card said once he deleted what it was written from: it may quote it.
+      const isOwn = d.asker === agent && d.withdrawn?.why !== STEP_DELETED;
       return {
         data: {
           ...(d.answer

@@ -18,7 +18,10 @@ import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
-import { deletionsNow } from "../../memory/corrections/corrections";
+import {
+  deletionsNow,
+  hasDeletedSince,
+} from "../../memory/corrections/corrections";
 import {
   isCut,
   isGone,
@@ -44,6 +47,8 @@ import {
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { lifeRefsOf } from "../../memory/refs/refs";
 import { clip } from "../../memory/units/units";
+import type { MatterNow } from "../../records/matter-event";
+import { activeWaitsOfMatter } from "../../records/matter-event";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
@@ -57,6 +62,33 @@ import { priorAsksOf } from "./forwarded-ask";
 const RECORD_STEPS = 8;
 const RECORD_STEP_CHARS = 200;
 
+/**
+ * Words kept beside the memory (his starting words, an agent's own reason to wait), as a turn is told them: no deletion
+ * reaches them there, so any he made since they were written (`writtenAt`) withholds them.
+ */
+const keptWordsOf = (words: string, writtenAt: string) =>
+  hasDeletedSince(new Date(writtenAt))
+    ? "(withheld: he deleted something since these words were written. Work from the records as they stand; ask him if the task is no longer clear.)"
+    : words;
+
+/** Matter `m`'s working document as a worker is told it: what each wait expects is an agent's own reason (`keptWordsOf`). */
+export const workingDocumentOf = (m: MatterNow) =>
+  renderMatterDocument({
+    ...m,
+    waits: Object.fromEntries(
+      activeWaitsOfMatter(m).map(([key, { fallbackReason, ...w }]) => [
+        key,
+        {
+          ...w,
+          expects: keptWordsOf(w.expects, w.since),
+          ...(fallbackReason === undefined
+            ? {}
+            : { fallbackReason: keptWordsOf(fallbackReason, w.since) }),
+        },
+      ])
+    ),
+  });
+
 /** Renders the deletion-safe Matter working Markdown when a stored Matter exists; empty for direct non-Matter tasks. */
 const matterWorkingDocBlockOf = (
   s: Pick<AssignmentRow, "matter_id">
@@ -68,7 +100,7 @@ const matterWorkingDocBlockOf = (
   if (!stored) {
     return "";
   }
-  const rendered = renderMatterDocument(stored);
+  const rendered = workingDocumentOf(stored);
   const body = rendered.length > 0 ? asDataOf("notes", rendered) : "(empty)";
   return `Working document:\n${body}`;
 };
@@ -226,19 +258,37 @@ export function marksLinesOf(
   return lines.length > 0 ? [asDataOf("marks", lines.join("\n"))] : [];
 }
 
+/** Assignment `s`'s reason to wait `reason`, written by its last turn that set a wait (`keptWordsOf`). */
+export const waitReasonOf = (
+  db: AgentService["db"],
+  s: Pick<AssignmentRow, "id" | "opened_at">,
+  reason: string
+) =>
+  keptWordsOf(
+    reason,
+    db
+      .query<{ started_at: string }, [string]>(
+        "select started_at from turn where assignment_id = ? and outcome = 'waited' order by id desc limit 1"
+      )
+      .get(s.id)?.started_at ?? s.opened_at
+  );
+
 /** His starting words on a matter assignment when they differ from the matter's own goal. */
 export const saidLineOf = (
-  s: Pick<AssignmentRow, "matter_id" | "said">,
+  s: Pick<AssignmentRow, "matter_id" | "opened_at" | "said">,
   goalText?: string
 ) =>
   s.said !== null &&
   s.said.length > 0 &&
   s.matter_id !== null &&
   s.said !== goalText
-    ? [`## His words starting this work\n${JSON.stringify(s.said)}`]
+    ? [
+        `## His words starting this work\n${keptWordsOf(JSON.stringify(s.said), s.opened_at)}`,
+      ]
     : [];
 
 export function waitLinesOf(
+  db: AgentService["db"],
   a: AgentRow,
   s: AssignmentRow,
   resuming = false,
@@ -249,7 +299,7 @@ export function waitLinesOf(
   return [
     [
       `## Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}`,
-      `Reason: ${JSON.stringify(held.reason)}`,
+      `Reason: ${held.isDefault ? JSON.stringify(held.reason) : waitReasonOf(db, s, JSON.stringify(held.reason))}`,
       `Until: ${held.until}`,
       ...(schedule
         ? [
@@ -343,7 +393,7 @@ export async function resumedRecordOf(
     ? readWaitSchedule(agentService.db, s.id)
     : undefined;
   const decisions = [
-    ...(agent ? waitLinesOf(agent, s, true, schedule) : []),
+    ...(agent ? waitLinesOf(agentService.db, agent, s, true, schedule) : []),
     ...(power === "full" ? priorAsksOf(agentService, s) : []),
     ...(pendingLine !== undefined ? [pendingLine] : []),
     ...earlier,

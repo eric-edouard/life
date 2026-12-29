@@ -2,6 +2,9 @@ import { clock } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { noLongerOpen, notDone } from "../../core/refused";
 import { canonicalChatResolver } from "../communication-styles/style-samples";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { shownKeyOf } from "../corrections/deletions";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import {
@@ -18,7 +21,6 @@ import {
 } from "./owner-request-delivery";
 import {
   readRequestClosureEvents,
-  readSubmittedRequestIdsForRefs,
   readUnsettledRequestIds,
 } from "./owner-request-store";
 import { inOwnerRequestsTurn } from "./owner-requests-lock";
@@ -27,6 +29,7 @@ import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   isOwnerComposedMessage,
   OWNER_REQUESTS,
+  withdrawnOf,
 } from "./submitted-request-events";
 import {
   actEndsAtOf,
@@ -36,6 +39,7 @@ import {
   isSettledOf,
   REVISION_WAIT,
   readAll,
+  STEP_DELETED,
   sendsAheadEndOf,
   stateOf,
   withOutcomeOf,
@@ -70,18 +74,42 @@ const settledReads = new WeakMap<object, SubmittedRequestForOwner>();
 const isSettledRead = (d: SubmittedRequestForOwner): boolean =>
   d.matter === undefined && isSettledOf(d);
 
+/**
+ * Card `d` with Life's withdrawal when he deleted what it was written from (`shownKeyOf.draft`, kept in the deletion's
+ * record) and it would otherwise wait on him: whatever reopened it (a send that never went, his Undo, a remainder of it),
+ * it can't be sent. Its answer, while it stands, wins.
+ */
+function withDeletionOf<D extends Omit<SubmittedRequestForOwner, "state">>(
+  d: D,
+  now: Date,
+  hidden: Deletions["hidden"]
+): D {
+  const at =
+    hidden.get(shownKeyOf.draft(d.id)) ??
+    (d.remainderOf && hidden.get(shownKeyOf.draft(d.remainderOf)));
+  if (!at || ["answered", "seen", "withdrawn"].includes(stateOf(d, now))) {
+    return d;
+  }
+  // Its asker hears it once it is so: at the deletion, or when what came after reopened it.
+  const last = d.voided?.at(-1);
+  const reopened = (last?.undone ?? last?.notSent ?? last?.doneSeen)?.at ?? at;
+  const since = Date.parse(reopened) > Date.parse(at) ? reopened : at;
+  return { ...d, withdrawn: withdrawnOf(d.id, new Date(since), STEP_DELETED) };
+}
+
 /** Card `stored` as it stands at `now` on its own: its act's outcome (or one that never ended), its matter as folded, its state. */
 function ownReadOf(
   stored: Omit<SubmittedRequestForOwner, "state">,
   matterNow: ReturnType<typeof readMergedInto>,
   now: Date,
-  aheadEnd: number | undefined
+  aheadEnd: number | undefined,
+  hidden: Deletions["hidden"]
 ): SubmittedRequestForOwner {
   const kept = settledReads.get(stored);
   if (kept) {
     return kept;
   }
-  const o = withOutcomeOf(stored, now, aheadEnd);
+  const o = withDeletionOf(withOutcomeOf(stored, now, aheadEnd), now, hidden);
   const read = { ...o, matter: matterNow(o.matter), state: stateOf(o, now) };
   if (isSettledRead(read)) {
     settledReads.set(stored, read);
@@ -161,9 +189,10 @@ function settleCards(
     stored,
     moving.map((i) => stored[i] as Omit<SubmittedRequestForOwner, "state">)
   );
+  const { hidden } = deletionsNow();
   for (const i of moving) {
     const d = stored[i] as Omit<SubmittedRequestForOwner, "state">;
-    own[i] = ownReadOf(d, matterNow, now, aheads.get(d.id));
+    own[i] = ownReadOf(d, matterNow, now, aheads.get(d.id), hidden);
   }
   const mergers = new Map(
     own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
@@ -336,24 +365,6 @@ export function readOpenSubmittedRequests(
   opts: { includeOwnerComposedMessages?: boolean } = {}
 ): SubmittedRequestForOwner[] {
   return readOpenSubmittedRequestsWithClosure(now, opts).open;
-}
-
-/** RequestForOwner cards matching any ref in `refs` (required: id, subject, or `life:` context link), for deletion cascades. */
-export function readSubmittedRequestsForRefs(
-  refs: readonly string[],
-  now = clock(),
-  {
-    includeOwnerComposedMessages = false,
-  }: { includeOwnerComposedMessages?: boolean } = {}
-): SubmittedRequestForOwner[] {
-  const seeds = readSubmittedRequestIdsForRefs(refs, CARD_FOLD);
-  if (seeds.length === 0) {
-    return [];
-  }
-  const seedSet = new Set(seeds);
-  return readSubmittedRequestsByIds(seeds, now, {
-    includeOwnerComposedMessages,
-  }).filter((d) => seedSet.has(d.id));
 }
 
 export function agentQuestionsNow(

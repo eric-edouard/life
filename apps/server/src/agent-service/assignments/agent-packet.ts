@@ -27,7 +27,6 @@ import {
   PROJECT_NOTES_MAX,
   projectHeaderOf,
 } from "../../memory/identity/read-truth";
-import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
   readMatterById,
   readMergedInto,
@@ -48,6 +47,7 @@ import {
   hisDraftChangesOf,
   pendingCardsOf,
   waitLinesOf,
+  workingDocumentOf,
   saidLineOf,
   intentionLineOf,
   readPacketRecords,
@@ -317,9 +317,7 @@ export async function readAgentTurnContext(
     s.matter_id === null
       ? undefined
       : readMatterById(readMergedInto()(s.matter_id));
-  const workingDocument = storedMatter
-    ? renderMatterDocument(storedMatter)
-    : "";
+  const workingDocument = storedMatter ? workingDocumentOf(storedMatter) : "";
   const { cards, earlier, hidden, pending, marks } = readPacketRecords(db, s, {
     power,
     turn,
@@ -338,6 +336,7 @@ export async function readAgentTurnContext(
     `## Your first turn\n${firstTurnOf(s).trim()}`,
     `## Working document\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
     ...waitLinesOf(
+      db,
       a,
       s,
       false,

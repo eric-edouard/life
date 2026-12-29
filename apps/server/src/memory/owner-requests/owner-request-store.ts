@@ -85,6 +85,7 @@ function applySubmittedRequestRows<T>(
     "insert into owner_request_cards (id, first_seq, is_settled, is_typed, subject, matter, channel, chat, contests, merges) values (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)"
   );
   const insRef = db.prepare(
+    // shortcut: no reader since deletions read the cards themselves; drop the table with the next index version, whose bump rebuilds it all.
     "insert or ignore into owner_request_refs values (?, ?)"
   );
   // Each touched card's lines in this batch, whole when it was asked in it (a rebuild re-parses nothing).
@@ -348,46 +349,6 @@ export function readUnsettledRequestIds<T>(
       )
       .all()
       .map((r) => r.id);
-  }, indexPath);
-}
-
-/** Returns IDs of request cards matching any ref in `refs` (by id, subject, or `owner_request_refs` context links). */
-export function readSubmittedRequestIdsForRefs<T>(
-  refs: readonly string[],
-  fold: SubmittedRequestFold<T>,
-  file = OWNER_REQUESTS,
-  indexPath = INDEX
-): string[] {
-  if (refs.length === 0) {
-    return [];
-  }
-  return withMemoryStore((db) => {
-    syncSubmittedRequestsInDb(db, fold, file);
-    const keys = [...new Set(refs.map(refKeyOf))];
-    const rawJson = JSON.stringify([...new Set(refs)]);
-    const keyJson = JSON.stringify(keys);
-    const byCard = db
-      .query<{ id: string }, [string]>(
-        "select id from owner_request_cards where id in (select value from json_each(?))"
-      )
-      .all(rawJson);
-    const bySubj = db
-      .query<{ id: string }, [string]>(
-        "select id from owner_request_cards where subject in (select value from json_each(?))"
-      )
-      .all(rawJson);
-    const byRef = db
-      .query<{ card: string }, [string]>(
-        "select distinct card from owner_request_refs where ref in (select value from json_each(?))"
-      )
-      .all(keyJson);
-    return [
-      ...new Set([
-        ...byCard.map((r) => r.id),
-        ...bySubj.map((r) => r.id),
-        ...byRef.map((r) => r.card),
-      ]),
-    ];
   }, indexPath);
 }
 

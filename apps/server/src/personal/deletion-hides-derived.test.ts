@@ -13,7 +13,13 @@ import {
   styleForChat,
 } from "../memory/communication-styles/communication-style-read";
 import { readCorrections } from "../memory/corrections/corrections";
+import { shownKeyOf } from "../memory/corrections/deletions";
+import { recordCorrection } from "../memory/corrections/record-corrections";
 import { deleteFromMemory } from "../memory/delete-from-memory";
+import { submitOwnerRequest } from "../memory/needs-owner/submit-owner-request";
+import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
+import { isHiddenByDeletion } from "../memory/owner-requests/submitted-request-state";
+import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 import {
   PERSON_NOW_DIR,
   readPersonNow,
@@ -108,6 +114,7 @@ afterEach(() => {
     COMMUNICATION_STYLES,
     CORRECTIONS,
     HISTORIES,
+    OWNER_REQUESTS,
     join(PAGES, "people"),
     PERIOD_CURSORS,
     PERSON_NOW_DIR,
@@ -493,4 +500,36 @@ test("any deletion hides every portrait until its material is read again; one wh
   } finally {
     ask.mockRestore();
   }
+});
+
+test("a draft: the deletion's record alone takes it back, before its own line is written and whatever reopens it", async () => {
+  const { id } = await submitOwnerRequest(
+    "planner",
+    {
+      context: "A made-up question.",
+      deadline: "2026-10-27T09:00:00.000Z",
+      onSilence: "wait",
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Write to her about the secret beacon?",
+      title: "Write to her",
+    },
+    NOW
+  );
+  await recordCorrection({
+    at: NOW.toISOString(),
+    cuts: [],
+    kind: "deleted",
+    oldHashes: [],
+    refs: ["obs_0000000000a1"],
+    said: "0123456789abcdef",
+    schemaVersion: 1,
+    shown: [shownKeyOf.draft(id)],
+    withSources: false,
+  });
+  const read = agentQuestionsNow(NOW).find((d) => d.id === id);
+  expect(read?.state).toBe("withdrawn");
+  expect(read && isHiddenByDeletion(new Set(), read)).toBe(true);
 });

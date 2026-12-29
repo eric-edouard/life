@@ -178,7 +178,6 @@ it("a project's situation is hidden by a deleted fact its call was shown, even o
     );
     const reached = (refs: string[]) =>
       dependentsOf(refs, {
-        cards: [],
         matters: [],
         observations: [
           { id: "obs_uncited00000", source: "m9", unit: "unit_9" },

@@ -34,7 +34,7 @@ class ReceiptsAndReactionsTest {
 
     private fun previewJson(
         confirm: String = "a",
-        cards: Int = 0,
+        cards: List<String> = emptyList(),
         matters: Int = 0,
         todos: Int = 0,
         copies: Int = 0,
@@ -42,7 +42,7 @@ class ReceiptsAndReactionsTest {
     ): String {
         fun ids(count: Int) = (0 until count).joinToString(",", "[", "]") { "\"x$it\"" }
         val retained = (0 until copies).joinToString(",", "[", "]") { "{\"id\":\"ins_$it\"}" }
-        return """{"confirm":"$confirm","matters":${ids(matters)},"retained":$retained,"saidAloud":$aloud,"reaches":{"cards":${ids(cards)},"todoItems":${ids(todos)},"matters":["one that stays"]}}"""
+        return """{"confirm":"$confirm","cardLines":${cards.joinToString(",", "[", "]") { "\"$it\"" }},"matters":${ids(matters)},"retained":$retained,"saidAloud":$aloud,"reaches":{"todoItems":${ids(todos)},"matters":["one that stays"]}}"""
     }
 
     /** A080 — `MemoryReceipt.of(acts)` filters to confirmed `done` acts with title/detail/destination. */
@@ -166,7 +166,7 @@ class ReceiptsAndReactionsTest {
         assertEquals(facts, plain.message)
 
         val full = (SavedLineAnswer.parse(
-            previewJson(cards = 2, matters = 1, todos = 1, copies = 1, aloud = true),
+            previewJson(cards = listOf("This also withdraws 2 cards.", "1 open draft stays."), matters = 1, todos = 1, copies = 1, aloud = true),
             LifeAPI.json,
         ) as SavedLineAnswer.Asks).preview
         assertEquals(
@@ -174,6 +174,7 @@ class ReceiptsAndReactionsTest {
             $facts
             You said this aloud. The recording stays, so Life can still learn from it.
             This also withdraws 2 cards.
+            1 open draft stays.
             1 matter goes with it.
             1 to-do goes with it.
             Your chat or instructions still contain these words.
@@ -181,11 +182,10 @@ class ReceiptsAndReactionsTest {
             full.message,
         )
 
-        val plural = (SavedLineAnswer.parse(previewJson(cards = 1, matters = 2, todos = 3), LifeAPI.json) as SavedLineAnswer.Asks).preview
+        val plural = (SavedLineAnswer.parse(previewJson(matters = 2, todos = 3), LifeAPI.json) as SavedLineAnswer.Asks).preview
         assertEquals(
             """
             $facts
-            This also withdraws 1 card.
             2 matters go with it.
             3 to-dos go with it.
             """.trimIndent(),
@@ -199,7 +199,15 @@ class ReceiptsAndReactionsTest {
         assertTrue(preview is SavedLineAnswer.Asks)
         val asked = (preview as SavedLineAnswer.Asks).preview
         assertEquals("0123456789abcdef", asked.confirm)
-        assertEquals("Life forgets this and the facts it took from it.\n1 matter goes with it.", asked.message)
+        assertEquals(
+            """
+            Life forgets this and the facts it took from it.
+            This also withdraws 1 card. You edited it.
+            1 open draft stays. Life can’t tell if it uses this.
+            1 matter goes with it.
+            """.trimIndent(),
+            asked.message,
+        )
 
         assertEquals(
             SavedLineAnswer.Removed(),
@@ -220,7 +228,7 @@ class ReceiptsAndReactionsTest {
     /** A260 — `SavedLineRemoval` handles preview→confirm, changed digest re-ask, and `already_removed` idempotence. */
     @Test fun savedLineRemovalStateMachine() = runBlocking {
         val first = (SavedLineAnswer.parse(previewJson("a"), LifeAPI.json) as SavedLineAnswer.Asks).preview
-        val second = (SavedLineAnswer.parse(previewJson("b", cards = 1), LifeAPI.json) as SavedLineAnswer.Asks).preview
+        val second = (SavedLineAnswer.parse(previewJson("b", cards = listOf("This also withdraws 1 card.")), LifeAPI.json) as SavedLineAnswer.Asks).preview
 
         // Preview read once, then changed set asks again, then second confirm removes.
         val confirms = mutableListOf<String?>()

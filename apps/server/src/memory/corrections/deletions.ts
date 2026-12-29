@@ -225,6 +225,8 @@ export const deletedEventsOf = (
 export const shownKeyOf = {
   communicationStyle: (page: string) => `communication-style:${page}`,
   dayRecord: (day: string) => `day-record:${day}`,
+  /** A card written from them: never redone, so it can never be sent again (`ownReadOf`). */
+  draft: (card: string) => `draft:${card}`,
   episode: (id: string) => `episode:${id}`,
   projectSituation: (project: string) => `project-situation:${project}`,
   situation: (ref: string) => `situation:${ref}`,
@@ -297,8 +299,6 @@ export const isObservationDeleted = (
  * what is deleted is read here.
  */
 export interface DeletionLayers {
-  /** The cards, with the step each rides on (`subject`) and the refs its links name (`refs`), when it has any. */
-  cards: { id: string; subject?: string; refs?: string[] }[];
   /** The matters and their steps. */
   matters: { id: string; steps: string[] }[];
   /** The facts, with the line they cite and their unit. */
@@ -311,17 +311,16 @@ export interface DeletionLayers {
   units: { id: string; refs: string[]; quotes?: string[] }[];
 }
 
-/** What a deletion reaches, by layer: what the door then hides, withdraws, reads again or removes from his list. */
+/** What a deletion reaches, by layer: what the door then hides, reads again or removes from his list. */
 export type Dependents = Record<
-  "cards" | "facts" | "matters" | "shown" | "todoItems" | "units",
+  "facts" | "matters" | "shown" | "todoItems" | "units",
   string[]
 >;
 
 /**
  * What deleting `refs` reaches, in the stored layers it is shown: a message or a turn reaches its unit, the unit its facts,
- * a fact its matter and the cards on it; a matter reaches the cards on its steps and the to-do items among them; a to-do
- * item's key is removed from his list, and a derived read shown them is no longer good. A card is withdrawn when he names
- * it, or when a step or a link of it is reached. Pure.
+ * a fact its matter; a matter reaches the to-do items among its steps; a to-do item's key is removed from his list, and a
+ * derived read shown them is no longer good. The cards it reaches are `cardsReachedOf`'s. Pure.
  */
 export function dependentsOf(
   refs: readonly string[],
@@ -349,14 +348,6 @@ export function dependentsOf(
     ...matters.filter((m) => asked.has(m.id)).flatMap((m) => m.steps),
   ]);
   return {
-    cards: layers.cards
-      .filter(
-        (c) =>
-          asked.has(c.id) ||
-          (c.subject !== undefined && steps.has(refKeyOf(c.subject))) ||
-          (c.refs ?? []).some((r) => steps.has(refKeyOf(r)))
-      )
-      .map((c) => c.id),
     facts: facts.map((o) => o.id),
     matters: matters.map((m) => m.id),
     shown: layers.shown
@@ -382,7 +373,7 @@ export const deletionDigestOf = (p: {
   cuts: readonly Cut[];
   retained?: readonly string[];
   oldHashes?: readonly string[];
-  reaches?: Dependents;
+  reaches?: Dependents & { cards?: string[] };
 }) =>
   digest(
     "sha256",
