@@ -20,7 +20,9 @@ import * as macLink from "../connector/mac-link";
 import type { Admitted } from "./auth";
 import {
   createLiveVoiceManager,
+  extractSituationSections,
   type LiveVoiceDeps,
+  speechWordsOf,
 } from "./live-voice-conversation";
 import { liveVoiceRoutes } from "./live-voice-routes";
 
@@ -85,6 +87,14 @@ rl.on("line", async (line) => {
   if (msg.method === "liveVoice.start") {
     if (mode === "hang") return;
     if (mode === "crash-on-start") process.exit(1);
+    if (mode === "missing-key") {
+      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "GEMINI_API_KEY is not set." } });
+      return;
+    }
+    if (mode === "raw-error") {
+      send({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "upstream 500 secret internal trace" } });
+      return;
+    }
     const speed = typeof settings.speed === "number" ? settings.speed : 1.0;
     send({ jsonrpc: "2.0", id: msg.id, result: { speed } });
     if (msg.params?.greets) {
@@ -108,6 +118,15 @@ rl.on("line", async (line) => {
       } catch (err) {
         send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: "ERR:" + err.message } });
       }
+      return;
+    }
+    if (text === "ASK_TWO") {
+      Promise.all([
+        callHost("host.askLife", { conversation: conv, words: "First question" }),
+        callHost("host.askLife", { conversation: conv, words: "Second question" }),
+      ]).then(([r1, r2]) => {
+        send({ jsonrpc: "2.0", method: "liveVoice.said", params: { conversation: conv, text: JSON.stringify([r1.text, r2.text]) } });
+      });
       return;
     }
     if (text === "BYE") {
@@ -530,5 +549,199 @@ describe("live-voice routes and conversation manager", () => {
     expect(
       endEvents.some((e) => e.kind === "ended" && e.reason === "off")
     ).toBe(true);
+  });
+
+  test("extractSituationSections keeps only **Now** and **Coming up** and never falls back to other sections", () => {
+    const page = [
+      "**Now**",
+      "- In Lisbon working on the prototype.",
+      "",
+      "**Coming up**",
+      "- Dinner with Nora on Friday at 19:00.",
+      "",
+      "**Health**",
+      "- Private blood test results next week.",
+      "",
+      "**Money**",
+      "- Wire transfer of 12000 EUR pending.",
+      "",
+      "**People**",
+      "- Private note about Sam.",
+    ].join("\n");
+
+    const extracted = extractSituationSections(page);
+    expect(extracted).toContain("Lisbon");
+    expect(extracted).toContain("Dinner with Nora");
+    expect(extracted).not.toContain("blood test");
+    expect(extracted).not.toContain("12000 EUR");
+    expect(extracted).not.toContain("Private note about Sam");
+
+    // No Now or Coming up -> returns empty string (never leaks the rest of the page).
+    const noNowPage =
+      "**Health**\n- Private item.\n\n**Money**\n- Secret balance.";
+    expect(extractSituationSections(noNowPage)).toBe("");
+  });
+
+  test("speechWordsOf strips life blocks, converts Markdown links to plain words, and appends open draft note", () => {
+    const raw = [
+      "I checked with [Nora](life:person:nora) on [WhatsApp](https://example.com).",
+      "",
+      "```life:visual",
+      '{"title":"Dinner"}',
+      "```",
+      "",
+      "Dinner is at 7.",
+    ].join("\n");
+
+    const plain = speechWordsOf(raw);
+    expect(plain).toBe("I checked with Nora on WhatsApp.\n\nDinner is at 7.");
+    expect(plain).not.toContain("life:visual");
+    expect(plain).not.toContain("https://example.com");
+
+    const withDraft = speechWordsOf(
+      "Prepared a reply to [Nora](life:person:nora).",
+      [{ kind: "requestForOwner", requestForOwner: "dec_open_draft" }],
+      (id) => id === "dec_open_draft"
+    );
+    expect(withDraft).toBe(
+      "Prepared a reply to Nora.\nA message is ready on the screen, not sent."
+    );
+  });
+
+  test("overlapping live asks, fixed start errors, readContext failure cleanup, and dead process never respawns on notify", async () => {
+    const pluginsDir = makeTempDir();
+    const dataRoot = makeTempDir();
+    const installed = installFakeVoicePlugin(pluginsDir, true);
+    const fields = installed.settings ?? [];
+
+    // 1. Overlapping live asks: second ask steered into first returns empty text with thinking.replyEntry.
+    let callCount = 0;
+    const { app: overlapApp } = makeApp({
+      askLife: async (_ask, report) => {
+        const n = ++callCount;
+        if (n === 1) {
+          report({ entry: 10, kind: "thinking" });
+          await Bun.sleep(30);
+          return {
+            acts: [],
+            entry: 10,
+            kind: "reply",
+            refs: [],
+            text: "Nora said yes, and [Sam](life:person:sam) is free.",
+          };
+        }
+        report({ entry: 11, kind: "thinking", replyEntry: 10 });
+        await Bun.sleep(30);
+        return {
+          acts: [],
+          entry: 11,
+          kind: "reply",
+          refs: [],
+          text: "",
+        };
+      },
+      dataRoot,
+      pluginsDir,
+    });
+    const convRes = await overlapApp.request("/live-voice/conversation");
+    const firstBatch = await readNdjsonEvents(convRes, (e) =>
+      e.some((x) => x.kind === "ready")
+    );
+    const ready = firstBatch.find((e) => e.kind === "ready");
+    if (ready?.kind !== "ready") throw new Error("expected ready");
+
+    await overlapApp.request("/live-voice/input", {
+      body: JSON.stringify({
+        conversation: ready.conversation,
+        n: 1,
+        text: "ASK_TWO",
+      }),
+      method: "POST",
+    });
+    const afterAsk = await readNdjsonEvents(convRes, (e) =>
+      e.some((x) => x.kind === "said")
+    );
+    const said = afterAsk.find((e) => e.kind === "said");
+    expect(said?.kind === "said" ? JSON.parse(said.text) : null).toEqual([
+      "Nora said yes, and Sam is free.",
+      "Answered together with the other question.",
+    ]);
+    await overlapApp.request("/live-voice/end", {
+      body: JSON.stringify({ conversation: ready.conversation }),
+      method: "POST",
+    });
+
+    // 2. Missing Gemini key maps to exact user-facing message.
+    writePluginSetting("fake-voice", fields, "mode", "missing-key", dataRoot);
+    const { app: keyApp } = makeApp({ dataRoot, pluginsDir });
+    const keyRes = await keyApp.request("/live-voice/conversation");
+    const keyEvents = await readNdjsonEvents(keyRes, (e) =>
+      e.some((x) => x.kind === "ended")
+    );
+    expect(keyEvents.at(-1)).toEqual({
+      kind: "ended",
+      message: "This plugin needs its Gemini key.",
+      reason: "failed",
+    });
+
+    // 3. Raw provider errors never leak raw text.
+    writePluginSetting("fake-voice", fields, "mode", "raw-error", dataRoot);
+    const { app: rawApp } = makeApp({ dataRoot, pluginsDir });
+    const rawRes = await rawApp.request("/live-voice/conversation");
+    const rawEvents = await readNdjsonEvents(rawRes, (e) =>
+      e.some((x) => x.kind === "ended")
+    );
+    expect(rawEvents.at(-1)).toEqual({
+      kind: "ended",
+      message: "Could not start the voice conversation.",
+      reason: "failed",
+    });
+
+    // 4. readContext rejection closes the spawned process cleanly and ends conversation.
+    writePluginSetting("fake-voice", fields, "mode", "normal", dataRoot);
+    const { app: ctxFailApp } = makeApp({
+      dataRoot,
+      pluginsDir,
+      readContext: () => Promise.reject(new Error("boom")),
+    });
+    const ctxRes = await ctxFailApp.request("/live-voice/conversation");
+    const ctxEvents = await readNdjsonEvents(ctxRes, (e) =>
+      e.some((x) => x.kind === "ended")
+    );
+    expect(ctxEvents.at(-1)).toEqual({
+      kind: "ended",
+      message: "Could not start the voice conversation.",
+      reason: "failed",
+    });
+
+    // 5. Dead conversation process ends conversation on crash-on-hear and never respawns on subsequent input.
+    writePluginSetting("fake-voice", fields, "mode", "crash-on-hear", dataRoot);
+    const { app: crashHearApp } = makeApp({ dataRoot, pluginsDir });
+    const crashRes = await crashHearApp.request("/live-voice/conversation");
+    const crashReady = (
+      await readNdjsonEvents(crashRes, (e) => e.some((x) => x.kind === "ready"))
+    ).find((e) => e.kind === "ready");
+    if (crashReady?.kind !== "ready") throw new Error("expected ready");
+    await crashHearApp.request("/live-voice/input", {
+      body: JSON.stringify({
+        conversation: crashReady.conversation,
+        n: 1,
+        pcm: PCM_ONE_SAMPLE,
+      }),
+      method: "POST",
+    });
+    const crashEnd = await readNdjsonEvents(crashRes, (e) =>
+      e.some((x) => x.kind === "ended")
+    );
+    expect(crashEnd.at(-1)?.kind).toBe("ended");
+    const afterCrash = await crashHearApp.request("/live-voice/input", {
+      body: JSON.stringify({
+        conversation: crashReady.conversation,
+        n: 2,
+        pcm: PCM_ONE_SAMPLE,
+      }),
+      method: "POST",
+    });
+    expect(afterCrash.status).toBe(409);
   });
 });

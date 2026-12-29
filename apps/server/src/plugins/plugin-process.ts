@@ -597,7 +597,16 @@ class PluginProcess implements SubprocessHandle {
     params?: unknown,
     timeoutMs?: number
   ): Promise<void> {
-    const proc = this.ensureStarted();
+    let proc: Bun.Subprocess<"pipe", "pipe", "ignore">;
+    if (this.liveVoice !== undefined) {
+      this.checkAuthority();
+      if (this.proc === null || this.proc.exitCode !== null) {
+        throw new Error(`plugin "${this.id}" is not running`);
+      }
+      proc = this.proc;
+    } else {
+      proc = this.ensureStarted();
+    }
     const payload = `${JSON.stringify({
       jsonrpc: "2.0",
       method,

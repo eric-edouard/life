@@ -9,8 +9,10 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isObject } from "../../core/settings-schema";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readCurrentSituation } from "../../memory/pages/situation-reads";
 import { readPeople } from "../../memory/people/read-people";
+import { localTime } from "../../memory/time/zone-store";
 import { briefText } from "../../models/prompt-parts";
 import { PluginManifest } from "../../plugins/contract";
 import { PluginHostRpcError } from "../../plugins/host-rpc";
@@ -23,6 +25,7 @@ import {
 import { readPluginSecrets } from "../../plugins/plugin-secrets";
 import { readPluginSettings } from "../../plugins/plugin-settings";
 import { findEnabledLiveVoicePlugin } from "../../plugins/plugin-state";
+import { blockSplitter } from "../../wire/answer-blocks";
 import {
   LIVE_VOICE_MAX_SPEED,
   LIVE_VOICE_MIN_SPEED,
@@ -33,6 +36,7 @@ import {
   LiveVoiceVoicesResponse,
 } from "../../wire/live-voice";
 import type {
+  MainSessionAct,
   MainSessionAnswer,
   MainSessionAsk,
   MainSessionLine,
@@ -50,7 +54,7 @@ const ALIVE_MS = 5_000;
 const CHECK_MS = 1_000;
 const NO_INPUT_MS = 10_000;
 const IDLE_WORD_MS = 5 * 60_000;
-const START_TIMEOUT_MS = 20_000;
+const START_TIMEOUT_MS = 14_000;
 const INPUT_WRITE_TIMEOUT_MS = 2_000;
 const CONTEXT_TIMEOUT_MS = 1_500;
 const SAMPLE_TIMEOUT_MS = 15_000;
@@ -92,6 +96,7 @@ export interface LiveVoiceDeps {
   dataRoot?: string;
   idleWordMs?: number;
   inputWriteTimeoutMs?: number;
+  isOpenDraftCard?: (id: string) => boolean;
   isPaired?: (clientId: string) => boolean;
   noInputMs?: number;
   pluginsDir?: string;
@@ -164,22 +169,97 @@ async function withTimeout<T>(
   }
 }
 
-function extractSituationSections(text: string): string {
-  const lines = text.split("\n");
+/**
+ * Keeps only `**Now**` and `**Coming up**` sections from the owner's situation page.
+ * Returns empty string when neither section is present (never falls back to the whole page).
+ */
+export function extractSituationSections(text: string): string {
+  const lines = text.split(/\r?\n/);
   const kept: string[] = [];
   let inSection = false;
   for (const line of lines) {
-    const heading = /^##\s+(.+)$/.exec(line.trim());
-    if (heading !== null) {
-      const title = (heading[1] ?? "").trim().toLowerCase();
+    const trimmed = line.trim();
+    const boldHeading = /^\*\*([^*]+)\*\*$/.exec(trimmed);
+    if (boldHeading !== null) {
+      const title = (boldHeading[1] ?? "").trim().toLowerCase();
       inSection = title === "now" || title === "coming up";
       if (inSection) kept.push(line);
       continue;
     }
+    if (/^#{1,6}\s+/.test(trimmed)) {
+      inSection = false;
+      continue;
+    }
     if (inSection) kept.push(line);
   }
-  const joined = (kept.length > 0 ? kept.join("\n") : text).trim();
+  const joined = kept.join("\n").trim();
+  if (joined.length === 0) return "";
   return joined.length > 3000 ? `${sliceWellFormedOf(joined, 2999)}…` : joined;
+}
+
+const MARKDOWN_LINK_RE = /\[([^\]]+)\]\([^)\s]+(?:\s+"[^"]*")?\)/g;
+
+/**
+ * Strips fenced `life:*` blocks and turns Markdown links into their plain words for spoken voice context/replies.
+ * Appends a draft-ready note when `acts` names an open draft card.
+ */
+export function speechWordsOf(
+  markdown: string,
+  acts?: readonly MainSessionAct[],
+  isOpenDraftCard: (id: string) => boolean = defaultIsOpenDraftCard
+): string {
+  const parts: string[] = [];
+  const splitter = blockSplitter({
+    block: () => undefined,
+    words: (chunk) => {
+      parts.push(chunk);
+    },
+  });
+  splitter.push(markdown);
+  splitter.end();
+  const plain = parts
+    .join("")
+    .replaceAll(MARKDOWN_LINK_RE, "$1")
+    .replaceAll(/\n{3,}/g, "\n\n")
+    .trim();
+
+  const hasOpenDraft =
+    acts?.some(
+      (a) => a.kind === "requestForOwner" && isOpenDraftCard(a.requestForOwner)
+    ) === true;
+  if (hasOpenDraft) {
+    const note = "A message is ready on the screen, not sent.";
+    return plain.length > 0 ? `${plain}\n${note}` : note;
+  }
+  return plain;
+}
+
+function defaultIsOpenDraftCard(id: string): boolean {
+  try {
+    const card = readSubmittedRequestById(id);
+    return (
+      card !== undefined && card.state === "open" && card.draft !== undefined
+    );
+  } catch {
+    return false;
+  }
+}
+
+function startFailureMessageOf(error: unknown): string {
+  const msg = error instanceof Error ? error.message : String(error);
+  if (/GEMINI_API_KEY/i.test(msg)) {
+    return "This plugin needs its Gemini key.";
+  }
+  if (/API_KEY|missing.*key|key.*not set/i.test(msg)) {
+    return "This plugin needs its API key.";
+  }
+  if (/timed out/i.test(msg)) {
+    return "The voice plugin took too long to start.";
+  }
+  if (/exited|closed|not running/i.test(msg)) {
+    return "The voice plugin stopped before it could start.";
+  }
+  return "Could not start the voice conversation.";
 }
 
 async function defaultReadContext(): Promise<LiveVoiceContext> {
@@ -188,7 +268,7 @@ async function defaultReadContext(): Promise<LiveVoiceContext> {
     basePrompt = briefText(LIVE_VOICE_PROMPT);
   } catch {
     basePrompt =
-      "You are Life's spoken voice. Pass every question or request to ask_life. Never invent answers.";
+      "You are the voice of Life. Pass every question or request to ask_life. Never invent answers.";
   }
 
   const [conversation, situation, people] = await Promise.all([
@@ -199,6 +279,14 @@ async function defaultReadContext(): Promise<LiveVoiceContext> {
 
   const sections: string[] = [basePrompt];
   const infoParts: string[] = [];
+
+  try {
+    infoParts.push(
+      `Current local date and time: ${localTime(clock().toISOString())}`
+    );
+  } catch {
+    infoParts.push(`Current date and time: ${clock().toISOString()}`);
+  }
 
   if (situation?.text !== undefined && situation.text.trim().length > 0) {
     const summary = extractSituationSections(situation.text);
@@ -213,11 +301,11 @@ async function defaultReadContext(): Promise<LiveVoiceContext> {
       if (item.kind !== "entry") continue;
       const asked =
         "words" in item && typeof item.words === "string"
-          ? item.words.trim()
+          ? speechWordsOf(item.words)
           : "";
       const answered =
         "answer" in item && typeof item.answer === "string"
-          ? item.answer.trim()
+          ? speechWordsOf(item.answer)
           : "";
       if (asked.length === 0 && answered.length === 0) continue;
       const parts: string[] = [];
@@ -319,6 +407,7 @@ export function createLiveVoiceManager(
   const dataRoot = deps.dataRoot;
   const secretsDir = deps.secretsDir;
   const isPaired = deps.isPaired ?? isPairedClient;
+  const isOpenDraftCard = deps.isOpenDraftCard ?? defaultIsOpenDraftCard;
   const readContext = deps.readContext ?? defaultReadContext;
   const askLife =
     deps.askLife ??
@@ -508,6 +597,7 @@ export function createLiveVoiceManager(
         inFlightAsks += 1;
         lastActivityAt = clock().getTime();
         emit({ ask, kind: "asked", words: parsed.data.words });
+        let steeredInto: number | undefined;
         try {
           const answer = await askLife(
             {
@@ -516,7 +606,9 @@ export function createLiveVoiceManager(
               words: parsed.data.words,
             },
             (line) => {
-              if (line.kind === "step") {
+              if (line.kind === "thinking" && line.replyEntry !== undefined) {
+                steeredInto = line.replyEntry;
+              } else if (line.kind === "step") {
                 const text = `${line.verb} ${line.what}`.trim();
                 if (text.length > 0) {
                   emit({ ask, kind: "step", text: text.slice(0, 400) });
@@ -525,7 +617,15 @@ export function createLiveVoiceManager(
             }
           );
           if (answer.kind === "reply") {
-            return { text: answer.text };
+            const spoken = speechWordsOf(
+              answer.text,
+              answer.acts,
+              isOpenDraftCard
+            );
+            if (spoken.length === 0 && steeredInto !== undefined) {
+              return { text: "Answered together with the other question." };
+            }
+            return { text: spoken };
           }
           return { error: answer.what };
         } finally {
@@ -590,7 +690,7 @@ export function createLiveVoiceManager(
 
       try {
         // Start the plugin subprocess and read Life context in parallel for lowest latency.
-        const [handle, context] = await Promise.all([
+        const [procResult, ctxResult] = await Promise.allSettled([
           startLiveVoiceProcess(
             target.manifest,
             target.realPluginDir,
@@ -604,11 +704,19 @@ export function createLiveVoiceManager(
           readContext(),
         ]);
 
+        if (procResult.status === "rejected") {
+          throw procResult.reason;
+        }
+        const handle = procResult.value;
         if (isEnded) {
           handle.close();
           return;
         }
         proc = handle;
+        if (ctxResult.status === "rejected") {
+          throw ctxResult.reason;
+        }
+        const context = ctxResult.value;
 
         const rawStart = await handle.call(
           "liveVoice.start",
@@ -667,7 +775,7 @@ export function createLiveVoiceManager(
           conversation: id,
           reason: error instanceof Error ? error.message : String(error),
         });
-        finish("failed", "Could not start voice conversation.");
+        finish("failed", startFailureMessageOf(error));
       }
     }
 

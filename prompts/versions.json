@@ -104,7 +104,7 @@
   },
   "live-voice.v1.md": {
     "rechecked": "none: plugin voice instructions sent to external live voice provider; verified via live Gemini run in plan/2026-12-29-live-voice.md",
-    "sha256": "4df3c033ae4db3c0e850d0e2b6efc12179c7d1d1526b28ddc51693587f79ff22"
+    "sha256": "d68e3a794d7c2d6d31b45d71da5358acad0bd7045d179056a88c622b8ea953e7"
   },
   "main-session-carried.v2.md": {
     "receipt": "prompts/rechecks/main-session-carried.json",
