@@ -610,6 +610,8 @@ struct PageAgentsItem: ToolbarContent {
 
 /// A transient list anchored to this page. Removing its button also drops the presentation.
 struct PageAgentsPill: View {
+    private static let popoverMaxHeight: CGFloat = 480
+
     var compact = false
     @Environment(LifeReachability.self) private var reachability
     @Environment(ReadStore<AgentWorkNow>.self) private var agentWork
@@ -653,7 +655,7 @@ struct PageAgentsPill: View {
                     }
                 }
                 .padding(Metrics.Spacing.m)
-                .frame(idealWidth: 360, maxWidth: 420, maxHeight: 480)
+                .frame(idealWidth: 360, maxWidth: 420, maxHeight: Self.popoverMaxHeight)
                 .presentationCompactAdaptation(.popover)
             }
             .onDisappear { isOpen = false }
