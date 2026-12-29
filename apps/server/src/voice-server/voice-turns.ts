@@ -413,6 +413,39 @@ export const conversationsHeldIn = (store: Store) =>
     )
     .get() ?? { count: 0, earliest: null };
 
+/** The last few turns before a clipped page, in the same order as turnsBetween. */
+export function turnsBefore(
+  store: Store,
+  conversation: string,
+  first: VoiceTurn,
+  limit: number,
+  start = "",
+  end = "9999"
+): VoiceTurn[] {
+  const names = new Map<string, string>();
+  return dbOf(store)
+    .query<
+      VoiceTurnRow,
+      [string, string, string, string, string, number, number]
+    >(
+      `select t.* from turns t
+       where t.conversation_id = ? and t.start_at >= ? and t.start_at < ?
+         and (t.start_at, t.job_id, t.turn_index) < (?, ?, ?)
+       order by t.start_at desc, t.job_id desc, t.turn_index desc limit ?`
+    )
+    .all(
+      conversation,
+      start,
+      end,
+      first.at,
+      first.jobId,
+      first.turnIndex,
+      limit
+    )
+    .toReversed()
+    .map((t) => voiceTurnOf(t, names));
+}
+
 /** The turns of a conversation between two instants (a unit's range; the whole conversation by default), in order. */
 export function turnsBetween(
   store: Store,
