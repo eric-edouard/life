@@ -241,6 +241,7 @@ const madeUpFeed = async (root: string, faults: Faults) => {
   const dir = join(root, "mac");
   const state = {
     clock: NOW,
+    installed: "1.6.0",
     jobs: "",
     published: appcastOf("1.6.0", "old"),
     runs: [signing()],
