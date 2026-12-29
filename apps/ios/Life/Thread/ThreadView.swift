@@ -461,6 +461,16 @@ struct ThreadView: View, Equatable {
             }
         } else if asksInterview(isThreadEmpty: true) {
             interview
+        } else if !isFirstConversationAvailable {
+            VStack(spacing: Metrics.Spacing.m) {
+                Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
+                Text("Set up AI in Settings to ask Life questions.")
+                    .font(.threadCaption).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                QuietChip(title: "Set up AI") { door?.openSettings(.area(.ai), zoom: .system) }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Metrics.Spacing.xl)
+            .appears(Motion.fade)
         } else {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
@@ -473,9 +483,15 @@ struct ThreadView: View, Equatable {
         }
     }
 
+    private var isFirstConversationAvailable: Bool {
+        guard let state = life.settings.value?.setupStep(at: "agents")?.state else { return true }
+        return state == .done || state == .working
+    }
+
     private func asksInterview(isThreadEmpty: Bool) -> Bool {
         onboarding.record.asksInterview(
-            isThreadEmpty: isThreadEmpty, isAskedFor: (door?.interviewAsks ?? 0) > 0)
+            isThreadEmpty: isThreadEmpty, isAskedFor: (door?.interviewAsks ?? 0) > 0,
+            canAnswer: isFirstConversationAvailable)
     }
 
     private var interview: some View {

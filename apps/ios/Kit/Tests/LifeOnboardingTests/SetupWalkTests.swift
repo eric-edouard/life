@@ -154,41 +154,89 @@ struct SetupWalkTests {
         #expect(try walk(steps(), [integration("source:notes", "off", isAllowed: false)]).standing(.past) == .lit)
     }
 
-    @Test func anUnreadListNeverEndsSetupAndAsksNothingOfTheComputers() throws {
+    @Test func anUnreadListNeverBlocksOpenLifeAndFlagsUnresolvedHostVoice() throws {
         var facts = Self.phone
         facts["health"] = false
         let unread = SetupWalk(list: .unread, phone: facts, hasPendantHere: true)
         #expect(open(unread) == [.health])
-        #expect(!unread.canEnd)
+        #expect(unread.canEnd)
+        #expect(unread.hasUnresolvedHostVoiceOrPendant)
         #expect(SetupWalk(list: .older, phone: facts, hasPendantHere: true).canEnd)
-        // The list was kept from last time, the apps weren't: the computer hasn't answered yet.
-        #expect(!SetupWalk(list: .steps([]), phone: facts, hasPendantHere: true).canEnd)
-        #expect(SetupWalk(list: .steps([]), integrations: [], phone: facts, hasPendantHere: true).canEnd)
+        #expect(!SetupWalk(list: .older, phone: facts, hasPendantHere: true).hasUnresolvedHostVoiceOrPendant)
+        #expect(SetupWalk(list: .steps([]), phone: facts, hasPendantHere: true).canEnd)
+        #expect(
+            !SetupWalk(list: .unread, phone: facts, hasPendantHere: false, hasNoPendant: true)
+                .hasUnresolvedHostVoiceOrPendant)
+        #expect(
+            !SetupWalk(list: .unread, phone: facts, hasPendantHere: false, hasPendantElsewhere: true)
+                .hasUnresolvedHostVoiceOrPendant)
     }
 
-    @Test func theNextPageIsTheNextOfTheDayAndLaterIsNotAskedAgain() throws {
+    @Test func nextAndWrapDrivePhonePagesOnlyAndIgnoreSavedHostCursors() throws {
         var facts = Self.phone
         facts["health"] = false
-        let walk = try walk(steps(["backup": .needed, "google": .needed]), phone: facts)
-        #expect(walk.next(after: nil, later: []) == .backup)
-        #expect(walk.next(after: .backup, later: []) == .health)
-        #expect(walk.next(after: .backup, later: [.backup, .health]) == .google)
-        // The list came late: what it added before this page still comes, then only the day is left.
-        #expect(walk.next(after: .google, later: [.health]) == .backup)
-        #expect(walk.next(after: .google, later: [.backup, .health]) == nil)
+        facts["location"] = false
+        let walk = try walk(steps(["backup": .needed, "google": .needed, "how_far_back": .needed]), phone: facts)
+        // Host steps stay out of phone next/wrap even when open.
+        #expect(walk.next(after: nil, later: []) == .health)
+        #expect(walk.next(after: .health, later: []) == .place)
+        #expect(walk.next(after: .place, later: []) == .health)
+        #expect(walk.next(after: .place, later: [.health]) == nil)
+        // Saved host cursors (backup/past/google) resume phone-only from the start of phonePages.
+        for hostCursor in [SetupPage.backup, .past, .google, .awake, .answers, .chats] {
+            #expect(!hostCursor.isPhonePage)
+            #expect(walk.next(after: hostCursor, later: []) == .health)
+        }
+        #expect(walk.phoneDayPages.allSatisfy(\.isPhonePage))
+        // Computer moments remain optional read-only entries in dayPages when known.
+        #expect(walk.dayPages.contains(.backup))
     }
 
-    @Test func aPendantHeldByAnotherPhoneMarksSetupStepDoneEvenWithNoPendantSaved() throws {
+    @Test func aPendantHeldByAnotherPhoneMarksPendantLitAndSkipsLocalVoiceAndPrivacy() throws {
         let onSecondPhone = SetupWalk(
-            list: steps(), integrations: [], phone: Self.phone,
-            hasPendantHere: false, hasPendantElsewhere: true, hasNoPendant: false)
+            list: steps(["transcription": .needed, "owner_voice": .needed]), integrations: [], phone: Self.phone,
+            hasPendantHere: false, hasPendantElsewhere: true, hasNoPendant: false,
+            myConversationsNeeds: "nothing")
         #expect(onSecondPhone.standing(.pendant) == .lit)
-        #expect(onSecondPhone.standing(.voice) == .lit)
+        #expect(onSecondPhone.standing(.voice) == .absent)
+        #expect(onSecondPhone.standing(.recordingPrivacy) == .absent)
 
         // Even if "I don't use one" was tapped, a pendant held elsewhere still keeps the pendant step lit.
         let withNoPendant = SetupWalk(
             list: steps(), integrations: [], phone: Self.phone,
             hasPendantHere: false, hasPendantElsewhere: true, hasNoPendant: true)
         #expect(withNoPendant.standing(.pendant) == .lit)
+        #expect(withNoPendant.standing(.voice) == .absent)
+    }
+
+    @Test func recordingPrivacyIsItsOwnPhoneStepAfterLocalVoice() throws {
+        let openPrivacy = SetupWalk(
+            list: steps(), integrations: [], phone: Self.phone,
+            hasPendantHere: true, myConversationsNeeds: "nothing")
+        #expect(openPrivacy.standing(.voice) == .lit)
+        #expect(openPrivacy.standing(.recordingPrivacy) == .open)
+        #expect(openPrivacy.next(after: .voice, later: []) == .recordingPrivacy)
+        #expect(openPrivacy.next(after: .voice, later: [.recordingPrivacy]) == nil)
+        #expect(openPrivacy.phoneDayPages.contains(.recordingPrivacy))
+
+        // Answered or customized marks it lit.
+        let answered = SetupWalk(
+            list: steps(), integrations: [], phone: Self.phone,
+            hasPendantHere: true, myConversationsNeeds: "nothing", hasAnsweredRecordingPrivacy: true)
+        #expect(answered.standing(.recordingPrivacy) == .lit)
+        let custom = SetupWalk(
+            list: steps(), integrations: [], phone: Self.phone,
+            hasPendantHere: true, myConversationsNeeds: "nothing", hasCustomRecordingPrivacy: true)
+        #expect(custom.standing(.recordingPrivacy) == .lit)
+
+        // Untaught voice or missing local speech keeps recordingPrivacy absent.
+        let untaught = SetupWalk(
+            list: steps(["owner_voice": .needed]), integrations: [], phone: Self.phone,
+            hasPendantHere: true, myConversationsNeeds: "nothing")
+        #expect(untaught.standing(.recordingPrivacy) == .absent)
+        let needsLocal = SetupWalk(
+            list: steps(), integrations: [], phone: Self.phone,
+            hasPendantHere: true, myConversationsNeeds: "local_speech")
+        #expect(needsLocal.standing(.recordingPrivacy) == .absent)
     }
 }

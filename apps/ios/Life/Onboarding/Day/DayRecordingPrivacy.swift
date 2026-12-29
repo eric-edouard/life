@@ -5,6 +5,7 @@ import SwiftUI
 struct DayRecordingPrivacy: View {
     let leave: (DayLeave) -> Void
     @Environment(LifeSettingsActions.self) private var actions
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @State private var choice = RecordingPrivacy(myConversations: true, keepsAudio: true)
     @State private var saving = false
     @State private var failure: String?
@@ -24,7 +25,7 @@ struct DayRecordingPrivacy: View {
             }
         } foot: {
             DayButton(title: "Continue", isBusy: saving, act: save)
-            DayQuiet(title: "Not now") { leave(.next) }
+            DayQuiet(title: "Not now") { leave(.later) }
         }
         .disabled(saving)
     }
@@ -35,7 +36,10 @@ struct DayRecordingPrivacy: View {
             failure = await actions.savePrivacy(
                 choice, from: .init(myConversations: false, keepsAudio: true), inSetup: true)
             saving = false
-            if failure == nil { leave(.next) }
+            if failure == nil {
+                onboarding?.change { $0.hasAnsweredRecordingPrivacy = true }
+                leave(.next)
+            }
         }
     }
 }

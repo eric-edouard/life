@@ -24,6 +24,7 @@ struct OnboardingFlowView: View {
     @State private var isFromDay = false
     /// The day plays once a sitting, however often he goes back into it to set one thing up.
     @State private var hasPlayedDay = false
+    @State private var resumeTask: Task<Void, Never>?
 
     private var flow: OnboardingFlowMachine { onboarding.flow }
     private var isUpdatingPendant: Bool { capture.omiUpdate.state.isRunning }
@@ -47,7 +48,7 @@ struct OnboardingFlowView: View {
         }
         // The computer's own steps play theirs (`FinishAtComputer`).
         .haptic(.success, trigger: walk) { was, now in
-            [.health, .notifications, .place, .past, .pendant, .voice, .chats].contains { now.lights($0, since: was) }
+            SetupPage.phonePages.contains { now.lights($0, since: was) }
         }
         .onAppear(perform: start)
         .task { await onboarding.refresh() }
@@ -66,6 +67,8 @@ struct OnboardingFlowView: View {
         }
         .onChange(of: flow.stage) { onboarding.reporter.shown(flow.stage) }
         .onDisappear {
+            resumeTask?.cancel()
+            resumeTask = nil
             capture.leavePairing()
             flow.cancel()
         }
@@ -76,7 +79,7 @@ struct OnboardingFlowView: View {
     private func topBar(_ walk: SetupWalk) -> some View {
         ZStack {
             if case .page(let page) = flow.stage, !isFromDay {
-                DayTrack(page: page, pages: walk.dayPages).transition(Motion.fade)
+                DayTrack(page: page, pages: walk.phoneDayPages).transition(Motion.fade)
             }
             HStack {
                 if canGoBack {
@@ -112,9 +115,9 @@ struct OnboardingFlowView: View {
         return isFromDay || visited.count > 1
     }
 
-    /// iPhone's own questions have their own way out, and an update that runs has none.
+    /// Pages with their own "Not now" button hide the duplicate top-right Later chip, and an active update has none.
     private func canLeave(_ page: SetupPage, _ walk: SetupWalk) -> Bool {
-        (![.health, .notifications, .place].contains(page) || onboarding.wasNotAsked(page))
+        (![.health, .notifications, .place, .recordingPrivacy].contains(page) || onboarding.wasNotAsked(page))
             && walk.standing(page) != .lit && !isUpdatingPendant
     }
 
@@ -125,10 +128,10 @@ struct OnboardingFlowView: View {
         case .page(let page):
             pageView(page, walk).id(page)
         case .day:
-            DayFinale(walk: walk, hasPlayed: $hasPlayedDay, setUp: setUp, finish: finish) { onboarding.isPutOff = true }
-                .onChange(of: walk.canEnd, initial: true) { _, canEnd in
-                    // The computer answered at last: what it still needs comes first.
-                    if canEnd, walk.next(after: visited.last, later: onboarding.later) != nil {
+            DayFinale(walk: walk, hasPlayed: $hasPlayedDay, setUp: setUp, finish: finish)
+                .onChange(of: walk.hasUnresolvedHostVoiceOrPendant) { wasUnresolved, isUnresolved in
+                    // The computer answered late while on the finale: advance to any newly opened pendant/voice/privacy step.
+                    if wasUnresolved, !isUnresolved, walk.next(after: visited.last, later: onboarding.later) != nil {
                         advance(from: visited.last)
                     }
                 }
@@ -170,6 +173,7 @@ struct OnboardingFlowView: View {
         case .place: PlacePage(isLit: isLit, leave: leave)
         case .pendant: DayPendantPage(isLit: isLit, leave: leave)
         case .voice: VoicePage(walk: walk, isLit: isLit, leave: leave)
+        case .recordingPrivacy: DayRecordingPrivacy(leave: leave)
         case .chats: ChatsPage(walk: walk, isLit: isLit, leave: leave)
         case .plate: EmptyView()
         }
@@ -186,8 +190,10 @@ struct OnboardingFlowView: View {
             flow.reset(to: .pair)
         } else if let page = onboarding.record.page.flatMap(SetupPage.init) {
             isResuming = true
-            Task {
+            resumeTask?.cancel()
+            resumeTask = Task {
                 await resume(at: page)
+                guard !Task.isCancelled else { return }
                 await reveal()
             }
             return
@@ -201,19 +207,20 @@ struct OnboardingFlowView: View {
 
     private func reveal() async { if await flow.pause(.initialReveal) { flow.isVisible = true } }
 
-    /// Back where the app was closed, or on what is left since: read first, so a page still to do isn't passed over. A
-    /// computer that doesn't answer in two seconds holds nothing up; the end waits for it.
+    /// Back where the app was closed, or on what is left since: wait briefly for local permission reads only.
+    /// Saved host cursors are ignored so resume stays phone-only.
     private func resume(at page: SetupPage) async {
         for _ in 0..<20 where !onboarding.canPlaceWalk {
             do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
+        guard !Task.isCancelled else { return }
         if !life.isPaired {
             flow.reset(to: .pair)
-        } else if onboarding.walk.standing(page) == .open, !onboarding.later.contains(page) {
+        } else if page.isPhonePage, onboarding.walk.standing(page) == .open, !onboarding.later.contains(page) {
             visited = [page]
             flow.reset(to: .page(page))
         } else {
-            flow.reset(to: stage(after: page))
+            flow.reset(to: stage(after: page.isPhonePage ? page : nil))
         }
         Motion.animate(Motion.onboardingStep) { isResuming = false }
     }

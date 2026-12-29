@@ -1,3 +1,4 @@
+import Foundation
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -14,22 +15,26 @@ struct BackupPage: View {
     @State private var isAtComputer = false
     @State private var path: String?
     @State private var isSaving = false
-    /// Its key is in his Keychain, by this page.
+    /// Its key is in his Keychain and confirmed with the computer by this page.
     @State private var isKept = false
+    /// Saved locally, awaiting host confirmation for this key ID and pairing generation.
+    @State private var pendingConfirm: (keyId: String, generation: UUID?)?
     @State private var failure: String?
 
     private var folder: HostBackup.Folder? {
         offer?.folders.first { $0.path == path } ?? offer?.folders.first
     }
-    private var isOn: Bool { isKept || (isLit && !isSaving && failure == nil) }
+    private var isOn: Bool {
+        isKept || (isLit && offer?.isKeyUnsaved != true && !isSaving && failure == nil && pendingConfirm == nil)
+    }
 
     var body: some View {
-        if isAtComputer {
+        if isAtComputer || !PhoneServices.canKeepBackupKey {
             ComputerMomentPage(
                 words: .init(
                     title: "Keep a spare copy", lead: Self.lead, done: "Backup is on",
-                    doneLead: "The first copy is made tonight.\nSave the recovery key your computer shows."),
-                step: "backup", isLit: isLit, leave: leave
+                    doneLead: "Copies run while your computer is awake.\nSave the recovery key your computer shows."),
+                step: "backup", isLit: isLit && offer?.isKeyUnsaved != true, leave: leave
             ) { BackupPicture(isOn: $0) }
         } else {
             here
@@ -40,30 +45,44 @@ struct BackupPage: View {
 
     private var here: some View {
         DayPage(
-            title: isOn ? "Backup is on" : "Keep a spare copy",
+            title: isOn
+                ? "Backup is on"
+                : pendingConfirm != nil ? "Key saved on this \(DestinationCopy.device)" : "Keep a spare copy",
             lead: isOn ? doneLead : Self.lead
         ) {
             BackupPicture(isOn: isOn)
         } middle: {
-            if !isOn, let offer, let folder {
+            if !isOn {
                 VStack(spacing: Metrics.Spacing.m) {
-                    if offer.folders.count > 1 {
-                        ChoiceSelector(
-                            label: "Where the copy goes", choices: offer.folders.map { ($0.path, $0.name) },
-                            selection: folder.path
-                        ) { path = $0 }
-                        .disabled(isSaving)
+                    if pendingConfirm == nil, let offer, let folder {
+                        if offer.folders.count > 1 {
+                            ChoiceSelector(
+                                label: "Where the copy goes", choices: offer.folders.map { ($0.path, $0.name) },
+                                selection: folder.path
+                            ) { path = $0 }
+                            .disabled(isSaving)
+                        }
+                        Text(Self.place(folder, isNamed: offer.folders.count == 1)).font(.line)
+                            .foregroundStyle(Palette.muted)
                     }
-                    Text(Self.place(folder, isNamed: offer.folders.count == 1)).font(.line)
-                        .foregroundStyle(Palette.muted)
                     SettingsFailure(text: failure)
                 }
             }
         } foot: {
             if isOn {
                 DayButton(title: "Next") { leave(.next) }
+            } else if let pending = pendingConfirm {
+                DayButton(title: "Retry confirmation", isBusy: isSaving) {
+                    life.reportUiFailure("backup", action: "retry")
+                    retryConfirmation(pending.keyId, generation: pending.generation)
+                }
+                DayQuiet(title: "Confirm on my computer") { isAtComputer = true }.disabled(isSaving)
             } else if let folder {
-                DayButton(title: failure == nil ? "Keep a copy" : "Try again", isBusy: isSaving) {
+                DayButton(
+                    title: failure == nil
+                        ? (offer?.isKeyUnsaved == true ? "Save recovery key" : "Keep a copy") : "Try again",
+                    isBusy: isSaving
+                ) {
                     if failure != nil { life.reportUiFailure("backup", action: "retry") }
                     keep(in: folder)
                 }
@@ -83,8 +102,8 @@ struct BackupPage: View {
 
     private var doneLead: String {
         isKept
-            ? "The first copy is made tonight.\nIts key is on this \(DestinationCopy.device), and in iCloud Keychain if you use it."
-            : "A new copy is made every night."
+            ? "Copies run while your computer is awake.\nYour key is on this \(DestinationCopy.device). iCloud Keychain sync may be off, so keep a separate copy too."
+            : "Copies run while your computer is awake."
     }
 
     private static func place(_ folder: HostBackup.Folder, isNamed: Bool) -> String {
@@ -92,29 +111,53 @@ struct BackupPage: View {
     }
 
     private func look() async {
-        guard !isLit, offer == nil else { return }
+        guard PhoneServices.canKeepBackupKey, offer == nil else { return }
         let found = await life.readHostBackup()
         // Nowhere to put it from here: the computer's own window takes any folder.
-        guard let found, !found.folders.isEmpty else {
+        guard let found, (!found.folders.isEmpty || (isLit && !found.isKeyUnsaved)) else {
             isAtComputer = true
             return
         }
         Motion.animate(Motion.onboardingStep) { offer = found }
     }
 
-    /// Starts it, keeps its key, and only then tells the computer to stop showing it. Tried again after a lost answer, the
-    /// computer tells the same key.
+    /// Starts it, keeps its key with read-back, and confirms with the computer using the key ID.
     private func keep(in folder: HostBackup.Folder) {
         (isSaving, failure) = (true, nil)
+        let generation = life.pairedLife?.generation
         Task {
-            let refusal = await life.keepHostBackup(in: folder)
-            // Refused, the computer may offer other folders now: only the one it started in, for the same key.
-            let offered = refusal == nil ? offer : await life.readHostBackup() ?? offer
-            // None is left: a backup is set there, or its folders are taken. Its own window says so.
-            let isNowhere = refusal != nil && offered?.folders.isEmpty != false
-            if refusal == nil || isNowhere { await life.refreshSettings() }
+            let result = await life.keepHostBackup(in: folder)
+            await apply(result, generation: generation)
+        }
+    }
+
+    private func retryConfirmation(_ keyId: String, generation: UUID?) {
+        (isSaving, failure) = (true, nil)
+        Task {
+            let result = await life.confirmSavedBackupKey(keyId: keyId, generation: generation)
+            await apply(result, generation: generation)
+        }
+    }
+
+    private func apply(_ result: HostBackupCustodyResult, generation: UUID?) async {
+        switch result {
+        case .confirmed:
+            await life.refreshSettings()
             Motion.animate(Motion.onboardingStep) {
-                (isKept, failure, isSaving) = (refusal == nil, refusal, false)
+                (isKept, pendingConfirm, failure, isSaving) = (true, nil, nil, false)
+            }
+        case .savedLocallyNeedsConfirmation(let keyId, let reason):
+            let offered = await life.readHostBackup() ?? offer
+            Motion.animate(Motion.onboardingStep) {
+                (isKept, pendingConfirm, failure, isSaving) = (false, (keyId, generation), reason, false)
+                offer = offered
+            }
+        case .failed(let reason):
+            let offered = await life.readHostBackup() ?? offer
+            let isNowhere = offered?.folders.isEmpty != false
+            if isNowhere { await life.refreshSettings() }
+            Motion.animate(Motion.onboardingStep) {
+                (isKept, pendingConfirm, failure, isSaving) = (false, nil, reason, false)
                 (offer, isAtComputer) = (offered, isNowhere)
             }
         }

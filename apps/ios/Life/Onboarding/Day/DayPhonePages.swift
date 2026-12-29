@@ -23,6 +23,7 @@ struct SleepPage: View {
                 DayButton(title: "Next") { leave(.next) }
             } else {
                 DayButton(title: "Continue", isBusy: isAsking) { ask() }
+                DayQuiet(title: "Not now") { leave(.later) }.disabled(isAsking)
             }
         }
     }
@@ -74,6 +75,7 @@ struct AlertsPage: View {
                 DayQuiet(title: "Change my mind") { showsSettings = true }
             } else {
                 DayButton(title: "Continue", isBusy: isAsking) { ask() }
+                DayQuiet(title: "Not now") { leave(.later) }.disabled(isAsking)
             }
         }
         .motion(Motion.onboardingStep, value: showsSettings)
@@ -141,6 +143,7 @@ struct PlacePage: View {
                 DayQuiet(title: isRefused ? "Change my mind" : "Change it") { showsSettings = true }
             } else {
                 DayButton(title: "Continue", isBusy: isAsking) { ask() }
+                DayQuiet(title: "Not now") { leave(.later) }.disabled(isAsking)
             }
         }
         .motion(Motion.onboardingStep, value: showsSettings)

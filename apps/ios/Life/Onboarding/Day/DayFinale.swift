@@ -4,32 +4,39 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// The whole day, played once from the night to the evening: what each moment gives, and what is still off with the way
-/// to it. A finger moves the sun.
+/// The whole day, played once from the night to the evening: what each moment gives, and what phone steps are still off.
+/// Computer moments are optional read-only status; Open Life never waits on the computer. A finger moves the sun.
 struct DayFinale: View {
     let walk: SetupWalk
     @Binding var hasPlayed: Bool
     let setUp: (SetupPage) -> Void
     let finish: () -> Void
-    /// Without the computer's answer, setup only steps aside: it is back at the next launch.
-    let finishLater: () -> Void
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dayPresence) private var presence
-    @State private var page = SetupPage.awake
+    @State private var page = SetupPage.health
     @State private var isPlaying = false
     @State private var isTrying = false
     /// His tap on the reporting line, shown before Life's read confirms it.
     @State private var isReportingOn: Bool?
 
     private var pages: [SetupPage] { walk.dayPages }
-    private var off: [SetupPage] { pages.filter { !isOn($0) } }
+    /// Only phone pages drive "See what's off" and "Set this up"; computer moments stay read-only status.
+    private var off: [SetupPage] { pages.filter { $0.isPhonePage && !isOn($0) } }
     private func isOn(_ page: SetupPage) -> Bool { walk.standing(page) == .lit }
 
     var body: some View {
-        if walk.canEnd { day } else { noAnswer }
+        day
+            .task(id: walk.hasUnresolvedHostVoiceOrPendant) {
+                guard walk.hasUnresolvedHostVoiceOrPendant else { return }
+                for _ in 0..<5 {
+                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                    guard !Task.isCancelled, walk.hasUnresolvedHostVoiceOrPendant else { return }
+                    await onboarding.rereadComputer()
+                }
+            }
     }
 
     private var day: some View {
@@ -73,7 +80,7 @@ struct DayFinale: View {
 
     /// Every line has its room from the start, so nothing jumps once the day has played.
     private var foot: some View {
-        let isSettingUp = !isPlaying && !isOn(page)
+        let isSettingUp = !isPlaying && page.isPhonePage && !isOn(page)
         return VStack(spacing: Metrics.Spacing.xs) {
             if off.isEmpty {
                 DayButton(title: "Open Life", act: finish)
@@ -85,10 +92,33 @@ struct DayFinale: View {
                 // Always here: a tap that comes late still opens Life.
                 DayQuiet(title: "Open Life", act: finish)
             }
+            if walk.hasUnresolvedHostVoiceOrPendant {
+                offlineVoiceRetry.modifier(Kept(isShown: !isPlaying))
+            }
             reporting.modifier(Kept(isShown: !isPlaying))
         }
         .frame(maxWidth: .infinity, minHeight: Metrics.Day.foot, alignment: .top)
         .motion(Motion.onboardingStep, value: isPlaying)
+    }
+
+    /// Non-blocking retry when the computer hasn't answered with voice/pendant setup facts yet.
+    private var offlineVoiceRetry: some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            Text("Computer offline. Voice setup unchecked.")
+                .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            QuietChip(title: isTrying ? "Checking" : "Try again") {
+                guard !isTrying else { return }
+                onboarding.reporter.uiFailure("onboarding", action: "retry")
+                isTrying = true
+                Task {
+                    await onboarding.rereadComputer()
+                    isTrying = false
+                }
+            }
+            .disabled(isTrying)
+        }
+        .onAppear { onboarding.reporter.uiFailure("onboarding", action: "shown") }
+        .onDisappear { onboarding.reporter.clearUiFailure("onboarding") }
     }
 
     /// Developer reporting, said once: on by default, one switch over Life's two (Settings › Privacy keeps each).
@@ -100,35 +130,6 @@ struct DayFinale: View {
             QuietChip(title: isReporting ? "Turn off" : "Turn on") {
                 isReportingOn = !isReporting
                 Task { if await settingsActions.setReporting(!isReporting) != nil { isReportingOn = nil } }
-            }
-        }
-    }
-
-    /// The computer never told what is left: setup doesn't end on a guess.
-    private var noAnswer: some View {
-        DayPage(
-            title: "No answer from your computer",
-            lead: "It may be asleep or offline.\nWake it, and Life picks up where you were."
-        ) {
-            LinkPicture(state: isTrying ? .going : .apart)
-        } foot: {
-            DayButton(title: "Try again", isBusy: isTrying) {
-                onboarding.reporter.uiFailure("onboarding", action: "retry")
-                isTrying = true
-                Task {
-                    await onboarding.rereadComputer()
-                    isTrying = false
-                }
-            }
-            DayQuiet(title: "Open Life, finish later", act: finishLater)
-        }
-        // Woken, it is found without a tap.
-        .onAppear { onboarding.reporter.uiFailure("onboarding", action: "shown") }
-        .onDisappear { onboarding.reporter.clearUiFailure("onboarding") }
-        .task {
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                await onboarding.rereadComputer()
             }
         }
     }
@@ -162,6 +163,7 @@ struct DayMomentPicture: View {
     let page: SetupPage
     let isOn: Bool
     let walk: SetupWalk
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
 
     var body: some View {
         switch page {
@@ -176,6 +178,9 @@ struct DayMomentPicture: View {
         case .place: MapPicture(isOn: isOn)
         case .pendant: WornPendantPicture(light: isOn ? 1 : 0, isSquare: CaptureStore.pairedKind == .limitless)
         case .voice: KnownVoicePicture(isKnown: isOn)
+        case .recordingPrivacy:
+            RecordingExample(
+                choice: settings?.value?.recordingPrivacy ?? RecordingPrivacy(myConversations: true, keepsAudio: true))
         case .chats:
             ChatsPicture(apps: walk.chatApps.filter { isOn ? $0.setup == .connected : $0.setup != .off })
         case .plate: KnownVoicePicture(isKnown: isOn)

@@ -13,6 +13,7 @@ nonisolated enum PhoneServices {
     static let usesWatch = false
     static let usesBackgroundTasks = false
     static let canUnlockComputer = false
+    static let canKeepBackupKey = false
     static let usesLocalChatNotifications = true
     static let localChatNotificationsAside: String? = "On this Mac, Life notifies you while it’s open."
     static let permissions: [PhonePermission] = [.notifications, .microphone]

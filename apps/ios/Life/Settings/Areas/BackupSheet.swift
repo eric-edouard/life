@@ -1,5 +1,7 @@
+import Foundation
 import LifeNavigation
 import LifeReadState
+import LifeTransport
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -9,7 +11,11 @@ import Upload
 enum ComputerBackup: Hashable, CaseIterable {
     case on, off, notSetUp, waiting, broken, unknown
 
-    init(_ view: SettingsView?) {
+    init(_ view: SettingsView?, isKeyUnsaved: Bool = false) {
+        if isKeyUnsaved {
+            self = .waiting
+            return
+        }
         let step = view?.macStep("backup")?.status
         // Before it is set up the setting has no value yet: the step says so.
         if step == .needed || step == .waiting {
@@ -46,7 +52,7 @@ enum ComputerBackup: Hashable, CaseIterable {
     /// What it means for his memory, in one sentence.
     var means: String {
         switch self {
-        case .on: "An encrypted copy of your memory is made every night."
+        case .on: "An encrypted copy of your memory is made while your computer is awake."
         case .off: "No new copies are made."
         case .notSetUp, .waiting: "Setup not finished on your computer. No copies are made yet."
         case .broken: "Nothing new is being copied."
@@ -55,9 +61,10 @@ enum ComputerBackup: Hashable, CaseIterable {
     }
 }
 
-/// Backup: whether copies are made, the computer's switch, and this phone's own.
+/// Backup: whether copies are made, voluntary phone setup on iPhone, computer repair / Catalyst fallback, and this phone's own.
 struct BackupSheet: View {
     let close: () -> Void
+    @Environment(LifeStore.self) private var life
     @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -67,11 +74,24 @@ struct BackupSheet: View {
     @State private var failure: String?
     /// The computer's step is open in this sheet, until he taps Done; `asks` when his tap here opened it.
     @State private var finishing: (isShown: Bool, asks: Bool) = (false, false)
+    /// Phone-only voluntary host backup offer (`GET /backup`). Nil on Mac Catalyst or when unavailable.
+    @State private var hostOffer: HostBackup?
+    @State private var selectedFolderPath: String?
+    @State private var isKeepingHostKey = false
+    @State private var hostKeyKept = false
+    @State private var pendingConfirm: (keyId: String, generation: UUID?)?
+    @State private var hostFailure: String?
+    @State private var keyRowsRefresh = 0
+
+    private var selectedFolder: HostBackup.Folder? {
+        hostOffer?.folders.first { $0.path == selectedFolderPath } ?? hostOffer?.folders.first
+    }
 
     var body: some View {
-        let state = ComputerBackup(settings.value)
+        let state = ComputerBackup(
+            settings.value, isKeyUnsaved: hostOffer?.isKeyUnsaved == true || pendingConfirm != nil)
         BackupContent(
-            phone: phone, isBackingUp: isBackingUp, failure: failure,
+            phone: phone, isBackingUp: isBackingUp, failure: failure, keyRowsRefresh: keyRowsRefresh,
             backUpPhone: sync.isPaired ? { backUp() } : nil,
             openFull: {
                 close()
@@ -79,7 +99,10 @@ struct BackupSheet: View {
             }
         ) {
             if finishing.isShown {
-                FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) { finishing = (false, false) }
+                FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) {
+                    finishing = (false, false)
+                    Task { await refreshHostBackup() }
+                }
             } else {
                 BackupHead(state: state, reason: settings.value?.setupStep(at: "backup")?.reason) {
                     computer(state)
@@ -88,31 +111,149 @@ struct BackupSheet: View {
             }
         }
         .onChange(of: state, initial: true) { _, now in
-            if now == .waiting, !finishing.isShown { finishing = (true, false) }
+            // On Catalyst or when no phone offer is available, auto-open computer handoff when waiting.
+            if now == .waiting, !finishing.isShown, !canOfferPhoneCustody {
+                finishing = (true, false)
+            }
         }
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
-        .task { await settingsActions.refreshSettings() }
+        .task {
+            async let refreshSettings: Void = settingsActions.refreshSettings()
+            async let refreshOffer: Void = refreshHostBackup()
+            _ = await (refreshSettings, refreshOffer)
+        }
     }
 
-    /// The computer's own copy: its switch, or the step that finishes it there.
+    private var canOfferPhoneCustody: Bool {
+        PhoneServices.canKeepBackupKey && (pendingConfirm != nil || hostOffer?.folders.isEmpty == false)
+    }
+
+    /// The computer's own copy: voluntary phone custody on iPhone when offered, or computer setup/repair (and Catalyst fallback).
     @ViewBuilder private func computer(_ state: ComputerBackup) -> some View {
         switch state {
-        case .notSetUp, .waiting, .broken:
+        case .notSetUp, .waiting:
+            if canOfferPhoneCustody {
+                voluntaryPhoneCustody
+            } else {
+                SettingsFactRow(title: "Computer", detail: state.words, isFlagged: state.needsHim)
+                Button("Set up backup") { finishing = (true, true) }
+                    .buttonStyle(.pill(.filled))
+                    .disabled(reachability.isOutOfReach)
+                    .accessibilityIdentifier(AID.macStep(FinishStep.backup.rawValue))
+            }
+        case .broken:
             SettingsFactRow(title: "Computer", detail: state.words, isFlagged: state.needsHim)
-            Button(state == .broken ? "Fix backup" : "Set up backup") { finishing = (true, true) }
+            Button("Fix backup") { finishing = (true, true) }
                 .buttonStyle(.pill(.filled))
                 .disabled(reachability.isOutOfReach)
                 .accessibilityIdentifier(AID.macStep(FinishStep.backup.rawValue))
             // Broken and on: he can still turn it off.
-            if state == .broken, let setting = settings.value?.setting("backup") {
+            if let setting = settings.value?.setting("backup") {
                 SettingsLiveSwitch(setting: setting)
             }
         case .on, .off, .unknown:
+            if hostKeyKept {
+                SettingsNoteLine(
+                    text:
+                        "Your backup key is saved on this \(DestinationCopy.device). iCloud Keychain sync may be off, so keep a separate copy too."
+                )
+            }
             if let setting = settings.value?.setting("backup") {
                 SettingsLiveSwitch(setting: setting, title: "Computer", detail: state.words)
             } else {
                 SettingsFactRow(title: "Computer", detail: state.words)
+            }
+        }
+    }
+
+    @ViewBuilder private var voluntaryPhoneCustody: some View {
+        if let pending = pendingConfirm {
+            SettingsNoteLine(
+                text:
+                    "Your backup key is saved on this \(DestinationCopy.device), but your computer has not confirmed it yet."
+            )
+            SettingsFailure(text: hostFailure)
+            Button("Retry confirmation") { retryConfirmation(pending.keyId, generation: pending.generation) }
+                .buttonStyle(.pill(.filled, isBusy: isKeepingHostKey))
+                .disabled(isKeepingHostKey || reachability.isOutOfReach)
+            Button("Confirm on my computer") { finishing = (true, true) }
+                .buttonStyle(.pill(.quiet))
+                .disabled(isKeepingHostKey || reachability.isOutOfReach)
+        } else if let offer = hostOffer, let folder = selectedFolder {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                if offer.folders.count > 1 {
+                    ChoiceSelector(
+                        label: "Where the copy goes", choices: offer.folders.map { ($0.path, $0.name) },
+                        selection: folder.path
+                    ) { selectedFolderPath = $0 }
+                    .disabled(isKeepingHostKey)
+                }
+                let place = [offer.folders.count == 1 ? "In \(folder.name)" : nil, folder.free]
+                    .compactMap(\.self).joined(separator: ", ")
+                if !place.isEmpty {
+                    Text(place).font(.line).foregroundStyle(Palette.muted)
+                }
+                SettingsNoteLine(
+                    text:
+                        "The key is stored in Keychain on this \(DestinationCopy.device). iCloud Keychain sync may be off, so keep a separate copy too."
+                )
+                SettingsFailure(text: hostFailure)
+                Button(offer.isKeyUnsaved ? "Save recovery key" : "Start backup") {
+                    keepOnPhone(in: folder)
+                }
+                .buttonStyle(.pill(.filled, isBusy: isKeepingHostKey))
+                .disabled(isKeepingHostKey || reachability.isOutOfReach)
+                Button("Do it on my computer") { finishing = (true, true) }
+                    .buttonStyle(.pill(.quiet))
+                    .disabled(isKeepingHostKey || reachability.isOutOfReach)
+            }
+        }
+    }
+
+    private func refreshHostBackup() async {
+        guard PhoneServices.canKeepBackupKey else { return }
+        hostOffer = await life.readHostBackup()
+    }
+
+    private func keepOnPhone(in folder: HostBackup.Folder) {
+        (isKeepingHostKey, hostFailure) = (true, nil)
+        let generation = life.pairedLife?.generation
+        Task {
+            let result = await life.keepHostBackup(in: folder)
+            await applyHostBackupResult(result, generation: generation)
+        }
+    }
+
+    private func retryConfirmation(_ keyId: String, generation: UUID?) {
+        (isKeepingHostKey, hostFailure) = (true, nil)
+        Task {
+            let result = await life.confirmSavedBackupKey(keyId: keyId, generation: generation)
+            await applyHostBackupResult(result, generation: generation)
+        }
+    }
+
+    private func applyHostBackupResult(_ result: HostBackupCustodyResult, generation: UUID?) async {
+        switch result {
+        case .confirmed:
+            await settingsActions.refreshSettings()
+            hostOffer = await life.readHostBackup()
+            Motion.animate(Motion.standard) {
+                (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (true, nil, nil, false)
+                keyRowsRefresh += 1
+            }
+        case .savedLocallyNeedsConfirmation(let keyId, let reason):
+            hostOffer = await life.readHostBackup() ?? hostOffer
+            Motion.animate(Motion.standard) {
+                (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (
+                    false, (keyId, generation), reason, false
+                )
+                keyRowsRefresh += 1
+            }
+        case .failed(let reason):
+            hostOffer = await life.readHostBackup() ?? hostOffer
+            Motion.animate(Motion.standard) {
+                (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (false, nil, reason, false)
             }
         }
     }
@@ -163,6 +304,7 @@ private struct BackupContent<Computer: View>: View {
     let phone: String
     var isBackingUp = false
     var failure: String?
+    var keyRowsRefresh = 0
     /// Nil: this phone has nowhere to send its copy.
     var backUpPhone: (() -> Void)?
     let openFull: () -> Void
@@ -171,7 +313,7 @@ private struct BackupContent<Computer: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             computer
-            BackupKeyRows()
+            BackupKeyRows().id(keyRowsRefresh)
             SettingsFactRow(title: "This phone", detail: phone) {
                 if let backUpPhone {
                     GlassKey(

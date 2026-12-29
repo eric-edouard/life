@@ -337,9 +337,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
-    func readHostBackup() -> HostBackup { HostBackup(folders: []) }
-    func startHostBackup(_: String) -> String { "made-up" }
-    func saidBackupKeyKept() { /* nothing to answer */  }
+    var hostBackupRead: @Sendable () async throws -> HostBackup = { HostBackup(folders: []) }
+    var hostBackupStart: @Sendable (String) async throws -> String = { _ in "made-up" }
+    var hostBackupKeySaved: @Sendable (String) async throws -> Void = { _ in }
+    func readHostBackup() async throws -> HostBackup { try await hostBackupRead() }
+    func startHostBackup(_ folder: String) async throws -> String { try await hostBackupStart(folder) }
+    func saidBackupKeyKept(keyId: String) async throws { try await hostBackupKeySaved(keyId) }
     func readComputerSignIn() -> ComputerSignInOffer { ComputerSignInOffer(accounts: []) }
     func startComputerSignIn(_: [String: String]) -> ComputerSignInStart { ComputerSignInStart(atComputer: true) }
     func finishComputerSignIn(flow _: String, callback _: String) { /* nothing to answer */  }

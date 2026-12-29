@@ -9,17 +9,19 @@ struct PhonePermissionTests {
             .init(.notifications, .allowed), .init(.microphone, .notAsked), .init(.location, .off),
             .init(.bluetooth, .skipped), .init(.camera, .notAsked),
         ])
-        #expect(all.lines.map(\.permission) == [.microphone, .location, .notifications, .camera])
-        #expect(all.missing == 2 && all.needsSettings && all.summary == "2 missing")
+        #expect(all.lines.map(\.permission) == [.location, .notifications, .microphone, .camera])
+        #expect(all.missing == 1 && all.needsSettings && all.summary == "1 missing")
         #expect(all.lead == "What your iPhone lets Life do, and what is missing.")
     }
 
-    /// The camera is asked where he first uses it: nothing is wrong before that.
+    /// Camera is asked at first use; unasked microphone is askable in Settings without being flagged as missing.
     @Test func onlyWhatSetupAsksIsMissingBeforeItIsAsked() {
         let camera = PhonePermissions.Line(.camera, .notAsked)
         #expect(!camera.isMissing && !camera.canAsk && camera.words == "Camera, asked when you first use it")
         let voice = PhonePermissions.Line(.microphone, .notAsked)
-        #expect(voice.isMissing && voice.canAsk && voice.words == "Microphone, not allowed yet")
+        #expect(!voice.isMissing && voice.canAsk && voice.words == "Microphone, not allowed yet")
+        #expect(!PhonePermission.microphone.isAskedAtSetup)
+        #expect(PhonePermissions.Line(.microphone, .off).isMissing)
         #expect(PhonePermissions.Line(.camera, .off).isMissing)
     }
 

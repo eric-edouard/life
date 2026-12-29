@@ -30,26 +30,33 @@ public struct SetupWalk: Equatable, Sendable {
     public var hasPendantHere: Bool
     public var hasPendantElsewhere: Bool
     public var hasNoPendant: Bool
+    /// `SettingsView.myConversationsNeeds`: `"nothing"` when recording privacy can be offered in setup.
+    public var myConversationsNeeds: String?
+    public var hasCustomRecordingPrivacy: Bool
+    public var hasAnsweredRecordingPrivacy: Bool
     public var pendantState: PendantState { PendantState(hasKnownPendant: hasPendantHere, hasNoPendant: hasNoPendant) }
 
     public init(
         list: List, integrations: [Integration]? = nil, phone: [String: Bool] = [:], hasPendantHere: Bool = false,
-        hasPendantElsewhere: Bool = false, hasNoPendant: Bool = false
+        hasPendantElsewhere: Bool = false, hasNoPendant: Bool = false,
+        myConversationsNeeds: String? = nil, hasCustomRecordingPrivacy: Bool = false,
+        hasAnsweredRecordingPrivacy: Bool = false
     ) {
         (self.list, self.integrations, self.phone) = (list, integrations, phone)
         (self.hasPendantHere, self.hasPendantElsewhere, self.hasNoPendant) = (
             hasPendantHere, hasPendantElsewhere, hasNoPendant
         )
+        (self.myConversationsNeeds, self.hasCustomRecordingPrivacy, self.hasAnsweredRecordingPrivacy) = (
+            myConversationsNeeds, hasCustomRecordingPrivacy, hasAnsweredRecordingPrivacy
+        )
     }
 
-    /// The walk ends only once the computer has answered with all it was asked: the list may be the one this phone kept,
-    /// and without the apps the chats page would be passed over for good.
-    public var canEnd: Bool {
-        switch list {
-        case .unread: false
-        case .older: true
-        case .steps: integrations != nil
-        }
+    /// Open Life never depends on host integrations or list loading.
+    public var canEnd: Bool { true }
+
+    /// Host unread while voice or pendant facts still depend on the computer: show a non-blocking offline retry.
+    public var hasUnresolvedHostVoiceOrPendant: Bool {
+        list == .unread && !hasNoPendant && (hasPendantHere || !hasPendantElsewhere)
     }
 
     public func standing(_ page: SetupPage) -> Standing {
@@ -60,6 +67,7 @@ public struct SetupWalk: Equatable, Sendable {
         case .answers: of("agents")
         case .google: of("google")
         case .voice: voice
+        case .recordingPrivacy: recordingPrivacy
         case .chats: chats
         case .health: onPhone("health")
         case .notifications: onPhone("notifications")
@@ -83,10 +91,10 @@ public struct SetupWalk: Equatable, Sendable {
         was.standing(page) == .open && standing(page) == .lit
     }
 
-    /// The page after `page`, or the first one: the next still to do, then any left before it that appeared meanwhile.
-    /// Nil: only the day is left.
+    /// The next phone page still to do after `page` (wrapping within `phonePages`), skipping `later`.
+    /// Saved host cursors are ignored and start from the beginning of `phonePages`. Nil: only the day finale is left.
     public func next(after page: SetupPage?, later: Set<SetupPage>) -> SetupPage? {
-        let all = SetupPage.allCases
+        let all = SetupPage.phonePages
         let from = page.flatMap(all.firstIndex(of:)).map { $0 + 1 } ?? 0
         return (all[from...] + all[..<from]).first { $0 != page && !later.contains($0) && standing($0) == .open }
     }
@@ -106,7 +114,10 @@ public struct SetupWalk: Equatable, Sendable {
         return shown.filter(\.isSetupBegun) + shown.filter { !$0.isSetupBegun }
     }
 
-    /// The pages the day at the end shows: all but those that don't exist here.
+    /// The phone pages shown on the top progress track: only non-absent phone pages.
+    public var phoneDayPages: [SetupPage] { SetupPage.phonePages.filter { standing($0) != .absent } }
+
+    /// The pages the day at the end shows: phone pages plus optional read-only computer moments when known.
     public var dayPages: [SetupPage] { SetupPage.allCases.filter { standing($0) != .absent } }
 
     private var steps: [ListedSetupStep] { if case .steps(let steps) = list { steps } else { [] } }
@@ -139,11 +150,18 @@ public struct SetupWalk: Equatable, Sendable {
         return .open
     }
 
-    /// Speech that becomes words is not yet a voice Life knows. Without a paired pendant, voice setup is absent.
+    /// Speech that becomes words is not yet a voice Life knows. Only a local pendant requires speech and voice.
     private var voice: Standing {
-        guard pendantState == .paired || hasPendantElsewhere else { return .absent }
+        guard pendantState == .paired else { return .absent }
         let both = of("transcription", "owner_voice")
         return both == .lit ? of("owner_voice") : both
+    }
+
+    /// Offered as its own step right after voice is taught on a local pendant, when no custom choice is saved yet.
+    private var recordingPrivacy: Standing {
+        guard pendantState == .paired, voice == .lit else { return .absent }
+        if hasCustomRecordingPrivacy || hasAnsweredRecordingPrivacy { return .lit }
+        return myConversationsNeeds == "nothing" ? .open : .absent
     }
 
     private var messaging: [Integration] { (integrations ?? []).filter { $0.group == .messaging } }

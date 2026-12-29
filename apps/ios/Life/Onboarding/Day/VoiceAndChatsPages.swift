@@ -1,27 +1,21 @@
-import LifeNavigation
 import LifeOnboarding
-import LifeReadState
 import LifeUI
 import LifeWire
 import SwiftUI
 
 /// His voice: speech into words at the computer where it needs a service, then Hey Life's own page.
+/// Recording privacy is its own `SetupPage.recordingPrivacy` step right after voice.
 struct VoicePage: View {
     let walk: SetupWalk
     let isLit: Bool
     let leave: (DayLeave) -> Void
-
     @Environment(LifeSettingsActions.self) private var actions
-    @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(SyncStore.self) private var sync
-    @Environment(OnboardingStore.self) private var onboarding
-    @State private var offersPrivacy = false
-    @State private var checking = false
+    @State private var isRefreshing = false
 
-    private enum Step { case words, voice, privacy }
+    private enum Step { case words, voice }
 
     var body: some View {
-        let step: Step = offersPrivacy ? .privacy : needsWords ? .words : .voice
+        let step: Step = needsWords ? .words : .voice
         DaySwap(id: step, value: step) { step in
             switch step {
             case .words:
@@ -29,29 +23,20 @@ struct VoicePage: View {
                     LaptopPicture().frame(maxWidth: Metrics.Settings.finishLaptop)
                 }
             case .voice:
-                HeyLifePage(leave: afterVoice, isUntaught: !isLit).disabled(checking)
-            case .privacy:
-                DayRecordingPrivacy(leave: leave)
+                HeyLifePage(leave: afterVoice, isUntaught: !isLit).disabled(isRefreshing)
             }
         }
-        .task(id: checking) {
-            guard checking else { return }
-            let read = await actions.rereadSettings()
+        .task(id: isRefreshing) {
+            guard isRefreshing else { return }
+            _ = await actions.rereadSettings()
             guard !Task.isCancelled else { return }
-            checking = false
-            if read,
-                settings.value?.offersRecordingPrivacy(
-                    inSetup: onboarding.record.showsFlow, taughtVoice: sync.voiceChecks.hasProfile == true) == true
-            {
-                offersPrivacy = true
-            } else {
-                leave(.next)
-            }
+            isRefreshing = false
+            leave(.next)
         }
     }
 
     private func afterVoice(_ how: DayLeave) {
-        if how == .next && sync.voiceChecks.hasProfile == true { checking = true } else { leave(how) }
+        if how == .next { isRefreshing = true } else { leave(how) }
     }
 
     private var needsWords: Bool { !isLit && walk.isToDo("transcription") }

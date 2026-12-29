@@ -179,3 +179,22 @@ private func freshDefaults() -> UserDefaults {
     record.leaveSkippedForLater()
     #expect(record.laterPages == ["health"] && record.skippedAccesses == [.pendant])
 }
+
+@Test func firstConversationWaitsForAIAvailabilityAndNotificationsDropStaleCallPromise() {
+    var record = Onboarding()
+    record.begin()
+    #expect(record.asksInterview(isThreadEmpty: true, isAskedFor: false, canAnswer: true))
+    #expect(!record.asksInterview(isThreadEmpty: true, isAskedFor: false, canAnswer: false))
+    #expect(!record.asksInterview(isThreadEmpty: false, isAskedFor: true, canAnswer: false))
+    let notificationChoices = PhoneAccess.notifications.choices?.options.map(\.title) ?? []
+    #expect(!notificationChoices.contains { $0.localizedCaseInsensitiveContains("call") })
+}
+
+@Test func recordingPrivacyAnswerPersistsAcrossReload() {
+    let defaults = freshDefaults()
+    var record = Onboarding()
+    record.begin()
+    record.hasAnsweredRecordingPrivacy = true
+    record.save(defaults)
+    #expect(Onboarding.read(defaults).hasAnsweredRecordingPrivacy == true)
+}
