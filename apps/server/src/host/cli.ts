@@ -81,6 +81,7 @@ import { buildPluginCommand } from "./commands/plugin-command";
 import { runSatelliteCli } from "./commands/satellite-command";
 import { buildSettingsCommand } from "./commands/settings-command";
 import { buildSignInCommand } from "./commands/sign-in-command";
+import { buildVisualCommand } from "./commands/visual-command";
 import { buildVoiceCommand, voiceCommand } from "./commands/voice-command";
 import { buildWatchCommand } from "./commands/watch-command";
 import { buildWebAddressCommand } from "./commands/web-address-command";
@@ -373,6 +374,7 @@ export function buildProgram(
     buildPluginCommand,
     buildSettingsCommand,
     buildSignInCommand,
+    buildVisualCommand,
     buildVoiceCommand,
     buildWebAddressCommand,
     ...extra,
