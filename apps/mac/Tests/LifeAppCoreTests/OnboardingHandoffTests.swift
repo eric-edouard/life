@@ -35,7 +35,8 @@ import Wire
         obj["supervised"] = []
         obj["status"] = ["url": "http://invalid.test/", "key": "made-up"]
         if let aiOverview {
-            obj["aiOverview"] = aiOverview
+            let base = obj["aiOverview"] as? [String: Any] ?? [:]
+            obj["aiOverview"] = base.merging(aiOverview) { _, new in new }
         }
         var setupObj = try #require(obj["setup"] as? [String: Any])
         setupObj["firstRunPages"] = Self.handoffFirstRunPages
