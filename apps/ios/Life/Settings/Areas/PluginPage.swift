@@ -147,7 +147,7 @@ struct PluginPage: View {
             ) {
                 door.openSettings(.pluginVoice(pluginID: pluginID, settingKey: setting.key), zoom: .system)
             }
-        default:
+        case .stepper:
             SettingRow(
                 setting: setting,
                 value: setting.value,
@@ -155,6 +155,14 @@ struct PluginPage: View {
                 change: { save(setting, to: $0) },
                 open: { door.openSetting(setting, zoom: .system) }
             )
+        default:
+            SettingsRowButton(
+                title: label,
+                detail: setting.now,
+                id: AID.settingsRow(setting.key)
+            ) {
+                door.openSetting(setting, zoom: .system)
+            }
         }
     }
 

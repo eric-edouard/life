@@ -372,9 +372,9 @@ struct RootView: View {
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
-            thread.onLiveVoiceAct = { [life, capture, sync] in
+            thread.onLiveVoiceAct = { [life, library, sync] in
                 guard UIApplication.shared.applicationState == .active else { return }
-                life.startLiveVoice(greets: true, library: capture.library, onQuietClosed: { sync.run() })
+                life.startLiveVoice(greets: true, library: library, onQuietClosed: { sync.run() })
             }
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
@@ -912,12 +912,7 @@ struct RootView: View {
                     cancelMessageTarget: {
                         Motion.animate { thread.replyTarget = nil }
                     },
-                    liveVoice: fieldOwner == .thread && !isNaming && !isEditingDraft && life.liveVoiceInfo != nil
-                        ? ComposerLiveVoice(
-                            isAvailable: true,
-                            isActive: life.liveVoiceSession.isOpen,
-                            start: { startLiveVoice(greets: false) }
-                        ) : nil,
+                    liveVoice: threadLiveVoice(isNaming: isNaming, isEditingDraft: isEditingDraft),
                     liveVoiceSession: fieldOwner == .thread ? life.liveVoiceSession : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
@@ -1440,8 +1435,17 @@ struct RootView: View {
         }
     }
 
+    private func threadLiveVoice(isNaming: Bool, isEditingDraft: Bool) -> ComposerLiveVoice? {
+        guard fieldOwner == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else { return nil }
+        return ComposerLiveVoice(
+            isAvailable: true,
+            isActive: life.liveVoiceSession.isOpen,
+            start: { startLiveVoice(greets: false) }
+        )
+    }
+
     private func startLiveVoice(greets: Bool) {
-        life.startLiveVoice(greets: greets, library: capture.library, onQuietClosed: { sync.run() })
+        life.startLiveVoice(greets: greets, library: library, onQuietClosed: { sync.run() })
     }
 
     private func readForTap(pushId: String? = nil, entryId: Int? = nil) {

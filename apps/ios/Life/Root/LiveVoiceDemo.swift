@@ -15,6 +15,7 @@
             CommandLine.arguments.drop { $0 != "-liveVoiceDemo" }.dropFirst().first
         }
 
+        @Environment(LifeStore.self) private var life
         @State private var text = ""
         @State private var attachments: [AskAttachment] = []
         @FocusState private var focused: Bool
@@ -41,7 +42,10 @@
             }
             .background(Palette.bg.ignoresSafeArea())
             .preferredColorScheme(CatalogView.scheme)
-            .onAppear { applyInitialState() }
+            .onAppear {
+                life.liveVoiceDemoVoices = E2ELiveVoice.demoVoices
+                applyInitialState()
+            }
         }
 
         private var composerDemo: some View {
@@ -101,10 +105,45 @@
                     network: ScriptedLiveVoiceNetwork(stepDelay: .seconds(60)),
                     audio: ScriptedLiveVoiceAudio())
             case "speaking":
+                let tone = Data(repeating: 0x35, count: 9600)
+                let events: [LiveVoiceEvent] = [
+                    .ready(conversation: "lv_demo", speed: 1.0),
+                    .said(text: "Yes, she did. She can do Tuesday or Thursday. Which one suits you?"),
+                    .sound(pcm: tone),
+                ]
                 session.start(
                     greets: false,
-                    network: ScriptedLiveVoiceNetwork(stepDelay: .milliseconds(50)),
+                    network: ScriptedLiveVoiceNetwork(events: events, stepDelay: .milliseconds(50)),
+                    audio: ScriptedLiveVoiceAudio(playbackHold: .seconds(10)))
+            case "muted":
+                session.start(
+                    greets: false,
+                    network: ScriptedLiveVoiceNetwork(stepDelay: .seconds(60)),
                     audio: ScriptedLiveVoiceAudio())
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(150))
+                    session.toggleMute()
+                }
+            case "morph-reel":
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(1000))
+                    text = "H"
+                    try? await Task.sleep(for: .milliseconds(1000))
+                    text = ""
+                    try? await Task.sleep(for: .milliseconds(1000))
+                    let tone = Data(repeating: 0x35, count: 9600)
+                    let events: [LiveVoiceEvent] = [
+                        .ready(conversation: "lv_reel", speed: 1.0),
+                        .said(text: "Yes, she did. She can do Tuesday or Thursday."),
+                        .sound(pcm: tone),
+                    ]
+                    session.start(
+                        greets: false,
+                        network: ScriptedLiveVoiceNetwork(events: events, stepDelay: .milliseconds(80)),
+                        audio: ScriptedLiveVoiceAudio(playbackHold: .milliseconds(1400)))
+                    try? await Task.sleep(for: .milliseconds(2800))
+                    session.end()
+                }
             case "error":
                 session.problem = .ended("Voice service stopped responding.")
             case "mic-denied":
@@ -148,6 +187,16 @@
                       "rules": ["typed"]
                     },
                     {
+                      "key": "plugin.gemini-live.voice",
+                      "section": "plugins",
+                      "label": "Gemini Live: Voice",
+                      "control": {"kind": "voice"},
+                      "value": "aoede",
+                      "default": "aoede",
+                      "isChanged": false,
+                      "rules": ["typed"]
+                    },
+                    {
                       "key": "plugin.gemini-live.language",
                       "section": "plugins",
                       "label": "Gemini Live: Language",
@@ -179,16 +228,6 @@
                       "control": {"kind": "switch"},
                       "value": true,
                       "default": true,
-                      "isChanged": false,
-                      "rules": ["typed"]
-                    },
-                    {
-                      "key": "plugin.gemini-live.voice",
-                      "section": "plugins",
-                      "label": "Gemini Live: Voice",
-                      "control": {"kind": "voice"},
-                      "value": "aoede",
-                      "default": "aoede",
                       "isChanged": false,
                       "rules": ["typed"]
                     }

@@ -18,6 +18,11 @@ struct LiveVoiceBar: View {
     let end: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var maxWordsHeight: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 140 : Self.wordsMaxHeight
+    }
 
     private var shownWords: String {
         let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,18 +40,25 @@ struct LiveVoiceBar: View {
         }
     }
 
+    private var wordsText: some View {
+        Text(shownWords)
+            .font(.ownerMessage)
+            .foregroundStyle(wordsColor)
+            .frame(maxWidth: .infinity, minHeight: Self.wordsMinHeight, alignment: .bottomLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .animation(Motion.standard, value: wordsColor)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ScrollView(.vertical, showsIndicators: false) {
-                Text(shownWords)
-                    .font(.ownerMessage)
-                    .foregroundStyle(wordsColor)
-                    .frame(maxWidth: .infinity, minHeight: Self.wordsMinHeight, alignment: .bottomLeading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .animation(Motion.standard, value: wordsColor)
+            ViewThatFits(in: .vertical) {
+                wordsText
+                ScrollView(.vertical, showsIndicators: false) {
+                    wordsText
+                }
+                .defaultScrollAnchor(.bottom)
+                .frame(height: maxWordsHeight)
             }
-            .defaultScrollAnchor(.bottom)
-            .frame(minHeight: Self.wordsMinHeight, maxHeight: Self.wordsMaxHeight, alignment: .bottomLeading)
             .padding(.top, Metrics.Spacing.s)
             .padding(.horizontal, Metrics.Spacing.m)
             .accessibilityIdentifier(AID.liveVoiceWords)
@@ -65,7 +77,7 @@ struct LiveVoiceBar: View {
                     Haptics.play(.light)
                     toggleMute()
                 } label: {
-                    Glyph(.mic, size: 20)
+                    Glyph(isMuted ? .micOff : .mic, size: 20)
                         .foregroundStyle(isMuted ? Palette.on : Palette.fg)
                         .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
                         .glassEffect(
@@ -140,6 +152,7 @@ private struct LiveVoiceLevelBars: View {
             .frame(height: Self.maxBarHeight + 2, alignment: .center)
             .animation(Motion.standard, value: isSpeaking)
             .animation(Motion.standard, value: barColor)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: t)
         }
     }
 

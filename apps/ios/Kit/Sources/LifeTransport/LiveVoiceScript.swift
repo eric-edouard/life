@@ -67,8 +67,11 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendab
 @MainActor
 public final class ScriptedLiveVoiceAudio: LiveVoiceAudio {
     public private(set) var isMuted = false
+    private let playbackHold: Duration
 
-    public init() {}
+    public init(playbackHold: Duration = .milliseconds(350)) {
+        self.playbackHold = playbackHold
+    }
 
     public func start(
         onPCM: @escaping @Sendable (Data, Float) -> Void,
@@ -76,8 +79,9 @@ public final class ScriptedLiveVoiceAudio: LiveVoiceAudio {
     ) async throws {}
 
     public func play(pcm24k: Data, speed: Double, onFinished: @escaping @MainActor () -> Void) {
+        let hold = playbackHold
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: hold)
             onFinished()
         }
     }

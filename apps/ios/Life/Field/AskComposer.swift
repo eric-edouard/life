@@ -123,15 +123,7 @@ struct AskComposer<Plus: View>: View {
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
             } else if let liveVoiceProblem {
-                ComposerErrorCard {
-                    switch liveVoiceProblem {
-                    case .micDenied:
-                        ProblemLine(problem: .refused, fix: { openAppSettings() }, close: dismissLiveVoiceProblem)
-                    case .ended(let message):
-                        LiveVoiceEndedLine(message: message, dismiss: dismissLiveVoiceProblem)
-                    }
-                }
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+                liveVoiceProblemCard(liveVoiceProblem)
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
@@ -373,6 +365,19 @@ struct AskComposer<Plus: View>: View {
                 run.setSelection(TextSelection(insertionPoint: new.endIndex))
             }
         }
+    }
+
+    @ViewBuilder
+    private func liveVoiceProblemCard(_ problem: LiveVoiceSession.Problem) -> some View {
+        ComposerErrorCard {
+            switch problem {
+            case .micDenied:
+                ProblemLine(problem: .refused, fix: { openAppSettings() }, discard: dismissLiveVoiceProblem)
+            case .ended(let message):
+                LiveVoiceEndedLine(message: message, dismiss: dismissLiveVoiceProblem)
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
     }
 
     private func submit(_ words: String) {

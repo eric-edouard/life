@@ -67,6 +67,7 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable 
 @MainActor
 private final class FakeLiveVoiceAudio: LiveVoiceAudio {
     var shouldDenyPermission = false
+    var shouldFailStart = false
     var started = false
     var captureStopped = false
     var stopped = false
@@ -83,6 +84,7 @@ private final class FakeLiveVoiceAudio: LiveVoiceAudio {
         onEnded: @escaping @MainActor () -> Void
     ) async throws {
         if shouldDenyPermission { throw LiveVoiceAudioError.permissionDenied }
+        if shouldFailStart { throw LiveVoiceAudioError.failed }
         started = true
         self.onPCM = onPCM
         self.onEnded = onEnded
@@ -288,9 +290,12 @@ struct LiveVoiceSessionTests {
         #expect(session.speaking == .idle)
         session.toggleMute()
 
-        // Playing AI sound marks `.ai`, and finishing playback returns to `.idle`.
+        // Playing AI sound marks `.ai`, ignores mic echo above noise floor, and finishing playback returns to `.idle`.
         network.emit(.sound(pcm: Data([0x10, 0x20, 0x30, 0x40])))
         await waitUntil { session.speaking == .ai }
+        audio.pushMic(bytes: 640, level: 0.6)
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(session.speaking == .ai)
         audio.finishAllPlayback()
         #expect(session.speaking == .idle)
 
@@ -445,5 +450,71 @@ struct LiveVoiceSessionTests {
         #expect(decoded[8] == .answered(ask: 1))
         #expect(decoded[9] == .ended(reason: .goodbye, message: nil))
         #expect(decoded[10] == .unknown)
+    }
+
+    @Test("never a silent failure: stream closed without ended, busy mic, and silent system end")
+    @MainActor
+    func neverSilentFailure() async {
+        // 1. Stream closes with no `ended` -> connection lost message.
+        let net1 = FakeLiveVoiceNetwork()
+        let aud1 = FakeLiveVoiceAudio()
+        let s1 = LiveVoiceSession()
+        s1.start(greets: false, network: net1, audio: aud1)
+        await waitUntil { aud1.started }
+        net1.emit(.ready(conversation: "lv_drop", speed: 1.0))
+        await waitUntil { s1.phase == .active }
+        net1.finishStream()
+        await waitUntil { s1.phase == .idle }
+        #expect(s1.problem == .ended(LiveVoiceSession.connectionLostMessage))
+
+        // 2. Mic fails to start (busy) -> microphone busy message.
+        let net2 = FakeLiveVoiceNetwork()
+        let aud2 = FakeLiveVoiceAudio()
+        aud2.shouldFailStart = true
+        let s2 = LiveVoiceSession()
+        s2.start(greets: false, network: net2, audio: aud2)
+        await waitUntil { s2.phase == .idle && s2.problem != nil }
+        #expect(s2.problem == .ended(LiveVoiceSession.microphoneBusyMessage))
+        net2.finishStream()
+
+        // 3. System end (phone call / unplugged headset) -> closes without notice.
+        let net3 = FakeLiveVoiceNetwork()
+        let aud3 = FakeLiveVoiceAudio()
+        let s3 = LiveVoiceSession()
+        s3.start(greets: false, network: net3, audio: aud3)
+        await waitUntil { aud3.started }
+        net3.emit(.ready(conversation: "lv_call", speed: 1.0))
+        await waitUntil { s3.phase == .active }
+        aud3.triggerSystemEnd()
+        await waitUntil { s3.phase == .idle }
+        #expect(s3.problem == nil)
+        net3.finishStream()
+    }
+
+    @Test("decodes all server-generated live voice wire fixtures")
+    func decodesServerWireFixtures() throws {
+        let info = try JSONDecoder().decode(LiveVoiceInfo.self, from: Data(wireText("life/live_voice.json").utf8))
+        #expect(info.id == "gemini-live")
+        #expect(info.appearance?.symbol == "wave")
+
+        let events = try JSONDecoder().decode(
+            [LiveVoiceEvent].self, from: Data(wireText("life/live_voice_conversation.json").utf8))
+        #expect(events.count == 10)
+        #expect(events.first == .ready(conversation: "lv_1", speed: 1.15))
+        #expect(events.last == .ended(reason: .goodbye, message: "Ended."))
+
+        let input = try JSONDecoder().decode(
+            LiveVoiceInputResponse.self, from: Data(wireText("life/live_voice_input.json").utf8))
+        #expect(input.taken == "taken")
+
+        let voices = try JSONDecoder().decode(
+            LiveVoiceVoicesResponse.self, from: Data(wireText("life/live_voice_voices.json").utf8))
+        #expect(voices.voices.first?.id == "aoede")
+
+        let plugin = try JSONDecoder().decode(
+            SettingsView.PluginSummary.self, from: Data(wireText("life/settings_plugin.json").utf8))
+        #expect(plugin.id == "gemini-live")
+        #expect(plugin.isEnabled)
+        #expect(!plugin.isPendingApproval)
     }
 }

@@ -63,6 +63,8 @@ public final class LiveVoiceSession {
     public static let maxPreReadyBytes = 192_000
     /// RMS threshold (0...1) above which the owner's microphone counts as speaking for the level bars.
     public static let micNoiseFloor: Float = 0.035
+    public static let connectionLostMessage = "The connection to your computer was lost."
+    public static let microphoneBusyMessage = "The microphone is busy. Try again in a moment."
 
     public private(set) var phase: Phase = .idle
     /// Who owns the words currently shown in the bar (`heard` -> `.you`, `said` -> `.ai`).
@@ -174,7 +176,8 @@ public final class LiveVoiceSession {
                 return
             } catch {
                 guard self.generation == gen else { return }
-                await self.finishCleanup(generation: gen, notifyServer: false, problem: nil)
+                await self.finishCleanup(
+                    generation: gen, notifyServer: false, problem: .ended(Self.microphoneBusyMessage))
                 return
             }
 
@@ -184,11 +187,13 @@ public final class LiveVoiceSession {
                     self?.handle(event, generation: gen)
                 }
                 if self.generation == gen, self.phase == .starting || self.phase == .active {
-                    await self.finishCleanup(generation: gen, notifyServer: false, problem: nil)
+                    await self.finishCleanup(
+                        generation: gen, notifyServer: false, problem: .ended(Self.connectionLostMessage))
                 }
             } catch {
                 if self.generation == gen, self.phase == .starting || self.phase == .active {
-                    await self.finishCleanup(generation: gen, notifyServer: false, problem: nil)
+                    await self.finishCleanup(
+                        generation: gen, notifyServer: false, problem: .ended(Self.connectionLostMessage))
                 }
             }
         }
@@ -324,8 +329,11 @@ public final class LiveVoiceSession {
 
     private func receiveMicPCM(_ chunk: Data, level rms: Float, generation gen: Int) {
         guard self.generation == gen, phase == .starting || phase == .active, !isMuted, !chunk.isEmpty else { return }
-        isMicAboveNoiseFloor = rms > Self.micNoiseFloor
-        if pendingPlaybackCount == 0 {
+        // While Life's sound plays, mic echo over the noise floor never turns the bars to him.
+        if pendingPlaybackCount > 0 {
+            isMicAboveNoiseFloor = false
+        } else {
+            isMicAboveNoiseFloor = rms > Self.micNoiseFloor
             level = isMicAboveNoiseFloor ? rms : 0
         }
         pendingPCM.append(chunk)
@@ -381,30 +389,36 @@ public final class LiveVoiceSession {
         let gen = generation
         postTask = Task { [weak self] in
             guard let self else { return }
-            let status = await self.sendWithSingleRetry(request, via: network, generation: gen)
+            let outcome = await self.sendWithSingleRetry(request, via: network, generation: gen)
             guard self.generation == gen else { return }
             self.isPosting = false
-            if status == .ended {
+            switch outcome {
+            case .ok:
+                self.flushNextPost()
+            case .ended:
                 self.end(sendToServer: false, message: nil, generation: gen)
-                return
+            case .failed:
+                self.end(sendToServer: false, message: Self.connectionLostMessage, generation: gen)
             }
-            self.flushNextPost()
         }
     }
 
+    private enum PostOutcome { case ok, ended, failed }
+
     private func sendWithSingleRetry(
         _ request: LiveVoiceInputRequest, via network: any LiveVoiceNetwork, generation gen: Int
-    ) async -> LiveVoiceInputStatus {
+    ) async -> PostOutcome {
         for attempt in 0..<2 {
             guard self.generation == gen, !Task.isCancelled else { return .ended }
             do {
-                return try await network.sendInput(request)
+                let status = try await network.sendInput(request)
+                return status == .ended ? .ended : .ok
             } catch {
                 if attempt == 0 { continue }
-                return .taken
+                return .failed
             }
         }
-        return .taken
+        return .failed
     }
 
     // MARK: - Teardown

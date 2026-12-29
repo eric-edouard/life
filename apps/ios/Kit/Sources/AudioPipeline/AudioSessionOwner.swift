@@ -131,9 +131,11 @@ public final class AudioSessionOwner {
                     var options: AVAudioSession.CategoryOptions = [
                         .defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP,
                     ]
-                    if #available(iOS 26.0, *) {
-                        options.insert(.bluetoothHighQualityRecording)
-                    }
+                    #if !targetEnvironment(macCatalyst)
+                        if #available(iOS 26.0, *) {
+                            options.insert(.bluetoothHighQualityRecording)
+                        }
+                    #endif
                     try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
                     do {
                         try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
