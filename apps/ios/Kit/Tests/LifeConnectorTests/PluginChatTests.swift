@@ -642,6 +642,22 @@ struct PluginChatTests {
         #expect(session.draft.isEmpty)
     }
 
+    @Test @MainActor func stopOnASlowConnectionGivesWordsBackWithoutWaitingForIt() async throws {
+        let (server, session, dir, outbound) = try await makeLiveTestSession()
+        defer { server.stop(); try? FileManager.default.removeItem(at: dir) }
+
+        server.setNextSendMode(.holdAndDrop)
+        server.setDelayNextGet(.seconds(20))
+        var restoreCount = 0
+        session.draft = "Slow connection"
+        session.send(session.draft, files: [outbound], onRestore: { restoreCount += 1 })
+        try await waitUntil { session.sending && server.lastSendID != nil }
+
+        session.stop()
+        try await waitUntil { restoreCount == 1 }
+        #expect(session.draft == "Slow connection")
+    }
+
     @Test @MainActor func sendAgainAfterStopReusesIdAndClearsStoppedByOwner() async throws {
         let (server, session, dir, outbound) = try await makeLiveTestSession()
         defer { server.stop(); try? FileManager.default.removeItem(at: dir) }

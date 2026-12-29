@@ -260,6 +260,11 @@ import Observation
             }
             let gen = sendGeneration
             let stopID = uncertainSend?.id
+            // A dead connection never holds his words back: they return after a second at most.
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                if gen == sendGeneration, uncertainSend?.id == stopID { restoreUncertainOnce() }
+            }
             Task {
                 do { try await api.changePluginChat(.stop, for: target) } catch {}
                 guard gen == sendGeneration else { return }
