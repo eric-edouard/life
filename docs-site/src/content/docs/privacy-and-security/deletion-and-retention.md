@@ -19,9 +19,11 @@ Ask Life to delete something. It lists the records it found, and deletes them on
 
 After that:
 
-- Life no longer finds the item, or the summaries made from it.
-- Matching instructions are hidden, and matching lines in your conversation with Life are cleaned up shortly after.
+- Life hides the selected records and the copies listed for deletion.
+- Life hides selected instructions and clears selected conversation entries shortly afterwards.
 - Life tries to remove linked to-dos. If that fails, they stay in your to-do app.
+
+A match listed as retained stays readable. Even if the words match exactly, deleting a saved line can leave an instruction in effect and the original conversation visible.
 
 An offline device can still show the old content until it refreshes. The list can miss a copy worded differently. Search for it again afterwards.
 
