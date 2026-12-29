@@ -107,7 +107,7 @@ struct HostBackupCustodyTests {
             canKeepOnDevice: true,
             currentGeneration: {
                 reads += 1
-                if reads == 2 { currentGen = 2 }
+                if reads == 2 { currentGen += 1 }
                 return currentGen
             },
             api: life,
@@ -139,7 +139,7 @@ struct HostBackupCustodyTests {
             canKeepOnDevice: true,
             currentGeneration: {
                 reads += 1
-                if reads == 3 { currentGen = 2 }
+                if reads == 3 { currentGen += 1 }
                 return currentGen
             },
             api: life,

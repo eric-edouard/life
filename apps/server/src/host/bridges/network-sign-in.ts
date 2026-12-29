@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { forgetCached } from "../../core/cached";
 import { NO_SIGN_IN_BROWSER } from "../../core/chrome";
 import { clock, MIN } from "../../core/clock";
 import { abortError, isAbortError, throwIfAborted } from "../../core/proc";
@@ -9,17 +10,23 @@ import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-s
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS, networkNamed } from "../../sources/shared/networks";
+import { forgetSignIn } from "../health/networks-to-sign-in";
 import { carriedAppKeys, carriedKeysFor, pendingAppKeys } from "./app-keys";
+import { forgetBridgeChecks } from "./bridge-check";
 import type { BridgeStage } from "./bridges";
 import {
   afterLinked,
+  changeBridgeSource,
   ensureBridgeAdded,
   hasCompleteBridgeSetup,
+  inBridgeTurn,
+  removeBridge,
   saveAppKeys,
 } from "./bridges";
 import { hasSignInBrowser, signInWithChrome } from "./sign-in-browser";
 
 const {
+  forgetForm,
   isBridgeAdded,
   pinFromInstructions,
   readLogins,
@@ -29,6 +36,7 @@ const {
   startLogin,
   submitLoginStep,
   submitRememberedForm,
+  unlinkBridge,
 } = matrixService;
 
 // The Mac app's local sign-in to a messaging network (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`):
@@ -103,6 +111,19 @@ export type PhoneNetworkReconnect = z.infer<typeof PhoneNetworkReconnect>;
 
 export const PHONE_RECONNECT_REFUSAL =
   "Not done: reconnecting a messaging network comes only from his phone or Mac app.";
+
+export const PhoneNetworkRemove = z
+  .object({
+    confirmed: z
+      .literal(true)
+      .describe("Explicit owner confirmation before removing the bridge"),
+    network: z.enum(NETWORK_NAMES).describe("The messaging network to remove"),
+  })
+  .strict();
+export type PhoneNetworkRemove = z.infer<typeof PhoneNetworkRemove>;
+
+export const PHONE_REMOVE_REFUSAL =
+  "Not done: removing a messaging network comes only from his phone or Mac app.";
 
 /** Wire shape of a `cookies` step for Mac and iPhone WebView sign-in. */
 interface CookieStepWire {
@@ -898,3 +919,67 @@ export const reconnectMessagingNetwork = async (
     ? await advancePhoneReconnect(n, a, report)
     : await startPhoneReconnect(n, a.flow, report, deps);
 };
+
+export interface RemoveNetworkDeps {
+  changeSource?: typeof changeBridgeSource;
+  forgetChecks?: typeof forgetBridgeChecks;
+  forgetForm?: typeof forgetForm;
+  forgetIntegration?: () => void;
+  forgetSignIn?: typeof forgetSignIn;
+  inTurn?: typeof inBridgeTurn;
+  removeBridge?: typeof removeBridge;
+  unlink?: typeof unlinkBridge;
+}
+
+export type RemoveNetworkResult = {
+  label: string;
+  logoutWarning?: string;
+  network: Network["name"];
+  removed: true;
+};
+
+/**
+ * Removes a bridged messaging network: logs out (best effort), forgets its saved sign-in form and pending sign-in
+ * notice, turns its source off, removes its bridge registration/files, and clears cached bridge state. Already-archived
+ * messages and memory stay untouched. Shared by `bun life bridge remove` and `remove_messaging_network`.
+ */
+export async function removeMessagingNetwork(
+  name: Network["name"],
+  deps: RemoveNetworkDeps = {}
+): Promise<RemoveNetworkResult> {
+  const n = networkNamed(name);
+  let logoutWarning: string | undefined;
+  await (deps.inTurn ?? inBridgeTurn)(async (): Promise<void> => {
+    try {
+      await (deps.unlink ?? unlinkBridge)(n.name);
+    } catch (e: unknown) {
+      logoutWarning = e instanceof Error ? e.message : String(e);
+    }
+    // What Life itself keeps of it goes first: a restart or a deletion that fails leaves no source on without its bridge.
+    (deps.forgetForm ?? forgetForm)(n.name);
+    (deps.changeSource ?? changeBridgeSource)(n, false);
+    (deps.forgetSignIn ?? forgetSignIn)(n.name);
+    await (deps.removeBridge ?? removeBridge)(n);
+    (deps.forgetChecks ?? forgetBridgeChecks)();
+    (deps.forgetIntegration ?? (() => forgetCached("integration mac")))();
+  });
+  return {
+    label: n.label,
+    ...(logoutWarning !== undefined ? { logoutWarning } : {}),
+    network: n.name,
+    removed: true,
+  };
+}
+
+/** Phone/Mac-only wrapper for `remove_messaging_network`. */
+export async function removeMessagingNetworkFromApp(
+  a: PhoneNetworkRemove,
+  by: { isOwnersApp: boolean },
+  deps: RemoveNetworkDeps = {}
+): Promise<RemoveNetworkResult> {
+  if (!by.isOwnersApp) {
+    throw new Refused("not_done", PHONE_REMOVE_REFUSAL);
+  }
+  refuseOutwardInCopy("removing a messaging network");
+  return await removeMessagingNetwork(a.network, deps);
+}

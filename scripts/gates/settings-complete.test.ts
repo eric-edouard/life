@@ -119,6 +119,7 @@ const MUST_LEAVE = [
   "todoList",
   "transcription",
   "voice.ai",
+  "voice.speechModelsConsent",
   "voice.transcriber",
   "voice.url",
 ];
@@ -287,6 +288,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   e2eAwayLimit: "debug end-to-end launch argument, not a production preference",
   e2eClock: "debug end-to-end launch argument, not a production preference",
   e2eDir: "debug end-to-end launch argument, not a production preference",
+  e2eEveryApp: "debug end-to-end launch argument, not a production preference",
   e2eFaceID: "debug end-to-end launch argument, not a production preference",
   e2eFixtures: "debug end-to-end launch argument, not a production preference",
   e2eHeyLife: "debug end-to-end launch argument, not a production preference",

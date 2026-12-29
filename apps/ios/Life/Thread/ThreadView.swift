@@ -68,7 +68,7 @@ struct ThreadView: View, Equatable {
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding
-    @Environment(SettingsStore.self) private var settings
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.fillAsk) private var fillAsk
 

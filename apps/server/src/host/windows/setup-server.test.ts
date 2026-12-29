@@ -1098,7 +1098,7 @@ test("GET and POST /setup-cursor persist allowlisted cursors in isolated MACHINE
     undefined,
     dir
   );
-  const isolatedOrigin = isolated.url.slice(0, isolated.url.indexOf("#"));
+  const isolatedOrigin = new URL(isolated.url).origin;
   const url = (path: string) => new URL(path, isolatedOrigin);
   try {
     expect((await fetch(url("/setup-cursor"))).status).toBe(401);

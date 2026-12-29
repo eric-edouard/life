@@ -280,6 +280,20 @@ struct MessagingNetworkPage: View {
                     connection(network)
                     RemindAgain(ids: ["network:\(source)"], about: "When \(network.label) is signed out")
                     if let reach = network.reach { choices(reach, notify: network.notify ?? .on) }
+                    if network.integration?.canRemove == true {
+                        Button {
+                            door.open(.phoneSheet(.removeNetwork(source: source, label: network.label)), zoom: .system)
+                        } label: {
+                            Text("Remove \(network.label)")
+                                .font(.bodyStrong)
+                                .foregroundStyle(Palette.flag)
+                                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(life.isOutOfReach)
+                        .accessibilityIdentifier("settings.network.remove.\(source)")
+                    }
                 } else if list.read.value == nil {
                     ReadWait(state: list.read)
                 } else {
