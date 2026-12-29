@@ -5,7 +5,7 @@ description: Life’s MCP tools and their read or write access. Generated from c
 
 An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change settings, answer cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, or approve unlocking, administrator commands or website sign-ins. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).
 
-Life defines 66 built-in connector tools on `/mcp`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).
+Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).
 
 ## Search and read
 
@@ -53,6 +53,7 @@ Life defines 66 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `adapt_message_to_chat_language` | Translate your draft into a chat's language in your writing style without sending. | Reads | Owner's assistant, Life apps |
 | `read_voice_note_transcript` | Read or transcribe a voice note using your speech settings. Older notes may have no word times. | Reads | Owner's assistant, Life apps |
 | `search_chat_messages` | Search text inside your chat messages. | Reads | Owner's assistant, Life apps |
+| `read_chat_notification` | Read the sender, text and recent messages behind one incoming message notification on your phone or Mac. | Reads | Life apps only |
 | `change_local_chat_state` | Pin, mute, archive or hide a chat inside Life only. | Writes | Owner's assistant, Life apps |
 
 ## Settings and devices

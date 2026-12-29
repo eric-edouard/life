@@ -107,6 +107,10 @@
     "group": "Messages",
     "summary": "List your chats across connected messaging networks."
   },
+  "read_chat_notification": {
+    "group": "Messages",
+    "summary": "Read the sender, text and recent messages behind one incoming message notification on your phone or Mac."
+  },
   "read_messaging_chat_page": {
     "group": "Messages",
     "summary": "Read one page of messages for a chat or merged across one person's chats."
