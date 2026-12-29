@@ -1,0 +1,179 @@
+import LifeTransport
+import LifeUI
+import SwiftUI
+
+/// Live voice bar drawn inside `ComposerGlass` above everything else in `AskField`:
+/// live words (his in `fg`, Life's in `ai`, idle `"Listening"` in `muted`, last lines kept in view),
+/// 24 level bars that move only while someone speaks, mute, and end.
+struct LiveVoiceBar: View {
+    private static let wordsMinHeight: CGFloat = 50
+    private static let wordsMaxHeight: CGFloat = 98
+
+    let speaker: LiveVoiceSession.Speaker
+    let speaking: LiveVoiceSession.Speaker
+    let words: String
+    let level: Float
+    let isMuted: Bool
+    let toggleMute: () -> Void
+    let end: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var shownWords: String {
+        let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Listening" : trimmed
+    }
+
+    private var wordsColor: Color {
+        if words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return Palette.muted
+        }
+        switch speaker {
+        case .idle: return Palette.muted
+        case .you: return Palette.fg
+        case .ai: return Palette.ai
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            ScrollView(.vertical, showsIndicators: false) {
+                Text(shownWords)
+                    .font(.ownerMessage)
+                    .foregroundStyle(wordsColor)
+                    .frame(maxWidth: .infinity, minHeight: Self.wordsMinHeight, alignment: .bottomLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .animation(Motion.standard, value: wordsColor)
+            }
+            .defaultScrollAnchor(.bottom)
+            .frame(minHeight: Self.wordsMinHeight, maxHeight: Self.wordsMaxHeight, alignment: .bottomLeading)
+            .padding(.top, Metrics.Spacing.s)
+            .padding(.horizontal, Metrics.Spacing.m)
+            .accessibilityIdentifier(AID.liveVoiceWords)
+
+            HStack(spacing: Metrics.Spacing.s) {
+                LiveVoiceLevelBars(
+                    speaker: speaking,
+                    isMuted: isMuted,
+                    level: level,
+                    reduceMotion: reduceMotion
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
+
+                Button {
+                    Haptics.play(.light)
+                    toggleMute()
+                } label: {
+                    Glyph(.mic, size: 20)
+                        .foregroundStyle(isMuted ? Palette.on : Palette.fg)
+                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                        .glassEffect(
+                            isMuted ? Glass.regular.tint(Palette.fg).interactive() : Glass.bar.interactive(),
+                            in: .circle
+                        )
+                        .frame(width: Metrics.Dictation.cardDiscMin, height: Metrics.tapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isMuted ? "Unmute your microphone" : "Mute your microphone")
+                .accessibilityIdentifier(AID.liveVoiceMute)
+
+                Button {
+                    Haptics.play(.light)
+                    end()
+                } label: {
+                    Glyph(.close, size: 20)
+                        .foregroundStyle(Palette.on)
+                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                        .glassEffect(Glass.regular.tint(Palette.flag).interactive(), in: .circle)
+                        .frame(width: Metrics.Dictation.cardDiscMin, height: Metrics.tapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("End the conversation")
+                .accessibilityIdentifier(AID.liveVoiceEnd)
+            }
+            .padding(.leading, Metrics.Spacing.m)
+            .padding(.trailing, Metrics.Spacing.s)
+            .padding(.bottom, Metrics.Spacing.xs)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AID.liveVoiceBar)
+    }
+}
+
+/// 24 vertical level bars that rest at 4 pt and animate only while someone speaks.
+private struct LiveVoiceLevelBars: View {
+    private static let barCount = 24
+    private static let barWidth: CGFloat = 3.5
+    private static let maxBarHeight: CGFloat = 26
+
+    let speaker: LiveVoiceSession.Speaker
+    let isMuted: Bool
+    let level: Float
+    let reduceMotion: Bool
+
+    private var isSpeaking: Bool {
+        speaker != .idle && !(isMuted && speaker == .you)
+    }
+
+    private var barColor: Color {
+        switch speaker {
+        case .idle: return Palette.muted
+        case .you: return isMuted ? Palette.muted : Palette.fg
+        case .ai: return Palette.ai
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 0.08, paused: !isSpeaking || reduceMotion)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate * 6.25
+            let amplitude = isSpeaking ? max(Double(level), 0.35) : 0
+            HStack(spacing: Metrics.Spacing.xs) {
+                ForEach(0..<Self.barCount, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: Self.barWidth / 2)
+                        .fill(barColor)
+                        .frame(width: Self.barWidth, height: barHeight(at: index, time: t, amplitude: amplitude))
+                }
+            }
+            .frame(height: Self.maxBarHeight + 2, alignment: .center)
+            .animation(Motion.standard, value: isSpeaking)
+            .animation(Motion.standard, value: barColor)
+        }
+    }
+
+    private func barHeight(at index: Int, time: Double, amplitude: Double) -> CGFloat {
+        guard isSpeaking else { return 4 }
+        if reduceMotion {
+            let staticWave = 4 + 10 * amplitude * (0.4 + 0.6 * abs(sin(Double(index) * 0.7)))
+            return CGFloat(staticWave)
+        }
+        let i = Double(index)
+        let wave = abs(sin(time + i * 0.8) * cos(time * 0.6 + i * 0.33))
+        return CGFloat(4 + wave * Double(Self.maxBarHeight - 4) * amplitude)
+    }
+}
+
+#if DEBUG
+    #Preview("Live voice bar, listening") {
+        ComposerGlass {
+            LiveVoiceBar(speaker: .idle, speaking: .idle, words: "", level: 0, isMuted: false, toggleMute: {}, end: {})
+        }
+        .padding()
+        .background(Palette.bg)
+    }
+
+    #Preview("Live voice bar, speaking") {
+        ComposerGlass {
+            LiveVoiceBar(
+                speaker: .ai,
+                speaking: .ai,
+                words: "Yes, she did. She can do Tuesday or Thursday. Which one suits you?",
+                level: 0.7, isMuted: false, toggleMute: {}, end: {})
+        }
+        .padding()
+        .background(Palette.bg)
+        .preferredColorScheme(.dark)
+    }
+#endif

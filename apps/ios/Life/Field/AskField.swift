@@ -1,6 +1,7 @@
 import LifeOnboarding
 import LifeReadState
 import LifeThreadState
+import LifeTransport
 import LifeWire
 import LifeUI
 import Sharing
@@ -139,6 +140,10 @@ struct AskField: View {
     var network: ComposerNetwork?
     /// A chat's sparkle, in Send's slot while the field is empty.
     var sparkle: ComposerSparkle?
+    /// Live voice on Life's own thread field; nil everywhere else.
+    var liveVoice: ComposerLiveVoice? = nil
+    /// Active live voice session for Life's thread field; nil everywhere else.
+    var liveVoiceSession: LiveVoiceSession? = nil
     /// A translated chat's switch, inside the field.
     var translation: ComposerTranslation?
     /// His Send opens the review of its translation first.
@@ -159,6 +164,7 @@ struct AskField: View {
     @Environment(\.isTopLayer) private var isTopLayer
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dictationResetToken = 0
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
@@ -170,6 +176,9 @@ struct AskField: View {
     private var draftKey: String? { draftEdit.map { "\($0.ref):\($0.isByHand ? "\($0.bubble)" : "change")" } }
 
     private var prompt: String {
+        if liveVoiceSession?.isOpen == true {
+            return "Type while you talk"
+        }
         switch draftEdit?.kind {
         case .byHand: return "Your message"
         case .byWords: return "What should Life change?"
@@ -186,6 +195,7 @@ struct AskField: View {
 
     /// Single unified animation key for all `AskField` chrome banners & attachments above `AskComposer`.
     private struct ChromeMotionState: Equatable {
+        let isLiveVoiceOpen: Bool
         let hasDraftEdit: Bool
         let messageTarget: FieldBar.Kind?
         let givenBackCount: Int
@@ -195,6 +205,7 @@ struct AskField: View {
 
     private var chromeMotionState: ChromeMotionState {
         ChromeMotionState(
+            isLiveVoiceOpen: liveVoiceSession?.isOpen == true,
             hasDraftEdit: draftEdit != nil,
             messageTarget: messageTarget,
             givenBackCount: givenBack?.wrappedValue.count ?? 0,
@@ -210,6 +221,18 @@ struct AskField: View {
 
     var body: some View {
         ComposerGlass {
+            if let session = liveVoiceSession, session.isOpen {
+                LiveVoiceBar(
+                    speaker: session.speaker,
+                    speaking: session.speaking,
+                    words: session.words,
+                    level: session.level,
+                    isMuted: session.isMuted,
+                    toggleMute: { session.toggleMute() },
+                    end: { session.end() }
+                )
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+            }
             if let draftEdit {
                 // Quick edits are off once he writes his own change: a tap would drop his words.
                 FieldBar(
@@ -242,8 +265,20 @@ struct AskField: View {
                     text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
-                send: send, onQueue: onQueue, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
-                sparkle: sparkle, translation: translation, act: act,
+                send: { words, input in
+                    if let session = liveVoiceSession, session.isOpen, attachments.isEmpty {
+                        session.sendText(words)
+                        text = ""
+                    } else {
+                        send(words, input)
+                    }
+                },
+                onQueue: onQueue, stop: stop, plus: isAttaching ? attachMenu : nil, network: network,
+                sparkle: sparkle,
+                liveVoice: draftEdit == nil ? liveVoice : nil,
+                liveVoiceProblem: draftEdit == nil ? liveVoiceSession?.problem : nil,
+                dismissLiveVoiceProblem: { liveVoiceSession?.dismissProblem() },
+                translation: translation, act: act,
                 resetKey: "\(cards.pairing):\(draftKey ?? ""):\(dictationResetToken)",
                 recoveryTarget: draftKey.map { "composer:draft:\($0)" } ?? owner.recoveryTargetKey,
                 textFieldID: draftEdit?.ref ?? "composer",
