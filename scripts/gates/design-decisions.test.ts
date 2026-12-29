@@ -665,6 +665,10 @@ const checks: Record<string, () => void> = {
       ".threadRequestCard(isOnCard)"
     );
   },
+  "reply-names-its-page": () => {
+    expect(app("Thread/ThreadTurnQuestion")).toContain("ReplyHeader(about:");
+    expect(app("Thread/ReplyHeader")).toContain("URL.lifeOpen(about.ref");
+  },
   "request-page-ends-with-draft": () => {
     const page = app("Items/CardFullScreenView");
     const [context = "", actions = ""] = page.split("func askActionsPane");

@@ -10,6 +10,15 @@ public enum LiveVoiceInputStatus: Equatable, Sendable {
     case ended
 }
 
+/// Result of `POST /live-voice/screen`.
+public enum LiveVoiceScreenStatus: Equatable, Sendable {
+    case sent
+    /// 404: older computer without `/live-voice/screen`.
+    case unsupported
+    /// 409: conversation has ended.
+    case ended
+}
+
 /// Narrow network boundary for a live voice conversation, mockable in unit tests and Debug replay.
 public protocol LiveVoiceNetwork: Sendable {
     @preconcurrency func stream(
@@ -17,6 +26,7 @@ public protocol LiveVoiceNetwork: Sendable {
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws
     func sendInput(_ input: LiveVoiceInputRequest) async throws -> LiveVoiceInputStatus
+    func sendScreen(_ screen: LiveVoiceScreenRequest) async throws -> LiveVoiceScreenStatus
     func end(conversation: String) async
 }
 
@@ -39,6 +49,10 @@ public struct MCPLiveVoiceNetwork: LiveVoiceNetwork {
 
     public func sendInput(_ input: LiveVoiceInputRequest) async throws -> LiveVoiceInputStatus {
         try await api.sendLiveVoiceInput(input, for: target)
+    }
+
+    public func sendScreen(_ screen: LiveVoiceScreenRequest) async throws -> LiveVoiceScreenStatus {
+        try await api.sendLiveVoiceScreen(screen, for: target)
     }
 
     public func end(conversation: String) async {
@@ -255,6 +269,36 @@ extension MCPLifeAPI {
                 return (InputResult(status: status, body: data), response)
             }
             return (InputResult(status: .ended, body: data), response)
+        }
+        return result.status
+    }
+
+    /// `POST /live-voice/screen`: 204 accepted, 404 unsupported (older computer), 409 ended.
+    public func sendLiveVoiceScreen(
+        _ request: LiveVoiceScreenRequest, for target: PairingTarget
+    ) async throws -> LiveVoiceScreenStatus {
+        struct ScreenResult {
+            let status: LiveVoiceScreenStatus
+            let body: Data
+        }
+        let pairing = try await liveVoicePairing(for: target)
+        let encoded = try JSONEncoder().encode(request)
+        let result: ScreenResult = try await client.files(
+            method: "POST", path: "live-voice/screen", type: "application/json", timeout: 10, of: pairing,
+            words: { String(bytes: $0.body, encoding: .utf8) ?? "" }
+        ) { req in
+            var req = req
+            req.httpBody = encoded
+            req.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            let (data, response) = try await client.http.data(for: req, followingRedirects: false)
+            if response.statusCode == 404 || response.statusCode == 409 {
+                guard let url = response.url ?? req.url,
+                    let okResponse = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+                else { throw MCPError.streamDropped }
+                let status: LiveVoiceScreenStatus = response.statusCode == 404 ? .unsupported : .ended
+                return (ScreenResult(status: status, body: data), okResponse)
+            }
+            return (ScreenResult(status: .sent, body: data), response)
         }
         return result.status
     }

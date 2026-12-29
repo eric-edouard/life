@@ -5,17 +5,20 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.readable
 import com.ericedouard.life.settings.IntegrationAppearance
+import com.ericedouard.life.thread.AskedFrom
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /** `GET /live-voice` (200 when a `live_voice` plugin is enabled; 204 otherwise). */
 @Serializable
@@ -168,6 +171,50 @@ suspend fun LifeAPI.sendLiveVoiceInput(
         401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
         403 -> throw LifeError.Failed(LIVE_VOICE_LINK_ONLY, 403)
         else -> throw LifeError.Failed("Life answered ${reply.code}.", reply.code)
+    }
+}
+
+/** Outcome of `POST /live-voice/screen`. */
+enum class LiveVoiceScreenResult {
+    /** 204 (or 2xx): accepted by the computer. */
+    Accepted,
+    /** 404 (older computer without the route) or 409 (conversation ended): stop sending for this conversation. */
+    Stop,
+    /** Any other HTTP error: silent, retry at the next look. */
+    Failed,
+}
+
+internal fun buildLiveVoiceScreenBody(conversation: String, screen: AskedFrom): String = buildJsonObject {
+    put("conversation", conversation)
+    put(
+        "screen",
+        buildJsonObject {
+            screen.open?.takeIf { it.isNotEmpty() }?.let { put("open", it) }
+            screen.tab?.takeIf { it.isNotEmpty() }?.let { put("tab", it) }
+            screen.title?.takeIf { it.isNotEmpty() }?.let { put("title", it) }
+            screen.visible?.filter { it.isNotEmpty() }?.take(20)?.takeIf { it.isNotEmpty() }?.let { refs ->
+                putJsonArray("visible") { refs.forEach { add(it) } }
+            }
+        },
+    )
+}.toString()
+
+/** `POST /live-voice/screen`: sends what is on screen for his next spoken question (204 accepted; 404/409 stop). */
+suspend fun LifeAPI.sendLiveVoiceScreen(
+    conversation: String,
+    screen: AskedFrom,
+): LiveVoiceScreenResult {
+    val reply = exchange(
+        path = "/live-voice/screen",
+        body = buildLiveVoiceScreenBody(conversation, screen),
+        seconds = LIVE_VOICE_INPUT_TIMEOUT_SECONDS,
+        isSecret = true,
+        refusal = LIVE_VOICE_LINK_ONLY,
+    )
+    return when (reply.code) {
+        in 200..299 -> LiveVoiceScreenResult.Accepted
+        404, 409 -> LiveVoiceScreenResult.Stop
+        else -> LiveVoiceScreenResult.Failed
     }
 }
 

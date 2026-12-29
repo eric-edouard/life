@@ -32,6 +32,9 @@ export const HEADERS = {
   "x-content-type-options": "nosniff",
 };
 
+/** Body cap for `POST /plugin-chat/send` on both HTTP hops: 40 MB of files plus multipart overhead. */
+export const PLUGIN_CHAT_SEND_BODY = 42 * 1024 * 1024;
+
 const isBunServer = (env: unknown): env is Pick<Server<unknown>, "timeout"> =>
   typeof env === "object" && env !== null && "timeout" in env;
 
@@ -182,5 +185,7 @@ export const MAIN_SESSION_PATH = "/main-session";
 /** The agent tool server's path of his provider setup on the embedded T3 (`provider-setup-call.ts`), by the local key. */
 export const PLUGIN_CHAT_PATH = "/plugin-chat";
 export const PROVIDER_SETUP_PATH = "/t3-providers";
+/** The agent tool server's path where the gateway leaves what a voice answered without asking Life (`LiveVoiceExchange`), by the local key. */
+export const LIVE_VOICE_EXCHANGE_PATH = "/live-voice-exchange";
 /** The path on the agent tool server where his own T3 app's pairing credential is issued, by the local key. */
 export const T3_OWNER_PAIRING_PATH = "/t3-pair";

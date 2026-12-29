@@ -178,6 +178,15 @@ export interface T3Client {
   ) => Promise<{ hadStrayWhileDisarmed: boolean; inFlightAtDisarm: number }>;
   /** Life's patch 0015: strictly unloads `threadId` across all active provider sessions, revoking MCP credentials and propagating errors. */
   unloadThread?: (threadId: string) => Promise<void>;
+  /** Uploads raw attachment bytes to a signed T3 upload `relativeUrl`. */
+  upload?: (
+    relativeUrl: string,
+    bytes: Uint8Array,
+    mimeType: string,
+    signal?: AbortSignal
+  ) => Promise<void>;
+  /** Reads bytes from a signed T3 asset `relativeUrl`. */
+  fetchAsset?: (relativeUrl: string, signal?: AbortSignal) => Promise<Response>;
   /**
    * Watches `threadId`'s ephemeral prompt suggestion (`orchestration.subscribePromptSuggestion`). Does not reconnect on
    * socket loss: notifies `{ kind: "ended" }` instead so a post-turn wait gives up and detaches cleanly.
@@ -597,6 +606,31 @@ export function t3ClientOf(
     },
     async unloadThread(threadId) {
       await call(T3_METHODS.unloadThread, { threadId });
+    },
+    async upload(relativeUrl, bytes, mimeType, signal) {
+      const timeout = AbortSignal.timeout(30_000);
+      const r = await deps.fetch(`${endpoint.url}${relativeUrl}`, {
+        body: new Uint8Array(bytes),
+        headers: {
+          "content-length": String(bytes.byteLength),
+          "content-type": mimeType,
+        },
+        method: "POST",
+        signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+      });
+      if (!r.ok) {
+        throw new T3CallFailed(
+          `${relativeUrl}: ${r.status} ${(await r.text()).slice(0, 300)}`,
+          "refused"
+        );
+      }
+    },
+    async fetchAsset(relativeUrl, signal) {
+      const timeout = AbortSignal.timeout(30_000);
+      return await deps.fetch(`${endpoint.url}${relativeUrl}`, {
+        method: "GET",
+        signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+      });
     },
     async projection(threadId) {
       return T3Projection.parse(

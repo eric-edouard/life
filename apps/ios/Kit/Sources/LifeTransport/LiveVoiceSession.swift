@@ -93,8 +93,10 @@ public final class LiveVoiceSession {
 
     @ObservationIgnored private let muteHeartbeatInterval: Duration
     @ObservationIgnored private let goodbyeDrainCap: Duration
+    @ObservationIgnored private let screenPollInterval: Duration
     @ObservationIgnored private var network: (any LiveVoiceNetwork)?
     @ObservationIgnored private var audio: (any LiveVoiceAudio)?
+    @ObservationIgnored private var readScreen: (@MainActor () -> MainSessionScreen)?
     @ObservationIgnored private var onPlaybackChanged: (@MainActor (Bool) -> Void)?
     @ObservationIgnored private var isReportingPlayback = false
 
@@ -108,6 +110,7 @@ public final class LiveVoiceSession {
     @ObservationIgnored private var streamTask: Task<Void, Never>?
     @ObservationIgnored private var postTask: Task<Void, Never>?
     @ObservationIgnored private var muteTask: Task<Void, Never>?
+    @ObservationIgnored private var screenTask: Task<Void, Never>?
     @ObservationIgnored private var drainTask: Task<Void, Never>?
     @ObservationIgnored private var cleanupTask: Task<Void, Never>?
     @ObservationIgnored private var drainMessage: String?
@@ -116,19 +119,23 @@ public final class LiveVoiceSession {
 
     public init(
         muteHeartbeatInterval: Duration = .seconds(3),
-        goodbyeDrainCap: Duration = .seconds(10)
+        goodbyeDrainCap: Duration = .seconds(10),
+        screenPollInterval: Duration = .seconds(1)
     ) {
         self.muteHeartbeatInterval = muteHeartbeatInterval
         self.goodbyeDrainCap = goodbyeDrainCap
+        self.screenPollInterval = screenPollInterval
     }
 
     /// Starts a live voice conversation. Opens the microphone at the tap and buffers sound until `ready`.
+    /// `readScreen`, when provided, is sent once `ready` arrives and again whenever it changes (checked every second).
     /// `onPlaybackChanged` is called only while Life's voice is actually playing (`true` / `false`) so the phone
     /// can reserve `.playback` quiet ranges without excluding the owner's own words from the pendant.
     @preconcurrency public func start(
         greets: Bool = false,
         network: any LiveVoiceNetwork,
         audio: any LiveVoiceAudio,
+        readScreen: (@MainActor () -> MainSessionScreen)? = nil,
         onPlaybackChanged: (@MainActor (Bool) -> Void)? = nil
     ) {
         guard phase == .idle else { return }
@@ -155,6 +162,7 @@ public final class LiveVoiceSession {
         isPosting = false
         self.network = network
         self.audio = audio
+        self.readScreen = readScreen
         self.onPlaybackChanged = onPlaybackChanged
 
         let pendingCleanup = self.cleanupTask
@@ -253,6 +261,7 @@ public final class LiveVoiceSession {
             self.speed = min(max(speed, 0.7), 1.5)
             self.phase = .active
             flushNextPost()
+            startScreenSender(conversation: conversation, generation: gen)
         case .alive:
             break
         case .heard(let text):
@@ -329,6 +338,8 @@ public final class LiveVoiceSession {
         postTask = nil
         muteTask?.cancel()
         muteTask = nil
+        screenTask?.cancel()
+        screenTask = nil
         audio?.stopCapture()
         if !unsent.isEmpty {
             onRestoreUnsentTexts?(unsent)
@@ -445,6 +456,41 @@ public final class LiveVoiceSession {
         return .failed
     }
 
+    // MARK: - Screen context
+
+    /// Sends the current screen once on `ready`, then checks every `screenPollInterval` and sends only when it differs
+    /// from the last accepted one. Sequential so two posts never overlap; 404/409 stops for this conversation; any other
+    /// error is silent and retried on the next look without disturbing audio, mute, or the input queue.
+    private func startScreenSender(conversation: String, generation gen: Int) {
+        screenTask?.cancel()
+        guard let readScreen, let network else { return }
+        let interval = screenPollInterval
+        screenTask = Task { [weak self] in
+            var lastAccepted: MainSessionScreen?
+            while !Task.isCancelled {
+                guard let self, self.generation == gen, self.phase == .active else { return }
+                let current = readScreen()
+                if current != lastAccepted {
+                    do {
+                        let status = try await network.sendScreen(
+                            LiveVoiceScreenRequest(conversation: conversation, screen: current))
+                        guard self.generation == gen, self.phase == .active, !Task.isCancelled else { return }
+                        switch status {
+                        case .sent:
+                            lastAccepted = current
+                        case .unsupported, .ended:
+                            return
+                        }
+                    } catch {
+                        // Silent: keep `lastAccepted` unchanged so the next look tries again.
+                        guard self.generation == gen, self.phase == .active, !Task.isCancelled else { return }
+                    }
+                }
+                do { try await Task.sleep(for: interval) } catch { return }
+            }
+        }
+    }
+
     // MARK: - Teardown
 
     private func end(sendToServer: Bool, message: String?, generation gen: Int) {
@@ -466,6 +512,8 @@ public final class LiveVoiceSession {
         postTask = nil
         muteTask?.cancel()
         muteTask = nil
+        screenTask?.cancel()
+        screenTask = nil
         drainTask?.cancel()
         drainTask = nil
         drainMessage = nil
@@ -479,6 +527,7 @@ public final class LiveVoiceSession {
         conversationID = nil
         network = nil
         audio = nil
+        readScreen = nil
         onPlaybackChanged = nil
         pendingPCM = Data()
         pendingTexts = []

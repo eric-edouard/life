@@ -359,6 +359,19 @@ extension SetupHost {
         return true
     }
 
+    /// The second Mac's Allow for its screen, read by a new process: this one keeps macOS's first answer until it quits.
+    @MainActor
+    static func allowScreenOnSecondMac() async {
+        let missing = await Helper.satelliteStatus()?.missingPermissions
+        switch ScreenAllowStep(missing: missing, hasAsked: promptedPermissions.contains(.screenRecording)) {
+        case .nothing: return
+        case .openSettings: await askMacPermission(.screenRecording, currentState: .denied)
+        case .clearThenAsk:
+            let isCleared = await clearMacPermission(.screenRecording)
+            await askMacPermission(.screenRecording, currentState: isCleared ? .off : .denied)
+        }
+    }
+
     /// Prompts for or opens System Settings for a single permission row from Life.app's own runtime.
     @MainActor
     private static func askMacPermission(_ id: PermissionID, currentState: PermissionState) async {

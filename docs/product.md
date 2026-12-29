@@ -316,13 +316,16 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   reply, an empty main-thread field shows the provider's predicted follow-up with a `"Space to use"` pill (one line
   unfocused, up to 4 lines stacked); typing a leading space fills the input with it. While Life answers, an
   empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
-  bubble. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
+  bubble. Words sent from the page of a request, a matter or a person go to the thread, their bubble headed by what they
+  are about (its title and state), which opens that page. One he deleted or hid is not named. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
 - When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
   dictating, editing a draft, or outside Life's thread). Starting a conversation shows a live voice bar with the words
   as they are said, audio level, mute, and end; typed words go into the conversation, and files go as an ordinary
-  message. Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
+  message. It is one conversation with the Life chat: a question carries the screen in front of him, what lands in the
+  chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
+  answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
   notification tap). Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
   page (switch, voice picker with samples for `live_voice` plugins, and custom fields). With no `live_voice` plugin
   enabled, none of the voice UI or tool appears.
@@ -423,6 +426,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   until a try clears it or the computer reads open. Every outcome and its words:
   `plan/2026-12-23-unlock-options.md`, section 9.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
+- See the [onboarding grid](onboarding.md) for the order, platform differences, skipped paths and gaps.
 - **Computer setup** keeps the same choices on Mac and Windows. Welcome shows platform readiness. Mac offers
   Full Disk Access before identity. Both show name and optional email, with phone under a disclosure. **Set up later**
   on the AI picker creates the local folder without signing in. The optional `aiDeferred` setting blocks provider
@@ -805,4 +809,4 @@ Settings → AI usage shows how much is left of each AI in use as a bar, a mark 
 
 ## Plugin chat
 
-The model menu shows the enabled plugin’s name under **Change model**. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes it.
+The model menu shows the enabled plugin’s name under **Change model**. Models appear by readable name with quiet build detail and variant choices rather than raw ids. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies, dictate, and attach up to 10 files (pictures on models that accept them, UTF-8 text files and readable PDFs, up to 10 MB each and 40 MB together, within 120,000 characters total). While a reply is under way before its words start, the thread shows the same step line as Ask Life. Try again on a failed message with files reuses its stored text and attachments without uploading them again. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes purging the thread, sessions and attached files.

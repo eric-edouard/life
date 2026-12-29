@@ -2,6 +2,7 @@ package com.ericedouard.life.livevoice
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.thread.AskedFrom
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,8 @@ interface LiveVoiceTransport {
     suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit)
     /** Returns true on 200, false on 409 (conversation over); throws on network or server errors. */
     suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray? = null, text: String? = null): Boolean
+    /** Sends what is on screen (`POST /live-voice/screen`). */
+    suspend fun sendScreen(conversation: String, screen: AskedFrom): LiveVoiceScreenResult = LiveVoiceScreenResult.Accepted
     suspend fun endConversation(conversation: String)
 }
 
@@ -43,6 +46,9 @@ class LifeLiveVoiceTransport(private val api: () -> LifeAPI?) : LiveVoiceTranspo
         val current = api() ?: throw LifeError.NotPaired
         return current.sendLiveVoiceInput(conversation, n, pcm = pcm, text = text)
     }
+
+    override suspend fun sendScreen(conversation: String, screen: AskedFrom): LiveVoiceScreenResult =
+        api()?.sendLiveVoiceScreen(conversation, screen) ?: LiveVoiceScreenResult.Failed
 
     override suspend fun endConversation(conversation: String) {
         api()?.endLiveVoice(conversation)
@@ -127,10 +133,12 @@ class LiveVoiceSession(
     private val onPresenceChanged: (LiveVoiceInfo?) -> Unit = {},
     private val onActiveChanged: (Boolean) -> Unit = {},
     private val onBeforeStart: () -> Unit = {},
+    private val readScreenInFront: () -> AskedFrom? = { null },
     initialInfo: LiveVoiceInfo? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val sleepMs: suspend (Long) -> Unit = { delay(it) },
+    private val screenSleepMs: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val _state = MutableStateFlow(LiveVoiceState(info = initialInfo))
     val state: StateFlow<LiveVoiceState> = _state.asStateFlow()
@@ -149,6 +157,7 @@ class LiveVoiceSession(
     private var isDrainingGoodbye = false
     private var streamJob: Job? = null
     private var senderJob: Job? = null
+    private var screenJob: Job? = null
     private var drainJob: Job? = null
     private var startJob: Job? = null
 
@@ -342,6 +351,7 @@ class LiveVoiceSession(
                 audio.setSpeed(event.speed)
                 _state.update { it.copy(phase = LiveVoiceState.Phase.Active) }
                 startSenderLoop(gen, event.conversation)
+                startScreenLoop(gen, event.conversation)
             }
             LiveVoiceEvent.Alive -> Unit
             is LiveVoiceEvent.Heard -> {
@@ -400,6 +410,7 @@ class LiveVoiceSession(
     private fun beginGoodbyeDrain(gen: Long, notice: String?) {
         val sJob: Job?
         val pJob: Job?
+        val scJob: Job?
         val unsent: List<String>
         synchronized(lock) {
             if (generation != gen || isDrainingGoodbye) return
@@ -411,8 +422,11 @@ class LiveVoiceSession(
             streamJob = null
             pJob = senderJob
             senderJob = null
+            scJob = screenJob
+            screenJob = null
         }
         audio.stopMicrophone()
+        scJob?.cancel()
         pJob?.cancel()
         sJob?.cancel()
         val returned = unsent.joinToString("\n").takeIf { it.isNotEmpty() }
@@ -427,6 +441,41 @@ class LiveVoiceSession(
         drainJob = scope.launch {
             withContext(ioDispatcher) { audio.awaitPlaybackDrain(GOODBYE_DRAIN_MAX_MS) }
             finish(gen, notice = notice, notifyServer = false)
+        }
+    }
+
+    /** Sends what is on screen once on `ready`, then once a second only when it differs from the last accepted one.
+     * Stops for this conversation on 404/409; any other failure is silent and retried on the next look. */
+    private fun startScreenLoop(gen: Long, conversation: String) {
+        val next = scope.launch {
+            var lastAccepted: AskedFrom? = null
+            while (isActive) {
+                if (synchronized(lock) { generation != gen || isDrainingGoodbye }) return@launch
+                val current = runCatching { readScreenInFront() }.getOrNull() ?: AskedFrom()
+                if (current != lastAccepted) {
+                    val result = try {
+                        withContext(ioDispatcher) { transport.sendScreen(conversation, current) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        LiveVoiceScreenResult.Failed
+                    }
+                    when (result) {
+                        LiveVoiceScreenResult.Accepted -> lastAccepted = current
+                        LiveVoiceScreenResult.Stop -> return@launch
+                        LiveVoiceScreenResult.Failed -> Unit
+                    }
+                }
+                screenSleepMs(SCREEN_POLL_MS)
+            }
+        }
+        synchronized(lock) {
+            if (generation != gen || isDrainingGoodbye) {
+                next.cancel()
+            } else {
+                screenJob?.cancel()
+                screenJob = next
+            }
         }
     }
 
@@ -507,6 +556,7 @@ class LiveVoiceSession(
         val stJob: Job?
         val sJob: Job?
         val pJob: Job?
+        val scJob: Job?
         val dJob: Job?
         val unsent: List<String>
         synchronized(lock) {
@@ -524,12 +574,15 @@ class LiveVoiceSession(
             streamJob = null
             pJob = senderJob
             senderJob = null
+            scJob = screenJob
+            screenJob = null
             dJob = drainJob
             drainJob = null
         }
         audio.flushPlayback()
         audio.stop()
         dJob?.cancel()
+        scJob?.cancel()
         pJob?.cancel()
         sJob?.cancel()
         stJob?.cancel()
@@ -562,6 +615,7 @@ class LiveVoiceSession(
         /** 4 seconds of pre-`ready` audio buffer at 16 kHz mono PCM16. */
         const val MAX_BUFFERED_PCM_BYTES = 16_000 * 2 * 4
         const val MUTE_HEARTBEAT_MS = 3_000L
+        const val SCREEN_POLL_MS = 1_000L
         /** Maximum time to let queued playback finish after `ended` with reason `goodbye`. */
         const val GOODBYE_DRAIN_MAX_MS = 10_000L
         /** Microphone RMS floor above which the owner counts as speaking for the level bars. */
