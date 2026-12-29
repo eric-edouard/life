@@ -2,6 +2,7 @@ package com.ericedouard.life.thread
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -20,8 +21,14 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.pluginchat.MessagesBody
+import com.ericedouard.life.pluginchat.PluginChatMessage
+import com.ericedouard.life.pluginchat.PluginChatModel
+import com.ericedouard.life.ui.Design
+import com.ericedouard.life.ui.DesignBasic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -253,5 +260,86 @@ class AnswerRoomLayoutTest {
         viewportHeightPx = 360
         rule.waitForIdle()
         assertTrue("last line ($lastLineBottom) must stay visible above shrunk viewport (360)", lastLineBottom <= 360.5f && lastLineBottom > 0f)
+    }
+
+    @Test fun f_pluginChatShortOpenAndSendPlaceBubbleEndAtInset() {
+        val prior = (1..8).flatMap { i ->
+            listOf(
+                PluginChatMessage(id = "o-$i", by = "owner", text = "Earlier ask $i"),
+                PluginChatMessage(id = "m-$i", by = "model", text = "Earlier reply $i with enough text to fill history."),
+            )
+        }
+        var messages by mutableStateOf(
+            prior + listOf(
+                PluginChatMessage(id = "o-last", by = "owner", text = "Short question?"),
+                PluginChatMessage(id = "m-last", by = "model", text = "Short reply."),
+            ),
+        )
+        var pending by mutableStateOf<PluginChatModel.PendingSend?>(null)
+        var replying by mutableStateOf(false)
+        val expectedReplyTop = ThreadAnswerRoom.SENT_END_INSET_DP + Design.builtIn[DesignBasic.SpeakerGap]
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                Box(Modifier.width(360.dp).height(600.dp)) {
+                    MessagesBody(
+                        messages = messages,
+                        pendingSend = pending,
+                        isReplying = replying,
+                        streamingReply = "",
+                        canRetry = true,
+                        padding = PaddingValues(0.dp),
+                        onTryAgain = {},
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val openReplyTop = rule.onNodeWithText("Short reply.").fetchSemanticsNode().boundsInRoot.top
+        assertEquals("short plugin chat open must place owner bubble end at inset", expectedReplyTop, openReplyTop, 2f)
+
+        // Sending a new ask must also scroll the newly sent bubble's end to the inset once room arrives.
+        pending = PluginChatModel.PendingSend(id = "p-1", text = "Brand new ask?")
+        replying = true
+        rule.waitForIdle()
+        val thinkingTop = rule.onNodeWithText("Thinking…").fetchSemanticsNode().boundsInRoot.top
+        assertEquals("plugin chat send must place new owner bubble end at inset", expectedReplyTop, thinkingTop, 2f)
+    }
+
+    @Test fun g_pluginChatKeyboardShrinkKeepsMediumSettledAnswerVisible() {
+        val prior = (1..8).flatMap { i ->
+            listOf(
+                PluginChatMessage(id = "o-$i", by = "owner", text = "Earlier ask $i"),
+                PluginChatMessage(id = "m-$i", by = "model", text = "Earlier reply $i with enough text to fill history."),
+            )
+        }
+        val medium = (1..10).joinToString("\n\n") { "Errand step $it with enough words to fill a full line." } +
+            "\n\nFinal errand line before four."
+        val messages = prior + listOf(
+            PluginChatMessage(id = "o-med", by = "owner", text = "List the errands?"),
+            PluginChatMessage(id = "m-med", by = "model", text = medium),
+        )
+        var viewportHeightDp by mutableIntStateOf(700)
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                Box(Modifier.width(360.dp).height(viewportHeightDp.dp)) {
+                    MessagesBody(
+                        messages = messages,
+                        pendingSend = null,
+                        isReplying = false,
+                        streamingReply = "",
+                        canRetry = true,
+                        padding = PaddingValues(0.dp),
+                        onTryAgain = {},
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        // Keyboard shrinks viewport from 700 to 360: settled medium answer's last line must stay visible above composer.
+        viewportHeightDp = 360
+        rule.waitForIdle()
+        val lastLineBottom = rule.onNodeWithText("Final errand line before four.", substring = true).fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("plugin chat medium answer bottom ($lastLineBottom) must stay visible above 360", lastLineBottom <= 360.5f && lastLineBottom > 0f)
     }
 }

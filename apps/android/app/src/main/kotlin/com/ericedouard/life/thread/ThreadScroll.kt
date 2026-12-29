@@ -77,10 +77,6 @@ data class ThreadScrollState(
             mode = if (isAtBottom && mode == Mode.Reading && hasScrolled && !holdsAnswerRoom) Mode.Bottom else mode,
         )
 
-    /** Life finished working (called after the settled answer has laid out): if already at the bottom, return to
-     * [Mode.Bottom] without needing a drag so keyboard/composer growth never covers the answer (#2, #7). */
-    fun settled() = if (isAtBottom && mode == Mode.Reading) copy(mode = Mode.Bottom) else this
-
     fun dragged() = copy(hasScrolled = true, mode = if (mode == Mode.Bottom && !isAtBottom) Mode.Reading else mode)
 
     /** The scroll came to rest: a drag away from the bottom stays in [Mode.Reading]. */

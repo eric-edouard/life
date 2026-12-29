@@ -74,20 +74,12 @@ class ThreadRulesTest {
         // Once the answer fills the screen (no room left), going to the real bottom follows the end again.
         state = state.seen(isAtBottom = true, holdsAnswerRoom = false)
         assertTrue(state.keepsBottom)
-        // Fix #2: .sent -> settle with NO drag and NO geometry change returns to Bottom when at bottom (#2/#7).
-        var settledAtBottom = ThreadScrollState().jumped(Jump.Target.Sent)
-        assertFalse(settledAtBottom.keepsBottom)
-        settledAtBottom = settledAtBottom.settled()
-        assertTrue(settledAtBottom.keepsBottom)
-        // Still working with no drag stays Reading.
-        var stillWorking = ThreadScrollState().jumped(Jump.Target.Sent)
-        stillWorking = stillWorking.seen(isAtBottom = true, holdsAnswerRoom = false)
-        assertFalse(stillWorking.keepsBottom)
-        // Long settled answer (not at bottom) stays Reading even after settling.
-        var longSettled = ThreadScrollState().jumped(Jump.Target.Sent)
-            .seen(isAtBottom = false, holdsAnswerRoom = false)
-            .settled()
-        assertFalse(longSettled.keepsBottom)
+        // After .sent, stays Reading without a drag so late content growth or offline answers never auto-follow (#6).
+        var afterSend = ThreadScrollState().jumped(Jump.Target.Sent)
+        assertFalse(afterSend.keepsBottom)
+        afterSend = afterSend.seen(isAtBottom = true, holdsAnswerRoom = false)
+        assertFalse(afterSend.keepsBottom)
+        assertFalse(afterSend.seen(isAtBottom = false, holdsAnswerRoom = false).keepsBottom)
         assertEquals(ThreadScrollState.Mode.Reading, state.jumped(Jump.Target.Row("a")).mode)
     }
 
