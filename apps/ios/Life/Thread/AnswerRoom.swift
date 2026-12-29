@@ -25,8 +25,8 @@ private struct ZeroHeight: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}
 }
 
-/// Written in nonisolated `AnswerRoomLayout.sizeThatFits` so `ThreadView` knows whether room remains without an extra
-/// bubble geometry observer (`Mutex` satisfies `swift-unchecked-sendable`).
+/// Written in nonisolated `AnswerRoomLayout.placeSubviews` from placed bounds so `ThreadView` knows whether room
+/// remains without an extra bubble geometry observer (`Mutex` satisfies `swift-unchecked-sendable`).
 nonisolated final class AnswerRoomFlag: Sendable {
     private let state = Mutex(false)
     var hasRoom: Bool {
@@ -38,7 +38,7 @@ nonisolated final class AnswerRoomFlag: Sendable {
 /// Holds the live visible viewport height for `AnswerRoomLayout` without invalidating the enclosing view's `body`.
 @Observable final class AnswerRoomViewport {
     var height: CGFloat = 0
-    /// Updated during layout so scroll geometry knows whether the last answer still fits inside the room,
+    /// Updated during `placeSubviews` so scroll geometry knows whether the last answer still fits inside the room,
     /// without observing it in `ThreadView.body`.
     @ObservationIgnored let flag = AnswerRoomFlag()
     var hasRoom: Bool { flag.hasRoom }
@@ -70,6 +70,7 @@ struct AnswerRoomContainer<Content: View>: View {
 
 /// One-pass layout returning `max(naturalHeight, sentBubbleEnd + V - P)`.
 /// When no child sets `.sentBubbleEnd` (no owner bubble drawn), returns `naturalHeight` with zero room.
+/// `sizeThatFits` is pure; `flag.hasRoom` is updated in `placeSubviews` from the placed bounds.
 struct AnswerRoomLayout: Layout {
     let viewportHeight: CGFloat
     let sentEndInset: CGFloat
@@ -87,12 +88,16 @@ struct AnswerRoomLayout: Layout {
                 sentEndInset: Double(sentEndInset)
             )
         )
-        flag.hasRoom = height > dims.height + 0.5
         return CGSize(width: dims.width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let child = subviews.first else { return }
+        guard let child = subviews.first else {
+            flag.hasRoom = false
+            return
+        }
+        let naturalHeight = child.sizeThatFits(proposal).height
+        flag.hasRoom = bounds.height > naturalHeight + 0.5
         child.place(at: bounds.origin, anchor: .topLeading, proposal: proposal)
     }
 }
