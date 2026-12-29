@@ -106,13 +106,19 @@ export const writeSecret = (name: Secret, text: string) =>
   writePrivate(SECRETS[name], text);
 
 /** Writes `path`, a secret file (`SECRETS`, one in a folder `SECRET_DIRS` names, or a file that may carry one: a bridge's config), as `writeSecret` does. */
-export function writePrivate(path: string, text: string) {
+export function writePrivate(path: string, text: string | Uint8Array) {
   publishPrivate(path, text, "replace");
 }
 
+function publishPrivate(path: string, text: string, mode: "create"): string;
 function publishPrivate(
   path: string,
-  text: string,
+  text: string | Uint8Array,
+  mode: "replace"
+): void;
+function publishPrivate(
+  path: string,
+  text: string | Uint8Array,
   mode: "replace" | "create"
 ) {
   mkdirSync(dirname(path), { mode: 0o700, recursive: true });
@@ -122,7 +128,7 @@ function publishPrivate(
   const fd = openSync(tmp, "wx", 0o600);
   try {
     try {
-      writeFileSync(fd, text, "utf8");
+      writeFileSync(fd, text);
     } catch (error) {
       try {
         closeSync(fd);
@@ -135,7 +141,7 @@ function publishPrivate(
     chmodSync(tmp, 0o600);
     if (mode === "replace") {
       renameSync(tmp, path);
-      return text;
+      return;
     }
     try {
       linkSync(tmp, path);

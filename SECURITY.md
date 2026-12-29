@@ -981,6 +981,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
   snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, `OPENROUTER_API_KEY` and what must be signed in again (see "Where the data is").
+  During Move, Life keeps any previous local backup key in memory while it claims the host lease and clears the parked
+  marker. If either step fails, Life tries to restore the previous bytes or remove the newly created key. A crash or
+  failed rollback can leave the incoming key in place. If only the marker removal fails, the cloud lease can already
+  name this computer as active. Retry on this computer. Keep a separate copy of the recovery key.
 - Life's brand (nothing of his), at its paths in the repo, so his agents can style what they make.
 - On Windows, installing a local speech model, or choosing cloud transcription (which needs voice recognition on the
   PC, off with `voice.speakers`), downloads managed Python from Astral
