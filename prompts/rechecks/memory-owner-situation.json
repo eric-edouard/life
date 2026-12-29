@@ -1,28 +1,35 @@
 {
-  "codeSha256": "ab333243138b7f428bcc95d7a54d68270d2182d20a95dc8bfe9c7791824036ac",
+  "codeSha256": "7a1f727ad511ff915f1ade0c4c4014bded1997eff61e4fc18109da9b80dee5ab",
   "engine": "openrouter",
   "file": "memory-owner-situation.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
   "outcomes": [
     {
       "id": "owner-moved-and-new-obligation",
       "inputSha256": "fd7a1708dad1a9e386a037ccd05a984eca982b32b62c9284a0c11337acca4985",
-      "outputSha256": "594cc82e6ecce803bf19ae179a41ac81154f5ec0595a29a7744622c13447f4f8",
+      "outputSha256": "a2bd7be3af2ab1f8c546d84058deada7fd53a1588c328cd073764cf5a7dfd5aa",
       "passed": true,
       "systemSha256": "46c7cbe6bd4040134e0f276966b771b7fa5af1f3c4caac862be93d513bd283fe"
     },
     {
       "id": "owner-settled-payment",
       "inputSha256": "15ee26a4f6fa5f749aef7f0f6b8751ccef81ae23bd9dae2d733ef212bc99c5b5",
-      "outputSha256": "4d7e0f38f50cb7c3ee391d90400a56a981fd5e879bed3adf0236943574d768cf",
+      "outputSha256": "f1c05e53a48e6e2b2a7d3c1d00347790a6a03194cb12b93bc746d46dc70abbdf",
+      "passed": true,
+      "systemSha256": "46c7cbe6bd4040134e0f276966b771b7fa5af1f3c4caac862be93d513bd283fe"
+    },
+    {
+      "id": "owner-page-gained-a-fact",
+      "inputSha256": "c23418eab9324b97be1bafb73b2bfdd34356244f1ff48536d4f75b0d4422e0c3",
+      "outputSha256": "ff029639c4e67712164d987c8120174eff0b75ef135b4b0752130b5bf375e935",
       "passed": true,
       "systemSha256": "46c7cbe6bd4040134e0f276966b771b7fa5af1f3c4caac862be93d513bd283fe"
     }
   ],
   "outputs": "prompts/rechecks/memory-owner-situation.calls.json",
-  "outputsSha256": "e2a0d1100ccfa34451dec5391d0d2c7f04cf0da8081fefc5d19348f8b1577ee7",
+  "outputsSha256": "5c2765cbb3d81b3fe51b7327d1ee51a4571b1bbe1dc572f0f9eb27cf8e34c5e2",
   "promptSha256": "fd408fddb9b69bb25303ed0301ab03da5370a75a56c5624dbc3b8b372a3da1c0",
-  "realCalls": 2,
-  "routes": ["openrouter:DeepInfra"]
+  "realCalls": 3,
+  "routes": ["openrouter:Ornn"]
 }
