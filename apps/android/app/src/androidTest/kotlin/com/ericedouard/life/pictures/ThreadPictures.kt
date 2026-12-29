@@ -1,5 +1,10 @@
 package com.ericedouard.life.pictures
 
+import androidx.test.platform.app.InstrumentationRegistry
+import com.ericedouard.life.Store
+import com.ericedouard.life.pendant.PendantKind
+import com.ericedouard.life.pendant.PendantLink
+import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -11,6 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -222,6 +228,91 @@ class ThreadPictures : Pictures() {
         },
     ) {
         see("move the paperwork")
+    }
+
+    @After fun clearPressFixture() {
+        val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.presses.pending.value = emptyList()
+        store.pendant.recorder = null
+    }
+
+    @Test fun pressJustMade() = picture(
+        "thread-press-just-made", "Life", "Pendant button just pressed locally: press line and Processing your request before host entry arrives.", Light, Dark,
+        life = { life(MadeUpDay.thread(listOf(BOILER))) },
+    ) {
+        val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.presses.pending.value = listOf(
+            com.ericedouard.life.press.PendingPress(
+                com.ericedouard.life.press.Press("press-just-made", "android-limitless", 1_767_007_020_000L),
+                com.ericedouard.life.press.PressMode.Recording,
+            ),
+        )
+        see("Pendant button pressed")
+        see("Processing your request")
+    }
+
+    @Test fun pressWorking() = picture(
+        "thread-press-working", "Life", "Pendant button pressed: right-aligned press line and Life working on the request.", Light, Dark,
+        life = {
+            life(MadeUpDay.thread(listOf(
+                BOILER,
+                MadeUpDay.turn(3, "11:17", "", answer = null) + mapOf(
+                    "pressId" to JsonPrimitive("press-working"),
+                    "progress" to buildJsonObject {
+                        put("verb", "Reading")
+                        put("what", "your calendar")
+                        put("at", "2026-12-29T11:17:02.000Z")
+                    },
+                ),
+            )))
+        },
+    ) {
+        val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.presses.pending.value = listOf(
+            com.ericedouard.life.press.PendingPress(
+                com.ericedouard.life.press.Press("press-working", "android-limitless", 1_767_007_020_000L),
+                com.ericedouard.life.press.PressMode.Recording,
+            ),
+        )
+        see("Pendant button pressed")
+        see("Reading your calendar")
+    }
+
+    @Test fun pressAnswered() = picture(
+        "thread-press-answered", "Life", "Pendant button pressed in history: press line above owner bubble and Life's answer.", Light, Dark,
+        life = {
+            life(MadeUpDay.thread(listOf(
+                BOILER,
+                MadeUpDay.turn(3, "11:17", "What time is it?", "It’s 11:17.") + mapOf(
+                    "pressId" to JsonPrimitive("press-answered"),
+                ),
+            )))
+        },
+    ) {
+        see("Pendant button pressed")
+        see("What time is it?")
+        see("It’s 11:17.")
+    }
+
+    @Test fun pressPaused() = picture(
+        "thread-press-paused", "Life", "Pendant button pressed while paused: press line, paused sentence once, and Resume recording pill.", Light, Dark,
+        life = {
+            life(MadeUpDay.thread(listOf(
+                BOILER,
+                MadeUpDay.turn(3, "11:17", "", "Your pendant is paused, so Life didn’t hear you.") + mapOf(
+                    "pressId" to JsonPrimitive("press-paused"),
+                    "isPendantPaused" to JsonPrimitive(true),
+                ),
+            )))
+        },
+    ) {
+        val store = Store.of(InstrumentationRegistry.getInstrumentation().targetContext)
+        store.pendant.kind = PendantKind.Limitless
+        store.pendant.recorder = "AA:BB:CC:DD:EE:FF"
+        store.pendant.change { it.copy(link = PendantLink.Held, recording = RecordingState.Paused) }
+        see("Pendant button pressed")
+        see("Your pendant is paused, so Life didn’t hear you.")
+        see("Resume recording")
     }
 
     private fun suggesting() = life(MadeUpDay.thread(listOf(BOILER)).with("promptSuggestion" to buildJsonObject {
