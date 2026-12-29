@@ -34,7 +34,11 @@ struct PrivacyPage: View {
         }
         .task(id: retry) { await refreshActivity() }
         .onChange(of: life.isOutOfReach) { _, offline in
-            if offline { refreshedClient = nil }
+            if offline {
+                refreshedClient = nil
+            } else {
+                retry += 1
+            }
         }
         .id(life.pairedClientID)
         .task {

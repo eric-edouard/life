@@ -53,8 +53,10 @@ import com.ericedouard.life.settings.phone.HeyLifeContent
 import com.ericedouard.life.settings.privacy.DataSharing
 import com.ericedouard.life.settings.privacy.RecentAIActivity
 import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.ericedouard.life.settings.privacy.DataSourcesRows
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
 import com.ericedouard.life.settings.phone.InterruptionsArea
@@ -102,17 +104,16 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
     SettingsPath.Area(SettingsArea.Privacy) -> key(app.store.api()?.pairingId) {
         val model = app.store.settingsModel
-        val scope = rememberCoroutineScope()
         val offline by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
-        var fresh by remember(offline) { mutableStateOf(false) }
-        val refresh: suspend () -> Unit = {
-            fresh = false
-            fresh = model.refresh() != null
+        var attempt by remember { mutableIntStateOf(0) }
+        val retry = { attempt += 1 }
+        val fresh = rememberPrivacyFreshness(offline, attempt) {
+            (!offline || model.view == null) && model.refresh() != null
         }
-        SettingsFrame(app, SettingsArea.Privacy.title, ask = SettingsAsk.of(SettingsArea.Privacy), refresh = refresh) { view ->
+        SettingsFrame(app, SettingsArea.Privacy.title, ask = SettingsAsk.of(SettingsArea.Privacy), retry = retry) { view ->
             DataSharing(app, view)
-            val live = fresh && !offline && model.failure == null && view.readFrom == app.store.api()?.pairingId
-            RecentAIActivity(if (live) view.aiOverview?.privacy else null) { scope.launch { refresh() } }
+            val live = fresh && model.failure == null && view.readFrom == app.store.api()?.pairingId
+            RecentAIActivity(if (live) view.aiOverview?.privacy else null, retry)
             AreaRows(app, view, SettingsArea.Privacy)
         }
     }
@@ -521,3 +522,22 @@ private fun MessageNotificationsScreen(app: App) {
         )
     }
 }
+
+/** Only the foreground read for this connection and attempt can reveal activity. */
+@Composable
+internal fun rememberPrivacyFreshness(offline: Boolean, attempt: Int, read: suspend () -> Boolean): Boolean =
+    key(offline, attempt) {
+        var fresh by remember { mutableStateOf(false) }
+        WhileInFront {
+            if (read() && !offline) {
+                currentCoroutineContext().ensureActive()
+                try {
+                    fresh = true
+                    awaitCancellation()
+                } finally {
+                    fresh = false
+                }
+            }
+        }
+        fresh
+    }

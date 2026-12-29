@@ -21,8 +21,9 @@ class PrivacyPictures : Pictures() {
             """"aiOverview": {""", """"aiOverview": {"privacy":$activity,""",
         )))
     }) {
-        scrollTo("Recent AI activity")
+        scrollTo("Data sources")
         tap("Recent AI activity")
+        scrollTo("Attempted means")
         scrollTo("Text and pictures")
     }
 
