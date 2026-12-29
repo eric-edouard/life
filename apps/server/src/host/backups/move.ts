@@ -605,6 +605,9 @@ export async function restartHostWritersBestEffort(
   deps: MoveDeps,
   voicePaths: VoicePaths
 ): Promise<void> {
+  if (hasParkedMarker(deps.machineDir ?? MACHINE_DIR)) {
+    return;
+  }
   try {
     if (deps.restartHelpers) {
       await deps.restartHelpers();
