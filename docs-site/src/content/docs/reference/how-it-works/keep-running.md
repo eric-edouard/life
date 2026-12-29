@@ -145,7 +145,7 @@ The desktop app opens at login by default. No external supervisor restarts the d
 
    On Windows, Life changes the lid and sleep settings of the current power plan, and keeps the old values to put them back.
 
-   On battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. The heat check exists on the Mac only. If the owner puts the Mac to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.
+   On battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. Overheating pauses sleep prevention on Mac (via thermal warnings and CPU speed limits) and on Windows (via non-admin ACPI thermal zone counters where exposed by the hardware: 90 °C or above, thermal throttling, or a passive limit under 50%). If the owner puts the computer to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.
 
 - **Health alerts** (You): Displays active problems in the menu bar or tray with “Try again” and sends lasting issues to the phone once.
 
