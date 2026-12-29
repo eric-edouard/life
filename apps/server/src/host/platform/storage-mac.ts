@@ -1,4 +1,4 @@
-import { lstat } from "node:fs/promises";
+import { lstat, readlink } from "node:fs/promises";
 
 import { z } from "zod";
 
@@ -66,10 +66,18 @@ export async function readMacVolumes(
     return disk.data.EncryptionThisVolumeProper ? "protected" : "unknown";
   };
   return await Promise.all(
-    paths.map(async (path) => {
+    paths.map(async (original) => {
       try {
         if (table.code !== 0 || table.timedOut) return "unavailable";
-        if (!isLocalRoot(path, table.stdout)) return "unknown";
+        if (!isLocalRoot(original, table.stdout)) return "unknown";
+        // Only macOS's two standard root links, after verifying the exact target.
+        const root = /^\/(?:var|tmp)(?=\/|$)/u.exec(original)?.[0];
+        let path = original;
+        if (root !== undefined) {
+          if ((await readlink(root)) !== `private${root}`) return "unknown";
+          path = `/private${original}`;
+          if (!isLocalRoot(path, table.stdout)) return "unknown";
+        }
         let prefix = "";
         for (const part of path.split("/").filter(Boolean)) {
           prefix += `/${part}`;

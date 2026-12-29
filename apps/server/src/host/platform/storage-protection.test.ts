@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { realpathSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { WINDOWS } from "../../core/platform";
+import { isMac, WINDOWS } from "../../core/platform";
 import { readMacVolumes } from "./storage-mac";
 import {
   protectionStatusOf,
@@ -111,6 +111,9 @@ test("BitLocker requires complete active protection and carries paths only on st
     "partial",
     "unknown",
   ]);
+  expect(await readWindowsVolumes(paths, () => reply("invalid"))).toEqual(
+    paths.map(() => "unavailable")
+  );
   expect(await readWindowsVolumes(paths, () => reply("[]"))).toEqual(
     paths.map(() => "unknown")
   );
@@ -118,6 +121,27 @@ test("BitLocker requires complete active protection and carries paths only on st
     paths.map(() => "unavailable")
   );
 });
+
+test.skipIf(!isMac)(
+  "Mac temp matches its volume while links inside it remain unknown",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "disk-test-"));
+    const link = join(root, "link");
+    try {
+      symlinkSync(tmpdir(), link);
+      const [temp, direct, nested] = await readMacVolumes([
+        tmpdir(),
+        realpathSync(tmpdir()),
+        link,
+      ]);
+      expect(temp).toBe(direct);
+      expect(nested).toBe("unknown");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+  15000
+);
 
 test.skipIf(!WINDOWS)(
   "native PowerShell rejects network paths and junctions",

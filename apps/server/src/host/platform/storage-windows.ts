@@ -45,9 +45,13 @@ export async function readWindowsVolumes(paths: string[], run = exec) {
   });
   if (result.code !== 0 || result.timedOut)
     return paths.map(() => "unavailable");
-  const parsed = Evidence.array()
-    .length(paths.length)
-    .safeParse(JSON.parse(result.stdout));
+  let output: unknown;
+  try {
+    output = JSON.parse(result.stdout);
+  } catch {
+    return paths.map(() => "unavailable");
+  }
+  const parsed = Evidence.array().length(paths.length).safeParse(output);
   if (!parsed.success) return paths.map(() => "unknown");
   return parsed.data.map((entry) => {
     if (typeof entry === "string") return entry;

@@ -724,6 +724,7 @@ def main():
         "read_next_calendar_event",
         "read_screen_words_today",
         "read_signed_in_site",
+        "read_storage_protection",
         "read_web_pages",
         "change_reminder",
         "reply_to_peer",
