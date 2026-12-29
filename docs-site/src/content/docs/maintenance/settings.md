@@ -27,9 +27,9 @@ Shown when a pendant is paired. More controls live under **Voice and alerts**.
 
 | Setting | What it changes |
 | --- | --- |
-| **Light brightness** | How bright the pendant's recording light glows (not used on Android yet) |
+| **Light brightness** | How bright the pendant's recording light glows |
 | **Speech to text** | Transcribes recordings on your computer, in the cloud, or hybrid |
-| **“Hey Life” questions** | Where "Hey Life" clips are transcribed (not used on Android yet) |
+| **“Hey Life” questions** | Where "Hey Life" clips are transcribed |
 | **Transcribe audio** | Turns audio transcription on or off |
 | **Hey Life** | Listens for "Hey Life" spoken requests |
 | **Speaker names** | Turns speaker recognition on or off |
@@ -81,7 +81,7 @@ More controls live under **Alerts and wording**.
 | **Interruptions** | Minimum importance needed for Life to notify you |
 | **Low battery alert** | Pendant battery percentage that triggers a warning |
 | **Full storage alert** | Pendant storage percentage that triggers a warning |
-| **Upload reminder** | Minutes before reminding you to open Life to upload (not used on Android yet) |
+| **Upload reminder** | Minutes before reminding you to open Life to upload |
 | **Deadline margin** | Hours before a deadline that a card alerts you |
 | **Computer alerts** | Shows how Life tells you when something breaks, and sends the nightly report by email from your own Google account |
 | **Notification wording** | Controls how much detail appears in notifications |

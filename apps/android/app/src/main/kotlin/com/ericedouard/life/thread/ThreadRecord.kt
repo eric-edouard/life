@@ -4,11 +4,23 @@ import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.answers.wireJson
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+
+/** A follow-up message queued behind an active turn, persisted so closing the app never drops it. */
+@Serializable
+data class QueuedAsk(
+    val id: String = UUID.randomUUID().toString(),
+    val words: String,
+    val files: List<ThreadFile> = emptyList(),
+    val from: AskedFrom = AskedFrom(tab = "thread"),
+    val matter: String? = null,
+    val key: String = AskKey.written(),
+)
 
 /** What this phone alone knows of the thread: his asks Life's record does not hold yet, and what changed on the phone
  * since the last one Life answered. On disk before an ask leaves, among what belongs to the pairing. */
@@ -26,6 +38,8 @@ internal data class PhoneSide(
     val matters: Map<Int, String> = emptyMap(),
     /** Up to when he has read Life's words on this phone; null until the thread first showed. */
     val readThrough: WireInstant? = null,
+    /** Follow-up messages queued behind an active turn, sent once when the thread is idle. */
+    val queuedAsks: List<QueuedAsk> = emptyList(),
 ) {
     fun hasRetired(record: WireEntry) = record.id in retiredEntries || record.askKey in retiredKeys
 

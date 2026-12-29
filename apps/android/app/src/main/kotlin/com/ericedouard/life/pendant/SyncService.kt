@@ -71,6 +71,7 @@ class SyncService : Service() {
                 pendantJob = scope.launch {
                     store.pendant.change { it.copy(syncing = true, queued = store.outbox.count) }
                     launch { keepLink(store) }
+                    launch { keepLight(store) }
                     launch { keepTelling(store) }
                     launch { keepHeartbeat(store) }
                     launch { wakeLock().let { awake -> store.omiUpdater.keepTime { awake.acquire(UPDATE_AWAKE_MILLIS) } } }
@@ -165,6 +166,7 @@ class SyncService : Service() {
         val copies = OmiCopies(
             address, store.pendant, store.outbox, store.pendantAlerts,
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, upload = { UploadWorker.start(this, now = it) }, phoneFree = filesDir::getUsableSpace,
+            wantedLight = { store.settings.phone.value.wantedLight },
         )
         val updater = store.omiUpdater
         // This link is newer than an update that ended: its version says how. Asked again after each copy until it answers.
@@ -205,7 +207,15 @@ class SyncService : Service() {
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, rest = awake::release, upload = { UploadWorker.start(this, now = it) },
             pressed = { press, isPaused -> pressed(store, press, isPaused) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
             onLivePage = { page -> if (store.pendant.recorder == address) store.onLivePendantPage(page) },
+            wantedLight = { store.settings.phone.value.wantedLight },
         ).serve(limitless, settled)
+    }
+
+    /** Forwards live LED brightness changes from Settings to whichever pendant link is active. */
+    private suspend fun keepLight(store: Store) {
+        store.settings.phone.map { it.wantedLight }.distinctUntilChanged().collect { level ->
+            if (level != null) store.pendant.lightAsked.trySend(level)
+        }
     }
 
     /** Said at once, sent at once, then what he said before it is copied as it lands on the pendant. Never waits: Android's own
