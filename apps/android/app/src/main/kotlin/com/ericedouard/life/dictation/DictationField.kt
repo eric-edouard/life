@@ -379,7 +379,7 @@ internal fun consumeDictationLanded(
 }
 
 /**
- * Pure helper for String-backed fields (`ChatComposer`, `HandEditDraftBar`, `ReviseInlineBar`):
+ * Pure helper for String-backed fields in `ChatComposer`:
  * rejects mismatched targets, claims once, inserts trimmed words, confirms recovery only after `onApply`,
  * and auto-sends only when `dictation.shouldSend` approves (never when unsure).
  */
@@ -390,11 +390,13 @@ internal fun applyLandedText(
     currentText: String,
     onApply: (String) -> Unit,
     onAutoSend: () -> Unit = {},
+    onInserted: (range: TextRange, text: String) -> Unit = { _, _ -> },
 ): Boolean {
     if ((landed.recoveryTarget ?: dictation.recoveryTarget) != expectedTarget) return false
     if (!dictation.claimLanded(landed)) return false
     DictatedText.inserting(landed.words, into = currentText)?.let { inserted ->
         onApply(inserted.text)
+        onInserted(TextRange(currentText.length, inserted.caretOffset), inserted.text)
     }
     dictation.confirmLanded(landed.recoveryId)
     if (dictation.shouldSend(landed, Dictation.Target.Composer)) onAutoSend()

@@ -67,10 +67,11 @@ struct MainSessionPillHost: ViewModifier {
                             collapsedMaxWidth: collapsedMaxWidth,
                             expandedWidth: expandedWidth,
                             openRoom: openRoom,
+                            barButton: barButton,
                             openModelSettings: { door.openSettings(.ai(.agents), zoom: .system) }
                         )
                         // One slot, as tall as the buttons beside it: the pill, one row or two, is centred in it by itself.
-                        .frame(minHeight: Metrics.tapTarget)
+                        .frame(minHeight: barButton)
                         .offset(y: topOffset)
                     }
                     .ignoresSafeArea(.container, edges: .top)
@@ -92,6 +93,9 @@ struct MainSessionPillHost: ViewModifier {
         max(Metrics.tapTarget * 6, containerFrame.height - topOffset - Metrics.tapTarget * 3)
     }
 
+    /// As tall as the system draws the round buttons beside it.
+    private var barButton: CGFloat { phoneLayout == .openUpright ? Metrics.wideBarButton : Metrics.tapTarget }
+
     /// Between the safe top edge and the pill where there is a vertical rail (Duo folded / landscape).
     static let railTop = Metrics.Spacing.m
     /// Between the window's top edge and the pill's slot on Mac desktop (centres the pill at y = 50, level with the
@@ -108,7 +112,7 @@ struct MainSessionPillHost: ViewModifier {
         }
         // The overlay ignores the top container safe area, so y = 0 aligns with the screen's top edge:
         // center vertically on `settingsCenterY` on both standard iPhones and unfolded Duo portrait.
-        return max(0, settingsCenterY - Metrics.tapTarget / 2)
+        return max(0, settingsCenterY - barButton / 2)
     }
 }
 
@@ -124,6 +128,8 @@ struct MainSessionPill: View {
     let collapsedMaxWidth: CGFloat
     let expandedWidth: CGFloat
     let openRoom: CGFloat
+    /// The height of the round buttons beside it, which two rows fill.
+    var barButton = Metrics.tapTarget
     let openModelSettings: () -> Void
     @Environment(OutsideThreadDoor.self) private var door
     @State private var plugin: PluginChatSession?
@@ -183,7 +189,7 @@ struct MainSessionPill: View {
         _ model: MainSessionPillPresentation, work: AgentWorkNow?, isExpanded: Bool, isOutOfReach: Bool,
         plugin: PluginChatSession?, now: Date
     ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: isExpanded ? 28 : Metrics.tapTarget / 2, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: isExpanded ? 28 : barButton / 2, style: .continuous)
         let appears = reduceMotion ? Motion.fade : .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
         return Group {
             if isExpanded {
@@ -196,7 +202,7 @@ struct MainSessionPill: View {
             } else {
                 Button(action: toggle) {
                     closedRows(model, work: work)
-                        .frame(minHeight: work?.label == nil ? Self.height : Metrics.tapTarget)
+                        .frame(minHeight: work?.label == nil ? Self.height : barButton)
                         .padding(.horizontal, Metrics.Spacing.l)
                         .contentShape(.rect)
                 }
@@ -286,7 +292,12 @@ struct MainSessionPill: View {
                 } label: {
                     HStack(spacing: Metrics.Spacing.m) {
                         disc { Glyph(.chat, size: 16).foregroundStyle(Palette.fg) }
-                        Text(plugin.chat.name).font(.lineStrong).foregroundStyle(Palette.fg)
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                            Text(plugin.chat.name).font(.lineStrong).foregroundStyle(Palette.fg)
+                            if plugin.chat.switches.isApart {
+                                Text("Kept apart from Life").font(.meta).foregroundStyle(Palette.muted)
+                            }
+                        }
                         Spacer(minLength: 0)
                     }
                     .frame(minHeight: Metrics.tapTarget + Metrics.Spacing.s)

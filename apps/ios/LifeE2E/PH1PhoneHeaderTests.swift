@@ -41,7 +41,8 @@ import XCTest
             appears(pill, "the session pill, \(pose)")
             poll("the agents, \(pose)") { pill.label.hasSuffix("4 agents working") }
             Thread.sleep(forTimeInterval: Self.zoomEnds)
-            XCTAssertEqual(pill.frame.height, 44, accuracy: 1, pose)
+            // As tall as the system's round buttons, which it draws larger on the Duo open and upright.
+            XCTAssertEqual(pill.frame.height, pose == "open upright" ? 48 : 44, accuracy: 1, pose)
             if abs(gear.frame.midY - pill.frame.midY) < 60 {
                 XCTAssertEqual(pill.frame.midY, gear.frame.midY, accuracy: 1, pose)
             }

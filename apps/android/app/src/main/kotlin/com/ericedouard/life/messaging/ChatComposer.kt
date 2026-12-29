@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
@@ -28,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,15 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -71,9 +66,11 @@ import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.LandingTextField
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
@@ -320,6 +317,9 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     fun sendOnce() = sendSlot(slot)
 
+    val activeText = if (chatDraftEdit != null) app.draftEdits.activeWords() else slot.text
+    val landedWords = rememberLandedWords(activeText)
+    val fadesWords = !isReducedMotion
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
         if (app.dictationHost.owner != chatOwner) return@LaunchedEffect
@@ -327,6 +327,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             applyLandedText(
                 dictation, landed, fileSubject, app.draftEdits.activeWords(),
                 onApply = app.draftEdits::setWords, onAutoSend = ::submitChatDraftEdit,
+                onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
             )
             return@LaunchedEffect
         }
@@ -346,6 +347,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 typing.isAllowed = typingAllowed
                 typing.changed(words)
             },
+            onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
             onAutoSend = { sendSlot(appliedSlot ?: app.chats.composers[pageTarget]) },
         )
     }
@@ -413,12 +415,6 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
 
     val firstName = chat?.name?.substringBefore(' ').orEmpty().ifEmpty { null }
     val sizeMod = if (isReducedMotion) Modifier else Modifier.animateContentSize()
-    // Words he did not type (dictated, a draft) leave the caret after them, so a field that scrolls shows their end.
-    val activeText = if (chatDraftEdit != null) app.draftEdits.activeWords() else slot.text
-    var fieldText by remember(pageTarget, chatDraftEdit) { mutableStateOf(TextFieldValue()) }
-    val shownText = fieldText.takeIf { it.text == activeText } ?: TextFieldValue(activeText, TextRange(activeText.length))
-    // Kept, so the same words coming back later never bring an old caret with them.
-    SideEffect { if (fieldText.text != activeText) fieldText = shownText }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).then(sizeMod),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -592,33 +588,27 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 if (activeText.isEmpty()) {
                     BasicText(placeholder, style = body(brand.muted))
                 }
-                BasicTextField(
-                    value = shownText,
-                    onValueChange = { changed ->
-                        fieldText = changed
-                        // The caret alone moved.
-                        if (changed.text == activeText) return@BasicTextField
-                        val words = changed.text
-                        if (chatDraftEdit != null) {
-                            app.draftEdits.setWords(words)
-                            return@BasicTextField
-                        }
-                        val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
-                        applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
-                        sends.clearRefusal()
-                        typingTracker.sync(into, typingAllowed, typing::stop)
-                        typing.isAllowed = typingAllowed
-                        typing.changed(words)
-                    },
-                    textStyle = body(brand.ink),
-                    cursorBrush = SolidColor(brand.ink),
-                    maxLines = 5,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = {
-                        if (chatDraftEdit != null) submitChatDraftEdit() else sendOnce()
-                    }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                key(pageTarget, chatDraftEdit) {
+                    LandingTextField(
+                        activeText,
+                        onTextChange = { words ->
+                            if (chatDraftEdit != null) {
+                                app.draftEdits.setWords(words)
+                                return@LandingTextField
+                            }
+                            val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
+                            applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
+                            sends.clearRefusal()
+                            typingTracker.sync(into, typingAllowed, typing::stop)
+                            typing.isAllowed = typingAllowed
+                            typing.changed(words)
+                        },
+                        landedWords,
+                        maxLines = 5,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { if (chatDraftEdit != null) submitChatDraftEdit() else sendOnce() }),
+                    )
+                }
             }
             if (isThisChatDictating) {
                 DictationMicKey(dictation)

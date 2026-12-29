@@ -579,7 +579,7 @@ const CARD_FORM_FILES = new Set([
   "VoicesPage.kt",
 ]);
 const CARD_FIELD_PATTERN =
-  /\b(?:Outlined|Basic)?TextField\b|(?<![A-Za-z0-9_])Field\(|(?<![A-Za-z0-9_])DictationField\(/g;
+  /\b(?:Outlined|Basic|Landing)?TextField\b|(?<![A-Za-z0-9_])Field\(|(?<![A-Za-z0-9_])DictationField\(/g;
 
 function cardTextFieldsOf(file: string, source: string): string[] {
   if (CARD_FORM_FILES.has(basename(file))) {
