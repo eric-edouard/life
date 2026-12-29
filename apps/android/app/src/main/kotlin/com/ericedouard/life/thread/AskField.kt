@@ -78,7 +78,7 @@ import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.livevoice.LiveVoiceBar
 import com.ericedouard.life.livevoice.LiveVoiceStatusBar
-import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.cards.submitOwnWords
 import com.ericedouard.life.answers.DraftEdit
 import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.answer
@@ -375,7 +375,7 @@ fun AskField(
         val matchesPage = if (isThreads) {
             app.thread.page?.card(edit.ref)?.isAnswerable == true
         } else {
-            from.open == edit.ref || app.matters.askOnAMatter(edit.ref)?.ref == edit.ref
+            from.open == edit.ref || (matter != null && edit.matter == matter)
         }
         if (!matchesPage) return@takeIf false
         if (edit.isAnsweringCard) {
@@ -386,7 +386,7 @@ fun AskField(
         }
     }
     val editDraft = remember(activeEdit) {
-        androidx.compose.foundation.text.input.TextFieldState(
+        TextFieldState(
             if (activeEdit != null) app.draftEdits.activeWords() else "",
         )
     }
@@ -469,14 +469,12 @@ fun AskField(
                         return
                     }
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    val req = AnswerRequest(
-                        ref = activeEdit.ref,
-                        options = listOfNotNull(kind.option),
-                        cardVersion = activeEdit.cardVersion,
-                        note = trimmed,
-                    )
+                    val answers = app.store.answers
+                    val accepted = submitOwnWords(trimmed, liveCard, answers.states.value[activeEdit.ref]?.isRunning == true, kind.option) {
+                        answers.answer(it, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(activeEdit.ref) }) != null
+                    }
+                    if (!accepted) return
                     app.draftEdits.finishCardAnswer(activeEdit.ref)
-                    app.store.answers.answer(req, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(activeEdit.ref) })
                     sent()
                     return
                 }
@@ -493,10 +491,9 @@ fun AskField(
                     if (trimmed.isEmpty()) return
                     val liveCard = liveCardFor(activeEdit.ref) ?: return
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    val req = liveCard.answer(Naming.Name(trimmed)) ?: return
+                    app.store.answers.answer(req, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(activeEdit.ref) }) ?: return
                     app.draftEdits.cancel()
-                    liveCard.answer(Naming.Name(trimmed))?.let { req ->
-                        app.store.answers.answer(req, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(activeEdit.ref) })
-                    }
                     sent()
                     return
                 }

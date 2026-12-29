@@ -113,12 +113,14 @@ fun submitOwnWords(
     words: String,
     card: RequestForOwner,
     isRunning: Boolean,
+    option: String? = null,
     submit: (AnswerRequest) -> Boolean,
 ): Boolean {
     if (isRunning) return false
     val trimmed = words.trim()
     if (trimmed.isEmpty()) return false
-    val request = card.answer(trimmed) ?: return false
+    val request = card.answer(trimmed, option) ?: return false
+    if (option != null && request.options != listOf(option)) return false
     return submit(request)
 }
 

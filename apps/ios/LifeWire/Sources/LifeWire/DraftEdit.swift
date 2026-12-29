@@ -93,7 +93,6 @@ public struct DraftEdit: Equatable, Sendable {
     public var isByHand: Bool { if case .byHand = kind { true } else { false } }
     public var isAnsweringCard: Bool { if case .answeringCard = kind { true } else { false } }
     public var answerOption: String? { if case .answeringCard(let option, _) = kind { option } else { nil } }
-    public var answerLabel: String? { if case .answeringCard(_, let label) = kind { label } else { nil } }
     /// How many messages the draft he rewrites has.
     public var bubbles: Int { if case .byHand(let original) = kind { original.count } else { 1 } }
 }

@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardWalk
@@ -386,7 +388,11 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
             if (next != null) walk = next else app.pages.back()
         }
 
-        PageFrame(app, current.counter) { padding ->
+        PageFrame(app, current.counter, field = {
+            if (app.draftEdits.activeNamingQuery(activeRef) != null) {
+                AskField(app, AskedFrom(open = activeRef))
+            }
+        }) { padding ->
             ScrollingColumn(padding) {
                 if (ask != null && ask.isAnswerable) {
                     ask.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
@@ -412,8 +418,6 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                             app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                         },
                         draftEdits = app.draftEdits,
-                        onCommitEdit = { app.commitDraftEdit() },
-                        dictationHost = app.dictationHost,
                     )
                 } else {
                     QuietNote("All done here.")

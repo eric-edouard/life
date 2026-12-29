@@ -339,8 +339,6 @@ internal fun GroupedThreadRequestRow(
                     },
                     draftEdits = app.draftEdits,
                     remainderChain = app.thread.shownPage?.remainderChain(ask.ref),
-                    onCommitEdit = { app.commitDraftEdit() },
-                    dictationHost = app.dictationHost,
                     onLocalActivityChanged = { active -> hasLocalState = active },
                     showHeader = !showsCompactHeader,
                     framed = !showsCompactHeader,

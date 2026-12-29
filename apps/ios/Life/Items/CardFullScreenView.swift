@@ -182,9 +182,7 @@ struct CardFullScreenView: View {
                 .onDisappear {
                     let isStillMounted = door?.fieldPages.contains { $0.what.askID == presentation.id } ?? false
                     guard !isStillMounted else { return }
-                    if let ref = ask?.ref ?? activeRef, cards.draftEdit()?.ref == ref,
-                        cards.draftEdit()?.isAnsweringCard == true
-                    {
+                    if let ref = ask?.ref ?? activeRef, cards.activeCardAnswer(ref) != nil {
                         cards.setAsideDraftEdit(ref)
                     }
                     cards.closeOpenedAsk(id: presentation.id)

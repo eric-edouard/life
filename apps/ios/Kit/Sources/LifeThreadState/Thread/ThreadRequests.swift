@@ -197,6 +197,11 @@ public final class ThreadRequests {
     /// The draft edit open in a field (`chat`, nil for Life's).
     public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
 
+    public func activeCardAnswer(_ ref: String) -> DraftEdit? {
+        guard let open = draftEdits[ref], open.chat == nil, open.edit.isAnsweringCard else { return nil }
+        return open.edit
+    }
+
     /// Whether he is editing card `ref` in the field this place shows (`chat`, nil for Life's): an edit left open in
     /// another field is not this one's, so it never holds this place's Send.
     public func isEditingDraft(_ ref: String, in chat: ChatPageTarget? = nil) -> Bool {

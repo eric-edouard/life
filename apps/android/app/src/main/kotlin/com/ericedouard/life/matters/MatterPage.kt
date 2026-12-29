@@ -544,7 +544,6 @@ private fun MatterInlineRequestRow(
     val spoken = listOfNotNull(day?.let { "Due ${it.spokenDate}" }, title).joinToString(". ")
     val draftChannel = ask.draft?.channel
     val personParty = if (draftChannel == null) card.networkIdentity?.party else null
-    val needsTypedOption = card.options.any { it.takes == RequestForOwner.Option.Takes.NOTE }
 
     @Composable
     fun ExpandedBody(showHeader: Boolean) {
@@ -586,11 +585,10 @@ private fun MatterInlineRequestRow(
                     adminRuns = app.store.adminRuns,
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                     onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
-                    draftEdits = app.draftEdits, onCommitEdit = { app.commitDraftEdit() },
-                    dictationHost = app.dictationHost,
+                    draftEdits = app.draftEdits,
                     onLocalActivityChanged = { active -> hasCardLocalState = active },
                     showHeader = showHeader, framed = false,
-                    showDeadlineLine = day == null, showOwnWordsField = needsTypedOption,
+                    showDeadlineLine = day == null,
                     isSentOnRecord = isSentOnRecord,
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {

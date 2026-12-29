@@ -92,7 +92,6 @@ import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
@@ -118,8 +117,7 @@ import kotlinx.coroutines.delay
 
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
- * answers, the recommended one full width; a sign-in opens its form here. Answers that take more (a person, his words)
- * stay on the iPhone and the Mac. `check` asks Life what became of an answer that may have gone; `cardNow` is
+ * answers, the recommended one full width. Answers that need words open the composer. `check` asks Life what became of an answer that may have gone; `cardNow` is
  * `Answers.answer`'s; `discard` takes a draft away with its Undo.
  */
 @Composable
@@ -138,13 +136,10 @@ fun RequestCard(
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
-    onCommitEdit: (() -> Unit)? = null,
-    dictationHost: DictationHost? = null,
     partyPicture: (@Composable (Party) -> ImageBitmap?)? = null,
     showHeader: Boolean = true,
     framed: Boolean = true,
     showDeadlineLine: Boolean = true,
-    showOwnWordsField: Boolean = true,
     /** Life's record says it went, while this card gives way to its row. */
     isSentOnRecord: Boolean = false,
     matterLine: (@Composable () -> Unit)? = null,
@@ -367,7 +362,7 @@ fun RequestCard(
         ask.draft?.let { draft ->
             val shownCard = card ?: ask.asked
             val editableCard = shownCard?.takeIf {
-                draftEdits != null && onCommitEdit != null && ask.isAnswerable && it.canHandEdit && !isOutOfReach && !isSavingEdit
+                draftEdits != null && ask.isAnswerable && it.canHandEdit && !isOutOfReach && !isSavingEdit
             }
             LaunchedEffect(ask.ref, shownCard?.cardVersion, draft.bubbleWords) {
                 draftEdits?.draftShown(ask.ref, draft.bubbleWords, shownCard?.cardVersion)
@@ -504,39 +499,20 @@ fun RequestCard(
             Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        fun openComposer(kind: DraftEdit.Kind) {
+            tappedId = null
+            draftEdits?.begin(DraftEdit(card.ref, card.matter?.id, emptyList(), card.cardVersion, kind = kind))
+        }
         val tap = { option: Option ->
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
                 when {
                     option.takes == Option.Takes.PERSON_OR_NAME -> {
                         answers.forget(ask.ref)
-                        tappedId = null
-                        draftEdits?.begin(
-                            DraftEdit(
-                                ref = card.ref,
-                                matter = card.matter?.id,
-                                original = emptyList(),
-                                cardVersion = card.cardVersion,
-                                kind = DraftEdit.Kind.NamingPerson(title = ask.title ?: card.title),
-                            ),
-                        )
+                        openComposer(DraftEdit.Kind.NamingPerson(ask.title ?: card.title))
                     }
-                    option.takes == Option.Takes.NOTE -> {
-                        tappedId = null
-                        draftEdits?.begin(
-                            DraftEdit(
-                                ref = card.ref,
-                                matter = card.matter?.id,
-                                original = emptyList(),
-                                cardVersion = card.cardVersion,
-                                kind = DraftEdit.Kind.AnsweringCard(
-                                    option = option.id,
-                                    label = option.label,
-                                    title = ask.title ?: card.title,
-                                ),
-                            ),
-                        )
-                    }
+                    option.takes == Option.Takes.NOTE ->
+                        openComposer(DraftEdit.Kind.AnsweringCard(option.id, option.label, ask.title ?: card.title))
                     option.id == draft?.discard?.id && !option.verifiesOwner -> {
                         answers.forget(ask.ref)
                         discard(option)
@@ -795,19 +771,7 @@ fun RequestCard(
                             confirmedLabel = if (isAnyConfirmed && activeTappedId == SOMETHING_ELSE_ID) "Done" else null,
                             isHidden = isHiddenOption(SOMETHING_ELSE_ID),
                         ) {
-                            draftEdits?.begin(
-                                DraftEdit(
-                                    ref = card.ref,
-                                    matter = card.matter?.id,
-                                    original = emptyList(),
-                                    cardVersion = card.cardVersion,
-                                    kind = DraftEdit.Kind.AnsweringCard(
-                                        option = null,
-                                        label = "Something else",
-                                        title = ask.title ?: card.title,
-                                    ),
-                                ),
-                            )
+                            openComposer(DraftEdit.Kind.AnsweringCard(null, "Something else", ask.title ?: card.title))
                         }
                     }
                 }

@@ -395,7 +395,7 @@ struct AskActionsSection: View {
 
         let hasSomethingElse = !isPluginCard && ask.isAnswerable && requestForOwner.takesSomethingElse
         let activeComposerOption: String? = {
-            guard let edit = cards.draftEdit(), edit.ref == ask.ref, case .answeringCard(let option, _) = edit.kind
+            guard let edit = cards.activeCardAnswer(ask.ref), case .answeringCard(let option, _) = edit.kind
             else { return nil }
             return option ?? AppPillID.somethingElse
         }()
@@ -455,21 +455,14 @@ struct AskActionsSection: View {
             say: { id in
                 if id == AnswerPills.later { return later() }
                 if id == AppPillID.skip { return skip() }
-                if id == AppPillID.somethingElse {
+                let note = requestForOwner.options.first { $0.id == id && $0.takes == .note }
+                if id == AppPillID.somethingElse || note != nil {
                     cards.beginDraftEdit(
                         DraftEdit(
                             ref: requestForOwner.ref, title: look.title(fallback: ask.title),
                             matter: requestForOwner.matter?.id,
-                            kind: .answeringCard(option: nil, label: "Something else"),
-                            cardVersion: requestForOwner.cardVersion))
-                    return
-                }
-                if let noteOption = requestForOwner.options.first(where: { $0.id == id && $0.takes == .note }) {
-                    cards.beginDraftEdit(
-                        DraftEdit(
-                            ref: requestForOwner.ref, title: look.title(fallback: ask.title),
-                            matter: requestForOwner.matter?.id,
-                            kind: .answeringCard(option: noteOption.id, label: look.label(noteOption)),
+                            kind: .answeringCard(
+                                option: note?.id, label: note.map { look.label($0) } ?? "Something else"),
                             cardVersion: requestForOwner.cardVersion))
                     return
                 }
