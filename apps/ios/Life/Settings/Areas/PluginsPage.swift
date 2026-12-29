@@ -92,8 +92,9 @@ struct PluginsPage: View {
                 zooming: { door.openSettings(.plugin(plugin.id), zoom: .from($0)) }
             )
         } else {
+            let enabledKey = "plugin.\(plugin.id)._enabled"
             let enabledSetting = settings.value?.pluginSettings(for: plugin.id)
-                .first { $0.key == "plugin.\(plugin.id)._enabled" }
+                .first { $0.key == enabledKey }
             let isOn = enabledSetting?.value.isOn ?? plugin.isEnabled
             let detail = isOn ? (plugin.description ?? "On") : "Off"
             HStack(spacing: Metrics.Spacing.m) {

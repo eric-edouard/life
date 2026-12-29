@@ -26,6 +26,7 @@ import {
   kindCountOf,
   matchesGrant,
   MAX_PENDING_CLIENTS,
+  pair,
   PAIRING_TRIES,
   PENDING_OAUTH_PATH,
   REFRESH_MS,
