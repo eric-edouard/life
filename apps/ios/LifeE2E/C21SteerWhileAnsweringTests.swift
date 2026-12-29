@@ -49,6 +49,13 @@ import XCTest
     private func asks() -> [String] {
         calls().filter { $0["tool"] as? String == "ask_life" }.compactMap { $0["words"] as? String }
     }
+
+    private func keep(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
 }
 
 @MainActor final class ComposerPhotosTests: FlowTest {
