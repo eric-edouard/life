@@ -9,7 +9,11 @@ import {
   readOrCreateHostId,
   writeActiveHostLease,
 } from "../../core/host-lease";
-import { LIFE_STATE_DIR, selfCommandOf } from "../../core/paths";
+import {
+  LIFE_STATE_DIR,
+  OWNER_DATA_DIR,
+  selfCommandOf,
+} from "../../core/paths";
 import { exec } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
@@ -50,6 +54,12 @@ test.skipIf(!Bun.which("restic"))(
       const independentKey = join(newInstall, "saved-key");
       copyFileSync(SECRETS.backupKey, independentKey);
       saidKeySaved();
+      // The test copy nests state beneath data. The export carries it separately.
+      const lines = Object.fromEntries(
+        Object.entries(linesIn(OWNER_DATA_DIR)).filter(
+          ([p]) => !p.startsWith("state/")
+        )
+      );
       expect(await backup({ staging })).toMatchObject({ state: "ok" });
       // Simulate losing the original computer. Only the separately saved key survives.
       rmSync(SECRETS.backupKey);
@@ -91,7 +101,7 @@ test.skipIf(!Bun.which("restic"))(
       };
       const r = await restore(restoredExportIn(target), to);
       expect(r.files).toBeGreaterThan(0);
-      const lines = linesIn(join(staging, "data"));
+      expect(readdirSync(staging)).toEqual(["manifest.json"]);
       expect(Object.keys(lines).length).toBeGreaterThan(0);
       expect(linesIn(to.data)).toEqual(lines);
       // The recovery key lives outside the export. Supply it to the restored install.
