@@ -49,6 +49,7 @@ import {
  *   langs: Record<string, boolean>,
  *   moveError?: string,
  *   moveErrorCode?: string,
+ *   lost?: boolean,
  *   moveFolder?: string,
  *   moveKey?: string,
  *   moveMode?: "arrive" | "leave" | "resting" | "restored",
@@ -929,6 +930,15 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {HTMLElement} body */
   function wireWebInput(body) {
+    const restore = body.querySelector("[data-move-restore]");
+    const syncRestore = () => {
+      if (restore instanceof HTMLButtonElement) {
+        restore.disabled =
+          S.lost === true ||
+          !(S.moveFolder ?? "").trim() ||
+          !(S.moveKey ?? "").trim();
+      }
+    };
     const moveFolderInput = body.querySelector("[data-move-folder-input]");
     if (moveFolderInput instanceof HTMLInputElement) {
       // patch() can reuse an edited input when the original tile is selected again.
@@ -937,14 +947,7 @@ export function createSetupHandlers(rawCtx) {
       const warning = body.querySelector("[data-move-active-elsewhere]");
       if (warning instanceof HTMLElement) warning.hidden = false;
       const originalFolder = folder.trim();
-      const btn = body.querySelector("[data-move-restore]");
-      const syncRestore = () => {
-        if (btn instanceof HTMLButtonElement) {
-          btn.disabled = !(
-            moveFolderInput.value.trim() && (S.moveKey ?? "").trim()
-          );
-        }
-      };
+      S.moveFolder = folder;
       syncRestore();
       moveFolderInput.oninput = () => {
         const changed = moveFolderInput.value.trim() !== originalFolder;
@@ -961,13 +964,7 @@ export function createSetupHandlers(rawCtx) {
     if (moveKeyInput instanceof HTMLInputElement) {
       moveKeyInput.oninput = () => {
         S.moveKey = moveKeyInput.value;
-        const btn = body.querySelector("[data-move-restore]");
-        if (btn instanceof HTMLButtonElement) {
-          btn.disabled = !(
-            (S.moveFolder ?? "").trim().length > 0 &&
-            moveKeyInput.value.trim().length > 0
-          );
-        }
+        syncRestore();
       };
     }
     const openRouterKeyInput = body.querySelector(
