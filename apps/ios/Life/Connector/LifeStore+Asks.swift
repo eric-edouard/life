@@ -1,5 +1,6 @@
 import Foundation
 import LifeNavigation
+import LifeTransport
 import LifeUI
 import LifeWire
 import UIKit
@@ -118,6 +119,18 @@ extension LifeStore {
                     guard generation == parties.generation.current else { throw CancellationError() }
                     return data
                 }
+            case .pluginChat(let file):
+                guard let life = pairedLife, let api = api as? MCPLifeAPI else { return nil }
+                return try await PageTempFiles.shared.file(
+                    "plugin-chat:\(file.id)", named: item.name, page: pageID,
+                    download: {
+                        let downloaded = try await api.readPluginChatFile(file.id, for: life.target)
+                        guard life.generation == parties.generation.current else {
+                            Self.removeTempFile(downloaded)
+                            throw CancellationError()
+                        }
+                        return downloaded
+                    })
             }
         } catch {
             return nil
