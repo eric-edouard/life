@@ -294,7 +294,7 @@ internal struct SetupBlockersRenderedUITests {
         defer { page.close() }
         page.setup.jump(to: .backup)
         await page.show { page.says("made-up-recovery-key") }
-        #expect(page.says("made-up-recovery-key") && page.says("Life shows it until you say you saved it."))
+        #expect(page.says("made-up-recovery-key") && page.says("Life shows it until you confirm."))
         try await page.capture("mac-p1-backup-key")
         _ = page.button("I saved it")?.accessibilityPerformPress?()
         await page.settle { page.setup.closingState != nil }
