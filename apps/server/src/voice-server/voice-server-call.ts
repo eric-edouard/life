@@ -102,6 +102,7 @@ export const VOICE_SERVER_WRITES = [
   "POST /owner-voice/confirm",
   "PUT /notifications/live-activity-token",
   "DELETE /notifications/live-activity-tokens",
+  "DELETE /notifications/push-tokens",
   "PUT /recording-choice",
   "PUT /switches",
   "PUT /vocabulary",

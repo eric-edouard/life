@@ -28,11 +28,7 @@ internal object SettingNames {
     )
 
     /** What Life keeps and this app does nothing with yet: each says so under its control. Whoever builds one takes it out. */
-    val notOnAndroid: Set<String> = setOf(
-        "voice.heyLifeTranscriber",
-        "openAppAfterMinutes", "phone.pendantLight", "phone.pendantLightOff",
-        "phone.composerScreenCapture",
-    )
+    val notOnAndroid: Set<String> = emptySet()
 
     const val NOT_YET = "Not on Android yet"
 

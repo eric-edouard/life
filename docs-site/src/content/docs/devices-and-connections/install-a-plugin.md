@@ -31,7 +31,7 @@ bun life plugin status
 
 To replace an installed plugin that has the same id, add `--force`.
 
-When a plugin proposes an action, Life sends a card to your phone. Code runs the action once after you tap **Allow**, and does not retry it. An assistant you connected with owner access, such as ChatGPT or Claude, can also approve a plugin or its action card in your name.
+When a plugin proposes an action, Life sends a card to your phone or Mac. Code runs the action once after you tap **Allow** in your Life app, and does not retry it. A connected assistant such as ChatGPT or Claude cannot approve a plugin or its action card.
 
 ## Manage secrets
 
@@ -76,7 +76,7 @@ Leave just one payments plugin on to read transactions. If several are on, Life 
 - Reads: Declared memory scopes (up to 64 KiB per read, respecting hidden sources, deletions and **Allowed chats**), plus any local files your computer user can access.
 - Stored: Plugin code lives in `$LIFE_STATE_DIR/plugins/<id>/`; plugin data, settings and annotations live in `$LIFE_STATE_DIR/plugin-data/<id>/`; plugin secrets live in `$LIFE_STATE_DIR/plugin-secrets/<id>.json` and are excluded from backups and exports.
 - Leaves your computer: Life does not fetch plugins, but plugin code can contact any network host.
-- Who approves: You, on the command line, on the approval card, and on each action card (a folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card). A connected assistant with owner access can answer these cards in your name.
+- Who approves: You, on the command line or in your Life app on your phone or Mac (a folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card). A connected assistant cannot approve plugins or plugin action cards.
 - Turn it off: Disable in **Settings**, **Computer**, **Connection and setup**, **Plugins**, or run `bun life plugin disable <id>` or `bun life plugin remove <id> --purge-data`.
 - Limits: Plugins are not sandboxed. Plugins run as your computer user and can read files or contact the network beyond what the manifest declares.
 

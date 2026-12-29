@@ -14,8 +14,12 @@ const TOKEN = "ab".repeat(32);
 const ASK_ID = "11111111-2222-4333-8444-555555555555";
 
 function mountLiveActivity(
-  auth: { clientId: string; extra?: { agent?: string; phone?: true } },
-  register: Parameters<typeof liveActivityRoutes>[0]
+  auth: {
+    clientId: string;
+    extra?: { agent?: string; macApp?: true; phone?: true };
+  },
+  register: Parameters<typeof liveActivityRoutes>[0],
+  clear?: Parameters<typeof liveActivityRoutes>[1]
 ) {
   return new Hono<Admitted>()
     .use("*", async (c, next) => {
@@ -27,7 +31,7 @@ function mountLiveActivity(
       });
       return await next();
     })
-    .route("/", liveActivityRoutes(register));
+    .route("/", liveActivityRoutes(register, clear));
 }
 
 test("publicPortRoutes assembles cleanly with /live-activity-token admitted in PUBLIC_PORT_ROUTES", () => {
@@ -78,6 +82,44 @@ test("PUT /live-activity-token accepts only paired phone tokens, derives clientI
   expect(seen).toEqual([
     { askId: ASK_ID, clientId: "phone-client-1", token: TOKEN },
   ]);
+});
+
+test("DELETE /live-activity-token clears only the authenticated paired phone's tokens and refuses non-phone callers", async () => {
+  const cleared: (string | undefined)[] = [];
+  const register = () => Promise.resolve(true);
+  const clear = (clientId?: string) => {
+    cleared.push(clientId);
+    return Promise.resolve(true);
+  };
+
+  for (const refused of [
+    { clientId: "ordinary-assistant" },
+    { clientId: "mac-app", extra: { macApp: true as const } },
+    { clientId: "paired-agent", extra: { agent: "worker" } },
+  ]) {
+    const res = await mountLiveActivity(refused, register, clear).request(
+      "/live-activity-token",
+      { method: "DELETE" }
+    );
+    expect(res.status).toBe(403);
+  }
+  expect(cleared).toEqual([]);
+
+  const ok = await mountLiveActivity(
+    { clientId: "phone-client-2", extra: { phone: true } },
+    register,
+    clear
+  ).request("/live-activity-token", { method: "DELETE" });
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toEqual({ cleared: true });
+  expect(cleared).toEqual(["phone-client-2"]);
+
+  const down = await mountLiveActivity(
+    { clientId: "phone-client-2", extra: { phone: true } },
+    register,
+    () => Promise.resolve(false)
+  ).request("/live-activity-token", { method: "DELETE" });
+  expect(down.status).toBe(502);
 });
 
 test("GET /paired-phones/:clientId enforces loopback host, no Origin, and dedicated pairedPhoneCheckToken disjoint from localKey", async () => {

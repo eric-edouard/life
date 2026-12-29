@@ -744,7 +744,9 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   expect(isPhoneRinging()).toBe(true);
   expect(revokePairedApp(phone, "Revoke my old phone", "tap")).toEqual({
     client: phone,
+    forgottenTokens: {},
     name: "Life for iPhone",
+    removed: [phone],
     revoked: true,
   });
   expect(isPhoneRinging()).toBe(false);

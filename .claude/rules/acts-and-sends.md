@@ -133,11 +133,14 @@ Models return JSON that zod validates; every quote is checked against its source
 - Each act is one call of its send path (`unreact`, `unsend`, `markRead`, `typing`, `scripts/gates/imports.test.ts` pins the
   callers); `not done:` is refused, `may have happened:` unsure, never retried.
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`):
-  a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
-  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/bridges/portal-joins.ts`). Its one
-  writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof` or `bun life chat-sync double-puppet`); no file, or a
-  `--fail`, means no join by `chat-sync`, ever. A failed join by `chat-sync` is skipped by code for that room alone: not
-  retried while it is still an invite (a restart tries it once more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
+  a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals once
+  `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/bridges/portal-joins.ts`). On a fresh
+  install (`passedAt === null` and `failedWhy === null`), `chat-sync` runs the one-room join proof itself on the first invited
+  claimed portal, recording pass or fail via `recordPortalJoinProof` and healing bridges (re-checking `portal-joins.json` before
+  recording pass so a concurrent `--fail` always wins). A `--fail` or failed automatic proof closes the gate and turns double
+  puppeting off everywhere until explicitly passed by hand (`bun life chat-sync join-proof` or `double-puppet`). Once open, a
+  failed join by `chat-sync` is skipped by code for that room alone: not retried while it is still an invite (a restart tries it
+  once more), the gate and double puppeting left as they are. `scripts/gates/imports.test.ts` pins both callers.
 - Double puppeting is a join too, per network (`bridgeConfigOf`, `host/bridges/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
   in `doublePuppet` (LinkedIn first, then one network at a time by `bun life chat-sync double-puppet <network>`); else
@@ -251,8 +254,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   Later and Stop, only his phone for Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
   answered with the reminder as it now stands; with `due` (a ring his phone sounded itself) it is first rung here if it
   was not; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
-- `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
-  then the write on its digest; an instruction by its `ins_…`; a saved line on his phone's token only)
+- `change_directory_entry`; `delete_from_memory` (his own phone or Mac app, or the main session through the agent tool server on his words: preview, then the write on its digest; a connected assistant may preview, while its confirm submits a plain confirmation card answered only in his own phone or Mac app; an instruction by its `ins_…`; a saved line on his phone's token only). Plugin install/enable approvals and plugin action cards are answered only in his own phone or Mac app (`isOwnersApp`), never by a connected assistant.
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,

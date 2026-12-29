@@ -119,13 +119,13 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as "Life needs your answer".
 
-   On iPhone, a Live Activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles, steps and providers of working agents. The push relay and Apple can read these words. Turning off Live Activities hides them on the iPhone, though updates may still leave the computer for a while. See [Notification privacy](notification-privacy.md).
+   On iPhone, a Live Activity shows a request's progress on the Lock Screen. It carries the request, the current step, the first line of the answer and the titles, steps and providers of working agents. The push relay and Apple can read these words. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on your computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
 
 10. **Owner's phone** (Phone): Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.
 
    The QR code gives the iPhone the computer's identity and a code that is valid for five minutes. The computer then remembers the iPhone's keys and refuses devices it does not know.
 
-   The chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer. See [Encrypted phone connection](private-connection.md).
+   The chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer and clears its notification push tokens (Apple, relay, and Android). See [Encrypted phone connection](private-connection.md).
 
 11. **Encrypted phone connection** (Outside service): Joins phone and computer directly or through a public relay, which cannot read the content.
 

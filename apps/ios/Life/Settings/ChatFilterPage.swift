@@ -57,7 +57,8 @@ struct ChatFilterPage: View {
             SettingsBlock {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     DictationField(
-                        prompt: "What to keep out of my list", text: $words, axis: .vertical, focused: $focused
+                        prompt: "What to keep out of my list", text: $words, axis: .vertical, focused: $focused,
+                        recoveryTarget: "chat-filter:\(id ?? "new")"
                     )
                     .font(.body15).foregroundStyle(Palette.fg)
                     .accessibilityIdentifier(AID.chatFilterWords)

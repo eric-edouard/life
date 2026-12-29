@@ -121,6 +121,7 @@ import {
   recordWakeDismissedEntry,
   wakeEntryOf,
 } from "./thread-entries";
+import { startThreadPushRetries } from "./thread-pushes";
 
 export { storedAnswerOf } from "./stored-ask-answers";
 
@@ -1271,6 +1272,8 @@ export function askLife(
           byKey.delete(key);
         }
         void postLiveActivities(agentService.db);
+        // What waited for this turn (`entriesHeldByMainTurn`) goes now, not a tick later.
+        startThreadPushRetries(agentService.db);
         return answered;
       });
     if (key !== undefined) {

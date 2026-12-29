@@ -715,7 +715,7 @@ enum HeyLifeCue {
     private static var router = HeyLifeCueRouter()
     private static var soundIDs: [Kind: SystemSoundID] = [:]
     private static var isNotificationSoundAllowed = true
-    /// Live check for quiet ranges or active dictation (`LibraryStore.isQuietOrDictatingNow`).
+    /// Live check for quiet ranges or active dictation (`SyncStore.isDictatingNow` / `LibraryStore.isQuietNow`).
     static var isQuietRange: (() -> Bool)?
 
     static func markPlayed(askID: UUID, kind: Kind) {

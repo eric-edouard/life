@@ -1,7 +1,9 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -10,14 +12,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
@@ -25,15 +32,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -123,6 +134,15 @@ fun AskField(
         }
     }
 
+    fun queueNow() {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (thread.queueAsk(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
+            app.tray.asked(subject)
+            app.sent(draft)
+            sent()
+        }
+    }
+
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
         consumeDictationLanded(dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" }, onAutoSend = ::sendNow)
@@ -190,16 +210,35 @@ fun AskField(
                 } else {
                     !isSendBlocked && !isWritingDictation && (isDictating || ((words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }))
                 }
-                FieldKey(
-                    R.drawable.ic_send,
-                    "Send",
-                    isOn = canSend,
-                ) {
-                    if (isDictating) {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        dictation.send(subject.ifEmpty { "thread" })
-                    } else {
-                        sendNow()
+                val canQueue = isThreads && onOverrideSend == null && thread.canStop &&
+                    !isDictating && !isSendBlocked && !isWritingDictation &&
+                    (words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }
+                var isQueueMenuOpen by remember { mutableStateOf(false) }
+                Box {
+                    FieldKey(
+                        R.drawable.ic_send,
+                        "Send",
+                        isOn = canSend,
+                        onLongClick = if (canQueue) ({
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isQueueMenuOpen = true
+                        }) else null,
+                    ) {
+                        if (isDictating) {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            dictation.send(subject.ifEmpty { "thread" })
+                        } else {
+                            sendNow()
+                        }
+                    }
+                    DropdownMenu(expanded = isQueueMenuOpen, onDismissRequest = { isQueueMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Queue") },
+                            onClick = {
+                                isQueueMenuOpen = false
+                                queueNow()
+                            },
+                        )
                     }
                 }
             }
@@ -207,9 +246,51 @@ fun AskField(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FieldKey(icon: Int, says: String, isOn: Boolean = true, onClick: () -> Unit) =
-    FilledIconButton(onClick, Modifier.padding(vertical = 2.dp), enabled = isOn) { Icon(painterResource(icon), contentDescription = says) }
+private fun FieldKey(
+    icon: Int,
+    says: String,
+    isOn: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    if (onLongClick == null) {
+        FilledIconButton(onClick, Modifier.padding(vertical = 2.dp), enabled = isOn) {
+            Icon(painterResource(icon), contentDescription = says)
+        }
+        return
+    }
+    val colors = IconButtonDefaults.filledIconButtonColors()
+    val container = if (isOn) colors.containerColor else colors.disabledContainerColor
+    val content = if (isOn) colors.contentColor else colors.disabledContentColor
+    Box(
+        Modifier
+            .padding(vertical = 2.dp)
+            .size(48.dp)
+            .clip(CircleShape)
+            .semantics { contentDescription = says }
+            .combinedClickable(
+                enabled = isOn,
+                role = Role.Button,
+                onClickLabel = says,
+                onLongClickLabel = "Queue message",
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(container),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), contentDescription = null, tint = content)
+        }
+    }
+}
 
 /** The question his next words answer ("Something else"), with the way back to the options. */
 @Composable

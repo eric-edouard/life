@@ -666,6 +666,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   through Ask Life is one he asked, by a tapped answer ("Yes, tell me when it's live") too: its result comes back to him as a plain message in his thread, with its notification.
   A Start tapped on a card owes no news.
 
+  While Life is answering him, nothing else of Life's lands in the thread: a result, a notice or an agent's new card shows,
+  with its notification, once that answer is done, 10 minutes at most. His reminders, and what would close within 10
+  minutes, still come at once.
+
   Life's own pushes follow Only what I ask too: the card about an import it paused and a paired app's card wait quietly
   in Life (his "interrupt" still lets them through), and "Added to your calendar" and "Life update ready" are not sent.
   Exact alerts, answers in his thread, his Live Activity and the phone's own pendant alerts have their own switches or

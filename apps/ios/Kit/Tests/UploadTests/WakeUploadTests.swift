@@ -48,6 +48,21 @@ import Wire
     #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/").count == 2)
 }
 
+/// "Hey" on a page the analyzers call quiet, sent past before the next page's speech was known (29 Dec 2026).
+@Test func theQuietPageBeforeNewSpeechStillGoesWithIt() async throws {
+    let host = "lead-in-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<3)
+    try await fixture.label(speech: [])
+    let uploader = try makeUploader(fixture, host: host)
+    try await uploader.run(savedThrough: at(3).date)
+    try await fixture.store(3..<6)
+    try await fixture.label(speech: [3..<6])
+    try await uploader.run(savedThrough: at(400).date)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/speech/")
+    #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[2, 5]]])
+}
+
 /// A lead cut landing on an exact page boundary retires once the page before it went and never slices the next page.
 @Test func aBoundaryLeadCutRetiresWithoutSplittingTheNextPage() async throws {
     let host = "wake-boundary-cut-\(UUID().uuidString).test"
@@ -147,13 +162,13 @@ import Wire
     let archiveTask = Task { try await uploader.run(savedThrough: at(400).date) }
     await RebuildServer.waitForRequest(host, "PUT", archivePrefix)
 
-    // Single triggering page containing pre-wake preamble + short question [wakeAt - 1.20 s, wakeAt + 0.44 s],
+    // Single triggering page containing pre-wake preamble + short question [wakeAt - 2.20 s, wakeAt + 0.44 s],
     // received at wakeAt + 0.64 s; preview cadence is slow so no preview ever arrives.
     let wakeAt = Date(timeIntervalSince1970: 1_800_000_000)
-    let triggerStart = wakeAt.addingTimeInterval(-1.20)
+    let triggerStart = wakeAt.addingTimeInterval(-2.20)
     let triggerReceived = wakeAt.addingTimeInterval(0.64)
     let live = HeyLifeLiveWords(every: .seconds(60))
-    let packets = Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: 82)
+    let packets = Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: 132)
     live.observe(
         packets: packets,
         deviceTimeMillis: Int64((triggerStart.timeIntervalSince1970 * 1000).rounded()),
@@ -180,7 +195,7 @@ import Wire
     let queryItems = URLComponents(string: "https://\(host)\(request.path)?\(request.query ?? "")")?.queryItems ?? []
     let fromParam = queryItems.first { $0.name == "from" }?.value
     let toParam = queryItems.first { $0.name == "to" }?.value
-    #expect(fromParam == wakeAt.addingTimeInterval(-0.50).formatted(.wire))
+    #expect(fromParam == wakeAt.addingTimeInterval(-1.50).formatted(.wire))
     #expect(toParam == triggerReceived.formatted(.wire))
     // Archive upload is still held; timeline sentThrough has not advanced yet.
     #expect(RebuildServer.requests(host, "PUT", "/sources/limitless-pendant/timeline").isEmpty)

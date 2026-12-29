@@ -80,6 +80,7 @@ extension AppDelegate {
         life.thread.showPress(id: press.id, at: press.at.date)
         sync.pressTriggered(press) { [capture] in capture.wakePresses.queued(press.id, success: $0) }
         guard !press.isPausedAtPress, let pairing = pressPairing, let client = sync.client, let library else { return }
+        let sync = self.sync
         let audio = capture.pressAudio
         Task {
             do {
@@ -87,12 +88,13 @@ extension AppDelegate {
                     let clip = await audio.clip(
                         at: press.at, previous: press.previous,
                         held: {
-                            try await library.isQuietOrDictating(overlapping: $0)
+                            sync.isDictatingNow || (try await library.isQuiet(overlapping: $0))
                         }), pairing == pressPairing
                 else { return }
                 let maySend: @Sendable () -> Bool = {
                     audio.isCurrent(clip)
-                        && !library.isQuietOrDictatingNow(
+                        && !sync.isDictatingNow
+                        && !library.isQuietNow(
                             overlapping: CaptureInstant(clip.from)..<CaptureInstant(clip.to))
                 }
                 let turns = try await client.pressTurns(clip.ogg, from: clip.from, to: clip.to, maySend: maySend)

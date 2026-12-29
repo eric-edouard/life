@@ -126,10 +126,7 @@ fun PendantSheet(
     LightGuide(store.kind)
     Pill("Replace pendant", primary = false, onClick = replace)
     Pill("Forget pendant", primary = false, onClick = forget)
-    BasicText(
-        "Say “Hey Life” and make a request with your pendant. Life can reply after the recording syncs and is transcribed. Android doesn’t give instant feedback yet.",
-        style = small(brand.muted),
-    )
+    BasicText(HEY_LIFE_NOTE, style = small(brand.muted))
 }
 
 @Composable
@@ -180,6 +177,8 @@ private fun Firmware(omi: OmiFacts, kind: PendantKind) {
 
 /** Paused, silent or lost, it may take long: he sees why nothing goes. */
 internal const val AWAITS_NEXT_PAGE = "Some of it waits for your pendant’s next recording. Only that tells Life when it was recorded."
+
+internal const val HEY_LIFE_NOTE = "Say “Hey Life” and make a request with your pendant. Life listens live and replies in the thread."
 
 private const val BATTERY_LOW = 20
 

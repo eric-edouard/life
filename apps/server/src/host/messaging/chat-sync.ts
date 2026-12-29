@@ -39,10 +39,12 @@ import {
 } from "../../sources/matrix/matrix-service";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ReadThrough } from "../../wire/chat-message";
+import { healBridges } from "../bridges/bridges";
 import {
   isPortalJoinGateOpen,
   PORTAL_JOINS,
   readPortalJoins,
+  recordPortalJoinProof,
 } from "../bridges/portal-joins";
 import { supervisedJob } from "../health/job-status";
 import { readNetworkIntegrationReads } from "../integrations/integrations";
@@ -96,6 +98,8 @@ export interface ChatSyncDeps {
   /** The names `users` show in `room`. */
   namesOf: (room: string, users: string[]) => string[];
   now: () => number;
+  /** Runs after an automatic one-room join proof records pass or fail (`healBridges`). */
+  onProofChanged?: () => Promise<unknown> | void;
   owner: string;
   path: string;
   portalJoins: string;
@@ -175,6 +179,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
   ),
   namesOf: (room, users) => memberNamesOf(room, users),
   now: (): number => clock().getTime(),
+  onProofChanged: () => healBridges(),
   owner: OWNER,
   path: CHAT_CHANGES,
   portalJoins: PORTAL_JOINS,
@@ -517,11 +522,17 @@ const pruneTriedInvites = (tried: Set<string>, invited: Set<string>): void => {
   }
 };
 
+const proofInFlightFor = new WeakSet<Set<string>>();
+
 export function joinInvitedPortals(
-  deps: Pick<ChatSyncDeps, "invited" | "join" | "portalJoins" | "sources">,
+  deps: Pick<
+    ChatSyncDeps,
+    "invited" | "join" | "now" | "onProofChanged" | "portalJoins" | "sources"
+  >,
   tried: Set<string>
 ): void {
-  if (!isPortalJoinGateOpen(readPortalJoins(deps.portalJoins))) {
+  const gate = readPortalJoins(deps.portalJoins);
+  if (gate.failedWhy !== null) {
     return;
   }
   const sources = deps.sources();
@@ -530,6 +541,56 @@ export function joinInvitedPortals(
   const portals = [...invited].filter(
     (r) => !tried.has(r) && chatOfRoom(sources, r) !== undefined
   );
+  if (!isPortalJoinGateOpen(gate)) {
+    const [room] = portals;
+    if (room === undefined || proofInFlightFor.has(tried)) {
+      return;
+    }
+    tried.add(room);
+    proofInFlightFor.add(tried);
+    void (async () => {
+      let changed = false;
+      try {
+        await deps.join(room);
+        // Re-read immediately before recording pass so a concurrent manual --fail or --pass is never overwritten.
+        const current = readPortalJoins(deps.portalJoins);
+        if (current.failedWhy === null && current.passedAt === null) {
+          recordPortalJoinProof({ kind: "proof-room", room }, deps.portalJoins);
+          recordPortalJoinProof(
+            { at: new Date(deps.now()).toISOString(), kind: "pass" },
+            deps.portalJoins
+          );
+          changed = true;
+        }
+      } catch (error: unknown) {
+        const why = error instanceof Error ? error.message : String(error);
+        recordPortalJoinProof(
+          { kind: "fail", why: why || "join failed" },
+          deps.portalJoins
+        );
+        changed = true;
+        log("run.error", {
+          ...errorOf(error),
+          room,
+          step: "chat-sync.join-proof",
+        });
+      } finally {
+        proofInFlightFor.delete(tried);
+      }
+      if (changed && deps.onProofChanged) {
+        try {
+          await deps.onProofChanged();
+        } catch (error: unknown) {
+          log("run.error", {
+            ...errorOf(error),
+            room,
+            step: "chat-sync.join-proof-heal",
+          });
+        }
+      }
+    })();
+    return;
+  }
   for (const room of portals) {
     tried.add(room);
     deps.join(room).catch((error: unknown) => {
