@@ -62,7 +62,7 @@ Use Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`) and
 
 ## Before you call it done
 
-The owner picks a design before it is built, each new element included; variants differ in structure. Design the whole flow end-to-end (entry, resurfacing, Settings, reverse/return, failure, missing prerequisites) without letting edge cases hijack the default path or dead-ending the user, and draw the empty, loading, failed and long states too. Verify light and dark on real/simulator screens across standard iPhone and iPhone Duo (folded, unfolded portrait using full width, unfolded landscape), plus Mac/Windows when shared, keeping native scroll-edge blur, Back/Duo chrome and centered header pills intact (`.claude/rules/surfaces.md`). Never commit personal data or screenshots.
+The owner picks a design before it is built, each new element included; variants differ in structure. Design the whole flow end-to-end (entry, resurfacing, Settings, reverse/return, failure, missing prerequisites) without letting edge cases hijack the default path or dead-ending the user, and draw the empty, loading, failed and long states too. Design for light and dark, iPhone, iPhone Duo (folded, unfolded portrait using full width, unfolded landscape), Mac, Android and Windows when shared; look once at the screen that changed, and at another of these only where the change could look wrong there, keeping native scroll-edge blur, Back/Duo chrome and centered header pills intact (`.claude/rules/surfaces.md`). Never commit personal data or screenshots.
 
 ## Lookup
 

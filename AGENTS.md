@@ -13,8 +13,8 @@ Main is the dev branch, gated on fast `Static checks (Linux)` (~90s: `lint`, `ty
 Life is in its building phase: pilots have it, but much is broken, so speed of trying beats caution (the owner, 21 Dec 2026).
 There is no commitment to support earlier Life versions.
 Windows and macOS are first-class hosts. For shared host changes, check both paths and report any untested platform.
-**Three apps, one change (the owner, 28 Dec 2026):** iPhone, Mac and Android are all first-class. Design, build and check anything a person sees on all three together, or state an owner-approved difference. The merge door asks for one `iPhone:`, `Mac app:` and `Android:` line in the PR body.
-- `apps/ios/Life`, `LifeUI`, `LifeSettingsUI`, `LifeWire`, `Shared` and `Kit` change the iPhone **and** the Mac app: build both, and think wide window, pointer and keyboard as well as phone and Duo.
+**Three apps, one change (the owner, 28 Dec 2026):** iPhone, Mac and Android are all first-class. Design and write anything a person sees for all three together, or state an owner-approved difference. Look once at the screen you changed, and name what you did not check: promotion builds and tests all three. The merge door asks for one `iPhone:`, `Mac app:` and `Android:` line in the PR body.
+- `apps/ios/Life`, `LifeUI`, `LifeSettingsUI`, `LifeWire`, `Shared` and `Kit` change the iPhone **and** the Mac app: write for both, and think wide window, pointer and keyboard as well as phone and Duo.
 - `Phone/`, widgets, notifications, sharing and the watch change the iPhone alone, `Mac/` the Mac app alone: say what the other does instead.
 - `apps/android` is its own code: port the change.
 - The server's wire, prompts and wording reach all three.
@@ -248,6 +248,6 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 - Cover fixes with regression cases. Measure prompt changes on relevant cases. Prove reprocessing on the smallest useful copy first.
 - Prefer a single implementation and preserve [layer boundaries](.claude/rules/one-way.md). Tests use fixtures independent of live remotes.
 - Keep automatic runner tests synthetic, read-only and secret-free on published main. Only the release workflow signs releases.
-- Land on main on review and a shown outcome, then move on; the promoter runs full suites before production (`docs/releasing.md`, "Promotion"). **Suites run on hosted CI, never on the Mac:** finish the change, then dispatch its groups once when you submit the PR, never while building; run only single test files locally ([What you can run](CONTRIBUTING.md#what-you-can-run)).
+- Land on main on review and a shown outcome, then move on; the promoter runs full suites before production (`docs/releasing.md`, "Promotion"). **Suites run on hosted CI, never on the Mac:** finish the change, then dispatch `group=static`; another group only when it answers a question your change still has, and never wait on it. Run only single test files locally ([What you can run](CONTRIBUTING.md#what-you-can-run)).
 - Style findings print as `listed:` for daily cleanup and never block merges or releases; builds, tests, privacy, security, invariants, risk-type lint, new past-due waivers and baseline/ceiling rises still block (`scripts/gates/finding-classes.ts`, [What blocks](CONTRIBUTING.md#what-blocks)).
 - When pairing from a worktree set `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` so keys stay out of the worktree.
