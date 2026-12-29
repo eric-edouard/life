@@ -171,6 +171,8 @@
               -webkit-text-size-adjust: 100%;
               overflow-x: hidden;
             }
+            html, body, #life-visual-root { display: block !important; }
+            body, #life-visual-root { color-scheme: inherit !important; }
             #life-visual-root { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
             svg, img, canvas, video { max-width: 100%; height: auto; }
             h1, h2, h3 { font-family: var(--sans); margin: 0; font-weight: 600; letter-spacing: -0.01em; }
@@ -380,7 +382,8 @@
                 """
         }
 
-        /// Wraps a model HTML fragment inside the host brand shell with strict CSP.
+        /// Wraps a model HTML fragment inside the host brand shell with strict CSP. The root is Life's own element, its
+        /// display and theme locked, so a fragment's `div`, `body` or `*` rules never lay out the shell.
         public static func wrappedHTML(
             fragment: String,
             isDark: Bool,
@@ -402,7 +405,7 @@
                 :root { --scale: \(safeScale); }
                 </style>
                 </head>
-                <body><div id="life-visual-root">\(fragment)</div></body>
+                <body><life-visual-root id="life-visual-root">\(fragment)</life-visual-root></body>
                 </html>
                 """
         }

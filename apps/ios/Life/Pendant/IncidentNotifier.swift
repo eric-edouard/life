@@ -4,6 +4,7 @@ import Intents
 import Wire
 import CaptureTypes
 import LifeNavigation
+import LifeThreadState
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -321,11 +322,11 @@ final class IncidentNotifier: NSObject {
     }
 
     /// A local receipt only. Never wait for sync or imply that a request was heard.
-    internal func receivedPress() {
+    internal func receivedPress(paused: Bool = false) {
         guard !isPendantElsewhere() else { return }
         let content: UNMutableNotificationContent = .init()
-        content.title = PhoneCopy.IncidentNotification.pressTitle
-        content.body = PhoneCopy.IncidentNotification.pressReceived
+        content.title = PressCopy.pressed
+        content.body = paused ? PressCopy.pausedNotification : ""
         content.userInfo["route"] = NotificationRoute.pendantRoute
         Task {
             await add(UNNotificationRequest(identifier: "pendantPress", content: content, trigger: nil))

@@ -231,6 +231,19 @@ class LimitlessPage(val raw: ByteArray) {
         sign
     }.getOrNull()
 
+    /** True when this page ends with the pendant's stop-session marker (`StorageStatus.didStopSession`) and no audio or start after it. */
+    val endsWithStopSession: Boolean get() = runCatching {
+        var stopped = false
+        for (chunk in flash?.allBytes(3).orEmpty().map(::ProtoMessage)) {
+            val sound = chunk.message(2)?.let { it.allBytes(4) + it.allBytes(5) }.orEmpty()
+            if (sound.any { it.isNotEmpty() }) stopped = false
+            val storage = chunk.message(12) ?: continue
+            if ((storage.number(2) ?: 0L) != 0L) stopped = true
+            else if ((storage.number(1) ?: 0L) != 0L) stopped = false
+        }
+        stopped
+    }.getOrDefault(false)
+
     private companion object {
         const val RECORDING = 1L
         const val PACKET_MILLIS = 20L

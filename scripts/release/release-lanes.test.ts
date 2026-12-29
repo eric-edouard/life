@@ -167,6 +167,91 @@ describe("release-now-mac", () => {
   });
 });
 
+describe("release-phone-hourly", () => {
+  const RELEASED =
+    'echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/"; exit 0';
+  // The stand-in build reads how to end from a file, so one machine can deliver, then not.
+  const phone = () =>
+    release({
+      diverged: false,
+      lane: "phone",
+      phoneAt: 1,
+      phoneBuild: `if [ -f "$HOME/ends" ]; then . "$HOME/ends"; fi; ${RELEASED}`,
+    });
+  type Machine = Awaited<ReturnType<typeof phone>>;
+  const buildsIn = (result: Machine): number =>
+    result.callsNow().match(/install:phone --delivery/gu)?.length ?? 0;
+  const landAndTick = async (result: Machine, path: string, ageS: number) => {
+    await result.land(path);
+    await writeFile(join(result.state, "phone.at"), `${FIXTURE_NOW - ageS}\n`);
+    await result.run("tick", "phone");
+  };
+
+  it.concurrent("release-phone-hourly: a delivered build holds the next automatic one for an hour", async () => {
+    const result = await phone();
+    expect(buildsIn(result)).toBe(1);
+    await landAndTick(result, "apps/ios/a.swift", 3599);
+    expect(buildsIn(result)).toBe(1);
+    expect(result.read("phone.waiting")).toContain("phone waits 60 min");
+    await landAndTick(result, "apps/ios/b.swift", 3600);
+    expect(buildsIn(result)).toBe(2);
+  });
+
+  it.concurrent.each([
+    ["failed", "exit 1"],
+    ["got no Mac", 'echo "PHONE_NO_MAC a test"; exit 75'],
+  ])(
+    "release-phone-hourly: after a delivery, a try that %s is followed 15 min later",
+    async (_, ends) => {
+      const result = await phone();
+      await writeFile(join(result.state, "../ends"), ends);
+      await landAndTick(result, "apps/ios/a.swift", 3600);
+      expect(buildsIn(result)).toBe(2);
+      await landAndTick(result, "apps/ios/b.swift", 899);
+      expect(buildsIn(result)).toBe(2);
+      await landAndTick(result, "apps/ios/c.swift", 900);
+      expect(buildsIn(result)).toBe(3);
+    }
+  );
+
+  it.concurrent("release-now-phone: an ask builds once inside the hour, on the phone's own job, and is spent even by a failure", async () => {
+    const result = await phone();
+    expect((await result.run("now", "phone")).stdout).toContain("already has");
+    await result.land("made-up.md");
+    expect((await result.run("now", "phone")).stdout).toContain("already has");
+    expect(result.read("phone.now")).toBe("");
+    await result.land("apps/ios/a.swift");
+    const asked = await result.run("now", "phone");
+    expect(asked.code).toBe(0);
+    expect(asked.stdout).toStartWith("Building ");
+    expect(result.callsNow()).toMatch(/launchctl kickstart gui\/\S+-phone$/mu);
+    await writeFile(join(result.state, "../ends"), "exit 1");
+    await landAndTick(result, "apps/ios/b.swift", 1);
+    expect(buildsIn(result)).toBe(2);
+    expect(result.read("phone.now")).toBe("");
+    const failed = await result.run("now", "phone");
+    expect(failed.code).toBe(1);
+    expect(failed.stdout).toContain("The iPhone's update");
+    await landAndTick(result, "apps/ios/c.swift", 1);
+    expect(buildsIn(result)).toBe(2);
+  });
+
+  it.concurrent("release-now-phone: held, it asks nothing; an ask a release already holds never opens the next hour", async () => {
+    const result = await phone();
+    await result.run("hold", "phone", "a made-up test");
+    await result.land("apps/ios/a.swift");
+    const held = await result.run("now", "phone");
+    expect(held.code).toBe(1);
+    expect(held.stdout).toContain("a made-up test");
+    expect(result.read("phone.now")).toBe("");
+    await result.run("resume", "phone");
+    await writeFile(join(result.state, "phone.now"), `${result.head}\n`);
+    await landAndTick(result, "apps/ios/b.swift", 1);
+    expect(buildsIn(result)).toBe(1);
+    expect(result.read("phone.now")).toBe("");
+  });
+});
+
 describe("release-mac-pause", () => {
   it.concurrent("release-mac-pause: a paused Mac leaves the relay releasing, survives a bare resume and a phone recovery's", async () => {
     // regression case: release-mac-pause
