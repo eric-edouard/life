@@ -132,7 +132,16 @@ fun shouldAutoReturn(state: ActionState?, given: AnswerRequest?, card: RequestFo
 /** Label for a confirmed completion tick; null while running, failed, uncertain, or left open. */
 fun doneTickLabel(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): String? {
     if (!shouldAutoReturn(state, given, card)) return null
+    if (card?.plugin != null && given != null) {
+        return "✓ ${card.plugin.outcomeOf(given.options) ?: "Done"}"
+    }
     return if (card != null && given != null && card.isSend(given)) "✓ Sent" else "✓ Done"
+}
+
+/** Settled outcome for a plugin approval card: label and whether he allowed it. Null if not a plugin card or neither option was picked. */
+fun pluginSettledStatus(ask: RequestThreadItem): Pair<String, Boolean>? {
+    val picked = ask.closed?.answer?.options.orEmpty()
+    return ask.pluginCard?.outcomeOf(picked)?.let { it to ("allow" in picked) }
 }
 
 /** Whether the card keeps its room, from his tap until its settled row takes its place: his answer runs or landed. A
@@ -372,6 +381,7 @@ fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
     // A send is said as gone by Life's record alone.
     if (live != null && !isMoot && (live.isProblem || state?.isRunning == true)) return live
     AnswerOutcome.of(ask.closed, ask.asked)?.let { return CardLine(it.line) }
+    pluginSettledStatus(ask)?.let { (label, _) -> return CardLine(label) }
     return CardLine(
         when (ask.state) {
             State.LATER -> "Later"

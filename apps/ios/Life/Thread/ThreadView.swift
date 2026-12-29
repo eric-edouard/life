@@ -278,28 +278,24 @@ struct ThreadView: View, Equatable {
             if turn.hasQuestion {
                 let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil || entry.pressId != nil
                 let questionWords = entry.voiceExchange?.heard ?? entry.words
-                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-                    if isPress { pressHeader }
-                    VStack(alignment: .trailing, spacing: 0) {
-                        ThreadTurnQuestion(
-                            words: entry.about?.own(questionWords) ?? questionWords, about: entry.about,
-                            spoken: entry.spoken,
-                            isFromPendant: !isPress && (entry.spoken != nil || entry.wakeStart != nil),
-                            files: entry.files ?? [],
-                            answers: thread.questionAnswered(by: entry).map {
-                                AnswerPart.plainText(of: [.markdown($0)])
-                            },
-                            state: entry.phase == .waiting
-                                ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
-                            reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)),
-                            stopState: isAcceptedVoice ? thread.stopState(for: entry.id) : nil,
-                            stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
-                                ? { Task { await thread.stop(entry.id) } } : nil
-                        ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
-                        .modifier(SentBubbleArrival(isNew: isNew))
-                        if isLastOwnerBubble {
-                            SentBubbleEndAnchor(hasReplyHeader: entry.about != nil, hasPressLine: isPress)
-                        }
+                VStack(alignment: .trailing, spacing: 0) {
+                    if isPress { pressHeader.padding(.bottom, Metrics.Spacing.s) }
+                    ThreadTurnQuestion(
+                        words: entry.about?.own(questionWords) ?? questionWords, about: entry.about,
+                        spoken: entry.spoken,
+                        isFromPendant: isAcceptedVoice && !isPress,
+                        files: entry.files ?? [],
+                        answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
+                        state: entry.phase == .waiting
+                            ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
+                        reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)),
+                        stopState: isAcceptedVoice ? thread.stopState(for: entry.id) : nil,
+                        stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
+                            ? { Task { await thread.stop(entry.id) } } : nil
+                    ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
+                    .modifier(SentBubbleArrival(isNew: isNew))
+                    if isLastOwnerBubble {
+                        SentBubbleEndAnchor(hasReplyHeader: entry.about != nil, hasPressLine: isPress)
                     }
                 }
             } else if isPress {
