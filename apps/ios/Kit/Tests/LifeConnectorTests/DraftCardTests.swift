@@ -549,7 +549,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     // Tapping again on v1 succeeds.
     await runs.performAnswer(reqV1, under: "dec_confirm", tap: "tap-2") { emit in
         emit(.started)
-        emit(.succeeded(.plain("ok")))
+        emit(.succeeded(.recorded))
     }
     if case .succeeded = runs["dec_confirm"] {
         // pass
