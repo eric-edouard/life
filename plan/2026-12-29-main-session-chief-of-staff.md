@@ -39,42 +39,44 @@ So the sleeping is reasonable: the receipt gives the model a reason to doubt, an
 
 ## Model cases (made-up data, Opus 5.6, the real brief, stub tools)
 
-Lookups before handing on, two runs each. "Today" is v43 with today's receipt, B and C carry the receipt of change 1.
+Lookups before handing on, two runs each. "Today" is v43 with today's receipt, the others carry the receipt of change 1. D is what would land.
 
-| Ask | Today | C: only the two rules reworded | B: says why, and what a worker is |
-|---|---|---|---|
-| A mail trail over 9 months | 19, 17 | 3, 3 | 3, 3 |
-| Five hotels, prices on their sites | 18, 18 | 4, 3 | 4, 4 |
-| Plans in a repo | 8, 9 | 8, 8 | 3, 3 |
-| An old video in a chat | 11, 9 | 7, 7 | 7, 6 |
-| A failing backup | 5, 5 | 6, 5 | 3, 3 |
+| Ask | Today | C: only the two rules reworded | B: says why, and what a worker is | D: B, after review |
+|---|---|---|---|---|
+| A mail trail over 9 months | 19, 17 | 3, 3 | 3, 3 | 3, 3 |
+| Five hotels, prices on their sites | 18, 18 | 4, 3 | 4, 4 | 3, 4 |
+| Plans in a repo | 8, 9 | 8, 8 | 3, 3 | 3, 5 |
+| An old video in a chat | 11, 9 | 7, 7 | 7, 6 | 6, 7 |
+| A failing backup | 5, 5 | 6, 5 | 3, 3 | 3, 3 |
 
-- **Seven quick asks** (an appointment, a reply, birthdays, a message, a reminder, an opinion, a status): one run each. All three wordings answered all seven themselves, birthdays with 7 to 9 lookups. None was handed on needlessly.
+- **Seven quick asks** (an appointment, a reply, birthdays, a message, a reminder, an opinion, a status): one run each. Every wording answered all seven themselves, birthdays with 7 to 9 lookups. None was handed on needlessly.
 - **After a slow start:** today 7 and 8 more calls, with sleeps. New receipt with today's brief: none, twice. B with today's receipt: 1 and 2, no sleep. The receipt is the bigger lever here.
-- **A sign-in only he can approve:** B gave him the link and ended.
+- **A sign-in only he can approve:** B and D asked him for it and ended, no waiting.
 
 Small, synthetic, one model. It picks a wording; it proves nothing about his real days.
 
 ## Changes
 
 1. **A handoff tells the truth at once.** For a start from Ask Life:
-   - It returns when the agent service has taken it (a tick, 5 s at most), not when the worker's first turn begins. The receipt is `forward_owner_ask_to_agent`'s: `handed`, the assignment, `next` (starts now, or waits behind other work) and where the result goes.
-   - A worker that can't run is refused with its reason before anything is opened, as a forward is: its AI blocked, or its starts being refused (`readCannotRun`).
+   - It returns when the agent service has taken it (a tick, 5 s at most), not when the worker's first turn begins. The receipt is `forward_owner_ask_to_agent`'s: `handed`, the assignment, `next` (starts now, or waits behind other work) and where the result goes. It counts as an act of the turn, as `started` does now.
+   - A worker that can't run now is refused with its reason before anything is opened or told, as a forward is. The check is live: its AI (`runtimeRefusalOf`) and its folder. It covers a matter's present holder too, which `startOnMatter` returns unchecked today. The `cannot_run` record never refuses: only a finished turn clears it, so a refusal on it would lock the worker out for good.
+   - **A first turn that fails before it begins is always told in his conversation.** Today `settle-agent-turn.ts` says so only for a provider's failure, because the caller was still waiting. For any other cause the work would close in silence.
    - Any other caller of `change_registered_agent` keeps today's stages.
-   - Later failures already reach his thread (`why_not_started`, `cannot-run-notices.ts`, after 10 minutes at most).
-2. **Work goes to a worker that can take it.** On a start, `selectWorkerOf` leaves out a worker that can't run and prefers a free one to the oldest. His own pick always wins (refused with the reason if it can't run). The matter's last worker keeps it, busy or not, unless it can't run: it knows the work. The automatic path passes neither fact and does not change.
-3. **The brief says what the main session is, and why** (`main-session.v44`, wording B). The two "wants" bullets become:
+2. **Work goes to a worker that can take it.** On a start, the eligible workers are ordered: not refused lately (`refusedSinceOf`), then free, then oldest. An order, never an exclusion, so one is always found and its real reason given: no duplicate worker, no false "no agent takes this matter". His own pick always wins. The matter's last worker keeps it, busy or not, unless refused lately. This lives in the start's `readTaker` alone: `agentForMatterInStore` also checks a running worker's own cards (`owner-request-home.ts`), and the automatic path does not change.
+3. **The brief says what the main session is, and why** (`main-session.v44`, wording D). The two "wants" bullets become:
 
    > You are {{owner}}'s chief of staff: the one {{owner}} always talks to, so {{owner}}'s next words should find you free. While your turn runs, all else {{owner}} says lands inside it. A worker has your reach, starts in seconds, runs beside you and brings its result to {{owner}} itself.
-   > So settle what you can settle quickly, and hand on what takes digging, a question as much as a thing to make. When a quick look turns into a dig, hand on what you found and end. Never hold a turn open to wait, for a worker, a sign-in or {{owner}}'s tap: whoever has the work, or {{owner}}'s next words, picks it up.
+   > So settle what you can settle quickly, and hand on what takes digging, a question as much as a thing to make. When a quick look turns into a dig, hand on what you found and end. A turn spent watching a worker or a sign-in keeps {{owner}} waiting for nothing: whoever has the work, or {{owner}}'s next words, picks it up.
    > Anything to make (a page, game, document, report, code) is a worker's, the small and urgent ones too.
 
-   The line on inline investigations loses its examples ("reconstructing a day, combining sources or comparing options"), which invite the dig. Messages, cards, reminders, settings and visuals stay the main session's, unchanged.
-4. **Nothing of Life's lands while it answers him.** Server only, so iPhone, Mac and Android get it together:
-   - **Workers' cards:** the gate puts off its *first look* while a main turn runs. A card not looked at is already neither shown nor pushed (`deliveryOf`, `pending`), and already shows by itself after 10 minutes. No new state.
-   - **Workers' results:** the entry is written as today. While a main turn that began before it runs, `readLifeConversation` leaves it out and its push waits, for 10 minutes at most.
-   - **Goes through at once:** what the main turn itself posts (parts, follow-up answers, its cards), his reminders, a Face ID check, a card under his `interrupt` instruction, a card due within 10 minutes.
-   - When the turn ends, both show under the answer, and his next ask tells the main session of them (`postedSinceOf`, whole since #6416).
+   "What {{owner}} sees" tells it how to run an investigation inline, with updates "while a search is still running": the opposite. That passage becomes one sentence said before a look of several steps, the example a two-place check. Tools that wait for his own answer (a Face ID check, an unlock, a question to a worker) keep their waits. Messages, cards, reminders, settings and visuals stay the main session's, unchanged.
+4. **Nothing of Life's lands in the thread while it answers him.** Server only, so iPhone, Mac and Android get it together:
+   - **Workers' cards:** the gate puts off its *first look* while a main turn runs. A card not looked at is already out of the thread, the chat page and pushes (`DRAFT_READERS`, `pending`), and shows by itself after 10 minutes. No new state. The requests list, its count and the matter's page show it at once, as they do today before the gate's look: they list what he owes, and the asker reads its card there.
+   - **What Life posts:** results, updates, late replies, notices, news, peers' replies. The entry is written as today. One shared rule (`isHeldByMainTurn`) keeps it out of `readLifeConversation` and holds its push (`sendOutcome`): it has no words of his, it came after the running main turn began, and that turn is under 10 minutes old. Held pushes go as the turn settles, not a tick later. A read by push id needs no rule: no push has gone.
+   - **Never held:** a part the main session delivers (`delivered_part`), its answers and cards, his reminders, a Face ID check, a card under his `interrupt` instruction, and a card or news whose time runs out within 10 minutes.
+   - Afterwards they show in the order they came, under the ask they came after. If he added words meanwhile, that can be above those words.
+   - The main session is told of them as now, whole: with words he adds mid-turn (`steeredOf`), else with his next ask.
+   - A card he can already see, whose push was waiting for a better moment, may still push during a turn: nothing new lands.
 5. **Rules follow:** `.claude/rules/agent-service.md` (the 23 Dec line, the start's receipt, the hold), the glossary's "main session", `docs/agent-harness.md`, `docs/product.md`.
 
 ## Dropped
@@ -101,9 +103,9 @@ Only his words wake the main session; only he steers or stops it. A result is da
 ## Checks
 
 Tests, made-up data:
-- **Start:** a worker whose AI is blocked, or whose starts are refused, gives the reason and opens nothing. A busy worker gives `waits`. A healthy start returns before its first turn begins. A connector start keeps its stages. The same words twice stay one ask.
-- **Selection:** a free worker over a busy older one; his pick and the last worker over both; none free, the oldest; scope and coding limits still hold; the automatic path picks as before.
-- **Hold, each input class:** a worker's card and result during a main turn are unseen and unpushed, then show and push once after it. The main turn's own parts and cards, a reminder, a Face ID check, an `interrupt` card and one due in 10 minutes come through. A turn over 10 minutes releases both. A helper restart mid-turn loses neither. A paged-back read is unchanged.
+- **Start:** a worker whose AI is blocked, or whose folder is gone, gives the reason and opens nothing, the matter's holder too. An old `cannot_run` record on a worker that runs again refuses nothing. A busy worker gives `waits`. A healthy start returns before its first turn begins. A first turn that crashes before beginning, with no provider error, is told once in his conversation. A connector start keeps its stages. The same words twice stay one ask.
+- **Selection:** a free worker over a busy older one; his pick and the last worker over both; every one refused, on a scoped and an unscoped matter: the reason, no new worker. A busy worker can still ask a card on its own matter. The automatic path picks as before.
+- **Hold, each input class above:** out of the thread and unpushed during a main turn, then shown and pushed once after it. Each class never held comes through. A turn over 10 minutes releases all. A helper restart mid-turn loses none. A held card is in the requests list throughout. Words he adds mid-turn still carry a held result to the main session. An older page is unchanged.
 - **Prompt cases:** the 15 above become a repeatable check on v44, three runs each. Bar: no quick ask handed on, no wait after a handoff, every dig handed on.
 
 Live, one week after landing, by the same script:
@@ -122,8 +124,12 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
 
 ## Milestones
 
-- [ ] Plan reviewed · P01
+- [ ] Plan reviewed · P01 (first review: reshape; four of five blockers taken, below)
 - [ ] Truthful handoff, right worker · B01
 - [ ] Brief v44 with its cases · B02
 - [ ] Hold while it answers · B03
 - [ ] Read after a week · L01
+
+## Review of 29 Dec
+
+An independent review of 409163fed found five blockers. Checked in the code, four were right and are folded in above: a silent first-turn failure, a refusal that could lock a worker out, input classes and readers the hold had not named, and a contradiction left in the brief. One was not: that a result held during a turn is never told to the main session once he adds words. `steeredOf` calls `messageOf`, which tells the running session of everything posted since the ask before. It is a check now.
