@@ -22,8 +22,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import com.ericedouard.life.pluginchat.MessagesBody
 import com.ericedouard.life.pluginchat.PluginChatMessage
 import com.ericedouard.life.pluginchat.PluginChatModel
@@ -341,5 +347,126 @@ class AnswerRoomLayoutTest {
         rule.waitForIdle()
         val lastLineBottom = rule.onNodeWithText("Final errand line before four.", substring = true).fetchSemanticsNode().boundsInRoot.bottom
         assertTrue("plugin chat medium answer bottom ($lastLineBottom) must stay visible above 360", lastLineBottom <= 360.5f && lastLineBottom > 0f)
+    }
+
+    @Test fun h_pluginChatOpenedIdleThenReplyDragUpAndBackDoesNotAutoFollow() {
+        val prior = (1..8).flatMap { i ->
+            listOf(
+                PluginChatMessage(id = "o-$i", by = "owner", text = "Earlier ask $i"),
+                PluginChatMessage(id = "m-$i", by = "model", text = "Earlier reply $i with enough text to fill history."),
+            )
+        }
+        var pending by mutableStateOf<PluginChatModel.PendingSend?>(null)
+        var replying by mutableStateOf(false)
+        var streaming by mutableStateOf("")
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                Box(Modifier.width(360.dp).height(600.dp)) {
+                    MessagesBody(
+                        messages = prior,
+                        pendingSend = pending,
+                        isReplying = replying,
+                        streamingReply = streaming,
+                        canRetry = true,
+                        padding = PaddingValues(0.dp),
+                        onTryAgain = {},
+                    )
+                }
+            }
+        }
+        // 1. Opened idle (isReplying = false).
+        rule.waitForIdle()
+
+        // 2. Start a reply while open.
+        pending = PluginChatModel.PendingSend(id = "p-stream", text = "Stream a long plan")
+        replying = true
+        streaming = "Start of the streamed reply."
+        rule.waitForIdle()
+        val startTopBeforeDrag = rule.onNodeWithText("Start of the streamed reply.").fetchSemanticsNode().boundsInRoot.top
+
+        // 3. User drags up and back to the bottom while it is still streaming inside the room.
+        rule.onRoot().performTouchInput { swipeDown() }
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { swipeUp() }
+        rule.waitForIdle()
+
+        // 4. Stream past the fold: view must NOT auto-follow to the end.
+        streaming = "Start of the streamed reply.\n\n" +
+            (1..28).joinToString("\n\n") { "Paragraph $it of the long streamed reply that grows well past the viewport fold." }
+        rule.waitForIdle()
+        val startTopAfterStream = rule.onNodeWithText("Start of the streamed reply.", substring = true).fetchSemanticsNode().boundsInRoot.top
+        assertEquals(
+            "dragging up and back while streaming must keep reading position and never auto-follow",
+            startTopBeforeDrag,
+            startTopAfterStream,
+            2f,
+        )
+    }
+
+    @Test fun i_shortExchangeWithCardKeepsGapAfterWidthAndFontScaleChange() {
+        var widthDp by mutableIntStateOf(360)
+        var fontScale by mutableFloatStateOf(1f)
+        var bubbleBottomInRoot = -1f
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
+                var widthEpoch by remember { mutableIntStateOf(0) }
+                val lastWidth = remember { intArrayOf(0) }
+                val tracker = remember(widthEpoch, fontScale) { AnswerRoomTracker() }
+                val ownerKey = "turn-1"
+                val lastKey = "card-1"
+                val trackedKeys = remember { listOf(ownerKey) }
+                tracker.syncActive(ownerKey, trackedKeys)
+                val listState = rememberLazyListState(initialFirstVisibleItemIndex = 2, initialFirstVisibleItemScrollOffset = 1_000_000)
+                val sentEndInsetPx = (ThreadAnswerRoom.SENT_END_INSET_DP * fontScale.coerceAtLeast(1f)).toInt()
+                SideEffect {
+                    if (!listState.isScrollInProgress) listState.requestScrollToItem(2, 1_000_000)
+                }
+                Box(
+                    Modifier.width(widthDp.dp).height(600.dp).onSizeChanged {
+                        if (it.width > 0) {
+                            if (lastWidth[0] != 0 && lastWidth[0] != it.width) widthEpoch++
+                            lastWidth[0] = it.width
+                        }
+                    },
+                ) {
+                    LazyColumn(Modifier.width(widthDp.dp).height(600.dp), state = listState) {
+                        item(key = "old-0") { Box(Modifier.fillMaxWidth().height(200.dp)) }
+                        item(key = ownerKey) {
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .then(tracker.rowModifier(ownerKey, ownerKey, lastKey, trackedKeys, { 600 }, { sentEndInsetPx }, 0)),
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth()
+                                        .reportHeight { tracker.recordOwnerBubbleHeight(ownerKey, it) }
+                                        .onGloballyPositioned { bubbleBottomInRoot = it.boundsInRoot().bottom }
+                                        .height(50.dp),
+                                )
+                                Box(Modifier.fillMaxWidth().height(40.dp))
+                            }
+                        }
+                        item(key = lastKey) {
+                            val mod = tracker.rowModifier(lastKey, ownerKey, lastKey, trackedKeys, { 600 }, { sentEndInsetPx }, 0)
+                            SideEffect {
+                                if (!listState.isScrollInProgress) listState.requestScrollToItem(2, 1_000_000)
+                            }
+                            Box(Modifier.fillMaxWidth().then(mod).height(90.dp))
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("initial gap places bubble end at inset", 68f, bubbleBottomInRoot, 1f)
+
+        // Width change (e.g. rotation / split-screen): gap must survive with fresh measurements.
+        widthDp = 420
+        rule.waitForIdle()
+        assertEquals("gap must survive width change", 68f, bubbleBottomInRoot, 1f)
+
+        // Font scale change: gap must survive and scale with fontScale (68 * 1.25 = 85).
+        fontScale = 1.25f
+        rule.waitForIdle()
+        assertEquals("gap must survive font scale change", 85f, bubbleBottomInRoot, 1f)
     }
 }

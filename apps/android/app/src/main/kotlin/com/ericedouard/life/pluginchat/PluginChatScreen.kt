@@ -579,7 +579,11 @@ internal fun MessagesBody(
     val density = LocalDensity.current
     val listState = rememberLazyListState()
     val room = remember { mutableIntStateOf(0) }
-    val answerRoom = remember { AnswerRoomTracker() }
+    var widthEpoch by remember { mutableIntStateOf(0) }
+    val lastWidth = remember { intArrayOf(0) }
+    val answerRoom = remember(widthEpoch, density.fontScale) { AnswerRoomTracker() }
+    val currentAnswerRoom by rememberUpdatedState(answerRoom)
+    val currentIsReplying by rememberUpdatedState(isReplying)
     var scroll by remember { mutableStateOf(ThreadScrollState()) }
     val hasPendingBubble = pendingSend != null && messages.none { it.id == pendingSend.id }
     val showLiveRow = isReplying || hasPendingBubble
@@ -598,14 +602,14 @@ internal fun MessagesBody(
     val keepBottom = rememberKeepBottom(
         list = listState,
         lastIndex = lastIndex.coerceAtLeast(0),
-        viewportHeightPx = room.intValue - viewportBarsPx,
+        viewportHeightPx = { room.intValue - viewportBarsPx },
         keepsBottom = scroll.keepsBottom,
         wasAtBottom = scroll.isAtBottom,
     )
     val hand = remember(listState) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                val holds = isReplying && answerRoom.hasRoom
+                val holds = currentIsReplying && currentAnswerRoom.hasRoom
                 scroll = scroll.seen(listState.isAtBottom, holdsAnswerRoom = holds)
                     .let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
                 return Offset.Zero
@@ -616,7 +620,7 @@ internal fun MessagesBody(
         snapshotFlow { if (listState.layoutInfo.visibleItemsInfo.isEmpty()) null else listState.isScrollInProgress to listState.isAtBottom }
             .filterNotNull()
             .collect { (isMoving, isAtBottom) ->
-                val holds = isReplying && answerRoom.hasRoom
+                val holds = currentIsReplying && currentAnswerRoom.hasRoom
                 scroll = scroll.seen(isAtBottom, holdsAnswerRoom = holds).let { if (isMoving) it else it.rested() }
             }
     }
@@ -646,7 +650,6 @@ internal fun MessagesBody(
         else allKeys.subList(lastOwnerIndex, allKeys.lastIndex)
     }
     answerRoom.syncActive(lastOwnerKey, trackedKeys)
-    LaunchedEffect(density.fontScale) { answerRoom.clearHeights() }
     val speakerGapPx = with(density) { design[DesignBasic.SpeakerGap].dp.roundToPx() }
     fun roomModifier(key: String) = answerRoom.rowModifier(
         key = key, ownerKey = lastOwnerKey, lastKey = lastRowKey, trackedKeys = trackedKeys,
@@ -666,7 +669,16 @@ internal fun MessagesBody(
         }
     }
 
-    Box(Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }, contentAlignment = Alignment.TopCenter) {
+    Box(
+        Modifier.fillMaxSize().onSizeChanged {
+            room.intValue = it.height
+            if (it.width > 0) {
+                if (lastWidth[0] != 0 && lastWidth[0] != it.width) widthEpoch++
+                lastWidth[0] = it.width
+            }
+        },
+        contentAlignment = Alignment.TopCenter,
+    ) {
         LazyColumn(
             state = listState,
             modifier = Modifier.widthIn(max = READING_WIDTH).fillMaxSize().nestedScroll(hand),

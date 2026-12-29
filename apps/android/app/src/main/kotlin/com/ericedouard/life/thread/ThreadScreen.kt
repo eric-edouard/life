@@ -235,13 +235,16 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         onDispose { if (model.rowsInView === read) model.rowsInView = { emptyList() } }
     }
     val room = remember { mutableIntStateOf(0) }
+    var widthEpoch by remember { mutableIntStateOf(0) }
+    val lastWidth = remember { intArrayOf(0) }
     val density = LocalDensity.current
     val viewportBarsPx = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding()).roundToPx() }
-    val answerRoom = remember { AnswerRoomTracker() }
+    val answerRoom = remember(widthEpoch, density.fontScale) { AnswerRoomTracker() }
+    val currentAnswerRoom by rememberUpdatedState(answerRoom)
     val keepBottom = rememberKeepBottom(
         list = list,
         lastIndex = last,
-        viewportHeightPx = room.intValue - viewportBarsPx,
+        viewportHeightPx = { room.intValue - viewportBarsPx },
         keepsBottom = scroll.keepsBottom,
         wasAtBottom = scroll.isAtBottom,
     )
@@ -267,7 +270,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                val holds = model.isWorking && answerRoom.hasRoom
+                val holds = model.isWorking && currentAnswerRoom.hasRoom
                 scroll = scroll.seen(list.isAtBottom, holdsAnswerRoom = holds)
                     .let { if (source == NestedScrollSource.UserInput) it.dragged() else it }
                 return Offset.Zero
@@ -277,7 +280,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     LaunchedEffect(list) {
         // Before its first layout the list knows nothing of where it stands.
         snapshotFlow { if (list.layoutInfo.visibleItemsInfo.isEmpty()) null else list.isScrollInProgress to list.isAtBottom }.filterNotNull().collect { (isMoving, isAtBottom) ->
-            val holds = model.isWorking && answerRoom.hasRoom
+            val holds = model.isWorking && currentAnswerRoom.hasRoom
             scroll = scroll.seen(isAtBottom, holdsAnswerRoom = holds).let { if (isMoving) it else it.rested() }
             model.isAtRest = isAtBottom && !isMoving
         }
@@ -300,7 +303,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 is Jump.Target.Row -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
             }
             if (index < threadHeaderOffset(currentHasPeopleRow)) return@collectLatest
-            scroll = scroll.jumped(jump.target, holdsAnswerRoom = model.isWorking && answerRoom.hasRoom)
+            scroll = scroll.jumped(jump.target, holdsAnswerRoom = model.isWorking && currentAnswerRoom.hasRoom)
             // The rows that came with it are laid out first.
             withFrameNanos {}
             list.animateScrollToItem(index)
@@ -399,7 +402,13 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     LaunchedEffect(app.thread.pagesRead) { app.store.agents.refreshWork() }
     val agentWork = app.store.agents.work
     Box(
-        Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
+        Modifier.fillMaxSize().onSizeChanged {
+            room.intValue = it.height
+            if (it.width > 0) {
+                if (lastWidth[0] != 0 && lastWidth[0] != it.width) widthEpoch++
+                lastWidth[0] = it.width
+            }
+        }
             // A tap beside the rows puts the keyboard away.
             .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
         contentAlignment = Alignment.BottomCenter,
@@ -443,7 +452,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
         answerRoom.syncActive(lastOwnerKey, trackedKeys)
-        LaunchedEffect(columnWidthDp, density.fontScale) { answerRoom.clearHeights() }
         fun roomModifier(key: String) = answerRoom.rowModifier(
             key = key, ownerKey = lastOwnerKey, lastKey = lastRowKey, trackedKeys = trackedKeys,
             viewportHeight = { room.intValue - viewportBarsPx }, sentEndInset = { sentEndInsetPx }, bottomEdge = edgePx,
@@ -899,28 +907,30 @@ internal val LazyListState.isAtBottom: Boolean
 internal fun rememberKeepBottom(
     list: LazyListState,
     lastIndex: Int,
-    viewportHeightPx: Int,
+    viewportHeightPx: () -> Int,
     keepsBottom: Boolean,
     wasAtBottom: Boolean,
 ): () -> Unit {
     val last by rememberUpdatedState(lastIndex)
     val anchored by rememberUpdatedState(keepsBottom)
+    val atBottom by rememberUpdatedState(wasAtBottom)
+    val readViewport by rememberUpdatedState(viewportHeightPx)
     val keep = remember(list) {
         { if (anchored && !list.isScrollInProgress && list.isAtBottom) list.requestScrollToItem(last, PAST_ITS_END) }
     }
-    val prevViewport = remember(list) { intArrayOf(0) }
-    val prevAtBottom = remember(list) { booleanArrayOf(true) }
-    SideEffect {
-        val prev = prevViewport[0]
-        val wasBottom = prevAtBottom[0]
-        prevViewport[0] = viewportHeightPx
-        if (prev > 0 && viewportHeightPx in 1..<prev && wasBottom && !list.isScrollInProgress) {
-            list.requestScrollToItem(last, PAST_ITS_END)
-        } else {
-            prevAtBottom[0] = wasAtBottom
-            keep()
+    LaunchedEffect(list) {
+        var prevViewport = 0
+        var prevAtBottom = true
+        snapshotFlow { readViewport() to atBottom }.collect { (vp, bottom) ->
+            if (prevViewport > 0 && vp in 1..<prevViewport && prevAtBottom && !list.isScrollInProgress) {
+                list.requestScrollToItem(last, PAST_ITS_END)
+            } else {
+                prevAtBottom = bottom
+            }
+            prevViewport = vp
         }
     }
+    SideEffect(keep)
     return keep
 }
 
@@ -939,12 +949,6 @@ internal class AnswerRoomTracker {
     fun syncActive(ownerKey: String?, trackedKeys: List<String>) {
         activeOwnerKey = ownerKey
         activeTrackedKeys = if (trackedKeys.isEmpty()) emptySet() else trackedKeys.toHashSet()
-    }
-
-    fun clearHeights() {
-        ownerBubbleKey = null
-        ownerBubbleHeightPx = 0
-        rowHeights.clear()
     }
 
     fun recordOwnerBubbleHeight(key: String, height: Int) {
