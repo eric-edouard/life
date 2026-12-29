@@ -112,7 +112,7 @@ public actor TimelineScanner {
         self.flushes = flushes
         self.deviceID = deviceID
         self.policy = policy
-        store = try TimelineStore(file: database, derived: derived, deviceID: deviceID, flushes: flushes)
+        store = try TimelineStore(file: database, deviceID: deviceID, flushes: flushes)
     }
 
     /// A sibling scanner over the same `timeline.sqlite` for another stored pendant.

@@ -59,6 +59,7 @@ class ThreadModel(
     private val onSettingChanged: suspend (pairingId: String) -> Boolean = { true },
     private val showsHiddenInLife: () -> Boolean = { false },
     private val hiddenEpoch: () -> Long = { 0L },
+    private val onLiveVoiceAct: () -> Unit = {},
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
     private val appliedSettings = AppliedSettingTracker(records)
@@ -1124,6 +1125,7 @@ class ThreadModel(
                 // Life has the changes it carried; one noted meanwhile goes with his next words.
                 change { it.copy(changes = it.changes - sent.toSet()) }
                 if (parsed.second && askKey != null) applySettingOnce(api, askKey)
+                if (isInFront && result.acts.any { it is MainSessionAct.LiveVoice }) onLiveVoiceAct()
                 scope.launch { refresh() }
             }
             is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped, isQuiet = result.code == AskCode.WAKE_DISMISSED) {

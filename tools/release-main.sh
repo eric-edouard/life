@@ -16,7 +16,12 @@
 # computer tick also runs the iPhone crash watch (crash_watch).
 # Each computer tick first offers the Mac production's newest promoted version through Life's own updater (mac_feed).
 # A third lane, `tick tests`, releases nothing: it keeps main's Linux tests running and repaired (watch_tests).
+# Loading the shell keys spends 1Password requests, and the account has 1,000 a day for everything. A tick starts without
+# them: load_keys brings them in for the steps that need one, a mail or a relay deploy.
+KEYS_WERE_LOADED=$AGENT_KEYS_LOADED; AGENT_KEYS_LOADED=1
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; unset GITHUB_TOKEN GH_TOKEN
+[[ -n $KEYS_WERE_LOADED ]] || unset AGENT_KEYS_LOADED
+load_keys() { [[ -n $AGENT_KEYS_LOADED ]] || source ~/.zshrc >/dev/null 2>&1; unset GITHUB_TOKEN GH_TOKEN }
 source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
@@ -62,6 +67,7 @@ child() (
   "$@"
 )
 mail() { [[ -s $ST/mail-to ]] && (
+  load_keys
   typeset +x -m '*' >/dev/null
   export HOME PATH
   export RESEND_API_KEY=$RESEND_PERSONAL_API_KEY
@@ -588,6 +594,7 @@ relay_healthy() {
 release_relay() {
   local app=life-push folder=apps/push-relay previous
   [[ $t == web ]] && { app=hostedbyme; folder=apps/web-relay; }
+  load_keys
   previous=$(child "$t" sh tools/relay-rollback.sh "$folder" --snapshot) || { fail $t "no verified recovery image" "Nothing deployed." stopped; return; }
   local deploy_rc=0
   out=$(child "$t" timeout -k 30 1200 fly deploy "$folder" -a "$app" --remote-only --image-label "$HEAD" 2>&1 | mask) || deploy_rc=$?

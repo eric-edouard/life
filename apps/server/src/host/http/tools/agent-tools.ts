@@ -16,6 +16,7 @@ import type {
   MainSessionLine,
 } from "../../../wire/main-session-wire";
 import {
+  ASSISTANT_ASK_HEADER,
   IN_APP_HEADER,
   isAskOf,
   MainSessionAsk,
@@ -67,7 +68,8 @@ export async function askLifeMainSession(
   report: (line: MainSessionLine) => void,
   url = MAIN_SESSION_URL,
   left?: AbortSignal,
-  isInApp = false
+  isInApp = false,
+  isFromConnectedAssistant = false
 ) {
   const why = off("agentService");
   if (why !== undefined) {
@@ -83,6 +85,7 @@ export async function askLifeMainSession(
       headers: {
         authorization: `Bearer ${localKey()}`,
         ...(isInApp ? { [IN_APP_HEADER]: "1" } : {}),
+        ...(isFromConnectedAssistant ? { [ASSISTANT_ASK_HEADER]: "1" } : {}),
       },
       method: "POST",
       // His phone going ends the relay, never the turn: the agent service then notifies him of the answer.
@@ -326,7 +329,8 @@ export const AGENT_TOOLS = [
         (line) => call.report({ ...line, step: line.kind }),
         MAIN_SESSION_URL,
         call.left,
-        call.isHisPhone === true && ask.siri !== true
+        call.isHisPhone === true && ask.siri !== true,
+        !isOwnersApp(call)
       );
       if (
         call.isHisPhone === true &&

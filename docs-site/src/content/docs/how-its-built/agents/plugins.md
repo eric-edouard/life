@@ -86,7 +86,7 @@ Plugin actions never write or send directly from a tool call. Three paths create
 2. A subprocess plugin calls `host.submitCard` for a declared action (at most 5 cards per 10 minutes, `params` up to 16 KiB). Life creates a plain approval card with a 24-hour deadline and writes the pending entry directly without calling `actions.propose`.
 3. The owner taps an annotation action button in the Life phone or Mac app. The app calls `POST /plugins/propose-action` (owner phone or Mac app only). Life checks that the plugin is installed, enabled, and declares `actions`, calls `actions.propose` with a 15-second timeout, and submits a plain approval card.
 
-An answer counts when it comes from the owner's app or a connected assistant. An answer through Ask Life, or no answer, runs nothing. Life removes the pending entry first, then calls `actions.execute` if the answer was **Allow**. A failed action is not retried. Removing a plugin purges its pending entries immediately.
+An answer counts only when it comes from the owner's Life app. An answer from a connected assistant or through Ask Life is refused, and no answer runs nothing. Life removes the pending entry first, then calls `actions.execute` if the answer was **Allow**. A failed action is not retried. Removing a plugin purges its pending entries immediately.
 
 ## Memory reads and chat allowlist
 
@@ -102,7 +102,7 @@ Life stops a subprocess when a call exceeds `timeoutMs` (10 seconds by default, 
 
 Plugins are not sandboxed. Plugin processes run as the owner's OS user and can read local files or contact any network host regardless of `permissions.network`, including inside tools declared as read-only.
 
-Plugin CLI mutations (`install`, `enable`, `disable`, `remove`, `secret`) are refused when a registered agent runs them. Plugin settings (`_enabled`, `_chats`, and manifest fields) cannot be changed by voice or by an agent. A connected assistant with owner access calling `answer_request_for_owner` can approve a plugin install card or action card in the owner's name.
+Plugin CLI mutations (`install`, `enable`, `disable`, `remove`, `secret`) are refused when a registered agent runs them. Plugin settings (`_enabled`, `_chats`, and manifest fields) cannot be changed by voice or by an agent. `change_setting` also refuses a connected assistant that turns a plugin on or widens `_chats`. Plugin approval cards and action cards are answered only in the owner's Life app on a phone or Mac. `answer_request_for_owner` refuses an answer from a connected assistant or from Ask Life.
 
 ## In the code
 

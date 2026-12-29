@@ -45,7 +45,7 @@ Open Life on the second Mac to pause sending, toggle **Photos**, **Remember the 
 
 ## Updates
 
-While **Updates** is on on your main computer, the second Mac updates itself to match your main computer's version from Life's signed GitHub releases, without a click. It checks every 15 minutes and after wake, verifies the signature with Sparkle and refuses older versions. If an update fails three times or the app is not writable by your user account, it stops retrying and asks on the second Mac. Turning off **Updates** on your main computer stops automatic update checks on the second Mac.
+While **Updates** is on on your main computer, the second Mac updates itself to match your main computer's version from Life's signed GitHub releases, without a click. It checks every minute for a new host version and retries a failed update every 15 minutes or after wake, verifies the signature with Sparkle and refuses older versions. If an update fails three times or the app is not writable by your user account, it stops retrying and asks on the second Mac. Turning off **Updates** on your main computer stops automatic update checks on the second Mac.
 
 ## Privacy and security
 

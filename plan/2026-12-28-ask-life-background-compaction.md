@@ -1,4 +1,4 @@
-# Ask Life compacts between asks, never during one [IMPLEMENTING]
+# Ask Life compacts between asks, never during one [DONE]
 
 Created: 2026-12-28
 Branch: t3/compaction-context-regressions
@@ -101,6 +101,15 @@ now also between asks. Rule file, agent harness, docs-site page and glossary cha
 
 ## Milestones
 
-- [ ] A01 T3 patch 0018, pinned and built
-- [ ] A02 Life: `session`, digest, `talk`
-- [ ] A03 Docs and rules, landed, checked on the running host
+- [x] A01 T3 patch 0018, pinned and built
+- [x] A02 Life: `session`, digest, `talk`
+- [x] A03 Docs and rules, landed, checked on the running host
+
+## Live proof (1.6.0 on the running host, 28 and 29 Dec)
+
+- Landed as #6311 (`5c435693a4`), shipped in v1.6.0, running since 28 Dec 22:53 UTC.
+- The first compaction since (run 73, 22:57:58 UTC) was a prepared swap between two asks: 0.5 s, 72 s after the ask
+  before it ended. None was inside an ask. Before: 5 of 5 since 26 Dec were.
+- The next ask (run 74) carried the whole digest, 41,251 characters; the one after it 263. `main-told.json` names run 73.
+  Its first output came 1.8 s after it was sent.
+- All 7 asks since ended `completed`. Before: 34 of 53 runs since 26 Dec ended `interrupted`.

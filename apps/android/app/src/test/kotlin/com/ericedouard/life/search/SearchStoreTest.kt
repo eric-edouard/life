@@ -84,20 +84,21 @@ class SearchStoreTest {
             ThreadEntry(id = "e2", at = Instant.parse("2026-12-11T10:00:00Z"), phase = ThreadEntry.Phase.Answered, words = "Kyoto train times", entry = 2, answer = "Leaves at 09:00."),
         )
 
-        val found = GlobalSearch.local("kyoto", people, null, entries)
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val found = GlobalSearch.local("kyoto", people, null, entries, none)
         assertEquals(listOf("person:kyoto", "person:sam", "turn 2", "turn 1"), found.map { it.id })
-        assertTrue(GlobalSearch.local("updates", emptyList(), null, emptyList()).any { it.kind == Kind.Settings })
+        assertTrue(GlobalSearch.local("updates", emptyList(), null, emptyList(), none).any { it.kind == Kind.Settings })
         // A whole answer is never laid out for a row's two lines, and is read again only when it changed.
         val long = entries.first().copy(answer = "Kyoto ".repeat(900))
         val turns = mutableMapOf<String, GlobalSearch.HeldTurn>()
-        val held = runBlocking { GlobalSearch.held("kyoto", people, null, listOf(long), turns) }
+        val held = runBlocking { GlobalSearch.held("kyoto", people, null, listOf(long), turns, none) }
         assertEquals(240, held.last().detail.length)
         val kept = turns.getValue("e1")
-        runBlocking { GlobalSearch.held("kyo", people, null, listOf(long), turns) }
+        runBlocking { GlobalSearch.held("kyo", people, null, listOf(long), turns, none) }
         assertTrue(kept === turns.getValue("e1"))
-        runBlocking { GlobalSearch.held("kyo", people, null, entries, turns) }
+        runBlocking { GlobalSearch.held("kyo", people, null, entries, turns, none) }
         assertFalse(kept === turns.getValue("e1"))
-        runBlocking { GlobalSearch.held("kyo", people, null, entries.map { it.copy(id = "e2") }.take(1), turns) }
+        runBlocking { GlobalSearch.held("kyo", people, null, entries.map { it.copy(id = "e2") }.take(1), turns, none) }
         assertEquals(setOf("e2"), turns.keys)
     }
 
@@ -366,7 +367,7 @@ class SearchStoreTest {
         val setting = Setting("test", "Permissions", section = "phone", isChanged = false)
         assertTrue(setting.matches("perm"))
         assertFalse(setting.matches("mission"))
-        assertFalse(SettingsFind.matching("mission", null).any { it.title == "Permissions" })
+        assertFalse(SettingsFind.matching("mission", null, com.ericedouard.life.pendant.ReportedPendant.Place.None).any { it.title == "Permissions" })
     }
 
     @Test fun hiddenMattersDisappearFromAnAlreadyReadProject() {

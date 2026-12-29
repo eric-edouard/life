@@ -48,13 +48,17 @@ import {
 // deletions have their own writer (`thread-deletions.ts`).
 
 /** His ask as a new thread entry, with its files in his order: its id. A tap's ask keeps its wake and when he tapped. */
-export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
+export const openEntry = (
+  db: AgentService["db"],
+  ask: MainSessionAsk & { fromConnectedAssistant?: true }
+) =>
   db.transaction(() => {
     const now = clock();
     const askedAt = now.toISOString();
     const id = insertThreadEntryWithFiles(db, {
       askedAt,
       files: ask.files,
+      isFromConnectedAssistant: ask.fromConnectedAssistant === true,
       isFromNotification: ask.fromNotification === true,
       isLiveVoice: ask.input === "live",
       isPartlyUnconfirmed: ask.isPartlyUnconfirmed === true,

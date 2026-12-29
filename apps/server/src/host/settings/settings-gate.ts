@@ -595,7 +595,9 @@ export async function changeSettingOf(
   setupChoice?: EngineChoice,
   acceptsRetention?: string,
   /** His tap on his paired phone, proved by its own token: what he keeps of recordings changes no other way. */
-  isPhoneTap = false
+  isPhoneTap = false,
+  /** True when the change came from a connected assistant (directly or via `ask_life`). */
+  isFromConnectedAssistant = false
 ): Promise<ChangedSetting[]> {
   if (!isPhoneTap && changes.some((c) => c.key in RECORDING_CHOICE_KEYS)) {
     throw notDone("only he changes this, in Life on his phone.");
@@ -624,7 +626,9 @@ export async function changeSettingOf(
       confirmed,
       setupChoice,
       undefined,
-      acceptsRetention
+      acceptsRetention,
+      undefined,
+      isFromConnectedAssistant
     );
   }
   if (changes.length > 1) {
@@ -705,7 +709,8 @@ async function changePartsOf(
   setupChoice?: EngineChoice,
   restored?: AutomationUndo["agentService"],
   acceptsRetention?: string,
-  pluggedInOnly?: boolean
+  pluggedInOnly?: boolean,
+  isFromConnectedAssistant = false
 ): Promise<ChangedSetting[]> {
   if (changes.length === 0 && acceptsRetention === undefined) {
     throw new Error("Not done: name a setting to change.");
@@ -720,7 +725,13 @@ async function changePartsOf(
   // Validate every plugin setting up front before any built-in or plugin write commits (all-or-nothing).
   const preparedPluginChanges = pluginChanges.map((change) => ({
     change,
-    prepared: preparePluginSettingChange(change.key, change.value),
+    prepared: preparePluginSettingChange(
+      change.key,
+      change.value,
+      undefined,
+      undefined,
+      { isFromConnectedAssistant }
+    ),
   }));
   const applyPluginChanges = async (): Promise<ChangedSetting[]> => {
     const results: ChangedSetting[] = [];

@@ -1,0 +1,48 @@
+import XCTest
+
+@MainActor final class LiveVoiceTests: FlowTest {
+    deinit { /* FlowTest tears down the app. */  }
+
+    func testTypeClearStartAndEnd() {
+        app.launchArguments = ["-liveVoiceDemo", "composer", "-catalogScheme", "dark", "-e2eKeepAnimations", "YES"]
+        app.launch()
+
+        appears(field, "Life composer")
+        let talk = app.buttons["Talk with Life"].firstMatch
+        appears(talk, "voice button in Send's slot")
+
+        // Type words -> Send appears, Clear appears, and Talk with Life moves left of Dictate.
+        tapAtRest(field)
+        keyboardComesUp("Life keyboard")
+        app.typeText("Did Nora answer")
+
+        let sendButton = app.buttons["Send"].firstMatch
+        let clearButton = app.buttons["Clear text"].firstMatch
+        appears(sendButton, "Send button after typing")
+        appears(clearButton, "Clear text button after typing")
+        appears(talk, "Talk with Life button left of microphone")
+        XCTAssertLessThan(talk.frame.maxX, dictate.frame.minX + 4)
+
+        // Clear text -> field empties and Talk with Life returns to Send's slot.
+        tapAtRest(clearButton)
+        vanishes(clearButton, "Clear text button after clearing")
+        appears(talk, "Talk with Life back in Send's slot")
+        XCTAssertGreaterThan(talk.frame.minX, dictate.frame.maxX - 4)
+
+        // Start live voice -> bar opens, mic leaves, words arrive from script, mute toggles, end closes bar.
+        tapAtRest(talk)
+        let bar = app.descendants(matching: .any)[AID.liveVoiceBar].firstMatch
+        appears(bar, "live voice bar")
+        vanishes(dictate, "microphone leaves while live voice is open")
+
+        let mute = app.buttons[AID.liveVoiceMute].firstMatch
+        appears(mute, "mute button")
+        tapAtRest(mute)
+
+        let end = app.buttons[AID.liveVoiceEnd].firstMatch
+        appears(end, "end button")
+        tapAtRest(end)
+        vanishes(bar, "live voice bar closes on End")
+        appears(dictate, "microphone returns after End")
+    }
+}

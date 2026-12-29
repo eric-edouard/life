@@ -14,6 +14,8 @@ struct DictationKeys: View {
     var stop: (() -> Void)?
     /// A chat's sparkle: while it has the slot the microphone never moves. Else Send comes and goes.
     var sparkle: ComposerSparkle?
+    /// Live voice on Life's own thread field: holds Send's slot when empty, stands left of mic when Send/Stop takes it.
+    var liveVoice: ComposerLiveVoice?
     var act = SendKey.Act.send
     /// The app a merged chat's Send goes through.
     var network: ComposerNetwork?
@@ -28,13 +30,22 @@ struct DictationKeys: View {
     /// True when another control (e.g. Translate) sits immediately left of these keys, so the mic never borrows its room.
     var hasLeadingNeighbor = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// Single unified animation key for all trailing composer buttons.
     private struct KeysMotionState: Equatable {
         let showsTrailing: Bool
         let showsClear: Bool
+        let showsMic: Bool
+        let showsVoiceLeft: Bool
+        let showsVoiceInSlot: Bool
         let hasStop: Bool
         let showsSparkle: Bool
         let isActiveDictation: Bool
+    }
+
+    private var keyTransition: AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: 0.78).combined(with: .opacity)
     }
 
     var body: some View {
@@ -42,45 +53,63 @@ struct DictationKeys: View {
         let gap: CGFloat = Metrics.Spacing.s
         if isCard {
             let slot = sparkle != nil ? Metrics.tapTarget : Metrics.Dictation.cardDiscMin
+            let isLiveActive = liveVoice?.isActive == true
             // Gate Stop on `!isActiveDictation` too so StopKey never flashes for 1 frame between `.writing -> .rest`
             // and final dictated words landing while AI is answering.
-            let hasStop = stop != nil && !isActiveDictation && dictation.phase == .rest
+            let hasStop = stop != nil && !isActiveDictation && dictation.phase == .rest && !isLiveActive
             let showsSparkle = sparkle?.isShown == true && !hasStop && !showsSend
-            let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend)
-            let showsClear = clear != nil && !isActiveDictation && dictation.phase == .rest
+            let canOfferVoice =
+                liveVoice?.isAvailable == true && !isLiveActive && !isActiveDictation && dictation.phase == .rest
+                && sparkle == nil
+            let showsVoiceInSlot = canOfferVoice && !hasStop && !showsSend
+            let showsVoiceLeft = canOfferVoice && (hasStop || showsSend)
+            let showsMic = !isLiveActive
+            let showsTrailing = hasStop || sparkle?.holdsSlot == true || (send != nil && showsSend) || showsVoiceInSlot
+            let showsClear = clear != nil && !isActiveDictation && dictation.phase == .rest && !isLiveActive
             // Plain HStack (no nested GlassEffectContainer inside ComposerGlass's clipped .barGlass): keeps each
             // button's native Liquid Glass circle rock-solid without ghosting/disappearing when composer height changes.
             HStack(spacing: gap) {
                 if showsClear, let clear {
                     ClearKey(clear: clear, mark: clearMark)
                         .frame(width: slot, height: Metrics.tapTarget)
-                        .transition(.scale(scale: 0.78).combined(with: .opacity))
+                        .transition(keyTransition)
                 }
-                DictationMic(
-                    dictation: dictation, canSend: send != nil, start: start, isCard: true,
-                    leadingHitInset: (!showsClear && !hasLeadingNeighbor) ? Metrics.Spacing.s : 0
-                )
-                .frame(width: slot, height: Metrics.tapTarget)
+                if showsVoiceLeft, let startVoice = liveVoice?.start {
+                    LiveVoiceKey(start: startVoice, width: slot)
+                        .frame(width: slot, height: Metrics.tapTarget)
+                        .transition(keyTransition)
+                }
+                if showsMic {
+                    DictationMic(
+                        dictation: dictation, canSend: send != nil, start: start, isCard: true,
+                        leadingHitInset: (!showsClear && !showsVoiceLeft && !hasLeadingNeighbor)
+                            ? Metrics.Spacing.s : 0
+                    )
+                    .frame(width: slot, height: Metrics.tapTarget)
+                    .transition(keyTransition)
+                }
                 if showsTrailing {
                     ZStack {
                         if hasStop, let stop {
                             StopKey(stop: stop, isCard: true)
-                                .transition(.scale(scale: 0.78).combined(with: .opacity))
+                                .transition(keyTransition)
                         } else if showsSparkle, let sparkle {
                             SparkleKey(sparkle: sparkle)
-                                .transition(.scale(scale: 0.78).combined(with: .opacity))
+                                .transition(keyTransition)
                         } else if let send {
                             // Off while a run's words are written: they land first.
                             SendKey(
                                 dictation: dictation,
                                 isLit: isRunning || (hasWords && dictation.phase == .rest),
-                                send: send, isCard: true, act: act, width: slot, network: network, onQueue: onQueue
+                                send: send, isCard: true, act: act, width: slot, network: network, onQueue: onQueue,
+                                voiceStart: canOfferVoice ? liveVoice?.start : nil,
+                                showsVoiceInSlot: showsVoiceInSlot
                             )
-                            .transition(.scale(scale: 0.78).combined(with: .opacity))
+                            .transition(keyTransition)
                         }
                     }
                     .frame(width: slot, height: Metrics.tapTarget)
-                    .transition(.scale(scale: 0.78).combined(with: .opacity))
+                    .transition(keyTransition)
                 }
             }
             .motion(
@@ -88,6 +117,9 @@ struct DictationKeys: View {
                 value: KeysMotionState(
                     showsTrailing: showsTrailing,
                     showsClear: showsClear,
+                    showsMic: showsMic,
+                    showsVoiceLeft: showsVoiceLeft,
+                    showsVoiceInSlot: showsVoiceInSlot,
                     hasStop: hasStop,
                     showsSparkle: showsSparkle,
                     isActiveDictation: isActiveDictation
@@ -124,7 +156,7 @@ struct DictationKeys: View {
 
 extension View {
     /// One of two keys sharing a slot. Only its opacity animates here: where it stands moves with the field.
-    fileprivate func crossFades(isShown: Bool) -> some View {
+    func crossFades(isShown: Bool) -> some View {
         allowsHitTesting(isShown)
             .accessibilityHidden(!isShown)
             .animation(Motion.standard) { $0.opacity(isShown ? 1 : 0) }

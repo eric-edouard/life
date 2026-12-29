@@ -42,7 +42,12 @@ import java.time.Instant
 @Composable
 internal fun SearchList(
     store: SearchStore, thread: ThreadModel, contacts: People, hidden: HiddenInLife?, settings: SettingsView?, pictures: ChatPictures,
-    toasts: Toasts, padding: PaddingValues, open: (Find) -> Unit, ask: (String) -> Unit, searchChats: (String) -> Unit,
+    toasts: Toasts,
+    padding: PaddingValues,
+    pendantPlace: com.ericedouard.life.pendant.ReportedPendant.Place,
+    open: (Find) -> Unit,
+    ask: (String) -> Unit,
+    searchChats: (String) -> Unit,
 ) {
     val typed = store.field.text.toString().trim().take(500)
     val away = thread.outOfReachSince != null
@@ -57,7 +62,7 @@ internal fun SearchList(
     // What is up stays until this phone's own is looked through: his typing never waits for it.
     fun search(retry: Boolean) {
         val entries = thread.entries.toList()
-        store.search(typed, away, retry, directoryIs) { words, turns -> GlobalSearch.held(words, people.values, settings, entries, turns) }
+        store.search(typed, away, retry, directoryIs) { words, turns -> GlobalSearch.held(words, people.values, settings, entries, turns, pendantPlace) }
     }
     fun tryAgain() {
         if (directory == null) directoryReads += 1
@@ -83,12 +88,12 @@ internal fun SearchList(
     val board = store.board
     val words = board.words
     val history = store.recents
-    val recent = remember(history, hidden, settings) {
+    val recent = remember(history, hidden, settings, pendantPlace) {
         history.copy(opened = history.opened.filter {
             when (it.kind) {
                 Kind.People -> it.ref !in hidden?.personRefs.orEmpty()
                 Kind.Matters -> it.ref !in hidden?.allHiddenMatterIDs.orEmpty()
-                Kind.Settings -> SettingsFind.all(settings, true).any { item -> item.searchID == it.ref && item.isBuilt }
+                Kind.Settings -> SettingsFind.all(settings, true, pendantPlace).any { item -> item.searchID == it.ref && item.isBuilt }
                 else -> true
             }
         })

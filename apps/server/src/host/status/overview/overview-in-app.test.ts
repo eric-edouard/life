@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import type { Browser } from "playwright-core";
 import { chromium } from "playwright-core";
+import { z } from "zod";
 
 import { ActivityPage, Overview } from "../../../wire/overview";
 import { HEADERS, text } from "../../connector/connector-http";
@@ -83,30 +84,28 @@ testWithBrowser(
       const page = await browser.newPage({
         viewport: { height: 780, width: 1180 },
       });
-      const hostMessages: Record<string, unknown>[] = [];
-      await page.exposeFunction(
-        "__recordHostMessage",
-        (msg: Record<string, unknown>) => {
-          hostMessages.push(msg);
-        }
-      );
       await page.addInitScript(() => {
+        const recorded: Record<string, unknown>[] = [];
+        Reflect.set(globalThis, "__hostMessages", recorded);
         Reflect.set(globalThis, "webkit", {
           messageHandlers: {
             lifeHost: {
               postMessage(msg: Record<string, unknown>) {
-                const fn: unknown = Reflect.get(
-                  globalThis,
-                  "__recordHostMessage"
-                );
-                if (typeof fn === "function") {
-                  Reflect.apply(fn, undefined, [msg]);
-                }
+                recorded.push(msg);
               },
             },
           },
         });
       });
+      const HostMessages = z.array(z.record(z.string(), z.unknown()));
+      const readHostMessages = async (): Promise<Record<string, unknown>[]> =>
+        HostMessages.parse(
+          JSON.parse(
+            await page.evaluate(() =>
+              JSON.stringify(Reflect.get(globalThis, "__hostMessages") ?? [])
+            )
+          )
+        );
 
       await page.goto(`${server.url.origin}/overview?in=app`);
       await page.waitForSelector("h1:has-text('7 things need you')");
@@ -147,14 +146,15 @@ testWithBrowser(
         .waitFor();
       await page.locator(".panel button", { hasText: "More settings" }).click();
       expect(
-        hostMessages.some(
+        (await readHostMessages()).some(
           (m) => m.kind === "open_settings" && m.node === "whatsapp"
         )
       ).toBe(true);
       // Returning from "More settings" finds the panel closed (SPEC §4).
       await page.waitForSelector(".panel[hidden]");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // 2. `page` (AI usage -> Change AI -> show_setup: ai; no "More settings" chip)
@@ -166,7 +166,9 @@ testWithBrowser(
       ).toBe(0);
       await page.locator(".panel .press button").click();
       expect(
-        hostMessages.some((m) => m.kind === "show_setup" && m.step === "ai")
+        (await readHostMessages()).some(
+          (m) => m.kind === "show_setup" && m.step === "ai"
+        )
       ).toBe(true);
 
       // 3. `page` (Backup -> Backup settings -> show_setup: backup; no "More settings" chip)
@@ -178,7 +180,9 @@ testWithBrowser(
       ).toBe(0);
       await page.locator(".panel .press button").click();
       expect(
-        hostMessages.some((m) => m.kind === "show_setup" && m.step === "backup")
+        (await readHostMessages()).some(
+          (m) => m.kind === "show_setup" && m.step === "backup"
+        )
       ).toBe(true);
 
       // Memory has no "More settings" chip.
@@ -198,7 +202,7 @@ testWithBrowser(
         })
         .click();
       expect(
-        hostMessages.some(
+        (await readHostMessages()).some(
           (m) => m.kind === "permission" && m.permission === "screen_recording"
         )
       ).toBe(true);
@@ -239,7 +243,7 @@ testWithBrowser(
       expect(activityReads).toBeGreaterThanOrEqual(1);
       expect(activityReads).toBeLessThanOrEqual(3);
       expect(
-        hostMessages.some(
+        (await readHostMessages()).some(
           (m) => m.kind === "surface" && m.surface === "activity"
         )
       ).toBe(true);
@@ -249,7 +253,9 @@ testWithBrowser(
         .click();
       await page.waitForSelector(".home:not([hidden])");
       expect(
-        hostMessages.some((m) => m.kind === "surface" && m.surface === "other")
+        (await readHostMessages()).some(
+          (m) => m.kind === "surface" && m.surface === "other"
+        )
       ).toBe(true);
 
       // Below 940px viewport width, the ?in=app side panel is 316px wide.
@@ -264,56 +270,60 @@ testWithBrowser(
 
       // 8. Escape under ?in=app: single Swift owner (overlay_state + escape + life:close-overlay)
       // 8a. Nothing open: Escape posts { kind: "escape" }.
-      const escapesBeforeNone = hostMessages.filter(
+      const escapesBeforeNone = (await readHostMessages()).filter(
         (m) => m.kind === "escape"
       ).length;
       await page.keyboard.press("Escape");
-      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
-        escapesBeforeNone + 1
-      );
+      expect(
+        (await readHostMessages()).filter((m) => m.kind === "escape").length
+      ).toBe(escapesBeforeNone + 1);
 
       // 8b. Panel open: posts overlay_state true, Escape forwards to host, life:close-overlay closes panel.
       await page.locator(".node", { hasText: "WhatsApp" }).click();
       await page.waitForSelector(".panel:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(true);
-      const escapesBeforePanel = hostMessages.filter(
+      const escapesBeforePanel = (await readHostMessages()).filter(
         (m) => m.kind === "escape"
       ).length;
       await page.keyboard.press("Escape");
-      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
-        escapesBeforePanel + 1
-      );
+      expect(
+        (await readHostMessages()).filter((m) => m.kind === "escape").length
+      ).toBe(escapesBeforePanel + 1);
       expect(await page.locator(".panel").isVisible()).toBe(true);
       await page.evaluate(() => {
         window.dispatchEvent(new CustomEvent("life:close-overlay"));
       });
       await page.waitForSelector(".panel[hidden]");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // 8c. Activity open: posts overlay_state true, Escape forwards to host, life:close-overlay closes Activity.
       await page.locator("header button", { hasText: "Activity" }).click();
       await page.waitForSelector(".activity:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(true);
-      const escapesBeforeActivity = hostMessages.filter(
+      const escapesBeforeActivity = (await readHostMessages()).filter(
         (m) => m.kind === "escape"
       ).length;
       await page.keyboard.press("Escape");
-      expect(hostMessages.filter((m) => m.kind === "escape").length).toBe(
-        escapesBeforeActivity + 1
-      );
+      expect(
+        (await readHostMessages()).filter((m) => m.kind === "escape").length
+      ).toBe(escapesBeforeActivity + 1);
       expect(await page.locator(".activity").isVisible()).toBe(true);
       await page.evaluate(() => {
         window.dispatchEvent(new CustomEvent("life:close-overlay"));
       });
       await page.waitForSelector(".home:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // 8d. Leading-button inset toggles class on root.
@@ -335,7 +345,8 @@ testWithBrowser(
       await page.locator(".node", { hasText: "WhatsApp" }).click();
       await page.waitForSelector(".panel:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(true);
       overviewStatus = 401;
       await Promise.all([
@@ -350,7 +361,8 @@ testWithBrowser(
         .locator(".notice h1", { hasText: "This Mac is no longer paired" })
         .waitFor({ timeout: 5000 });
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // Restore healthy overview (WhatsApp panel is still selected), then trigger 500s -> overlay_state becomes false.
@@ -366,7 +378,8 @@ testWithBrowser(
       await page.waitForSelector(".home:not([hidden])");
       await page.waitForSelector(".panel:not([hidden])");
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(true);
       overviewStatus = 500;
       for (let i = 0; i < 4; i++) {
@@ -383,7 +396,8 @@ testWithBrowser(
         .locator(".notice h1", { hasText: "Life isn’t answering" })
         .waitFor({ timeout: 5000 });
       expect(
-        hostMessages.findLast((m) => m.kind === "overlay_state")?.open
+        (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
+          ?.open
       ).toBe(false);
 
       // Reloading entry URL starts with no open overlay.
@@ -417,7 +431,9 @@ testWithBrowser(
       await page
         .locator(".notice button.cream", { hasText: "Pair again" })
         .click();
-      expect(hostMessages.some((m) => m.kind === "pair_again")).toBe(true);
+      expect(
+        (await readHostMessages()).some((m) => m.kind === "pair_again")
+      ).toBe(true);
       await page.close();
 
       // 10. Two failed first reads under ?in=app show "Life isn’t answering" with capitalized "Your computer".

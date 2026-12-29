@@ -520,5 +520,27 @@ class ConnectorTest {
             )
             assertEquals(1, attempts.get())
         }
+
+        // watch with retryOnDrop = false: never re-issues GET on a dropped connection (1 request), but still refreshes on 401.
+        run {
+            life.accessToken = "access-1"
+            val attempts = AtomicInteger()
+            val (creds, mcp) = clientWithDrops(setOf(1), attempts)
+            assertEquals(
+                LifeError.Unreachable,
+                failure { mcp.watch(creds.pairingId, "/files/f1", idleSeconds = 10, refusal = "link", retryOnDrop = false) { it.body.string() } },
+            )
+            assertEquals(1, attempts.get())
+        }
+        run {
+            life.accessToken = "access-2"
+            life.refreshes = 0
+            val attempts = AtomicInteger()
+            val (creds, mcp) = clientWithDrops(emptySet(), attempts)
+            val reply = mcp.watch(creds.pairingId, "/files/f1", idleSeconds = 10, refusal = "link", retryOnDrop = false) { it.body.string() }
+            assertEquals("the bytes", reply)
+            assertEquals(2, attempts.get())
+            assertEquals(1, life.refreshes)
+        }
     }
 }

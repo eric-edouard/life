@@ -1,5 +1,6 @@
 import Glance
 import LifeThreadState
+import LifeTransport
 import FieldDictation
 import LifeUI
 import LifeWire
@@ -44,6 +45,11 @@ struct AskComposer<Plus: View>: View {
     var network: ComposerNetwork?
     /// What a chat's field holds in Send's slot while empty; nil everywhere else.
     var sparkle: ComposerSparkle?
+    /// Live voice on Life's own thread field; nil everywhere else.
+    var liveVoice: ComposerLiveVoice? = nil
+    /// Live voice problem (mic refused or ended with a message) shown once in `ComposerErrorCard`.
+    var liveVoiceProblem: LiveVoiceSession.Problem? = nil
+    var dismissLiveVoiceProblem: () -> Void = {}
     /// A translated chat's switch, before the microphone; nil everywhere else.
     var translation: ComposerTranslation?
     var act = SendKey.Act.send
@@ -96,6 +102,7 @@ struct AskComposer<Plus: View>: View {
         let hidesTextField: Bool
         let hasProblem: Bool
         let pendantNoticeID: UUID?
+        let liveVoiceProblem: LiveVoiceSession.Problem?
     }
 
     var body: some View {
@@ -106,7 +113,8 @@ struct AskComposer<Plus: View>: View {
             isPendantActive: isPendantActive,
             hidesTextField: hidesTextField,
             hasProblem: dictation.problem != nil,
-            pendantNoticeID: pendantNotice?.id
+            pendantNoticeID: pendantNotice?.id,
+            liveVoiceProblem: liveVoiceProblem
         )
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let problem = dictation.problem {
@@ -121,6 +129,8 @@ struct AskComposer<Plus: View>: View {
                     PendantNoticeLine(notice: pendantNotice)
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+            } else if let liveVoiceProblem {
+                liveVoiceProblemCard(liveVoiceProblem)
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
@@ -233,7 +243,7 @@ struct AskComposer<Plus: View>: View {
                                 isCard: true,
                                 isDictating: isDictationShown,
                                 stop: keys == .stop ? stop : nil,
-                                sparkle: sparkle, act: act, network: network,
+                                sparkle: sparkle, liveVoice: liveVoice, act: act, network: network,
                                 onQueue: onQueue.map { queue in
                                     {
                                         let input: MainSessionRequest.Input = run.hasDictatedText ? .dictated : .typed
@@ -367,6 +377,19 @@ struct AskComposer<Plus: View>: View {
                 run.setSelection(TextSelection(insertionPoint: new.endIndex))
             }
         }
+    }
+
+    @ViewBuilder
+    private func liveVoiceProblemCard(_ problem: LiveVoiceSession.Problem) -> some View {
+        ComposerErrorCard {
+            switch problem {
+            case .micDenied:
+                ProblemLine(problem: .refused, fix: { openAppSettings() }, discard: dismissLiveVoiceProblem)
+            case .ended(let message):
+                LiveVoiceEndedLine(message: message, dismiss: dismissLiveVoiceProblem)
+            }
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
     }
 
     private func submit(_ words: String) {

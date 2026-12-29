@@ -62,6 +62,8 @@ export const SETUP_INTERVIEW = "setup interview";
  * the strict wire). `inApp`: typed in his phone's Ask Life (the connector's phone claim, never Siri), told by the host.
  */
 export type Ask = MainSessionAsk & {
+  /** Set by `mainSessionFetch` from `ASSISTANT_ASK_HEADER` when `ask_life` was called by a connected assistant (never on `MainSessionAsk`). */
+  fromConnectedAssistant?: true;
   inApp?: true;
   pressInstruction?: string;
   spoken?: {

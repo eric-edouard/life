@@ -13,6 +13,7 @@ data class SetupWalk(
     val integrations: List<Integration>? = null,
     val phone: Map<String, Boolean> = emptyMap(),
     val hasPendantHere: Boolean = false,
+    val hasPendantElsewhere: Boolean = false,
     val hasNoPendant: Boolean = false,
     val myConversationsNeeds: MyConversationsNeeds? = null,
     val hasCustomRecordingPrivacy: Boolean = false,
@@ -58,7 +59,7 @@ data class SetupWalk(
         SetupPage.Place -> onPhone("location")
         SetupPage.Plate -> onPhone("interview")
         SetupPage.Pendant -> when {
-            hasPendantHere -> Standing.Lit
+            hasPendantHere || hasPendantElsewhere -> Standing.Lit
             hasNoPendant -> Standing.Absent
             step("pendant")?.state == ListedSetupStep.State.Skipped -> Standing.Skipped
             else -> Standing.Open
@@ -127,9 +128,9 @@ data class SetupWalk(
         return Standing.Open
     }
 
-    /** Speech that becomes words is not yet a voice Life knows. Only offered once a pendant is paired here. */
+    /** Speech that becomes words is not yet a voice Life knows. Only offered once a pendant is paired. */
     private fun voiceStanding(): Standing {
-        if (!hasPendantHere || hasNoPendant) return Standing.Absent
+        if ((!hasPendantHere && !hasPendantElsewhere) || (hasNoPendant && !hasPendantElsewhere)) return Standing.Absent
         val both = of("transcription", "owner_voice")
         return if (both == Standing.Lit) of("owner_voice") else both
     }

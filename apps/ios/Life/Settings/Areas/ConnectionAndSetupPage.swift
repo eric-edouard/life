@@ -76,12 +76,16 @@ private struct ConnectionAndSetupTiles: View {
 /// Under the tiles: what a switch still waits for, then whatever has no picture.
 private struct ConnectionAndSetupRows: View {
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         if let view = settings.value {
+            let place = onboarding?.pendantPlace ?? .none
             let waiting = ConnectionAndSetupTiles.drawn.compactMap(view.setting)
-                .filter { isVisibleSetting($0, view: view) && $0.value.isOn && view.missingStep(of: $0) != nil }
+                .filter {
+                    isVisibleSetting($0, view: view, place: place) && $0.value.isOn && view.missingStep(of: $0) != nil
+                }
             if let step = waiting.first.flatMap(view.missingStep) {
                 let names = waiting.map(\.label).formatted(.list(type: .and))
                 let does = waiting.count == 1 ? "does" : "do"

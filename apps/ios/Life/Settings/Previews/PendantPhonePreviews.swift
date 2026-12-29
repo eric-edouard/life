@@ -32,7 +32,7 @@
     }
 
     /// Only what these pages draw, in Life's wire shape.
-    private enum AreaSample {
+    enum AreaSample {
         private static let onOff = #""control":{"kind":"switch"}"#
         private static let words =
             #"{"kind":"object","fields":[\#(field("title", "Title")),\#(field("body", "Text"))]}"#

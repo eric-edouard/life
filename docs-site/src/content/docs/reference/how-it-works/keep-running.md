@@ -139,13 +139,13 @@ The desktop app opens at login by default. No external supervisor restarts the d
 
    The Mac has no separate watcher program. The app reads the host's status every minute, and when no read has succeeded for 3 minutes, its menu shows “Life isn’t responding”. **Restart Life** there starts the background programs again. Time asleep is not counted.
 
-- **Sleep prevention** (Computer): Prevents sleep when enabled by the owner, pausing at 10% battery or when a Mac overheats.
+- **Sleep prevention** (Computer): Prevents sleep when enabled by the owner, pausing at 10% battery or when the computer reports that it is too hot. Some PCs do not report heat.
 
    The phone can reach Life only while the computer is awake. The watcher compares the setting with the state of the computer every minute. On a Mac, staying awake with a closed lid needs the owner's password once, for a rule that allows exactly two commands: sleep prevented, and sleep allowed. Without it, Life can only prevent sleep while the Mac is open and connected to power.
 
    On Windows, Life changes the lid and sleep settings of the current power plan, and keeps the old values to put them back.
 
-   On battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. The heat check exists on the Mac only. If the owner puts the Mac to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.
+   On battery, sleep is allowed at 10% and prevented again only above 20% or on power, so that it does not switch back and forth. Overheating pauses sleep prevention on Mac (via thermal warnings and CPU speed limits) and on Windows (via non-admin ACPI thermal zone counters where exposed by the hardware: 90 °C or above, thermal throttling, or a passive limit under 50%). If the owner puts the computer to sleep from the phone, Life leaves it asleep until somebody uses it. Quitting Life ends its hold. A setting made by the owner or another program is not touched.
 
 - **Health alerts** (You): Displays active problems in the menu bar or tray with “Try again” and sends lasting issues to the phone once.
 

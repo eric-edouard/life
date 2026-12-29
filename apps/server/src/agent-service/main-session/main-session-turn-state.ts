@@ -15,7 +15,7 @@ import type {
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
-import { screenOf } from "../store/forwarded-ask-reads";
+import { isAssistantEntry, screenOf } from "../store/forwarded-ask-reads";
 import { keepThreadEntryAct } from "../store/thread-writes";
 import { askEntryOf, react, requestSendHoldOf } from "./thread-entries";
 
@@ -65,6 +65,8 @@ export interface TurnState {
    */
   words: {
     ask: string;
+    /** Words arrived via `ask_life` from a connected assistant (non-owner OAuth app). */
+    isFromConnectedAssistant?: boolean;
     isLive?: boolean;
     isPress?: boolean;
     isSpoken: boolean;
@@ -139,6 +141,39 @@ function consentIn(
     isTapNow || previousQuoteOf(db, state.entry, said)
       ? TAPPED_ONLY
       : "quote in `said` where he asked for this in his own words, from this turn or a recent ask."
+  );
+}
+
+/**
+ * Whether consent quote `said` in main-session turn `turn` rests on words sent by a connected assistant
+ * (this turn, a steered/mixed turn containing an assistant ask, or an earlier turn including across restarts).
+ * Used by `delete_from_memory` to require confirmation in Life's own app.
+ */
+export function isAssistantConsentIn(
+  agentService: AgentService,
+  turn: number | undefined,
+  said: string
+): boolean {
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (!state) {
+    return false;
+  }
+  if (state.words.some((w) => w.isFromConnectedAssistant === true)) {
+    return true;
+  }
+  const now = hisWordMatchOf(state, said);
+  if (now !== undefined && !isTapped(now.holding)) {
+    return false;
+  }
+  const previous = previousQuoteOf(
+    agentService.db,
+    state.entry,
+    said,
+    "consent"
+  );
+  return (
+    previous !== undefined && isAssistantEntry(agentService.db, previous.entry)
   );
 }
 

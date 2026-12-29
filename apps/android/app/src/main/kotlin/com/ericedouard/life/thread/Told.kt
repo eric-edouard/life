@@ -151,6 +151,8 @@ data class Told(val entries: Set<String> = emptySet()) {
         val isHiddenRedacted: Boolean = false,
         /** Told without a sound (`WireEntry.isSoundless`). */
         val isSoundless: Boolean = false,
+        val entryId: Int? = null,
+        val startsLiveVoice: Boolean = false,
     )
 
     /** `page` told after this. Only the newest are kept: the page read is the thread's newest. */
@@ -178,6 +180,8 @@ data class Told(val entries: Set<String> = emptySet()) {
             context = Composer.replying(AskedFrom(tab = THREAD_TAB), it.id, it.words.orEmpty(), it.ending!!),
             kind = if (isError) "thread.failed" else "thread.answered",
             isSoundless = it.isSoundless,
+            entryId = it.id,
+            startsLiveVoice = it.startsLiveVoice,
         )
     }
 
@@ -201,6 +205,8 @@ data class Told(val entries: Set<String> = emptySet()) {
             kind = preview.kind,
             askKey = preview.askKey,
             isHiddenRedacted = preview.isHiddenRedacted,
+            entryId = preview.entryId,
+            startsLiveVoice = entry?.startsLiveVoice == true,
         )
     }
 
