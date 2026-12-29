@@ -88,19 +88,19 @@ There is one shorter way. In the Ask Life conversation (or through a connected a
 
    If the stored draft has another version, Life answers that it changed and must be read again. Nothing is sent. If the connection drops and the phone repeats the same answer, Life returns the stored result instead of sending a second time.
 
-6. **Pre-send checks** (Computer): Checks that the draft, its files and the chat are still as approved. Any difference stops the send.
+6. **Pre-send checks** (Computer): Checks that the draft, its files and the chat or email thread are still as approved. Any difference stops the send.
 
-   Life compares the version once more, then records “send started”. The checks of the chat and the files come after that line, so if the computer stops during them, the result is “may have gone” even though nothing left.
+   Life checks the draft version, files and conversation before recording “send started”. If the computer stops during these checks, nothing has left and the draft stays unsent and ready to send.
 
-   In a chat, Life checks that nobody has written since the draft was made, including the owner from another device. If the chat cannot be read, nothing is sent. This check applies only to Life's own words sent from outside that chat: not to words the owner wrote, a draft sent from the chat's own page, or email.
+   In a chat or an email reply thread, Life checks that nobody has written since the draft was made, including the owner from another device. If the chat or mail archive cannot be read, nothing is sent. This check applies only to Life's own words sent from outside that chat: not to words the owner wrote, a draft sent from the chat's own page, or a brand-new email with no thread.
 
    Each file is copied to a private folder and its digest is computed again. A file that changed or disappeared stops the send.
 
    After a refusal here, nothing has left the computer and the draft opens again.
 
-7. **Single recorded send** (Computer): Records that the send has started, then hands the message over once. A chat has only one send at a time.
+7. **Single recorded send** (Computer): Records “send started” right after the pre-send checks pass, then hands the message over once. A chat has only one send at a time.
 
-   The line “send started” is written before the message is handed over. After a crash, Life therefore knows that the message may have gone, and does not send it again.
+   The line “send started” is written immediately before the message is handed over. After a crash once that line is written, Life knows that the message may have gone, and does not send it again.
 
    A second send to the same chat waits its turn, and can still be cancelled while it waits. On bridges, the send also has a fixed identifier, so the messaging server on the computer recognizes a repeated delivery.
 

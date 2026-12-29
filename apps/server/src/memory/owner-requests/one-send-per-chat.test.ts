@@ -8,7 +8,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
 
 import { DAY } from "../../core/clock";
@@ -434,12 +434,43 @@ test("one send per chat, as read: a send waiting its turn whose process died is 
   expect(of(ahead.id, new Date(t0.getTime() + end + 1))?.send).toMatchObject({
     error: expect.stringContaining("may have gone"),
   });
-  // Nothing ahead and no `send-started` (a line from before one send per chat): it may have gone, as before.
+  // Nothing ahead and no `send-started`: stopped before hand-off, so `not sent:` and open again.
   const alone = await agentCard(t0, "planner", "177@s.whatsapp.net");
   line({ ...answered, at: at(0), id: alone.id });
-  expect(of(alone.id, new Date(t0.getTime() + end + 1))?.send).toMatchObject({
-    error: expect.stringContaining("may have gone"),
+  expect(of(alone.id, new Date(t0.getTime() + end + 1))).toMatchObject({
+    notSent: { error: expect.stringContaining("not sent:") },
+    state: "open",
   });
+});
+
+test("a failure during pre-send checks writes no `send-started`, leaving the card unsent and open", async () => {
+  const t0 = new Date();
+  const card = await agentCard(t0);
+  // Someone wrote in the chat after the card was asked -> pre-send check fails.
+  maiEvents.push({
+    at: new Date(t0.getTime() + 5000).toISOString(),
+    chat: PHONE_JID,
+    chatName: "Mai Tran",
+    fromMe: false,
+    id: "whatsapp:new-msg",
+    sender: PHONE_JID,
+    source: "whatsapp",
+    text: "Actually wait",
+  });
+  const [, sendLine] = await answer(card.id).done;
+  expect(sendLine).toMatchObject({
+    error: expect.stringContaining("not sent:"),
+    kind: "send-failed",
+  });
+  expect(of(card.id)).toMatchObject({ state: "open" });
+  expect(of(card.id)?.sendStarted).toBeUndefined();
+  const rawLines = readFileSync(OWNER_REQUESTS, "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as { id?: string; kind?: string });
+  expect(
+    rawLines.some((l) => l.id === card.id && l.kind === "send-started")
+  ).toBe(false);
 });
 
 describe("queued-send-void-persisted", () => {

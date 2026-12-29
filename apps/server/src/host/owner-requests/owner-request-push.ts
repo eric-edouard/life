@@ -252,7 +252,7 @@ const pendingRemovalsOf = (
   return map;
 };
 
-/** Sends pending removals and clears any that succeeded from `SEEN`. */
+/** Sends pending removals and clears any that succeeded from `SEEN`. Returns the removals still unsent. */
 const settlePendingRemovals = async (
   removalTimestamps: Map<string, string>,
   next: Seen,
@@ -260,10 +260,10 @@ const settlePendingRemovals = async (
   looked: string[] | undefined,
   nowIso: string,
   edited: Record<string, string>
-): Promise<void> => {
+): Promise<Record<string, string>> => {
   const toRemove: string[] = [...removalTimestamps.keys()];
   if (toRemove.length === 0) {
-    return;
+    return {};
   }
   const failedRemovals: string[] = await notifyRemovals(toRemove, notifyPhone);
   const remaining: Record<string, string> = Object.fromEntries(
@@ -276,6 +276,7 @@ const settlePendingRemovals = async (
   if (!isDeepStrictEqual(next, settled)) {
     writeJson(SEEN, settled);
   }
+  return remaining;
 };
 
 /** `none`: decided, and it stays quiet for good, like a card already seen, whatever changes after. */
@@ -371,58 +372,104 @@ async function pushNew(
   }
   const isHidden = await hiddenMatcherNow(now);
   const cutoff = daysBefore(today, FORGET_DAYS);
+  const edited = editedOf(open);
+  if (!before) {
+    const seen: Record<string, string> = Object.fromEntries(
+      open.flatMap((c): [string, string][] => [
+        [c.pushId, today],
+        [subjectIdOf(c), today],
+      ])
+    );
+    const looked = open.filter((c) => !isHidden(c)).map((c) => c.pushId);
+    writeJson(SEEN, seenStateOf(seen, looked, {}, edited));
+    return;
+  }
+  const fresh = open.filter((c) => !isSeen(c, before.seen));
+  const levels = await decideLevels(fresh, now, gates, notifyOf, isHidden);
+  const toPush = fresh.flatMap((c): { card: Open; push: CardPush }[] => {
+    const level = levels.get(c.ref);
+    return level === undefined || level === "none"
+      ? []
+      : [
+          {
+            card: c,
+            push: { kind: "requestForOwner.new", level, pushId: c.pushId },
+          },
+        ];
+  });
+  const toPushIds = new Set(toPush.map((x) => x.card.pushId));
+  // Cards that will be pushed stay out of `seen` and `open` until `notifyPhone` accepts them, so a failed push retries
+  // while the card stays open and never emits a spurious removal if it closes first. Silent/hidden/off-chat cards are
+  // marked seen immediately so unhiding never floods.
   const seen: Record<string, string> = Object.fromEntries([
-    ...Object.entries(before?.seen ?? {}).filter(([, day]) => day > cutoff),
-    ...open.flatMap((c): [string, string][] => [
-      [c.pushId, today],
-      [subjectIdOf(c), today],
-    ]),
+    ...Object.entries(before.seen).filter(([, day]) => day > cutoff),
+    ...open
+      .filter((c) => !toPushIds.has(c.pushId))
+      .flatMap((c): [string, string][] => [
+        [c.pushId, today],
+        [subjectIdOf(c), today],
+      ]),
   ]);
+  const beforeOpen = new Set(before.open ?? []);
   const looked = whole
-    ? open.filter((c) => !isHidden(c)).map((c) => c.pushId)
-    : before?.open;
+    ? open
+        .filter(
+          (c) => !isHidden(c) && (c.pushId in seen || beforeOpen.has(c.pushId))
+        )
+        .map((c) => c.pushId)
+    : before.open;
   const removalTimestamps: Map<string, string> = pendingRemovalsOf(
     before,
     looked,
     whole,
     now
   );
-  const edited = editedOf(open);
   const next: Seen = seenStateOf(
     seen,
     looked,
     Object.fromEntries(removalTimestamps),
     edited
   );
-  // Written before the push, so a new card push that fails is not repeated every look while failed removals persist across crashes.
   if (!isDeepStrictEqual(before, next)) {
     writeJson(SEEN, next);
   }
-  if (!before) {
-    return;
-  }
-  if (whole) {
-    await settlePendingRemovals(
-      removalTimestamps,
-      next,
-      seen,
-      looked,
-      now.toISOString(),
-      edited
-    );
-  }
+  const remainingRemovals = whole
+    ? await settlePendingRemovals(
+        removalTimestamps,
+        next,
+        seen,
+        looked,
+        now.toISOString(),
+        edited
+      )
+    : (before.unsentRemovals ?? {});
   await removeEditedNotifications(edited, before);
-  const fresh = open.filter((c) => !isSeen(c, before.seen));
-  const levels = await decideLevels(fresh, now, gates, notifyOf, isHidden);
-  await pushInOrder(
-    fresh.flatMap((c): CardPush[] => {
-      const level = levels.get(c.ref);
-      return level === undefined || level === "none"
-        ? []
-        : [{ kind: "requestForOwner.new", level, pushId: c.pushId }];
-    }),
-    new Map(fresh.map((c) => [c.pushId, c.ref]))
-  );
+  const accepted = new Set<string>();
+  try {
+    await pushInOrder(
+      toPush.map((x) => x.push),
+      new Map(toPush.map((x) => [x.card.pushId, x.card.ref])),
+      accepted
+    );
+  } finally {
+    if (accepted.size > 0) {
+      for (const { card: c } of toPush) {
+        if (accepted.has(c.pushId)) {
+          seen[c.pushId] = today;
+          seen[subjectIdOf(c)] = today;
+        }
+      }
+      const nextLooked = whole
+        ? open
+            .filter(
+              (c) =>
+                !isHidden(c) && (c.pushId in seen || beforeOpen.has(c.pushId))
+            )
+            .map((c) => c.pushId)
+        : before.open;
+      writeJson(SEEN, seenStateOf(seen, nextLooked, remainingRemovals, edited));
+    }
+  }
 }
 
 /**
@@ -473,11 +520,13 @@ export async function cardNotifyNow(now: Date) {
  */
 async function pushInOrder(
   pushes: CardPush[],
-  refOf: ReadonlyMap<string, string>
+  refOf: ReadonlyMap<string, string>,
+  accepted: Set<string>
 ) {
   for (const p of pushes) {
     const started = performance.now();
     if (await notifyPhone(p)) {
+      accepted.add(p.pushId);
       log("requestForOwner.push_accepted", {
         loudness: p.level,
         ms: Math.round(performance.now() - started),

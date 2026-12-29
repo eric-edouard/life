@@ -578,3 +578,190 @@ test("a crashed send's copies are swept; a running send's stay", () => {
   rmSync(SEND_FILES_DIR, { recursive: true });
   expect(sweepSendFiles()).toBe(0);
 });
+
+describe("email thread pre-send check (someone wrote since)", () => {
+  const mailEvent = (overrides: Partial<SourceEvent>): SourceEvent => ({
+    at: "2026-11-18T08:00:00.000Z",
+    chat: "thread-1",
+    chatName: "Project plan",
+    fromMe: false,
+    id: "mail:orig@example.com",
+    sender: "ana@example.com",
+    source: "gmail",
+    text: "Project plan\nCan we meet Friday?",
+    ...overrides,
+  });
+
+  const mailSourceOf = (
+    events: SourceEvent[],
+    sent: Outgoing[],
+    opts?: { failRead?: boolean; useMessageAt?: boolean }
+  ): Descriptor => ({
+    kind: "mail",
+    label: "Gmail",
+    ...(opts?.useMessageAt
+      ? {
+          messageAt: (id: string) => {
+            const e = events.find((x) => x.id === id);
+            return e ? { first: e.at, last: e.at } : undefined;
+          },
+        }
+      : {}),
+    name: "gmail",
+    read: (since: Date, before?: Date) => {
+      if (opts?.failRead) {
+        throw new Error("gmail archive unavailable");
+      }
+      return events.filter(
+        (e) =>
+          Date.parse(e.at) >= since.getTime() &&
+          (before === undefined || Date.parse(e.at) <= before.getTime())
+      );
+    },
+    send: {
+      block: () => Promise.resolve(undefined),
+      holds: () => [],
+      limitMs: () => 45_000,
+      refusal: () => Promise.resolve(undefined),
+      send: (d: Outgoing) => {
+        sent.push(d);
+        return Promise.resolve(["gmail:sent-1"]);
+      },
+      takes: () => ({
+        edit: false,
+        file: true,
+        mentions: false,
+        reaction: false,
+        reply: true,
+        unsend: false,
+      }),
+    },
+  });
+
+  const replyDraft: StoredDraft = {
+    channel: "gmail",
+    from: "me@example.com",
+    onMessage: "mail:orig@example.com",
+    subject: "Re: Project plan",
+    text: "Friday works.",
+    to: "ana@example.com",
+  };
+
+  test("refuses a checked mail reply when someone wrote in the same thread since", async () => {
+    const sent: Outgoing[] = [];
+    const mail = mailSourceOf(
+      [
+        mailEvent({}),
+        mailEvent({
+          at: "2026-11-18T09:05:00.000Z",
+          id: "mail:newer@example.com",
+          text: "Project plan\nActually let's move to Monday.",
+        }),
+      ],
+      sent,
+      { useMessageAt: true }
+    );
+    const err = await sendDraft(
+      replyDraft,
+      "dec_mail_1",
+      { isChatChecked: true, since: SINCE },
+      [mail]
+    ).catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      message: expect.stringContaining(
+        "not sent: someone wrote in ana@example.com"
+      ),
+      wrote: {
+        at: "2026-11-18T09:05:00.000Z",
+        id: "mail:newer@example.com",
+      },
+    });
+    expect(sent).toEqual([]);
+  });
+
+  test("fails closed when the mail source cannot be read or onMessage is missing", async () => {
+    const sent: Outgoing[] = [];
+    const unreadable = mailSourceOf([mailEvent({})], sent, { failRead: true });
+    await expect(
+      sendDraft(
+        replyDraft,
+        "dec_mail_2",
+        { isChatChecked: true, since: SINCE },
+        [unreadable]
+      )
+    ).rejects.toThrow("not sent: Gmail can't be read now");
+
+    const missing = mailSourceOf([], sent, { useMessageAt: true });
+    await expect(
+      sendDraft(
+        replyDraft,
+        "dec_mail_3",
+        { isChatChecked: true, since: SINCE },
+        [missing]
+      )
+    ).rejects.toThrow("not sent: Gmail can't be read now");
+    expect(sent).toEqual([]);
+  });
+
+  test("allows a mail reply when only another thread has newer mail, when unchecked (owner's words), or for a new email without onMessage", async () => {
+    const sent: Outgoing[] = [];
+    const otherThread = mailSourceOf(
+      [
+        mailEvent({}),
+        mailEvent({
+          at: "2026-11-18T09:05:00.000Z",
+          chat: "thread-2",
+          id: "mail:other-thread@example.com",
+          text: "Unrelated\nHello",
+        }),
+      ],
+      sent,
+      { useMessageAt: true }
+    );
+    await expect(
+      sendDraft(
+        replyDraft,
+        "dec_mail_4",
+        { isChatChecked: true, since: SINCE },
+        [otherThread]
+      )
+    ).resolves.toEqual(["gmail:sent-1"]);
+
+    // Owner's own words (isChatChecked: false) send even when someone wrote in the same thread.
+    const sameThreadNewer = mailSourceOf(
+      [
+        mailEvent({}),
+        mailEvent({
+          at: "2026-11-18T09:05:00.000Z",
+          id: "mail:newer2@example.com",
+          text: "Project plan\nNewer message",
+        }),
+      ],
+      sent,
+      { useMessageAt: true }
+    );
+    await expect(
+      sendDraft(
+        replyDraft,
+        "dec_mail_5",
+        { isChatChecked: false, since: SINCE },
+        [sameThreadNewer]
+      )
+    ).resolves.toEqual(["gmail:sent-1"]);
+
+    // Brand-new email (no onMessage) sends without thread check.
+    const newMail: StoredDraft = {
+      channel: "gmail",
+      from: "me@example.com",
+      subject: "Fresh topic",
+      text: "Hello Ana",
+      to: "ana@example.com",
+    };
+    await expect(
+      sendDraft(newMail, "dec_mail_6", { isChatChecked: true, since: SINCE }, [
+        sameThreadNewer,
+      ])
+    ).resolves.toEqual(["gmail:sent-1"]);
+    expect(sent).toHaveLength(3);
+  });
+});

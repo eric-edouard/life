@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { clock } from "../../core/clock";
+import { clock, DAY, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { redact } from "../../core/redact";
@@ -22,8 +22,8 @@ import { enabledSources } from "../units/sources";
 import { oneLineOf } from "../units/units";
 import type { ChatSource, Freshen, OnStep } from "./draft-send-parts";
 import {
-  isChat,
   isSending,
+  isThreadChecked,
   never,
   readPathRefusal,
   readRaw,
@@ -39,6 +39,8 @@ import { cloneToSend, newSendFolder, removeSendFolder } from "./send-files";
 
 /** A send's checks: who hears its steps, where "someone wrote since" counts from, and his own sends it leaves out (`wroteSince`). */
 interface SendSteps {
+  /** Called after every pre-send check passes and immediately before the first hand-off (`send-started`). */
+  beforeHandOff?: () => Promise<void>;
   /** Indices of bubbles edited by hand in his own words (`bubblesByOwner`). */
   bubblesByOwner?: readonly number[];
   /** Host's catch-up of the channel's archive before each bubble after the first (`Freshen`); none: the gap alone. */
@@ -120,14 +122,53 @@ function keysOrLog(
 /** A source's events since `since`, or `undefined` when it can't be read now (logged). */
 function readOrLog(
   s: ChatSource,
-  since: Date
+  since: Date,
+  before?: Date
 ): ReturnType<typeof readRaw> | undefined {
   try {
-    return readRaw(s, since);
+    return readRaw(s, since, before);
   } catch (error) {
     log("source.read", { ...errorOf(error), ok: false, source: s.name });
   }
   return undefined;
+}
+
+/** How far back to scan a mail source without `messageAt` to resolve a reply's thread key (`KNOWN_FOR`). */
+const MAIL_THREAD_LOOKBACK_MS = 365 * DAY;
+
+/** Resolves the thread key (`chat`) of a mail reply (`draft.onMessage`), or `undefined` if unreadable or not found. */
+function threadOfMailDraft(
+  draft: StoredDraft,
+  s: Descriptor
+): string | undefined {
+  if (!(draft.onMessage && s.read)) {
+    return undefined;
+  }
+  let events: SourceEvent[] | undefined;
+  if (s.messageAt) {
+    let at: ReturnType<NonNullable<Descriptor["messageAt"]>>;
+    try {
+      at = s.messageAt(draft.onMessage);
+    } catch (error) {
+      log("source.read", { ...errorOf(error), ok: false, source: s.name });
+      return undefined;
+    }
+    if (!at) {
+      return undefined;
+    }
+    events = readOrLog(
+      { name: s.name, read: s.read },
+      new Date(at.first),
+      new Date(Date.parse(at.last) + SECOND)
+    );
+  } else {
+    events = readOrLog(
+      { name: s.name, read: s.read },
+      new Date(clock().getTime() - MAIL_THREAD_LOOKBACK_MS)
+    );
+  }
+  const chat = events?.find((e) => e.id === draft.onMessage)?.chat;
+  return chat !== undefined && chat !== "" ? chat : undefined;
 }
 
 /** Throws `not sent:` when someone wrote in new message `draft`'s chat past `since` (`wroteSince`), or it can't be read now. */
@@ -217,8 +258,18 @@ async function readySend(
     if (original !== draft.quoted?.text)
       throw notSent("the original message changed. Ask for a new edit.");
   }
-  if (isChat(s) && isChatChecked) {
-    await refuseIfWroteSince(draft, s, { ownIds, since });
+  if (isThreadChecked(draft, s) && isChatChecked) {
+    let target = draft;
+    if (s.kind === "mail") {
+      const thread = threadOfMailDraft(draft, s);
+      if (thread === undefined) {
+        throw notSent(
+          `${s.label} can't be read now to check no one wrote in ${shownRecipientOf(draft)} since this draft was written`
+        );
+      }
+      target = { ...draft, chat: thread };
+    }
+    await refuseIfWroteSince(target, s, { ownIds, since });
     onStep?.(STEP.chatChecked);
   }
   return { paths, s: { ...s, send: s.send } };
@@ -260,6 +311,7 @@ export async function sendDraft(
       outcome,
     });
   const folder = newSendFolder();
+  let handedOff = false;
   try {
     refuseOutwardInCopy("a send");
     const { paths, s } = await readySend(draft, steps, sources, folder).catch(
@@ -269,6 +321,8 @@ export async function sendDraft(
           : notSent(e instanceof Error ? e.message : String(e));
       }
     );
+    await steps.beforeHandOff?.();
+    handedOff = true;
     const ids = await sendBubbles(draft, txn, {
       bubblesByOwner: steps.bubblesByOwner,
       check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
@@ -284,8 +338,12 @@ export async function sendDraft(
     sent("sent");
     return ids;
   } catch (e) {
-    // Its class only (the error's words name the chat): anything but `not sent:` may have gone, as the app shows it.
-    sent(refusalKindOf(e) === "not_sent" ? "not sent" : "may have gone");
+    // Its class only (the error's words name the chat): anything before hand-off or `not sent:` did not leave; the rest may have gone.
+    sent(
+      !handedOff || refusalKindOf(e) === "not_sent"
+        ? "not sent"
+        : "may have gone"
+    );
     throw e;
   } finally {
     // A send with no files made none.
