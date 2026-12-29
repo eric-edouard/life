@@ -752,8 +752,9 @@ describe("live-voice routes and conversation manager", () => {
   test("his sleep records never reach the voice, even when Coming up is the page's last section", async () => {
     const page = spyOn(situationReads, "readOwnerSituationNow");
     page.mockReturnValue({
+      built: "",
       text: "**Now**\n- Packing.\n\n**Coming up**\n- Lunch with Nora.",
-    } as ReturnType<typeof situationReads.readOwnerSituationNow>);
+    });
     const sleep = spyOn(recentSleep, "readRecentSleep");
     sleep.mockResolvedValue("Apple Health sleep records: 01:00 to 08:00");
     try {

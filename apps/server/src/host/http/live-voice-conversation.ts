@@ -588,6 +588,13 @@ export function createLiveVoiceManager(
           : "off";
       };
 
+      /** Switching a plugin off stops its process first: that is his act, not a failure. */
+      const failOrOff = (message: string): void => {
+        const revoked = revokedReason();
+        if (revoked === undefined) finish("failed", message);
+        else finish(revoked);
+      };
+
       const onAskLife = async (rawParams: unknown): Promise<unknown> => {
         if (isEnded) {
           throw new PluginHostRpcError(
@@ -702,7 +709,7 @@ export function createLiveVoiceManager(
 
       const onExit = (): void => {
         if (!isEnded) {
-          finish("failed", "Voice plugin exited unexpectedly.");
+          failOrOff("Voice plugin exited unexpectedly.");
         }
       };
 
@@ -791,7 +798,7 @@ export function createLiveVoiceManager(
           conversation: id,
           reason: error instanceof Error ? error.message : String(error),
         });
-        finish("failed", startFailureMessageOf(error));
+        failOrOff(startFailureMessageOf(error));
       }
     }
 
