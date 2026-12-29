@@ -256,19 +256,28 @@ object SettingsMap {
                 if (kept.isEmpty()) null else Group(group.title, kept)
             }
         } else raw
-        val named = sent(filtered, view)
+        val place = if (hasPendant) com.ericedouard.life.pendant.ReportedPendant.Place.Here else com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val named = sent(filtered, view, place)
         val shown = named.keys.toSet()
         val hiddenKeys = if (area == SettingsArea.Interruptions && !hasPendant) pendantAlerts.toSet() else emptySet()
         val here = if (area == null) Home.Developer else Home.More(area)
-        val rest = view.listed.filter { it.key !in shown && it.key !in hiddenKeys && home(it.key, it.section) == here }
+        val rest = view.listed(place).filter { it.key !in shown && it.key !in hiddenKeys && home(it.key, it.section) == here }
         return if (rest.isEmpty()) named else named + Group("Other", rest.map { Entry(listOf(it.key)) })
     }
 
     /** The settings listed on one of Privacy's pages. */
-    fun groups(page: PrivacyPage, view: SettingsView): List<Group> = sent(privacy[page].orEmpty(), view)
+    fun groups(
+        page: PrivacyPage,
+        view: SettingsView,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+    ): List<Group> = sent(privacy[page].orEmpty(), view, place)
 
-    private fun sent(groups: List<Group>, view: SettingsView): List<Group> {
-        val known = view.listed.map { it.key }.toSet()
+    private fun sent(
+        groups: List<Group>,
+        view: SettingsView,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+    ): List<Group> {
+        val known = view.listed(place).map { it.key }.toSet()
         return groups.mapNotNull { group ->
             val entries = group.entries.mapNotNull { entry ->
                 entry.keys.filter(known::contains).ifEmpty { null }?.let { Entry(it, entry.title) }
@@ -282,7 +291,11 @@ object SettingsMap {
         view.sections.filter { homeOfSection(it.id) == Home.Section(it.id) }
 
     /** What he changed in `area`, for its Defaults page. Developer's are Developer's to show. */
-    fun changed(area: SettingsArea, view: SettingsView): List<Setting> = view.listed.filter {
+    fun changed(
+        area: SettingsArea,
+        view: SettingsView,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+    ): List<Setting> = view.listed(place).filter {
         val home = home(it.key, it.section)
         it.isChanged && !it.isUnavailable && home != Home.Developer && home.inArea == area
     }

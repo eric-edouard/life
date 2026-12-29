@@ -263,6 +263,7 @@ private fun SearchRoute(app: App) {
     PageFrame(app, "Search", isRoot = true, field = { SearchField(search, app.dictationHost, app.pages, Tab.Search) }) { padding ->
         SearchList(
             search, app.thread, app.people, app.hiddenInLife, app.store.settingsModel.view, app.chats.pictures, app.toasts, padding,
+            pendantPlace = com.ericedouard.life.pendant.pendantPlace(app),
             open = app::openFind,
             ask = { words ->
                 app.pages.closeAll(Tab.Life)

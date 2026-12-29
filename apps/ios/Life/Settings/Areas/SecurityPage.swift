@@ -8,6 +8,7 @@ import SwiftUI
 struct SecurityPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -22,8 +23,9 @@ struct SecurityPage: View {
             ask: .security
         ) {
             if let view = settingsRead.value {
+                let place = onboarding?.pendantPlace ?? (capture.hasKnownPendant ? .here : .none)
                 if capture.hasKnownPendant, let setting = view.setting(SettingsMap.heyLifeCheck),
-                    isVisibleSetting(setting, view: view)
+                    isVisibleSetting(setting, view: view, place: place)
                 {
                     heyLifeCard(setting)
                 }

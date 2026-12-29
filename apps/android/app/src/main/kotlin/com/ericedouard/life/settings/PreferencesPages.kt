@@ -250,15 +250,16 @@ internal fun SecurityArea(app: App) {
             1 -> "1 on this phone"
             else -> "$count on this phone"
         }
+        val place = com.ericedouard.life.pendant.pendantPlace(app)
         if (pendantState(app) == PendantState.Paired) {
-            view.listed.firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
+            view.listed(place).firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
                 SettingEditorOf(app, view, setting, isNamed = true)
             }
         }
         SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
         SettingsRow(app, SettingsPath.Vault, "Saved logins", savedLoginsDetail)
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))
-        val changed = SettingsMap.changed(SettingsArea.Security, view).size
+        val changed = SettingsMap.changed(SettingsArea.Security, view, place).size
         SettingsRow(
             app,
             SettingsPath.Defaults(SettingsArea.Security),

@@ -1238,7 +1238,11 @@ class App(application: Application) : AndroidViewModel(application) {
             Kind.Projects -> pages.open(ProjectPage(find.ref, find.title))
             Kind.Settings -> {
                 val view = store.settingsModel.view
-                SettingsFind.all(view, true).firstOrNull { it.searchID == find.ref && it.isBuilt }?.openingIn(view)?.let { openSettings(it) }
+                val place = store.reportedPendant.state.value.place(
+                    isConnectedHere = store.pendant.status.value.link.isConnectedHere,
+                    hasKnownPendant = store.pendant.chosen.value != null,
+                )
+                SettingsFind.all(view, true, place).firstOrNull { it.searchID == find.ref && it.isBuilt }?.openingIn(view)?.let { openSettings(it) }
             }
             Kind.AskedLife -> {
                 pages.closeAll(Tab.Life)

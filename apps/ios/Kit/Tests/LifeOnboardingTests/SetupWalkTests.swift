@@ -177,4 +177,18 @@ struct SetupWalkTests {
         #expect(walk.next(after: .google, later: [.health]) == .backup)
         #expect(walk.next(after: .google, later: [.backup, .health]) == nil)
     }
+
+    @Test func aPendantHeldByAnotherPhoneMarksSetupStepDoneEvenWithNoPendantSaved() throws {
+        let onSecondPhone = SetupWalk(
+            list: steps(), integrations: [], phone: Self.phone,
+            hasPendantHere: false, hasPendantElsewhere: true, hasNoPendant: false)
+        #expect(onSecondPhone.standing(.pendant) == .lit)
+        #expect(onSecondPhone.standing(.voice) == .lit)
+
+        // Even if "I don't use one" was tapped, a pendant held elsewhere still keeps the pendant step lit.
+        let withNoPendant = SetupWalk(
+            list: steps(), integrations: [], phone: Self.phone,
+            hasPendantHere: false, hasPendantElsewhere: true, hasNoPendant: true)
+        #expect(withNoPendant.standing(.pendant) == .lit)
+    }
 }

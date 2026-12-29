@@ -47,13 +47,13 @@ You can also pass the value as a final argument instead of `--stdin`, though `--
 
 ## Configure in Settings
 
-Once at least one valid plugin is installed, open **Settings**, **Plugins** on iPhone, Mac or Android (each installed plugin has its own page drawn from its manifest):
+Once at least one valid plugin is installed, open **Settings**, **Computer**, **Connection and setup**, **Plugins** on iPhone, Mac or Android. The page shows the settings of every installed plugin:
 
 - Turn a plugin on or off with its switch (`plugin.<id>._enabled`). A plugin still waiting on approval cannot be switched on here until you approve its card or run `bun life plugin enable <id> --yes`. Only one `live_voice` plugin and one `chat` plugin may be enabled at a time.
 - For plugins that read messages (`chat`/`messages` memory scope or `message.received` event), limit chat access in **Allowed chats** (`plugin.<id>._chats`), a comma-separated list of chat refs (leave blank for all non-hidden chats).
 - Edit any custom fields declared in the plugin's manifest (`settings`). On a `live_voice` plugin, a `voice` field opens the plugin's voice list and plays a spoken sample for each voice.
 
-Plugin settings require a tap in Settings or typed CLI input (`bun life settings set plugin.<id>.<key> <value> --said "..."`). Spoken requests and agents cannot change them.
+Plugin settings require a tap in Settings or typed CLI input (`bun life settings set plugin.<id>.<key> <value> --said "..."`). Spoken requests and agents cannot change them. Turning a plugin on or widening **Allowed chats** requires the Life app or your computer's command line, not a connected assistant.
 
 ## Disable, re-enable or remove
 
@@ -63,7 +63,7 @@ bun life plugin enable <id>        # sends a phone approval card (add --yes to e
 bun life plugin remove <id>        # add --purge-data to also delete its data and settings folder
 ```
 
-You can also disable or re-enable an approved plugin from **Settings**, **Computer**, **Connection and setup**, **Plugins**.
+You can also disable or re-enable an approved plugin from **Settings**, **Computer**, **Connection and setup**, **Plugins** in the Life app on iPhone, Mac or Android (turning a plugin on requires the Life app or the command line, not a connected assistant).
 
 ## When changes take effect
 

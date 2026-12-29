@@ -18,7 +18,7 @@ struct PhoneMorePage: View {
 
     var body: some View {
         PhoneMoreContent(
-            permissions: onboarding.permissions.lines(hasNoPendant: onboarding.record.hasNoPendant),
+            permissions: onboarding.permissions.lines(hasNoPendant: onboarding.effectiveHasNoPendant),
             networks: messaging.list.read.value == nil ? nil : life.messagingNetworks, filters: filters,
             diagnostics: DiagnosticsView.summary(life: life, sync: sync, capture: capture),
             computer: DiagnosticsView.computerLink(life), pendant: DiagnosticsView.pendantLink(capture, sync)

@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
         app.store.proveWebAddress()
         app.store.refreshExactAlarmState()
         app.store.syncHealthIfDue(this)
+        app.store.refreshReportedPendantIfNotConnected()
     }
 
     override fun onStop() {

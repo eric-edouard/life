@@ -153,7 +153,7 @@ internal fun DataSourcesRows(app: App, view: SettingsView) {
         used.forEach { SourceRow(app, it, it.word ?: it.holds) }
         if (others.isNotEmpty()) SettingsRow("Other sources", "${others.size} you can add") { app.pages.open(OtherSourcesPage) }
     }
-    SettingGroups(app, view, SettingsMap.groups(PrivacyPage.Sources, view))
+    SettingGroups(app, view, SettingsMap.groups(PrivacyPage.Sources, view, com.ericedouard.life.pendant.pendantPlace(app)))
 }
 
 @Composable
