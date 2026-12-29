@@ -15,7 +15,7 @@ Done when, on his own pendants:
 - a press on a paused pendant says so within 2 s, with a way to resume, and never waits;
 - the time from the press to the main session is under 5 s at the median, no slower than "Hey Life" from the end of
   speech, over every press with sound, those the recording answered included;
-- a question, a second of silence, then a press loses no word, and takes the fast path if Speed 2 is proven;
+- a question, a second of silence, or ten, then a press loses no word and takes the fast path;
 - one press still gives one entry and one answer; "Hey Life" is no slower than before.
 
 ## His words (29 Dec 2026)
@@ -38,8 +38,12 @@ until its limit. The recording's route waited for sound that would never come. N
 | A new launch forgets the pendant was paused, so its state reads unknown | `RecordingControl.before` is memory only | read in code, matches the log |
 | The buffer is off unless the state is exactly recording, so unknown costs the fast path | `CaptureStore.updatePressAudio`; Android already allows unknown | read in code |
 | A paused press waits for the recording | `AppDelegate.beginPress`, `PressCoordinator.start` | read in code |
-| The clip needs sound to within 20 ms of the press. A Limitless stores none in silence, so a pause before the press likely gives no clip | `PressAudio.cut` | to prove first, by a failing test |
+| The clip needs sound to within 20 ms of the press, so a press after more than about 5 s of silence gives no clip | `PressAudio.cut`, `PressAsk.kt` | read in code; a failing test comes first |
 | Nothing records why the fast path was not taken | both phones | certain |
+
+**Does the pendant close its page when it goes quiet? Yes**, read from 68,156 raw pages of his Limitless (26 to 28 Dec), totals
+only: 697 of 699 silences over 3 s end with a stop marker. Of 415 longer than 5 s received live, the closing page came
+before the next sound in 407, after 0.25 s at the median, within 2 s in 396. The rest fall back to the recording.
 
 ## The flow
 
@@ -77,11 +81,12 @@ until its limit. The recording's route waited for sound that would never come. N
 1. **The mode survives a launch, as a fallback only.** `RecordingControl.before` is saved with the pairing. It is used where it
    is today: after a drain that says nothing. It never sets the state by itself, so a long press while the app was dead
    still wins, in both directions. Unknown then lasts one drain instead of a whole session. The buffer's rule doesn't change.
-2. **Silence before the press, only if it can be proven.** The page being written is not sealed, so "every sealed page is here" does
-   not show that the last words are. First find out from his pendant's own pages whether the detector closes the page
-   when it stops (a `NOT_RECORDING` chunk after the last sound), and whether a status after the press can confirm nothing newer.
-   Proven: the clip may end at that stop. Not proven: the recording answers, as today, and its time is what gets
-   worked on. The last words are never cut off silently.
+2. **Silence before the press, with proof.** A Limitless stores for about 5 s after the last sound, so a normal "say it, then
+   press" has sound up to the press and works today. Only a press after a longer silence has none. Then the clip may end at the
+   last sound only when both hold: the newest page received ends with the pendant's stop marker (`StorageStatus.didStopSession`),
+   and a status asked right at the press, not 1.8 s later, says `NOT_RECORDING` with the very next page as the one being
+   written. Restarted and sealed, the page number is higher; restarted and still open, the state is recording: wait for that
+   page, 2 s at most. No reply, or anything else: the recording answers. The last words are never cut off silently.
 3. **One event per press**: the outcome or the reason the fast path was not taken, and the milliseconds for sound, check and
    send. Never words. A press with no entry counts as a failure.
 4. Then measure, and change only what the numbers show slow.
@@ -89,12 +94,12 @@ until its limit. The recording's route waited for sound that would never come. N
 ## Steps
 
 - [ ] R0 Independent review of this plan
-- [ ] S00 Does the detector close its page? Read it from real pages; decides Speed 2
+- [x] S00 The detector closes its page: read from real pages, above
 - [ ] S01 Host: `isPaused`, kept on the entry, "Pendant button pressed" on the Live Activity
 - [ ] S02 iPhone and Mac: the flow, the paused press, speed 1 to 3
 - [ ] S03 Android: the same
 - [ ] S04 Independent review on the final head, screens in light and dark on iPhone, Duo, Mac and Android, land
-- [ ] S05 His pendants: five presses with sound, one after a silence, one paused, one "Hey Life"; read the times on the host
+- [ ] S05 His pendants: five presses with sound, one after ten seconds of silence, one paused, one "Hey Life"; read the times on the host
 
 One PR, since the phones need the host's field. Raise `REQUIRED_HOST_PR` with it.
 
@@ -104,7 +109,8 @@ One PR, since the phones need the host's field. Raise `REQUIRED_HOST_PR` with it
   acknowledgement, offline, and under a false wake.
 - Relaunch with the mode toggled while the app was dead, both ways: never the wrong claim.
 - Ordinary silence is never called paused.
-- Sound, silence, press: every word is there or the recording answers. A last correction still in the open page is never lost.
+- Sound, 1 s or 10 s of silence, press: every word. Sound restarted just before the press, no status reply, a missing closing
+  page: every word is there or the recording answers. A last correction still in the open page is never lost.
 - Dictation, quiet ranges and transcription off still send nothing.
 - No press surface holds "On it" or the words heard.
 - Android's receipt, title, body and chip each; wording for a wake stays.
