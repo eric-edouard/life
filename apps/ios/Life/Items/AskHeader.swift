@@ -7,7 +7,7 @@ import SwiftUI
 struct AskHeader: View {
     struct MatterLine {
         let name: String
-        let zoomSource: PageZoomSource
+        let zoomSource: String
         let onOpen: () -> Void
     }
 
@@ -58,7 +58,7 @@ struct AskHeader: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
 
-                    ChatLinkRow(title: matter.name, face: .mark(.matter), lead: "Part of", onOpen: matter.onOpen)
+                    ChatLinkRow(title: matter.name, lead: "Part of", onOpen: matter.onOpen)
                         .pageZoomSource(matter.zoomSource)
                 }
             } else {

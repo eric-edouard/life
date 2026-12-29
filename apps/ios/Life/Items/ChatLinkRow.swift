@@ -13,8 +13,8 @@ struct ChatLinkRow: View {
     let title: String
     /// The bullet before the title, from the ask's state (`RequestMarker`).
     var marker: RequestMarker = .bullet
-    /// What it opens, drawn while it is open (`marker` is `.bullet`): every caller picks it, never a default.
-    let face: ItemFace
+    /// What it opens, drawn while it is open (`marker` is `.bullet`); nil when `lead` replaces the icon.
+    var face: ItemFace?
     var isFaded: Bool = false
     /// One muted line under the title (a voice's why, or where and when it was heard); nil: none.
     var detail: String?
@@ -88,9 +88,11 @@ struct ChatLinkRow: View {
     }
 
     /// The mark, sat on the title's first line: its bottom a little under the baseline, like a capital's.
-    private var faceView: some View {
-        let drop = faceDrop
-        return ItemDisc(face: face, bare: faceSize).alignmentGuide(.firstTextBaseline) { $0[.bottom] - drop }
+    @ViewBuilder private var faceView: some View {
+        if let face {
+            let drop = faceDrop
+            ItemDisc(face: face, bare: faceSize).alignmentGuide(.firstTextBaseline) { $0[.bottom] - drop }
+        }
     }
 
     private var spokenMarker: String {
