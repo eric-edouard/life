@@ -39,7 +39,7 @@ test.skipIf(process.platform !== "darwin")(
         const bytes = await readFile(store);
         // Finder encodes Iloc as two big-endian coordinates followed by padding.
         const offset = bytes.indexOf(
-          Buffer.from("000000aa000000feffffffffffff0000", "hex")
+          Buffer.from("000000aa000000e6ffffffffffff0000", "hex")
         );
         expect(offset).toBeGreaterThan(0);
         bytes.writeUInt32BE(510, offset);
