@@ -791,8 +791,9 @@ const manifestResponseOf = (server: OtaServer, req: Request): Response => {
   );
 };
 
-/** What the owner's own Mac reads as its update feed (`mac-feed.ts` fills the folder), and nothing else of it. */
-const MAC_FEED_FILE = /^\/mac\/(appcast\.xml|Life-\d+\.\d+\.\d+\.zip)$/u;
+/** What the owner's own Macs read as their update feed (`mac-feed.ts` fills the folder), and nothing else of it. */
+const MAC_FEED_FILE =
+  /^\/mac\/(appcast(?:-\d+\.\d+\.\d+)?\.xml|Life-\d+\.\d+\.\d+\.zip)$/u;
 const macFeedResponseOf = async (
   config: OtaConfig,
   name: string

@@ -384,7 +384,8 @@ The phone can approve an update on both platforms, and it then runs under recove
 
 A helper Mac (a second Mac that only collects for the host) runs the same `Life.app` and follows its host by itself.
 
-- The host names the version of the Mac app in the public feed (a promoted `x.y.z` carries the one of the day it was built), and whether its update checks are on, in its answer to each heartbeat. The helper installs exactly that version, never a newer one, from that release's own `appcast.xml`: keep that file on every published release.
+- The host names the version it runs, and whether its update checks are on, in its answer to each heartbeat. The helper installs exactly that version, never a newer one, from that release's own `appcast.xml`: keep that file on every published release.
+- A host that takes promoted versions needs its helpers on the same feed: run the `defaults write app.life.mac SUFeedURL` line above on each helper too, then open Life again there. The helper reads `/mac/appcast-<version>.xml`. While it can't reach the tailnet the phone may read "Needs a click there"; it tries again every 15 minutes. The host never sends an address.
 - It acts only on an answer under 15 minutes old from its own pairing, asked again right before it installs. Sparkle still verifies the signature and refuses older versions.
 - The collector keeps running through the swap. Life restarts it when it opens again.
 - The phone shows "Needs a click there" when macOS would ask for a password, the build has no updater, or three tries failed.
