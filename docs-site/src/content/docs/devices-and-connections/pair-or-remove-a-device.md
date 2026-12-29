@@ -23,7 +23,7 @@ Each QR code works once for 5 minutes. Keep the screen private while it is shown
 
 ## Pair a Mac
 
-Opening the Mac app on the same Mac running Life pairs it locally without a QR code. For a second Mac that sends photos and screen words, see [Add a second Mac](add-a-second-mac.md).
+Opening the Mac app on the same Mac running Life pairs it locally without a QR code. For a second Mac that sends photos and screen words, and for the app there, see [Add a second Mac](add-a-second-mac.md).
 
 ## Remove a device or lost phone
 
