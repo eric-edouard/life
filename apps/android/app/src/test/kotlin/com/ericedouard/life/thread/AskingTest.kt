@@ -39,6 +39,17 @@ class AskingTest {
     /** The rows as drawn, each with its own words of Life's. */
     private val ThreadModel.drawn get() = timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().map { it.entry.answer }
 
+    @Test fun aStopSavedBeforeTheUpdateNeverResendsItsAsk() = kit.run {
+        kit.records.write("asks", """
+            {"pairingId":"${kit.api().pairingId}","asks":[{"id":"old","at":"2026-12-24T10:00:00Z",
+            "phase":"Sending","words":"Order the cake","key":"old-ask","mayHaveGone":true,"isStopping":true}]}
+        """.trimIndent())
+        val restarted = kit.model(this)
+        restarted.refresh()
+        assertEquals(listOf(Phase.Stopped), restarted.phases)
+        assertTrue(keys.isEmpty())
+    }
+
     @Test fun anAskIsOnDiskBeforeItLeavesAndKeepsItsKeyThroughADrop() = kit.run { thread ->
         var onDisk = false
         then({ onDisk = "Hello" in kit.records.held["asks"].orEmpty(); drop() }, { line("""{"kind":"status","state":"received"}"""); reply(4, "Done.") })

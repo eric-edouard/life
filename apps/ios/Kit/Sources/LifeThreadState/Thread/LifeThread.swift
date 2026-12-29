@@ -50,6 +50,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     /// any cut, timeout, or line heard, cleared only by Life's own result. Retries reuse its key and it cannot be
     /// withdrawn as waiting.
     public var mayHaveGone: Bool?
+    /// Consumed on restore for asks stopped before Stops were saved separately.
+    var isStopping: Bool?
     /// The interrupted entry these words take up (`LifeThread.continueAsk`).
     public var continues: Int?
     /// The "Hey Life" wake whose live words these are, sent by his tap on its bubble's Send (`sendHeyLifeWords`).
@@ -878,8 +880,13 @@ public final class LifeThread {
         guard var saved: Kept = cache.loadJSON(Self.key, restored: &restored) else { return }
         // Keep changes made during a locked launch. Interrupted sends that never left go back to waiting;
         // ones that may have reached Life stay sending so they cannot be withdrawn as waiting and rejoin with the same key.
-        for idx in saved.pending.indices where saved.pending[idx].phase == .sending {
-            if let stop = saved.owedStops?[saved.pending[idx].id] {
+        for idx in saved.pending.indices {
+            let wasStopping = saved.pending[idx].isStopping
+            saved.pending[idx].isStopping = nil
+            guard saved.pending[idx].phase == .sending else { continue }
+            if wasStopping == true {
+                saved.pending[idx].phase = .stopped
+            } else if let stop = saved.owedStops?[saved.pending[idx].id] {
                 if stop.isConfirmed { saved.pending[idx].phase = .stopped }
             } else if saved.pending[idx].mayHaveGone != true {
                 saved.pending[idx].phase = .waiting

@@ -191,6 +191,20 @@ private func owedStopCache() -> ReadCache {
     ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "owed-stop-\(UUID())"))
 }
 
+@MainActor @Test func aStopSavedBeforeTheUpdateNeverResendsItsAsk() async {
+    let cache = owedStopCache()
+    cache.store(
+        """
+        {"pending":[{"id":"00000000-0000-0000-0000-000000000001","at":0,"words":"Order the cake",
+        "key":"old-ask","phase":"sending","refs":[],"mayHaveGone":true,"isStopping":true}],"wire":[]}
+        """, key: "thread")
+    let life = FakeLife()
+    let thread = LifeThread(api: life, cache: cache)
+    await thread.sendWaiting(screen: MainSessionScreen())
+    #expect(thread.entries.first?.phase == .stopped)
+    #expect(life.askedRequests.withLock { $0.isEmpty })
+}
+
 /// A stopped ask whose Stop did not get through, over a relaunch: the Stop goes first, and the ask never again.
 @MainActor @Test func anOwedStopSurvivesARelaunchAndItsAskIsNeverSentAgain() async throws {
     let cache = owedStopCache()

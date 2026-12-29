@@ -45,6 +45,8 @@ data class ThreadEntry(
     /** A try under its key may have reached Life, which has not said how it ended: true from before a call leaves, and
      * until Life's own result. Asked again it keeps its key, and it can be stopped, never let go. */
     val mayHaveGone: Boolean = false,
+    /** Consumed on restore for asks stopped before Stops were saved separately. */
+    internal val isStopping: Boolean = false,
     /** His tap on a question another phone of his had answered with other words: Life never took it, and its key is spent. */
     val isSpent: Boolean = false,
     val screen: AskedFrom? = null,

@@ -66,6 +66,7 @@ internal data class PhoneSide(
             return kept.copy(owedStops = kept.owedStops.filterNot { (row, stop) -> stop.isConfirmed && kept.asks.any { it.id == row } }, asks = kept.asks.map {
                 when {
                     it.phase != ThreadEntry.Phase.Sending -> it
+                    it.isStopping -> it.copy(phase = ThreadEntry.Phase.Stopped, isStopping = false)
                     kept.owedStops[it.id]?.isConfirmed == true -> it.copy(phase = ThreadEntry.Phase.Stopped)
                     it.id in kept.owedStops -> it
                     // The app ended before its call left: Life never got it.
