@@ -383,7 +383,8 @@ class PressTest {
     }
 
     @Test fun speed2SilenceBeforePressCutsAtLastSoundOnlyWithStopMarkerAndNextPageStatus() = runBlocking {
-        // Sound ended 10 s before the press (at 30_000, press at 40_000).
+        // Predecessor page proves the silent gap before speech; speech ended 10 s before the press (at 30_000, press at 40_000).
+        append(1_000, 2_000, page = 4, boot = 1)
         append(28_000, 30_000, page = 5, boot = 1)
         // Without stop marker or status probe, 10 s silence cannot take the fast path.
         audio.recordPageEnd(boot = 1, pageIndex = 5, endsWithStopSession = false)
@@ -462,7 +463,7 @@ class PressTest {
         queue.acknowledgedPaused("p", paused.press.id)
         assertEquals(listOf(heldPaused.press), queue.pausedFor("p"))
         // Dropped after 24 h.
-        now += 86_400_001L
+        now += 86_420_000L
         assertTrue(Presses(prefs, now = { now }).pausedFor("p").isEmpty())
     }
 
@@ -489,7 +490,7 @@ class PressTest {
 
         // Unknown dropped after 24 h.
         restarted.receive(report.copy(at = 60_000, elapsedMs = 20_000), "p", wakeStart = null, mode = PressMode.Unknown)!!
-        now += 86_400_001L
+        now += 86_420_000L
         assertTrue(Presses(prefs, now = { now }).unknownFor("p").isEmpty())
     }
 

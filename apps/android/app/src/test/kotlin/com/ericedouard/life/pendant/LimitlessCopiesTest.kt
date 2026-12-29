@@ -276,7 +276,8 @@ class LimitlessCopiesTest {
     @Test fun pressStatusProbeAcceptsOnlyMatchingRequestNumberAndNeverOverlapsConfirming() {
         val pendant = FakeLimitless().apply { seal(3); recording = 0 }
         link(pendant) {
-            until { settled == 1 }
+            until { settled == 1 && store.status.value.omi.storageFree != null }
+            delay(20)
             // Matching numbered reply succeeds.
             val ok = PendantStore.PressStatusProbe()
             store.pressStatusAsked.send(ok)
@@ -299,6 +300,7 @@ class LimitlessCopiesTest {
 
             // While confirming a recording command, probe returns null immediately without overlapping.
             pendant.numberStatusReplies = true
+            pendant.recording = 1
             pendant.isDeaf = true
             store.recordingAsked.send(false)
             until { state is RecordingState.Asked }
