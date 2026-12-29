@@ -66,7 +66,6 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendab
 /// Silent audio driver for scripted live voice replay with no microphone or speaker hardware.
 @MainActor
 public final class ScriptedLiveVoiceAudio: LiveVoiceAudio {
-    public private(set) var isMuted = false
     private let playbackHold: Duration
 
     public init(playbackHold: Duration = .milliseconds(350)) {
@@ -87,6 +86,5 @@ public final class ScriptedLiveVoiceAudio: LiveVoiceAudio {
     }
     public func interruptPlayback() {}
     public func stopCapture() {}
-    public func setMuted(_ muted: Bool) { isMuted = muted }
     public func stop() async {}
 }

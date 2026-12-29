@@ -16,30 +16,56 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
     private let timePitch = AVAudioUnitTimePitch()
     private var lease: AudioSessionOwner.Lease?
     private var configChange: (any NSObjectProtocol)?
-    private var isMuted = false
+    private var rebuildTask: Task<Void, Never>?
     private var isRunning = false
+    private var isStopped = false
+    private var leaseEnded = false
+    private var isCaptureStopped = false
     private var playbackFormat: AVAudioFormat?
+    private var targetInputFormat: AVAudioFormat?
     private var isAttached = false
+    private var onPCM: (@Sendable (Data, Float) -> Void)?
+    private var onEnded: (@MainActor () -> Void)?
 
     func start(
         onPCM: @escaping @Sendable (Data, Float) -> Void,
         onEnded: @escaping @MainActor () -> Void
     ) async throws {
+        isStopped = false
+        leaseEnded = false
+        isCaptureStopped = false
+        self.onPCM = onPCM
+        self.onEnded = onEnded
+
         guard await AVAudioApplication.requestRecordPermission() else {
             throw LiveVoiceAudioError.permissionDenied
         }
+        guard !isStopped, !Task.isCancelled else {
+            throw LiveVoiceAudioError.failed
+        }
+
         let lease: AudioSessionOwner.Lease
         do {
-            lease = try await AudioSessionOwner.shared.takeAsync(.conversation) {
+            lease = try await AudioSessionOwner.shared.takeAsync(.conversation) { [weak self] in
+                self?.leaseEnded = true
                 onEnded()
             }
         } catch {
             throw LiveVoiceAudioError.failed
         }
+
+        if isStopped || leaseEnded || Task.isCancelled {
+            await AudioSessionOwner.shared.releaseAsync(lease)
+            throw LiveVoiceAudioError.failed
+        }
         self.lease = lease
 
         do {
-            try setupAndStartEngine(onPCM: onPCM, onEnded: onEnded)
+            try setupAndStartEngine(onPCM: onPCM)
+            if isStopped || leaseEnded || Task.isCancelled {
+                await stop()
+                throw LiveVoiceAudioError.failed
+            }
             isRunning = true
         } catch {
             await stop()
@@ -84,15 +110,15 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
     }
 
     func stopCapture() {
+        isCaptureStopped = true
         engine.inputNode.removeTap(onBus: 0)
     }
 
-    func setMuted(_ muted: Bool) {
-        isMuted = muted
-    }
-
     func stop() async {
+        isStopped = true
         isRunning = false
+        rebuildTask?.cancel()
+        rebuildTask = nil
         if let configChange {
             NotificationCenter.default.removeObserver(configChange)
             self.configChange = nil
@@ -111,46 +137,34 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
             lease = nil
             await AudioSessionOwner.shared.releaseAsync(activeLease)
         }
+        onPCM = nil
+        onEnded = nil
     }
 
     private func setupAndStartEngine(
-        onPCM: @escaping @Sendable (Data, Float) -> Void,
-        onEnded: @escaping @MainActor () -> Void
+        onPCM: @escaping @Sendable (Data, Float) -> Void
     ) throws {
         let input = engine.inputNode
-        try? input.setVoiceProcessingEnabled(true)
+        try input.setVoiceProcessingEnabled(true)
 
         guard
             let playFormat = AVAudioFormat(
                 commonFormat: .pcmFormatFloat32, sampleRate: Self.outputRate, channels: 1, interleaved: false),
-            let targetInputFormat = AVAudioFormat(
+            let targetFormat = AVAudioFormat(
                 commonFormat: .pcmFormatInt16, sampleRate: Self.inputRate, channels: 1, interleaved: true)
         else { throw LiveVoiceAudioError.failed }
         self.playbackFormat = playFormat
+        self.targetInputFormat = targetFormat
 
-        if !isAttached {
-            engine.attach(playerNode)
-            engine.attach(timePitch)
-            engine.connect(playerNode, to: timePitch, format: playFormat)
-            engine.connect(timePitch, to: engine.mainMixerNode, format: playFormat)
-            isAttached = true
-        }
+        connectPlaybackGraph(playFormat: playFormat)
+        try installCaptureTap(on: input, targetFormat: targetFormat, onPCM: onPCM)
 
-        let sourceFormat = input.outputFormat(forBus: 0)
-        guard let converter = AVAudioConverter(from: sourceFormat, to: targetInputFormat) else {
-            throw LiveVoiceAudioError.failed
-        }
-        let mutedBox = MuteFlag()
-        let tapBlock = Self.makeTapBlock(
-            converter: converter, sourceFormat: sourceFormat, targetFormat: targetInputFormat,
-            mutedFlag: mutedBox, onPCM: onPCM)
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: Self.tapBufferSize, format: sourceFormat, block: tapBlock)
-
-        configChange = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { onEnded() }
+        if configChange == nil {
+            configChange = NotificationCenter.default.addObserver(
+                forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleConfigRebuild() }
+            }
         }
 
         engine.prepare()
@@ -158,12 +172,73 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
         playerNode.play()
     }
 
+    private func connectPlaybackGraph(playFormat: AVAudioFormat) {
+        if !isAttached {
+            engine.attach(playerNode)
+            engine.attach(timePitch)
+            isAttached = true
+        }
+        engine.connect(playerNode, to: timePitch, format: playFormat)
+        engine.connect(timePitch, to: engine.mainMixerNode, format: playFormat)
+    }
+
+    private func installCaptureTap(
+        on input: AVAudioInputNode,
+        targetFormat: AVAudioFormat,
+        onPCM: @escaping @Sendable (Data, Float) -> Void
+    ) throws {
+        let sourceFormat = input.outputFormat(forBus: 0)
+        guard sourceFormat.sampleRate > 0, sourceFormat.channelCount > 0,
+            let converter = AVAudioConverter(from: sourceFormat, to: targetFormat)
+        else {
+            throw LiveVoiceAudioError.failed
+        }
+        if sourceFormat.channelCount > 1 {
+            converter.channelMap = [0]
+        }
+        let tapBlock = Self.makeTapBlock(
+            converter: converter, sourceFormat: sourceFormat, targetFormat: targetFormat, onPCM: onPCM)
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: Self.tapBufferSize, format: sourceFormat, block: tapBlock)
+    }
+
+    /// Coalesces rapid `.AVAudioEngineConfigurationChange` bursts (e.g. AirPods HFP switch) and rebuilds the graph.
+    private func scheduleConfigRebuild() {
+        guard isRunning, !isStopped, !leaseEnded else { return }
+        rebuildTask?.cancel()
+        rebuildTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            self?.rebuildAfterConfigChange()
+        }
+    }
+
+    private func rebuildAfterConfigChange() {
+        guard isRunning, !isStopped, !leaseEnded, let playFormat = playbackFormat else { return }
+        do {
+            // Stop player so any scheduled buffer completions fire and the session's playback count drains.
+            playerNode.stop()
+            let input = engine.inputNode
+            input.removeTap(onBus: 0)
+            connectPlaybackGraph(playFormat: playFormat)
+            if !isCaptureStopped, let targetFormat = targetInputFormat, let onPCM {
+                try input.setVoiceProcessingEnabled(true)
+                try installCaptureTap(on: input, targetFormat: targetFormat, onPCM: onPCM)
+            }
+            engine.prepare()
+            try engine.start()
+            playerNode.play()
+        } catch {
+            let end = onEnded
+            end?()
+        }
+    }
+
     /// Built outside `@MainActor` so the real-time audio thread never trips Swift 6 actor-isolation checks.
     nonisolated private static func makeTapBlock(
         converter: AVAudioConverter,
         sourceFormat: AVAudioFormat,
         targetFormat: AVAudioFormat,
-        mutedFlag: MuteFlag,
         onPCM: @escaping @Sendable (Data, Float) -> Void
     ) -> AVAudioNodeTapBlock {
         { buffer, _ in
@@ -190,5 +265,3 @@ final class LiveVoiceAudioIO: LiveVoiceAudio {
         }
     }
 }
-
-private final class MuteFlag: @unchecked Sendable {}

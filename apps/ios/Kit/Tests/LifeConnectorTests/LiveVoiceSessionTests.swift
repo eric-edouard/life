@@ -12,6 +12,7 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable 
     var sentInputs: [LiveVoiceInputRequest] = []
     var endedConversations: [String] = []
     var failFirstInputForSequence: Set<Int> = []
+    var failAllInputsForSequence: Set<Int> = []
     var returnEndedOnSequence: Int?
     var greetsReceived: Bool?
 
@@ -44,6 +45,9 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable 
         enum Action { case fail, ended, ok }
         let action: Action = lock.withLock {
             sentInputs.append(input)
+            if failAllInputsForSequence.contains(input.n) {
+                return .fail
+            }
             if failFirstInputForSequence.remove(input.n) != nil {
                 return .fail
             }
@@ -68,14 +72,18 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable 
 private final class FakeLiveVoiceAudio: LiveVoiceAudio {
     var shouldDenyPermission = false
     var shouldFailStart = false
+    var suspendStart = false
+    var startEntered = false
     var started = false
     var captureStopped = false
     var stopped = false
-    var muted = false
+    var stopCount = 0
+    var stoppedAfterStart = false
     var playedChunks: [(pcm: Data, speed: Double)] = []
     var pendingCompletions: [@MainActor () -> Void] = []
     var interruptCount = 0
 
+    private var startResume: CheckedContinuation<Void, Never>?
     private var onPCM: (@Sendable (Data, Float) -> Void)?
     private var onEnded: (@MainActor () -> Void)?
 
@@ -83,11 +91,23 @@ private final class FakeLiveVoiceAudio: LiveVoiceAudio {
         onPCM: @escaping @Sendable (Data, Float) -> Void,
         onEnded: @escaping @MainActor () -> Void
     ) async throws {
+        startEntered = true
+        if suspendStart {
+            await withCheckedContinuation { cont in
+                startResume = cont
+            }
+        }
         if shouldDenyPermission { throw LiveVoiceAudioError.permissionDenied }
         if shouldFailStart { throw LiveVoiceAudioError.failed }
         started = true
         self.onPCM = onPCM
         self.onEnded = onEnded
+    }
+
+    func resumeStart() {
+        let cont = startResume
+        startResume = nil
+        cont?.resume()
     }
 
     func pushMic(bytes: Int, level: Float = 0.4) {
@@ -118,12 +138,10 @@ private final class FakeLiveVoiceAudio: LiveVoiceAudio {
         captureStopped = true
     }
 
-    func setMuted(_ muted: Bool) {
-        self.muted = muted
-    }
-
     func stop() async {
         stopped = true
+        stopCount += 1
+        if started { stoppedAfterStart = true }
         pendingCompletions.removeAll()
     }
 }
@@ -225,7 +243,6 @@ struct LiveVoiceSessionTests {
         // Mute suppresses PCM and emits empty keepalive posts.
         session.toggleMute()
         #expect(session.isMuted)
-        #expect(audio.muted)
         let countBeforeMuteMic = network.sentInputs.count
         audio.pushMic(bytes: LiveVoiceSession.minAudioChunkBytes * 2, level: 0.8)
         await waitUntil { network.sentInputs.count > countBeforeMuteMic }
@@ -514,5 +531,86 @@ struct LiveVoiceSessionTests {
         #expect(plugin.id == "gemini-live")
         #expect(plugin.isEnabled)
         #expect(!plugin.isPendingApproval)
+    }
+
+    @Test("ending during a suspended audio.start stops audio once start finishes (no mic leak)")
+    @MainActor
+    func endDuringSuspendedAudioStartStopsAfterFinish() async {
+        let network = FakeLiveVoiceNetwork()
+        let audio = FakeLiveVoiceAudio()
+        audio.suspendStart = true
+        let session = LiveVoiceSession()
+
+        session.start(greets: false, network: network, audio: audio)
+        await waitUntil { audio.startEntered }
+        #expect(!audio.started)
+
+        // End while audio.start is still suspended (e.g. permission prompt or session activation).
+        session.end()
+        await waitUntil { session.phase == .idle && audio.stopCount == 1 }
+        #expect(!audio.stoppedAfterStart)
+
+        // Now let audio.start finish: session must call audio.stop() again so the mic never stays open.
+        audio.resumeStart()
+        await waitUntil { audio.stoppedAfterStart }
+        #expect(audio.started)
+        #expect(audio.stoppedAfterStart)
+        #expect(audio.stopCount >= 2)
+        network.finishStream()
+    }
+
+    @Test("typed words: draining returns false, unsent queued texts restore on end, lost-reply post is not restored")
+    @MainActor
+    func typedWordsNeverLostOrSentTwice() async {
+        // 1. Unsent text queued before `ready` is restored when the conversation ends.
+        let net1 = FakeLiveVoiceNetwork()
+        let aud1 = FakeLiveVoiceAudio()
+        let s1 = LiveVoiceSession()
+        var restored1: [[String]] = []
+        s1.onRestoreUnsentTexts = { restored1.append($0) }
+
+        s1.start(greets: false, network: net1, audio: aud1)
+        await waitUntil { aud1.started }
+        #expect(s1.sendText("Don't lose this"))
+        s1.end()
+        await waitUntil { s1.phase == .idle }
+        #expect(restored1 == [["Don't lose this"]])
+        net1.finishStream()
+
+        // 2. While draining (goodbye), sendText returns false so AskField sends the ordinary way.
+        let net2 = FakeLiveVoiceNetwork()
+        let aud2 = FakeLiveVoiceAudio()
+        let s2 = LiveVoiceSession(goodbyeDrainCap: .seconds(10))
+        s2.start(greets: false, network: net2, audio: aud2)
+        await waitUntil { aud2.started }
+        net2.emit(.ready(conversation: "lv_drain", speed: 1.0))
+        await waitUntil { s2.phase == .active }
+        net2.emit(.sound(pcm: Data([0x01, 0x02])))
+        await waitUntil { aud2.playedChunks.count == 1 }
+        net2.emit(.ended(reason: .goodbye, message: nil))
+        await waitUntil { s2.phase == .draining }
+        #expect(s2.sendText("Sent after goodbye") == false)
+        aud2.finishAllPlayback()
+        await waitUntil { s2.phase == .idle }
+        net2.finishStream()
+
+        // 3. A text post whose reply fails (lost reply) counts as sent and is NOT restored; a second queued text IS restored.
+        let net3 = FakeLiveVoiceNetwork()
+        let aud3 = FakeLiveVoiceAudio()
+        net3.failAllInputsForSequence.insert(1)
+        let s3 = LiveVoiceSession()
+        var restored3: [[String]] = []
+        s3.onRestoreUnsentTexts = { restored3.append($0) }
+
+        s3.start(greets: false, network: net3, audio: aud3)
+        await waitUntil { aud3.started }
+        net3.emit(.ready(conversation: "lv_lost", speed: 1.0))
+        await waitUntil { s3.phase == .active }
+        #expect(s3.sendText("First post lost reply"))
+        #expect(s3.sendText("Second post still queued"))
+        await waitUntil { s3.phase == .idle }
+        #expect(s3.problem == .ended(LiveVoiceSession.connectionLostMessage))
+        #expect(restored3 == [["Second post still queued"]])
+        net3.finishStream()
     }
 }

@@ -44,6 +44,9 @@
             .preferredColorScheme(CatalogView.scheme)
             .onAppear {
                 life.liveVoiceDemoVoices = E2ELiveVoice.demoVoices
+                if state == "settings-plugin" || state == "settings-voices" {
+                    life.liveVoiceVoices = E2ELiveVoice.demoVoices
+                }
                 applyInitialState()
             }
         }
@@ -144,6 +147,22 @@
                     try? await Task.sleep(for: .milliseconds(2800))
                     session.end()
                 }
+            case "open-close-reel":
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(900))
+                    let tone = Data(repeating: 0x35, count: 9600)
+                    let events: [LiveVoiceEvent] = [
+                        .ready(conversation: "lv_reel", speed: 1.0),
+                        .said(text: "Yes, she did. She can do Tuesday or Thursday."),
+                        .sound(pcm: tone),
+                    ]
+                    session.start(
+                        greets: false,
+                        network: ScriptedLiveVoiceNetwork(events: events, stepDelay: .milliseconds(500)),
+                        audio: ScriptedLiveVoiceAudio(playbackHold: .milliseconds(1500)))
+                    try? await Task.sleep(for: .milliseconds(2200))
+                    session.end()
+                }
             case "error":
                 session.problem = .ended("Voice service stopped responding.")
             case "mic-denied":
@@ -161,7 +180,7 @@
                     {
                       "id": "gemini-live",
                       "name": "Gemini Live",
-                      "description": "Your voice goes to Google while you talk.",
+                      "description": "Talk with Life out loud using Google Gemini.",
                       "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
                       "isEnabled": true,
                       "isPendingApproval": false
@@ -190,6 +209,7 @@
                       "key": "plugin.gemini-live.voice",
                       "section": "plugins",
                       "label": "Gemini Live: Voice",
+                      "caption": "Voice used to speak replies.",
                       "control": {"kind": "voice"},
                       "value": "aoede",
                       "default": "aoede",
@@ -200,6 +220,7 @@
                       "key": "plugin.gemini-live.language",
                       "section": "plugins",
                       "label": "Gemini Live: Language",
+                      "caption": "Main language or accent.",
                       "control": {"kind": "text"},
                       "value": "Automatic",
                       "default": "Automatic",
@@ -210,21 +231,24 @@
                       "key": "plugin.gemini-live.speed",
                       "section": "plugins",
                       "label": "Gemini Live: Speed",
+                      "caption": "Playback speed on your phone or Mac.",
                       "control": {"kind": "pills"},
                       "choices": [
-                        {"label": "Slower", "value": "slower"},
-                        {"label": "Normal", "value": "normal"},
-                        {"label": "Faster", "value": "faster"}
+                        {"label": "Slower", "value": "Slower"},
+                        {"label": "Normal", "value": "Normal"},
+                        {"label": "Faster", "value": "Faster"},
+                        {"label": "Fastest", "value": "Fastest"}
                       ],
-                      "value": "normal",
-                      "default": "normal",
+                      "value": "Normal",
+                      "default": "Normal",
                       "isChanged": false,
                       "rules": ["typed"]
                     },
                     {
-                      "key": "plugin.gemini-live.ticks",
+                      "key": "plugin.gemini-live.softTicks",
                       "section": "plugins",
-                      "label": "Gemini Live: Soft ticks while Life works",
+                      "label": "Gemini Live: Soft ticks",
+                      "caption": "Play a quiet short tone while Life is working on an answer.",
                       "control": {"kind": "switch"},
                       "value": true,
                       "default": true,

@@ -8,6 +8,7 @@ import SwiftUI
 struct LiveVoiceBar: View {
     private static let wordsMinHeight: CGFloat = 50
     private static let wordsMaxHeight: CGFloat = 98
+    private static let slashSize: CGFloat = 20
 
     let speaker: LiveVoiceSession.Speaker
     let speaking: LiveVoiceSession.Speaker
@@ -26,7 +27,10 @@ struct LiveVoiceBar: View {
 
     private var shownWords: String {
         let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Listening" : trimmed
+        if trimmed.isEmpty {
+            return isMuted ? "Muted" : "Listening"
+        }
+        return trimmed
     }
 
     private var wordsColor: Color {
@@ -59,8 +63,9 @@ struct LiveVoiceBar: View {
                 .defaultScrollAnchor(.bottom)
                 .frame(height: maxWordsHeight)
             }
-            .padding(.top, Metrics.Spacing.s)
-            .padding(.horizontal, Metrics.Spacing.m)
+            .frame(maxHeight: maxWordsHeight)
+            .padding(.top, Metrics.Spacing.xl)
+            .padding(.horizontal, Metrics.Spacing.l)
             .accessibilityIdentifier(AID.liveVoiceWords)
 
             HStack(spacing: Metrics.Spacing.s) {
@@ -86,7 +91,7 @@ struct LiveVoiceBar: View {
                                 path.addLine(to: CGPoint(x: 18, y: 18))
                             }
                             .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                            .frame(width: 20, height: 20)
+                            .frame(width: Self.slashSize, height: Self.slashSize)
                         }
                     }
                     .foregroundStyle(isMuted ? Palette.on : Palette.fg)
@@ -117,7 +122,7 @@ struct LiveVoiceBar: View {
                 .accessibilityLabel("End the conversation")
                 .accessibilityIdentifier(AID.liveVoiceEnd)
             }
-            .padding(.leading, Metrics.Spacing.m)
+            .padding(.leading, Metrics.Spacing.l)
             .padding(.trailing, Metrics.Spacing.s)
             .padding(.bottom, Metrics.Spacing.xs)
         }

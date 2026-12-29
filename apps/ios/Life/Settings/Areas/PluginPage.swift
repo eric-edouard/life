@@ -98,6 +98,20 @@ struct PluginPage: View {
             }
             .disabled(life.isOutOfReach)
         }
+        .task(id: "\(pluginID):\(isOn):\(hasVoiceField)") {
+            guard hasVoiceField, isOn else { return }
+            _ = try? await life.refreshLiveVoiceVoices()
+        }
+    }
+
+    @ViewBuilder
+    private func fieldCaption(_ caption: String?) -> some View {
+        if let caption, !caption.isEmpty {
+            Text(caption)
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     @ViewBuilder
@@ -121,47 +135,51 @@ struct PluginPage: View {
                         }
                     )
                 )
-                if let caption = setting.caption {
-                    Text(caption)
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                fieldCaption(setting.caption)
             }
         case .switch:
             HStack(spacing: Metrics.Spacing.m) {
-                Text(label)
-                    .font(.rowTitle)
-                    .foregroundStyle(Palette.fg)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(label)
+                        .font(.rowTitle)
+                        .foregroundStyle(Palette.fg)
+                    fieldCaption(setting.caption)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 RowSwitch(title: label, isOn: setting.value.isOn) { next in
                     save(setting, to: .bool(next))
                 }
             }
             .frame(minHeight: Metrics.Settings.row)
         case .voice:
-            SettingsRowButton(
-                title: label,
-                detail: setting.now,
-                id: AID.settingsRow(setting.key)
-            ) {
-                door.openSettings(.pluginVoice(pluginID: pluginID, settingKey: setting.key), zoom: .system)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                SettingsRowButton(
+                    title: label,
+                    detail: life.liveVoiceName(for: setting.value.text),
+                    id: AID.settingsRow(setting.key)
+                ) {
+                    door.openSettings(.pluginVoice(pluginID: pluginID, settingKey: setting.key), zoom: .system)
+                }
+                fieldCaption(setting.caption)
             }
         case .stepper:
             SettingRow(
                 setting: setting,
                 value: setting.value,
-                look: .line,
+                look: .full,
                 change: { save(setting, to: $0) },
                 open: { door.openSetting(setting, zoom: .system) }
             )
         default:
-            SettingsRowButton(
-                title: label,
-                detail: setting.now,
-                id: AID.settingsRow(setting.key)
-            ) {
-                door.openSetting(setting, zoom: .system)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                SettingsRowButton(
+                    title: label,
+                    detail: setting.now,
+                    id: AID.settingsRow(setting.key)
+                ) {
+                    door.openSetting(setting, zoom: .system)
+                }
+                fieldCaption(setting.caption)
             }
         }
     }

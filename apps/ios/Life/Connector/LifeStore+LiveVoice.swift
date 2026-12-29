@@ -20,6 +20,7 @@ extension LifeStore {
 
     /// Loads the remembered `GET /live-voice` presence for the active pairing target on launch or pairing change.
     func restoreRememberedLiveVoice(for target: PairingTarget?) {
+        liveVoiceVoices = []
         if let target {
             liveVoiceInfo = LiveVoicePresenceCache().read(for: target)
         } else {
@@ -62,6 +63,20 @@ extension LifeStore {
         #endif
         guard let target = pairedTarget, let connector = api as? MCPLifeAPI else { return [] }
         return try await connector.liveVoiceVoices(for: target)
+    }
+
+    /// Refreshes the in-memory voice list for the enabled live voice plugin (`GET /live-voice/voices`).
+    @discardableResult
+    func refreshLiveVoiceVoices() async throws -> [LiveVoiceVoice] {
+        let loaded = try await readLiveVoiceVoices()
+        liveVoiceVoices = loaded
+        return loaded
+    }
+
+    /// Returns the human-readable voice name for a stored voice id, or nil until known (never a raw id).
+    func liveVoiceName(for id: String?) -> String? {
+        guard let id, !id.isEmpty else { return nil }
+        return liveVoiceVoices.first { $0.id.lowercased() == id.lowercased() }?.name
     }
 
     /// Fetches one voice's WAV sample (`GET /live-voice/voices/:id/sample`).

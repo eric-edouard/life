@@ -166,6 +166,7 @@ struct AskField: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dictationResetToken = 0
+    @State private var frozenLiveBar = FrozenLiveBar()
     private var isAttaching: Bool { canAttach && draftEdit == nil }
 
     private var act: SendKey.Act {
@@ -221,17 +222,23 @@ struct AskField: View {
 
     var body: some View {
         ComposerGlass {
-            if let session = liveVoiceSession, session.isOpen {
-                LiveVoiceBar(
-                    speaker: session.speaker,
-                    speaking: session.speaking,
-                    words: session.words,
-                    level: session.level,
-                    isMuted: session.isMuted,
-                    toggleMute: { session.toggleMute() },
-                    end: { session.end() }
-                )
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+            if let session = liveVoiceSession {
+                let isLiveOpen = session.isOpen
+                LiveVoiceBarReveal(progress: isLiveOpen ? 1 : 0) {
+                    LiveVoiceBar(
+                        speaker: isLiveOpen ? session.speaker : frozenLiveBar.speaker,
+                        speaking: isLiveOpen ? session.speaking : .idle,
+                        words: isLiveOpen ? session.words : frozenLiveBar.words,
+                        level: isLiveOpen ? session.level : 0,
+                        isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
+                        toggleMute: { session.toggleMute() },
+                        end: { session.end() }
+                    )
+                }
+                .opacity(isLiveOpen ? 1 : 0)
+                .clipped()
+                .allowsHitTesting(isLiveOpen)
+                .accessibilityHidden(!isLiveOpen)
             }
             if let draftEdit {
                 // Quick edits are off once he writes his own change: a tap would drop his words.
@@ -266,8 +273,7 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: { words, input in
-                    if let session = liveVoiceSession, session.isOpen, attachments.isEmpty {
-                        session.sendText(words)
+                    if let session = liveVoiceSession, session.isOpen, attachments.isEmpty, session.sendText(words) {
                         text = ""
                     } else {
                         send(words, input)
@@ -300,6 +306,11 @@ struct AskField: View {
             .composerGlassRow(hasLeadingKey: isAttaching)
         }
         .motion(Motion.keyboardRoom, value: chromeMotionState)
+        .onAppear { bindLiveVoiceRestore() }
+        .onChange(of: liveVoiceSession?.isOpen) { _, _ in bindLiveVoiceRestore() }
+        .onChange(of: liveVoiceSnapshot) { _, next in
+            if let next { frozenLiveBar = next }
+        }
         .task(id: isTakingShares) { await takeShares() }
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in
@@ -315,6 +326,25 @@ struct AskField: View {
                 }
                 if hadState { dictationResetToken += 1 }
             }
+        }
+    }
+
+    private struct FrozenLiveBar: Equatable {
+        var speaker: LiveVoiceSession.Speaker = .idle
+        var words: String = ""
+        var isMuted: Bool = false
+    }
+
+    private var liveVoiceSnapshot: FrozenLiveBar? {
+        guard let session = liveVoiceSession, session.isOpen else { return nil }
+        return FrozenLiveBar(speaker: session.speaker, words: session.words, isMuted: session.isMuted)
+    }
+
+    private func bindLiveVoiceRestore() {
+        liveVoiceSession?.onRestoreUnsentTexts = { unsent in
+            let joined = unsent.joined(separator: "\n")
+            guard !joined.isEmpty else { return }
+            text = text.isEmpty ? joined : "\(joined)\n\(text)"
         }
     }
 
@@ -446,6 +476,37 @@ struct AskField: View {
 
     private func say(_ title: String) {
         toasts.post(Toast(mark: .clip, title: title), about: .notice("share"), stay: .seconds(5))
+    }
+}
+
+/// Reveals or collapses `LiveVoiceBar` by height and opacity (matching CSS `grid-template-rows: 0fr -> 1fr`)
+/// while keeping the bar's internal layout (words above, controls below) at full natural size from frame 0.
+private struct LiveVoiceBarReveal: Layout, Animatable {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let width = proposal.width ?? 320
+        let t = min(max(progress, 0), 1)
+        if t == 0 { return CGSize(width: width, height: 0) }
+        let full = child.sizeThatFits(.init(width: width, height: nil))
+        return CGSize(width: width, height: full.height * t)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let unconstrained = ProposedViewSize(width: bounds.width, height: nil)
+        let full = child.sizeThatFits(unconstrained)
+        child.place(
+            at: CGPoint(x: bounds.minX, y: bounds.maxY - full.height),
+            anchor: .topLeading,
+            proposal: unconstrained
+        )
     }
 }
 

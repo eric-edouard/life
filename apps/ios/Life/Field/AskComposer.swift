@@ -43,7 +43,7 @@ struct AskComposer<Plus: View>: View {
     let plus: Plus?
     /// A merged chat's network, on Send; nil everywhere else.
     var network: ComposerNetwork?
-    /// A chat's field holds in Send's slot while empty; nil everywhere else.
+    /// What a chat's field holds in Send's slot while empty; nil everywhere else.
     var sparkle: ComposerSparkle?
     /// Live voice on Life's own thread field; nil everywhere else.
     var liveVoice: ComposerLiveVoice? = nil

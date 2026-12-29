@@ -23,8 +23,6 @@ public protocol LiveVoiceAudio: AnyObject {
     func interruptPlayback()
     /// Closes the microphone immediately while letting already-scheduled playback finish (for `goodbye`).
     func stopCapture()
-    /// Mutes or unmutes outgoing capture.
-    func setMuted(_ muted: Bool)
     /// Stops capture and playback and releases the audio session.
     func stop() async
 }
@@ -86,6 +84,8 @@ public final class LiveVoiceSession {
 
     /// Called whenever `asked` or `answered` arrives so the thread refreshes.
     @ObservationIgnored public var onThreadChanged: (@MainActor () -> Void)?
+    /// Called on teardown/drain with any queued typed texts that were never sent, so the field can put them back.
+    @ObservationIgnored public var onRestoreUnsentTexts: (@MainActor ([String]) -> Void)?
 
     private var pendingPlaybackCount: Int = 0
     private var isMicAboveNoiseFloor: Bool = false
@@ -179,7 +179,10 @@ public final class LiveVoiceSession {
                 return
             }
 
-            guard self.generation == gen else { return }
+            guard self.generation == gen else {
+                await audio.stop()
+                return
+            }
             do {
                 try await network.stream(greets: greets) { [weak self] event in
                     self?.handle(event, generation: gen)
@@ -201,7 +204,6 @@ public final class LiveVoiceSession {
     public func toggleMute() {
         guard phase == .starting || phase == .active else { return }
         isMuted.toggle()
-        audio?.setMuted(isMuted)
         if isMuted {
             pendingPCM.removeAll(keepingCapacity: true)
             isMicAboveNoiseFloor = false
@@ -214,11 +216,14 @@ public final class LiveVoiceSession {
     }
 
     /// Sends typed words into the active conversation (`POST /live-voice/input` with `text`).
-    public func sendText(_ text: String) {
+    /// Returns `false` when the conversation is draining or not accepting input so the caller sends the ordinary way.
+    @discardableResult
+    public func sendText(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard phase == .starting || phase == .active, !trimmed.isEmpty else { return }
+        guard phase == .starting || phase == .active, !trimmed.isEmpty else { return false }
         pendingTexts.append(trimmed)
         flushNextPost()
+        return true
     }
 
     /// Ends the conversation immediately, stopping sound and notifying the server.
@@ -310,12 +315,16 @@ public final class LiveVoiceSession {
         drainMessage = message
         isMicAboveNoiseFloor = false
         pendingPCM.removeAll(keepingCapacity: false)
+        let unsent = pendingTexts
         pendingTexts.removeAll(keepingCapacity: false)
         postTask?.cancel()
         postTask = nil
         muteTask?.cancel()
         muteTask = nil
         audio?.stopCapture()
+        if !unsent.isEmpty {
+            onRestoreUnsentTexts?(unsent)
+        }
 
         let cap = goodbyeDrainCap
         drainTask?.cancel()
@@ -453,6 +462,7 @@ public final class LiveVoiceSession {
         let net = network
         let aud = audio
         let notifyPlayback = onPlaybackChanged
+        let unsent = pendingTexts
 
         conversationID = nil
         network = nil
@@ -475,6 +485,9 @@ public final class LiveVoiceSession {
         isMuted = false
         step = nil
         if let problem { self.problem = problem }
+        if !unsent.isEmpty {
+            onRestoreUnsentTexts?(unsent)
+        }
 
         await aud?.stop()
         if notifyServer, let conv, let net {
@@ -483,7 +496,7 @@ public final class LiveVoiceSession {
     }
 
     /// Computes a normalized RMS level (0...1) from signed 16-bit little-endian PCM bytes.
-    public static func pcmLevel(_ pcm: Data) -> Float {
+    nonisolated public static func pcmLevel(_ pcm: Data) -> Float {
         let sampleCount = pcm.count / 2
         guard sampleCount > 0 else { return 0 }
         var sumSquares: Double = 0

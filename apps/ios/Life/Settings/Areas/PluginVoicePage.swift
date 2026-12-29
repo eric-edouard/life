@@ -14,10 +14,11 @@ struct PluginVoicePage: View {
 
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @State private var voices: [LiveVoiceVoice] = []
-    @State private var isLoading = true
+    @State private var isLoading = false
     @State private var failure: String?
     @State private var player = VoiceSamplePlayer()
+
+    private var voices: [LiveVoiceVoice] { life.liveVoiceVoices }
 
     private var plugin: SettingsView.PluginSummary? {
         settings.value?.plugins.first { $0.id == pluginID }
@@ -123,12 +124,14 @@ struct PluginVoicePage: View {
     }
 
     private func loadVoices() async {
-        isLoading = true
+        isLoading = voices.isEmpty
         defer { isLoading = false }
         do {
-            voices = try await life.readLiveVoiceVoices()
+            _ = try await life.refreshLiveVoiceVoices()
         } catch {
-            failure = "Could not load voices."
+            if voices.isEmpty {
+                failure = "Could not load voices."
+            }
         }
     }
 
@@ -137,9 +140,12 @@ struct PluginVoicePage: View {
             player.stop()
             return
         }
-        player.play(voiceID: voice.id) {
-            try await life.readLiveVoiceSample(voiceId: voice.id)
-        }
+        failure = nil
+        player.play(
+            voiceID: voice.id,
+            fetch: { try await life.readLiveVoiceSample(voiceId: voice.id) },
+            onFailure: { failure = "Could not play this voice." }
+        )
     }
 
     private func select(_ voice: LiveVoiceVoice) {
@@ -163,7 +169,11 @@ private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
     @ObservationIgnored private var lease: AudioSessionOwner.Lease?
     @ObservationIgnored private var fetchTask: Task<Void, Never>?
 
-    func play(voiceID: String, fetch: @escaping () async throws -> Data) {
+    func play(
+        voiceID: String,
+        fetch: @escaping () async throws -> Data,
+        onFailure: @escaping @MainActor () -> Void
+    ) {
         stop()
         playingVoiceID = voiceID
         fetchTask = Task { @MainActor [weak self] in
@@ -173,6 +183,7 @@ private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
                 guard !Task.isCancelled, self.playingVoiceID == voiceID else { return }
                 guard !data.isEmpty else {
                     self.stop()
+                    onFailure()
                     return
                 }
                 let lease = try await AudioSessionOwner.shared.takeAsync(.playback) { [weak self] in
@@ -188,8 +199,9 @@ private final class VoiceSamplePlayer: NSObject, AVAudioPlayerDelegate {
                 self.audioPlayer = player
                 player.play()
             } catch {
-                if self.playingVoiceID == voiceID {
+                if !Task.isCancelled, self.playingVoiceID == voiceID {
                     self.stop()
+                    onFailure()
                 }
             }
         }
