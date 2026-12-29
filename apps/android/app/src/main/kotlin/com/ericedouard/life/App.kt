@@ -173,7 +173,9 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     private fun <T> T.resetWith(block: T.() -> Unit): T = apply { registerReset { block() } }
 
-    val store = Store.of(application)
+    val store = Store.of(application).also { s ->
+        s.onLiveVoiceRefreshThread = { viewModelScope.launch { thread.refresh() } }
+    }
     val pages = TabbedPages(
         surfaceOf = ::pageSurface,
         onDwell = { surface, prevSurface, dwellSeconds ->
@@ -237,6 +239,7 @@ class App(application: Application) : AndroidViewModel(application) {
         },
         showsHiddenInLife = { hidden.showsHiddenInLife },
         hiddenEpoch = { hidden.epoch },
+        onLiveVoiceAct = { store.startLiveVoiceFromAct() },
     ) { pairingId, page ->
         val activeScope = store.pairing.load()?.takeIf { it.pairingId == pairingId }?.let {
             DismissedThreadAppearances.pairingScope(it.endpoint.origin, it.endpoint.clientId)
@@ -273,6 +276,9 @@ class App(application: Application) : AndroidViewModel(application) {
             )
         }
         store.syncHeyLifeEntries(wakeUpdates, store.currentVoicePairingId())
+        pendingLiveVoiceEntryId?.let { targetId ->
+            if (tryStartLiveVoiceFromPage(targetId, page)) pendingLiveVoiceEntryId = null
+        }
         withContext(Dispatchers.IO) {
             // An ask may end after he left the app, or behind a page: only the thread in front tells him.
             if (inFront) {
@@ -1262,16 +1268,46 @@ class App(application: Application) : AndroidViewModel(application) {
             is ScreenLink.Entry -> {
                 pages.closeAll(Tab.Life)
                 entryToShow = EntryToShow(screen.id, thread.pagesRead)
+                maybeStartLiveVoiceForEntry(screen.id)
                 refresh()
             }
             ScreenLink.Pendant, ScreenLink.PendantPair, ScreenLink.PendantLight, ScreenLink.AgentWork, ScreenLink.Voices -> Unit
         }
     }
 
+    private var pendingLiveVoiceEntryId: Int? = null
+    private var lastLiveVoiceStartedEntryId: Int? = null
+
+    /** Starts live voice with `greets = true` if the tapped answer notification's entry has `startsLiveVoice: true`
+     * and is under a minute old. Never from the background. */
+    private fun maybeStartLiveVoiceForEntry(entryId: Int) {
+        if (!store.isAppInFront && !thread.isInFront) return
+        val existing = thread.page
+        if (existing != null && tryStartLiveVoiceFromPage(entryId, existing)) {
+            pendingLiveVoiceEntryId = null
+            return
+        }
+        pendingLiveVoiceEntryId = entryId
+    }
+
+    private fun tryStartLiveVoiceFromPage(entryId: Int, page: com.ericedouard.life.thread.ThreadPage): Boolean {
+        val entry = page.entries.firstOrNull { it.id == entryId } ?: return false
+        if (!entry.startsLiveVoice) return true
+        if (lastLiveVoiceStartedEntryId == entryId) return true
+        val anchor = entry.answeredAt ?: entry.at
+        val ageMs = Instant.now().toEpochMilli() - anchor.toEpochMilli()
+        if (ageMs in 0..LIVE_VOICE_NOTIFICATION_WINDOW_MS && (store.isAppInFront || thread.isInFront)) {
+            lastLiveVoiceStartedEntryId = entryId
+            store.liveVoice.start(greets = true)
+        }
+        return true
+    }
+
     private companion object {
         const val DESIGN = "design"
         const val FULL_BYTES = 1L shl 20
         const val ADDING = "adding"
+        const val LIVE_VOICE_NOTIFICATION_WINDOW_MS = 60_000L
     }
 }
 

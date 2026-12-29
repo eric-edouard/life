@@ -267,6 +267,7 @@ sealed interface MainSessionAct {
     data class RequestForOwner(val ref: String) : MainSessionAct
     data object Fix : MainSessionAct
     data object Setting : MainSessionAct
+    data object LiveVoice : MainSessionAct
 
     companion object {
         fun parse(obj: kotlinx.serialization.json.JsonObject): MainSessionAct? {
@@ -281,6 +282,7 @@ sealed interface MainSessionAct {
                 "requestForOwner" -> str("requestForOwner")?.let(::RequestForOwner)
                 "fix" -> Fix
                 "setting" -> Setting
+                "liveVoice" -> LiveVoice
                 else -> null
             }
         }

@@ -77,6 +77,9 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object Updates : SettingsPath
     @Serializable data object Vault : SettingsPath
     @Serializable data object VoiceRecognition : SettingsPath
+    @Serializable data object Plugins : SettingsPath
+    @Serializable data class Plugin(val id: String) : SettingsPath
+    @Serializable data class PluginVoice(val pluginId: String, val settingKey: String) : SettingsPath
 }
 
 /** What opens over a Settings page to change a setting. */

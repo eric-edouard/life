@@ -194,6 +194,38 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     }
     is SettingsPath.Preference -> PreferenceDetailContent(app, path.key)
     is SettingsPath.LearnedSkill -> LearnedSkillContent(app, path.id)
+    SettingsPath.Plugins -> SettingsFrame(app, "Plugins") { view ->
+        PluginsAreaRows(
+            plugins = view.plugins,
+            onOpenPlugin = { id -> app.openSettings(SettingsOpening(listOf(SettingsPath.Plugin(id)))) },
+        )
+    }
+    is SettingsPath.Plugin -> {
+        val plugin = app.store.settingsModel.view?.plugin(path.id)
+        SettingsFrame(app, plugin?.name ?: "Plugin") { view ->
+            PluginDetailRows(
+                view = view,
+                pluginId = path.id,
+                model = app.store.settingsModel,
+                onOpenVoicePicker = { settingKey ->
+                    app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(path.id, settingKey))))
+                },
+                onOpenSetting = { setting -> app.openSettings(SettingsMap.openingOf(setting)) },
+            )
+        }
+    }
+    is SettingsPath.PluginVoice -> {
+        val setting = app.store.settingsModel.view?.setting(path.settingKey)
+        SettingsFrame(app, setting?.label ?: "Voice") { view ->
+            PluginVoicePickerRows(
+                view = view,
+                pluginId = path.pluginId,
+                settingKey = path.settingKey,
+                model = app.store.settingsModel,
+                api = app.store::api,
+            )
+        }
+    }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }

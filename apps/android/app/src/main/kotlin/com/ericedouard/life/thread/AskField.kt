@@ -1,6 +1,20 @@
 package com.ericedouard.life.thread
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -18,6 +32,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
@@ -32,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +55,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.dictation.ComposerOwner
@@ -48,8 +65,11 @@ import com.ericedouard.life.dictation.DictationStatusBar
 import com.ericedouard.life.dictation.consumeDictationLanded
 import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
+import com.ericedouard.life.livevoice.LiveVoiceBar
+import com.ericedouard.life.livevoice.LiveVoiceStatusBar
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
@@ -69,6 +89,7 @@ fun AskField(
     sent: () -> Unit = {},
 ) {
     val brand = Brand.current
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val thread = app.thread
     val isThreads = from.open == null
@@ -76,11 +97,33 @@ fun AskField(
     val draft = app.draft(subject)
     val attached = app.tray.of(subject)
     val words = draft.text
+    val liveVoice = app.store.liveVoice
+    val liveVoiceState by liveVoice.state.collectAsState()
+    val supportsLiveVoice = isThreads && onOverrideSend == null
+    val isLiveVoice = supportsLiveVoice && liveVoiceState.isLive
+    val hasLiveVoice = supportsLiveVoice && liveVoiceState.isAvailable
     val answering = thread.answeringQuestion.takeIf { isThreads }
     val replying = thread.replyingTo.takeIf { isThreads && answering == null }
-    val offered = if (isThreads && replying == null && answering == null) Composer.offered(thread.offeredSuggestion, words) else null
-    val effectivePrompt = if (answering != null) "Your answer" else prompt
-    val shownPrompt = if (onOverrideSend == null && isLargeText && answering == null) "Ask Life…" else effectivePrompt
+    val offered = if (isThreads && !isLiveVoice && replying == null && answering == null) Composer.offered(thread.offeredSuggestion, words) else null
+    val effectivePrompt = when {
+        isLiveVoice -> "Type while you talk"
+        answering != null -> "Your answer"
+        else -> prompt
+    }
+    val shownPrompt = if (onOverrideSend == null && isLargeText && answering == null && !isLiveVoice) "Ask Life…" else effectivePrompt
+    val askLiveVoiceMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        liveVoice.start(greets = false)
+    }
+    fun startLiveVoice() {
+        val granted = app.store.hasLiveVoiceAudioOverride ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            askLiveVoiceMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            liveVoice.start(greets = false)
+        }
+    }
     val owner = when {
         matter != null -> ComposerOwner.Matter(matter, resolved = !isSendBlocked)
         from.open != null && listOf("person:", "project:", "area:").any(from.open::startsWith) ->
@@ -109,6 +152,13 @@ fun AskField(
             return
         }
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (isLiveVoice && attached.isEmpty()) {
+            if (liveVoice.sendText(draft.text.toString())) {
+                app.sent(draft)
+                sent()
+            }
+            return
+        }
         val target = thread.answeringQuestion.takeIf { isThreads && attached.isEmpty() }
         if (target != null && thread.answerQuestion(target.question, target.entry, draft.text.toString())) {
             thread.answeringQuestion = null
@@ -156,12 +206,22 @@ fun AskField(
             )
         }
         Column(Modifier.fillMaxWidth().background(brand.tint, RoundedCornerShape(Brand.panel)).then(sizeMod)) {
+            if (supportsLiveVoice) {
+                LiveVoiceBar(
+                    state = liveVoiceState,
+                    onToggleMute = liveVoice::toggleMute,
+                    onEnd = { liveVoice.end() },
+                )
+            }
             if (answering != null) {
                 AnsweringBar(answering.quote) { thread.answeringQuestion = null }
             } else if (replying != null) {
                 ReplyBar(replying) { thread.replyingTo = null }
             }
             DictationStatusBar(dictation)
+            if (supportsLiveVoice) {
+                LiveVoiceStatusBar(liveVoiceState, onDismiss = liveVoice::dismissNotice)
+            }
             AttachmentTray(app.tray, subject)
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
                 if (onOverrideSend == null) {
@@ -180,26 +240,104 @@ fun AskField(
                         cursorBrush = SolidColor(brand.ink), interactionSource = interaction,
                     )
                 }
-                DictationMicKey(dictation)
-                if (onOverrideSend == null && thread.canStop) FieldKey(R.drawable.ic_stop, "Stop") {
+                val reducedMotion = isReducedMotion
+                val keyEnter = if (reducedMotion) {
+                    fadeIn(Motion.standardSpec())
+                } else {
+                    expandHorizontally(Motion.riseSpec(), expandFrom = Alignment.End) +
+                        scaleIn(Motion.riseSpec(), initialScale = 0.78f) +
+                        fadeIn(Motion.standardSpec())
+                }
+                val keyExit = if (reducedMotion) {
+                    fadeOut(Motion.standardSpec())
+                } else {
+                    shrinkHorizontally(Motion.riseSpec(), shrinkTowards = Alignment.End) +
+                        scaleOut(Motion.riseSpec(), targetScale = 0.78f) +
+                        fadeOut(Motion.standardSpec())
+                }
+                val needsSendOrStop = words.isNotBlank() || attached.isNotEmpty() || isDictating || (onOverrideSend == null && thread.canStop)
+                val showLeftVoiceKey = hasLiveVoice && !isLiveVoice && !isDictating && needsSendOrStop
+                val voiceInSlot = hasLiveVoice && !isLiveVoice && !needsSendOrStop
+
+                if (supportsLiveVoice) {
+                    AnimatedVisibility(visible = showLeftVoiceKey, enter = keyEnter, exit = keyExit) {
+                        FilledIconButton(
+                            onClick = ::startLiveVoice,
+                            modifier = Modifier.padding(vertical = 2.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = brand.card,
+                                contentColor = brand.ink,
+                            ),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_wave), contentDescription = "Talk with Life")
+                        }
+                    }
+                    AnimatedVisibility(visible = !isLiveVoice, enter = keyEnter, exit = keyExit) {
+                        DictationMicKey(dictation)
+                    }
+                } else {
+                    DictationMicKey(dictation)
+                }
+
+                if (onOverrideSend == null && thread.canStop && !isLiveVoice) FieldKey(R.drawable.ic_stop, "Stop") {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     thread.stop()
                 }
                 val canSend = if (onOverrideSend != null) {
                     !isSendBlocked && !isWritingDictation && (isDictating || words.isNotBlank())
+                } else if (isLiveVoice) {
+                    !isSendBlocked && (words.isNotBlank() || (attached.isNotEmpty() && attached.all { it.sent != null }))
                 } else {
                     !isSendBlocked && !isWritingDictation && (isDictating || ((words.isNotBlank() || attached.isNotEmpty()) && attached.all { it.sent != null }))
                 }
-                FieldKey(
-                    R.drawable.ic_send,
-                    "Send",
-                    isOn = canSend,
-                ) {
-                    if (isDictating) {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        dictation.send(subject.ifEmpty { "thread" })
-                    } else {
-                        sendNow()
+                val showSlotKey = !isLiveVoice || words.isNotBlank() || attached.isNotEmpty()
+                if (supportsLiveVoice) {
+                    AnimatedVisibility(visible = showSlotKey, enter = keyEnter, exit = keyExit) {
+                        FilledIconButton(
+                            onClick = {
+                                when {
+                                    voiceInSlot -> startLiveVoice()
+                                    isDictating -> {
+                                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        dictation.send(subject.ifEmpty { "thread" })
+                                    }
+                                    else -> sendNow()
+                                }
+                            },
+                            modifier = Modifier.padding(vertical = 2.dp),
+                            enabled = voiceInSlot || canSend,
+                        ) {
+                            AnimatedContent(
+                                targetState = voiceInSlot,
+                                transitionSpec = {
+                                    if (reducedMotion) {
+                                        ContentTransform(fadeIn(Motion.standardSpec()), fadeOut(Motion.standardSpec()))
+                                    } else {
+                                        (fadeIn(Motion.standardSpec()) + scaleIn(Motion.riseSpec(), initialScale = 0.6f))
+                                            .togetherWith(fadeOut(Motion.standardSpec()) + scaleOut(Motion.riseSpec(), targetScale = 0.6f))
+                                    }
+                                },
+                                label = "sendOrVoiceSlot",
+                            ) { isVoice ->
+                                Icon(
+                                    painterResource(if (isVoice) R.drawable.ic_wave else R.drawable.ic_send),
+                                    contentDescription = if (isVoice) "Talk with Life" else "Send",
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    FieldKey(
+                        R.drawable.ic_send,
+                        "Send",
+                        isOn = canSend,
+                    ) {
+                        if (isDictating) {
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                            dictation.send(subject.ifEmpty { "thread" })
+                        } else {
+                            sendNow()
+                        }
                     }
                 }
             }
