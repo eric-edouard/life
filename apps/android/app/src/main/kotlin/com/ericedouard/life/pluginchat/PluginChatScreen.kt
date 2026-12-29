@@ -181,6 +181,9 @@ internal fun PluginChatScreen(
     val dictation = dictationHost?.dictation
     val dictationState = dictation?.state?.collectAsState()?.value
 
+    LaunchedEffect(model) {
+        model.onPageOpened()
+    }
     LaunchedEffect(dictationHost) {
         dictationHost?.focus(
             ComposerOwner.PluginChat,
@@ -294,7 +297,7 @@ internal fun PluginChatScreen(
                                 dictationDestination = PLUGIN_CHAT_DICTATION_TARGET,
                                 hasFiles = trayItems.isNotEmpty(),
                                 allFilesReady = true,
-                                canStop = state.isReplying,
+                                canStop = model.canStop,
                                 isStopEnabled = !model.isStopping,
                                 isSendBlocked = model.isSendBlocked,
                                 allowQueue = false,
@@ -826,8 +829,8 @@ internal fun MessagesBody(
                             text = pendingSend.text,
                             modifier = Modifier.reportHeight(if (pendingKey == lastOwnerKey) { h -> answerRoom.recordOwnerBubbleHeight(pendingKey, h) } else null),
                             files = pendingSend.files.map { it.asThreadFile() },
-                            loadFile = loadSentFile,
-                            onOpenFile = onOpenFile,
+                            loadFile = if (pendingSend.again != null) loadSentFile else ({ tf -> pendingSend.localFiles[tf.id] }),
+                            onOpenFile = if (pendingSend.again != null) onOpenFile else null,
                             cacheFilePictures = false,
                         )
                     }

@@ -208,7 +208,7 @@ internal fun OwnerMessageBubble(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalAlignment = Alignment.End,
     ) {
-        if (files.isNotEmpty() && loadFile != null && onOpenFile != null) {
+        if (files.isNotEmpty() && loadFile != null) {
             SentFiles(files = files, loadFile = loadFile, open = onOpenFile, cachePictures = cacheFilePictures)
         }
         if (text.isNotEmpty()) {
@@ -442,7 +442,7 @@ private fun SettledWords(
                 val line = if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
                     "Compacting…"
                 } else {
-                    live?.line ?: target?.progress?.let { step(it.verb, it.what) } ?: "Thinking…"
+                    live?.line ?: target?.progress?.let { stepLineText(it.verb, it.what) } ?: "Thinking…"
                 }
                 QuestionWorkingState(
                     line = line,
@@ -591,8 +591,6 @@ internal fun ThreadAnswerRow(
         }
     }
 }
-
-private fun step(verb: String, what: String) = if (what.isEmpty()) verb else "$verb $what"
 
 internal fun showsCompactingLine(isWorking: Boolean, isCompacting: Boolean, live: LiveAnswer?): Boolean =
     isWorking && isCompacting && live?.isCutOff != true &&

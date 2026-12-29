@@ -192,6 +192,9 @@ class App(application: Application) : AndroidViewModel(application) {
                 ),
             )
         },
+        onPageRemoved = { page ->
+            if (page == PluginChatPage) pluginChat.onPageClosed()
+        },
     )
     val toasts = Toasts().resetWith { clear() }
     /** Undo stays as long as he set Android to leave what can be tapped, as its toast does. */
@@ -441,7 +444,7 @@ class App(application: Application) : AndroidViewModel(application) {
     fun attachPluginChat(uris: List<Uri>, from: FileIntake.From, copied: () -> Unit = {}) {
         val pairingId = store.api()?.pairingId ?: return copied()
         viewModelScope.launch {
-            val home = File(getApplication<Application>().cacheDir, "intake-plugin-chat/${System.nanoTime()}")
+            val home = File(getApplication<Application>().cacheDir, "$ADDING/${UUID.randomUUID()}")
             try {
                 val items = intake.take(uris, home, from)
                 if (items.isNotEmpty() && pairingId == store.api()?.pairingId && !pluginChat.addFiles(items)) sayNotKept()
@@ -868,6 +871,7 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        pluginChat.forget()
         // Another one may have taken its place.
         if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
         if (store.showInFront === showInFront) store.showInFront = null

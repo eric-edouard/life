@@ -78,14 +78,8 @@ data object PluginChatPage : Page {
             onAttach = { _, uris, from, copied -> app.attachPluginChat(uris, from, copied) },
             onToast = app.toasts::say,
             onOpenFile = { app.pages.open(com.ericedouard.life.files.FilePage(it, isPluginChat = true)) },
-            onGone = {
-                app.pluginChat.onPageClosed()
-                if (app.pages.top.page == PluginChatPage) app.pages.back()
-            },
-            onLeave = {
-                app.pluginChat.onPageClosed()
-                app.pages.back()
-            },
+            onGone = { if (app.pages.top.page == PluginChatPage) app.pages.back() },
+            onLeave = app.pages::back,
         )
     }
 }

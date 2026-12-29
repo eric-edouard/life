@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.pluginchat.readPluginChatFile
 import com.ericedouard.life.shell.Page
@@ -80,7 +81,18 @@ import kotlinx.coroutines.withContext
 data class FilePage(val file: ThreadFile, val isPluginChat: Boolean = false) : Page {
     @Composable override fun Content(app: App) = PageFrame(app, file.name) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
-            if (isPluginChat) ShownPluginChatFile(app, file) else Shown(app, file)
+            if (isPluginChat) {
+                ShownDownloadedFile(
+                    app = app,
+                    key = file.id,
+                    prefix = "plugin-chat",
+                    name = file.name,
+                    mime = file.type,
+                    download = { api, copy -> api.readPluginChatFile(file.id, copy) },
+                )
+            } else {
+                Shown(app, file)
+            }
         }
     }
 }
@@ -183,59 +195,41 @@ private fun Shown(app: App, file: ThreadFile) {
 }
 
 @Composable
-private fun ShownPluginChatFile(app: App, file: ThreadFile) {
-    val context = LocalContext.current
-    val openId = remember(file.id) { "plugin-chat-${UUID.randomUUID()}" }
-    val folder = remember(openId) { File(context.cacheDir, "$OPENED/$openId") }
-    DisposableEffect(folder) { onDispose { folder.deleteRecursively() } }
-    var opened by remember(file.id, openId) { mutableStateOf<Opened?>(null) }
-    LaunchedEffect(file.id, openId) {
-        val api = app.store.api()
-        if (api == null) {
-            opened = Opened.Nothing
-            return@LaunchedEffect
-        }
-        val copy = File(folder, "bytes")
-        folder.mkdirs()
-        try {
-            api.readPluginChatFile(file.id, copy)
-        } catch (_: LifeError) {
-            folder.deleteRecursively()
-            opened = Opened.Nothing
-            return@LaunchedEffect
-        }
-        if (app.store.api()?.pairingId != api.pairingId) {
-            folder.deleteRecursively()
-            opened = Opened.Nothing
-            return@LaunchedEffect
-        }
-        opened = if (file.isImage && file.type != "image/gif") {
-            whole(copy)?.let(Opened::Photo) ?: Opened.Other(copy)
-        } else {
-            Opened.Other(copy)
-        }
-    }
-    when (val shown = opened) {
-        null -> CircularProgressIndicator(
-            Modifier.size(28.dp).semantics { contentDescription = "Opening the file" },
-            color = Brand.current.muted,
-            strokeWidth = 3.dp,
-        )
-        is Opened.Photo -> ZoomedPhoto(shown.picture, file.name)
-        is Opened.Other -> OtherFile(app, openId, file.name, file.type, shown.copy)
-        Opened.Nothing -> QuietNote("Life couldn’t open this file.")
-    }
-}
+private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true) =
+    ShownDownloadedFile(
+        app = app,
+        key = page.token,
+        prefix = "chat",
+        name = page.name,
+        mime = page.mime,
+        preview = page.preview,
+        openLabel = page.openLabel,
+        openUrl = page.openUrl,
+        isActive = isActive,
+        download = { api, copy -> api.readChatFile(page.token, ChatFileForm.FULL, copy) },
+    )
 
+/** Downloads a chat or side-chat file into a temporary folder deleted on dispose, never touching `files.sent`. */
 @Composable
-private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true) {
+private fun ShownDownloadedFile(
+    app: App,
+    key: String,
+    prefix: String,
+    name: String,
+    mime: String,
+    preview: ImageBitmap? = null,
+    openLabel: String? = null,
+    openUrl: String? = null,
+    isActive: Boolean = true,
+    download: suspend (LifeAPI, File) -> Unit,
+) {
     val context = LocalContext.current
     val openLink = LocalOpenLink.current
-    val openId = remember(page.token) { "chat-${UUID.randomUUID()}" }
+    val openId = remember(key, prefix) { "$prefix-${UUID.randomUUID()}" }
     val folder = remember(openId) { File(context.cacheDir, "$OPENED/$openId") }
     DisposableEffect(folder) { onDispose { folder.deleteRecursively() } }
-    var opened by remember(page.token, openId) { mutableStateOf<Opened?>(null) }
-    LaunchedEffect(page.token, openId) {
+    var opened by remember(key, openId) { mutableStateOf<Opened?>(null) }
+    LaunchedEffect(key, openId) {
         val api = app.store.api()
         if (api == null) {
             opened = Opened.Nothing
@@ -244,7 +238,7 @@ private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true
         val copy = File(folder, "bytes")
         folder.mkdirs()
         try {
-            api.readChatFile(page.token, ChatFileForm.FULL, copy)
+            download(api, copy)
         } catch (_: LifeError) {
             folder.deleteRecursively()
             opened = Opened.Nothing
@@ -256,16 +250,16 @@ private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true
             opened = Opened.Nothing
             return@LaunchedEffect
         }
-        opened = if (page.mime.startsWith("image/") && page.mime != "image/gif") {
+        opened = if (mime.startsWith("image/") && mime != "image/gif") {
             whole(copy)?.let(Opened::Photo) ?: Opened.Other(copy)
         } else {
             Opened.Other(copy)
         }
     }
     when (val shown = opened) {
-        null -> if (page.preview != null) {
+        null -> if (preview != null) {
             Box(Modifier.fillMaxSize()) {
-                Image(page.preview, contentDescription = page.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                Image(preview, contentDescription = name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 CircularProgressIndicator(
                     Modifier.align(Alignment.TopCenter).padding(12.dp).size(24.dp).semantics { contentDescription = "Opening the file" },
                     color = Brand.current.muted, strokeWidth = 2.5.dp,
@@ -274,12 +268,12 @@ private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true
         } else {
             CircularProgressIndicator(Modifier.size(28.dp).semantics { contentDescription = "Opening the file" }, color = Brand.current.muted, strokeWidth = 3.dp)
         }
-        is Opened.Photo -> ZoomedPhoto(shown.picture, page.name, isActive = isActive)
-        is Opened.Other -> OtherFile(app, openId, page.name, page.mime, shown.copy, page.openLabel, page.openUrl)
+        is Opened.Photo -> ZoomedPhoto(shown.picture, name, isActive = isActive)
+        is Opened.Other -> OtherFile(app, openId, name, mime, shown.copy, openLabel, openUrl)
         Opened.Nothing -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             QuietNote("Life couldn’t open this file.")
-            if (page.openLabel != null && page.openUrl != null) {
-                Pill(page.openLabel, primary = false) { openLink(page.openUrl) }
+            if (openLabel != null && openUrl != null) {
+                Pill(openLabel, primary = false) { openLink(openUrl) }
             }
         }
     }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -58,6 +59,7 @@ class PluginChatModel(
         val id: String,
         val text: String,
         val files: List<PluginChatFile> = emptyList(),
+        val localFiles: Map<String, File> = emptyMap(),
         val again: String? = null,
     )
 
@@ -66,6 +68,13 @@ class PluginChatModel(
         val text: String,
         val fileIds: List<String>,
         val again: String?,
+    )
+
+    private data class ActiveSend(
+        val id: String,
+        val text: String,
+        val isFromDraft: Boolean,
+        val files: List<PendingFile>,
     )
 
     var state by mutableStateOf<PluginChatState?>(null)
@@ -101,6 +110,9 @@ class PluginChatModel(
     /** A send Life may have taken though no answer came: the same payload again goes under the same id, so Life takes it once. */
     private var unconfirmed: UnconfirmedSend? = null
     private var inFlightFiles: List<PendingFile> = emptyList()
+    private var sendJob: Job? = null
+    private var activeSend: ActiveSend? = null
+    private var isPageOpen = true
     private var switchesDirty = false
     private var modelDirty = false
     private val previewLock = Mutex()
@@ -157,6 +169,14 @@ class PluginChatModel(
     val isSendBlocked: Boolean
         get() = state == null || state?.isReplying == true || isDeleting || state?.unavailable != null ||
             pendingSend != null || pictureConflictReason != null
+
+    /** True as soon as a send is under way or the model is replying. */
+    val canStop: Boolean
+        get() = (state?.isReplying == true || pendingSend != null) && !isDeleting
+
+    fun onPageOpened() {
+        isPageOpen = true
+    }
 
     /** Takes ownership of files copied by [com.ericedouard.life.files.FileIntake] into the side chat's ephemeral cache. */
     fun addFiles(items: List<FileItem>): Boolean {
@@ -299,6 +319,7 @@ class PluginChatModel(
             (next.isReplying || next.isDeleting || next.messages.any { it.id == pending.id })
         ) {
             deleteInFlightFiles()
+            activeSend = null
             pendingSend = null
         }
         unconfirmed?.takeIf { sent -> next.messages.any { it.id == sent.id } }?.let { sent ->
@@ -311,11 +332,14 @@ class PluginChatModel(
         }
 
         if (next.isDeleting) {
+            sendJob?.cancel()
+            sendJob = null
+            activeSend = null
             unconfirmed = null
             isRequestingDelete = false
             draftText = ""
-            clearPendingFiles()
             deleteInFlightFiles()
+            clearPendingFiles()
             wipePreviewDir()
             pendingSend = null
             streamingReply = ""
@@ -330,8 +354,8 @@ class PluginChatModel(
                 modelDirty = false
                 isRequestingDelete = false
                 draftText = ""
-                clearPendingFiles()
                 deleteInFlightFiles()
+                clearPendingFiles()
                 wipePreviewDir()
                 error = null
             }
@@ -343,6 +367,9 @@ class PluginChatModel(
     }
 
     private fun clearForGone(markGone: Boolean) {
+        sendJob?.cancel()
+        sendJob = null
+        activeSend = null
         state = null
         streamingReply = ""
         pendingSend = null
@@ -350,8 +377,8 @@ class PluginChatModel(
         isRequestingDelete = false
         isStopping = false
         draftText = ""
-        clearPendingFiles()
         deleteInFlightFiles()
+        clearPendingFiles()
         wipeCacheDirs()
         error = null
         streamError = null
@@ -419,9 +446,11 @@ class PluginChatModel(
         val modelId = effectiveModel.id
         val switches = effectiveSwitches
         val displayFiles = if (filesToSend.isNotEmpty()) filesToSend.map { it.asWireFile() } else previewFiles
-        pendingSend = PendingSend(id, trimmed, files = displayFiles, again = againId)
+        val localFiles = if (filesToSend.isNotEmpty()) filesToSend.associate { it.id to it.file } else emptyMap()
+        pendingSend = PendingSend(id, trimmed, files = displayFiles, localFiles = localFiles, again = againId)
         unconfirmed = UnconfirmedSend(id, trimmed, fileIds, againId)
         inFlightFiles = filesToSend
+        activeSend = ActiveSend(id, trimmed, isFromDraft, filesToSend)
         error = null
         streamingReply = ""
         if (isFromDraft) {
@@ -429,7 +458,7 @@ class PluginChatModel(
             pendingFiles = emptyList()
         }
 
-        scope.launch {
+        sendJob = scope.launch {
             try {
                 currentApi.sendPluginChat(
                     id = id,
@@ -453,29 +482,41 @@ class PluginChatModel(
                                 !confirmed.isDeleting &&
                                 confirmed.messages.none { it.id == id }
                             ) {
-                                if (isFromDraft) restoreDraft(trimmed, filesToSend)
+                                if (isFromDraft && isPageOpen) restoreDraft(trimmed, filesToSend) else deleteFiles(filesToSend)
+                                activeSend = null
                                 pendingSend = null
                                 error = "Couldn't confirm the message. Try again."
                             } else {
                                 deleteFiles(filesToSend)
+                                if (activeSend?.id == id) activeSend = null
                             }
                         }
                     }
                 } else {
-                    withContext(mainDispatcher) { deleteFiles(filesToSend) }
+                    withContext(mainDispatcher) {
+                        deleteFiles(filesToSend)
+                        if (activeSend?.id == id) activeSend = null
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: LifeError) {
                 withContext(mainDispatcher) {
                     // A 4xx refusal means the server rejected this attempt without taking it.
                     if (e is LifeError.Failed && e.status in 400..499) {
                         if (unconfirmed?.id == id) unconfirmed = null
                     }
-                    if (isFromDraft) {
+                    if (isFromDraft && isPageOpen) {
                         restoreDraft(trimmed, filesToSend)
+                    } else {
+                        deleteFiles(filesToSend)
                     }
+                    if (activeSend?.id == id) activeSend = null
                     if (pendingSend?.id == id) pendingSend = null
                     error = e.reason
                 }
+            } finally {
+                if (sendJob === coroutineContext[Job]) sendJob = null
             }
         }
         return true
@@ -491,8 +532,48 @@ class PluginChatModel(
     }
 
     fun stop() {
-        if (state?.isReplying != true || isStopping) return
+        if (isStopping || isDeleting) return
         val currentApi = api() ?: return
+        val inFlight = activeSend
+        if (inFlight != null && state?.isReplying != true) {
+            isStopping = true
+            error = null
+            sendJob?.cancel()
+            sendJob = null
+            scope.launch {
+                val reread = runCatching { currentApi.readPluginChat() }
+                withContext(mainDispatcher) {
+                    isStopping = false
+                    val confirmed = reread.getOrNull()
+                    when {
+                        reread.isSuccess && confirmed == null -> clearForGone(markGone = true)
+                        confirmed != null && (confirmed.messages.any { it.id == inFlight.id } || confirmed.isReplying) -> {
+                            // Computer already accepted the send: apply its state and stop any running reply.
+                            applyState(confirmed)
+                            deleteFiles(inFlight.files)
+                            if (activeSend?.id == inFlight.id) activeSend = null
+                            if (confirmed.isReplying) {
+                                scope.launch { runCatching { currentApi.stopPluginChat() } }
+                            }
+                        }
+                        else -> {
+                            // Not accepted (or acceptance unknown on network failure): give words & files back;
+                            // `unconfirmed` keeps the same id so a later state read or retry never duplicates.
+                            if (confirmed != null) applyState(confirmed)
+                            if (inFlight.isFromDraft && isPageOpen) {
+                                restoreDraft(inFlight.text, inFlight.files)
+                            } else {
+                                deleteFiles(inFlight.files)
+                            }
+                            if (activeSend?.id == inFlight.id) activeSend = null
+                            if (pendingSend?.id == inFlight.id) pendingSend = null
+                        }
+                    }
+                }
+            }
+            return
+        }
+        if (state?.isReplying != true) return
         isStopping = true
         error = null
         scope.launch {
@@ -510,10 +591,13 @@ class PluginChatModel(
     fun delete() {
         if (isDeleting) return
         val currentApi = api() ?: return
+        sendJob?.cancel()
+        sendJob = null
+        activeSend = null
         isRequestingDelete = true
         draftText = ""
-        clearPendingFiles()
         deleteInFlightFiles()
+        clearPendingFiles()
         wipePreviewDir()
         pendingSend = null
         streamingReply = ""
@@ -541,8 +625,9 @@ class PluginChatModel(
         }
     }
 
-    /** Called when leaving the side chat page: removes any waiting/preview temp files from disk. */
+    /** Called once when the side chat page leaves the stack: removes waiting (not in-flight) and preview temp files. */
     fun onPageClosed() {
+        isPageOpen = false
         clearPendingFiles()
         wipePreviewDir()
         error = null
@@ -550,6 +635,7 @@ class PluginChatModel(
 
     /** Drops everything in memory and on disk (on unpair / pairing change / ViewModel clear). */
     fun forget() {
+        isPageOpen = false
         clearForGone(markGone = false)
         draftSwitches = PluginChatSwitches()
         draftModel = null
@@ -566,11 +652,15 @@ class PluginChatModel(
         if (inFlightFiles === files) inFlightFiles = emptyList()
     }
 
+    /** Deletes waiting files that are not currently being uploaded; in-flight files are deleted when their send settles. */
     private fun clearPendingFiles() {
+        val inFlightIds = inFlightFiles.mapTo(HashSet()) { it.id }
         val current = pendingFiles
         pendingFiles = emptyList()
-        for (item in current) item.file.delete()
-        pendingDir?.deleteRecursively()
+        for (item in current) {
+            if (item.id !in inFlightIds) item.file.delete()
+        }
+        if (inFlightIds.isEmpty()) pendingDir?.deleteRecursively()
     }
 
     private fun deleteInFlightFiles() {
@@ -585,6 +675,7 @@ class PluginChatModel(
             if (item.id !in activeIds) item.file.delete()
         }
         if (inFlightFiles === files) inFlightFiles = emptyList()
+        if (pendingFiles.isEmpty() && inFlightFiles.isEmpty()) pendingDir?.deleteRecursively()
     }
 
     private fun wipePreviewDir() {

@@ -9,7 +9,10 @@ import com.ericedouard.life.dictation.ComposerOwner
 import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.dictation.DictationRun
+import com.ericedouard.life.shell.Tab
+import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.ComposerFieldRules
+import com.ericedouard.life.thread.PluginChatPage
 import com.ericedouard.life.thread.stepLineText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1121,6 +1124,214 @@ class PluginChatTest {
             assertTrue(finishCalls >= 1)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun decodesServerPluginChatWireFixture() {
+        val raw = File("../../../fixtures/wire/life/plugin_chat.json").readText()
+        val state = LifeAPI.json.decodeFromString<PluginChatState>(raw)
+        assertEquals("Side chat", state.name)
+        assertEquals("acme/example-70b-preview:nitro", state.model.id)
+        assertEquals("Example 70B", state.model.displayName)
+        assertEquals("preview", state.model.cleanDetail)
+        assertEquals("Fastest", state.model.cleanVariant)
+        assertTrue(state.model.takesPictures)
+        assertEquals(2, state.models.size)
+
+        val families = groupModelFamilies(state.models)
+        assertEquals(1, families.size)
+        assertTrue(families[0].takesPictures)
+        assertTrue(families[0].hasVariants)
+        assertEquals(listOf("Fastest", "Cheapest"), families[0].choices.map { it.cleanVariant })
+
+        assertEquals(2, state.messages.size)
+        assertEquals(1, state.messages[0].files.size)
+        assertEquals("att-1", state.messages[0].files[0].id)
+        assertEquals("photo.png", state.messages[0].files[0].name)
+        assertEquals("image/png", state.messages[0].files[0].type)
+        assertEquals(12L, state.messages[0].files[0].size)
+        assertTrue(state.isReplying)
+        assertEquals("Checking your list", stepLineText(state.step?.verb, state.step?.what))
+        assertNull(state.deletion)
+        assertNull(state.unavailable)
+    }
+
+    @Test
+    fun blankModelNameNeverFallsBackToRawId() {
+        val blank = PluginChatModelChoice(id = "acme/secret-model-123", name = "   ", family = "acme/secret-model-123")
+        assertEquals("Model", blank.displayName)
+        assertEquals("Model", blank.spokenLabel)
+        assertFalse(blank.displayName.contains("acme/"))
+        assertFalse(blank.spokenLabel.contains("secret-model"))
+    }
+
+    @Test
+    fun multipartEncodesQuotesLineBreakAndNonLatinFilename() {
+        val dir = Files.createTempDirectory("plugin-chat-filename").toFile()
+        try {
+            val file = File(dir, "sample").apply { writeText("hello") }
+            val trickyName = "Quote \"draft\"\n日本語.pdf"
+            val body = buildPluginChatSendRequestBody(
+                id = "m-name",
+                text = "Read this",
+                model = "example/flash",
+                switches = PluginChatSwitches(),
+                files = listOf(PluginChatUploadFile(trickyName, "application/pdf", file)),
+            ) as MultipartBody
+            val wire = Buffer().also { body.writeTo(it) }.readUtf8()
+            val headerSection = wire.substringBefore("\r\n\r\nhello")
+            // OkHttp escapes quotes and newlines inside Content-Disposition so no raw LF breaks the header.
+            assertTrue(headerSection.contains("name=\"files\"; filename=\"Quote %22draft%22%0A日本語.pdf\""))
+            assertTrue(wire.contains("\r\n\r\nhello\r\n"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun leavingPageKeepsInFlightUploadFilesUntilSettledAndTabbedPagesNotifiesAllExits() = runBlocking {
+        val removed = mutableListOf<com.ericedouard.life.shell.Page>()
+        val pages = TabbedPages(onPageRemoved = { removed += it })
+        pages.open(PluginChatPage)
+        pages.back()
+        assertEquals(listOf(PluginChatPage), removed)
+
+        removed.clear()
+        pages.open(PluginChatPage)
+        pages.closeAll(Tab.Life)
+        assertEquals(listOf(PluginChatPage), removed)
+
+        removed.clear()
+        pages.open(PluginChatPage)
+        pages.closeAll()
+        assertEquals(listOf(PluginChatPage), removed)
+
+        val cacheDir = Files.createTempDirectory("plugin-chat-leave-inflight").toFile()
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined, newId = { "leave-1" })
+            model.applyState(PluginChatState(name = "Side chat", model = PluginChatModelChoice("example/flash", "Example 4 Flash")))
+            val dir = File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val inFlightFile = File(dir, "f-in").apply { writeText("uploading-bytes") }
+            val waitingFile = File(dir, "f-wait").apply { writeText("waiting-bytes") }
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("f-in", "doc.pdf", "application/pdf", inFlightFile.length(), inFlightFile)))
+
+            val postStarted = CountDownLatch(1)
+            val releasePost = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    postStarted.countDown()
+                    releasePost.await(5, TimeUnit.SECONDS)
+                    exchange.answer(202)
+                } else {
+                    exchange.answer(
+                        200,
+                        """
+                        {
+                          "name": "Side chat",
+                          "model": {"id": "example/flash", "name": "Example 4 Flash"},
+                          "models": [],
+                          "switches": {"continueConversation": false, "knowsSituation": false, "accessToLife": false},
+                          "messages": [{"id": "leave-1", "by": "owner", "text": "Sent", "at": "2026-12-29T10:00:00Z", "ended": "done"}],
+                          "isReplying": false
+                        }
+                        """.trimIndent(),
+                    )
+                }
+            }
+
+            model.draftText = "Sent"
+            assertTrue(model.send())
+            assertTrue(model.canStop)
+            assertEquals(inFlightFile, model.pendingSend?.localFiles?.get("f-in"))
+            assertTrue(postStarted.await(5, TimeUnit.SECONDS))
+
+            // Add another waiting file, then close the page while the upload is still in flight.
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("f-wait", "other.txt", "text/plain", waitingFile.length(), waitingFile)))
+            model.onPageClosed()
+            assertFalse(waitingFile.exists())
+            assertTrue("in-flight upload file must stay until send settles", inFlightFile.exists())
+
+            releasePost.countDown()
+            withTimeout(2_000L) { while (model.pendingSend != null) yield() }
+            assertFalse("in-flight upload file must be deleted once settled", inFlightFile.exists())
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stopDuringUploadCancelsRestoresDraftAndKeepsIdOnUnknownAcceptance() = runBlocking {
+        val cacheDir = Files.createTempDirectory("plugin-chat-stop-upload").toFile()
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var made = 0
+            val model = PluginChatModel({ api }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined, newId = { "up-${++made}" })
+            val empty = PluginChatState(name = "Side chat", model = PluginChatModelChoice("example/flash", "Example 4 Flash"))
+            model.applyState(empty)
+
+            val dir = File(cacheDir, PluginChatModel.PENDING_DIR).apply { mkdirs() }
+            val pdf = File(dir, "f1").apply { writeText("pdf-data") }
+            model.addPendingFiles(listOf(PluginChatModel.PendingFile("f1", "Quote.pdf", "application/pdf", pdf.length(), pdf)))
+            model.draftText = "Read this"
+
+            val postStarted = CountDownLatch(1)
+            val holdPost = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    postStarted.countDown()
+                    holdPost.await(5, TimeUnit.SECONDS)
+                    exchange.answer(202)
+                } else {
+                    // Computer did NOT accept it.
+                    exchange.answer(200, emptyStateJson())
+                }
+            }
+
+            assertTrue(model.send())
+            assertTrue(model.canStop)
+            assertTrue(postStarted.await(5, TimeUnit.SECONDS))
+
+            model.stop()
+            withTimeout(2_000L) { while (model.pendingSend != null || model.isStopping) yield() }
+            holdPost.countDown()
+
+            assertEquals("Read this", model.draftText)
+            assertEquals(1, model.pendingFiles.size)
+            assertTrue(pdf.exists())
+
+            // Re-sending the same words and file reuses id `up-1` (never a second send under a new id).
+            val secondPost = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    exchange.answer(202)
+                    secondPost.countDown()
+                } else {
+                    exchange.answer(
+                        200,
+                        """
+                        {
+                          "name": "Side chat",
+                          "model": {"id": "example/flash", "name": "Example 4 Flash"},
+                          "models": [],
+                          "switches": {"continueConversation": false, "knowsSituation": false, "accessToLife": false},
+                          "messages": [{"id": "up-1", "by": "owner", "text": "Read this", "at": "2026-12-29T10:00:00Z", "ended": "done"}],
+                          "isReplying": false
+                        }
+                        """.trimIndent(),
+                    )
+                }
+            }
+            assertTrue(model.send())
+            assertTrue(secondPost.await(5, TimeUnit.SECONDS))
+            assertEquals(1, made)
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
         }
     }
 }

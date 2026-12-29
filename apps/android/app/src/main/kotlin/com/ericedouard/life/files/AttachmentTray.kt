@@ -173,23 +173,31 @@ private fun FileWords(name: String, size: Long?) {
 fun SentFiles(files: List<ThreadFile>, tray: FileTray, open: (ThreadFile) -> Unit) =
     SentFiles(files = files, loadFile = tray::onPhone, open = open, cachePictures = true)
 
-/** Shared sent-file chips used by both the Life thread and the side chat. */
+/** Shared sent-file chips used by both the Life thread and the side chat. `open` null draws read-only chips (e.g. while sending). */
 @Composable
 fun SentFiles(
     files: List<ThreadFile>,
     loadFile: suspend (ThreadFile) -> File?,
-    open: (ThreadFile) -> Unit,
+    open: ((ThreadFile) -> Unit)? = null,
     cachePictures: Boolean = true,
 ) {
     val brand = Brand.current
     Row(Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = true), Arrangement.spacedBy(8.dp)) {
         files.forEach { file ->
             val picture = if (file.isImage) smallPicture(file.id, cache = cachePictures) { loadFile(file) } else null
-            Box(Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint).clickable { open(file) }.clearAndSetSemantics {
-                contentDescription = file.name
-                role = Role.Button
-                onClick("Open") { open(file); true }
-            }) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(Brand.block))
+                    .background(brand.tint)
+                    .then(if (open != null) Modifier.clickable { open(file) } else Modifier)
+                    .clearAndSetSemantics {
+                        contentDescription = file.name
+                        if (open != null) {
+                            role = Role.Button
+                            onClick("Open") { open(file); true }
+                        }
+                    },
+            ) {
                 if (picture != null) Image(picture, contentDescription = null, Modifier.size(TILE * 1.4f), contentScale = ContentScale.Crop)
                 else Row(Modifier.width(TILE * 2.4f).padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Icon(painterResource(if (file.isImage) R.drawable.ic_photo else R.drawable.ic_doc), contentDescription = null, Modifier.size(24.dp), tint = brand.muted)

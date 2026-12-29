@@ -35,7 +35,8 @@ data class PluginChatModelChoice(
     val takesPictures: Boolean = true,
 ) {
     val effectiveFamily: String get() = family.ifBlank { id }
-    val displayName: String get() = name.ifBlank { id }
+    /** Display name for UI; never falls back to a raw id. */
+    val displayName: String get() = name.trim().ifEmpty { "Model" }
     val cleanDetail: String? get() = detail?.trim()?.ifEmpty { null }
     val cleanVariant: String? get() = variant?.trim()?.ifEmpty { null }
 
@@ -83,7 +84,7 @@ internal fun groupModelFamilies(models: List<PluginChatModelChoice>): List<Plugi
             family = family,
             name = lead.displayName,
             detail = lead.cleanDetail,
-            takesPictures = lead.takesPictures,
+            takesPictures = choices.any { it.takesPictures },
             choices = choices,
         )
     }
