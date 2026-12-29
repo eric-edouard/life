@@ -33,6 +33,7 @@ Every plugin declares `id` (matching its folder name and runtime `id`), `name`, 
 | `events` | Receive domain notifications (`events.notify`). |
 | `live_voice` | Provide a two-way spoken conversation with Life (`liveVoice.start`, `liveVoice.hear`, `liveVoice.read`, `liveVoice.context`, `liveVoice.end`, `liveVoice.voices`, `liveVoice.sample`). Cannot be combined with other capabilities, `events`, or `permissions.memoryRead`. |
 | `payments` | Supply payments when exactly one provider is registered (`payments.between`, `payments.readSync`). |
+| `pill` | Publish one small declarative status block in the open top pill (`host.setPillBlock`). |
 | `source` | Ingest records as a data source (`source.sync`, `source.newest`). |
 | `tools` | Expose read-only MCP tools prefixed `<plugin_id>_` (hyphens become underscores) (`tools.call`). |
 
@@ -154,6 +155,7 @@ Subprocess plugins can send JSON-RPC 2.0 requests back to Life over stdout and r
 | `host.submitCard` | `actions` capability and declared action name | `{ action, title (1 to 80), body? (1 to 1200), params? (object <= 16 KiB), approveLabel? (1 to 40), dismissLabel? (1 to 40) }` | `{ id: string, ok: true }`. Rate limit: 5 cards per 10 minutes. Does not call `actions.propose`. |
 | `host.setAnnotation` | `annotations` capability (`actions` also needed if `action` is set) | `{ entity: { kind, id (1 to 200) }, label (1 to 48), tone?, symbol? (1 to 64), detail? (1 to 4000), action?: { action (1 to 80), label (1 to 32), params? (object <= 16 KiB) } }` | `{ annotation, ok: true }` (host stamps `pluginId`; max 1000 per plugin, LRU evicted). |
 | `host.deleteAnnotation` | `annotations` capability | `{ entity: { kind, id (1 to 200) } }` | `{ deleted: boolean, ok: true }`. |
+| `host.setPillBlock` | `pill` capability (`chat` also needed if `action: "openChat"`) | `{ block: { headline (1 to 48, single line), detail? (1 to 100, single line), accent?, progress? (0 to 1), action?: "openChat" } \| null }` | `{ ok: true }` (kept in memory; up to 3 active plugin blocks returned in `read_agent_work`). |
 
 `host.memoryRead` query options by scope:
 

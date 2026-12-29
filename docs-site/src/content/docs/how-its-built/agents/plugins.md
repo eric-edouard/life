@@ -58,7 +58,7 @@ Passing `--yes` enables the plugin in `state.json` without a card. A folder plac
 
 ## Capabilities
 
-If `capabilities` is present in `plugin.json`, Life rejects a plugin that registers a capability it did not list. The calls `host.submitCard`, `host.setAnnotation`, and `host.deleteAnnotation` always require their matching capability in `plugin.json`.
+If `capabilities` is present in `plugin.json`, Life rejects a plugin that registers a capability it did not list. The calls `host.submitCard`, `host.setAnnotation`, `host.deleteAnnotation`, and `host.setPillBlock` always require their matching capability in `plugin.json`.
 
 | Capability | What it connects to |
 | --- | --- |
@@ -68,6 +68,7 @@ If `capabilities` is present in `plugin.json`, Life rejects a plugin that regist
 | `events` | Subscribes to `day.closed`, `draft.created`, `exchange.settled`, or `message.received`. Life sends each event to all subscribed plugins in parallel. One plugin's error is logged and does not affect the others. |
 | `annotations` | Allows `host.setAnnotation` and `host.deleteAnnotation`. Life stores up to 1,000 annotations per plugin, removes the least recently used first, and shows them on chats, drafts, matters, messages and people. |
 | `payments` | Life reads transactions from the sole registered provider. With multiple providers it reads none and explains why in Integrations. |
+| `pill` | Allows `host.setPillBlock` to publish one small declarative status card (headline, optional detail, accent, progress, and optional `openChat` action when `chat` is also declared) kept in memory and shown in the open top pill. |
 | `live_voice` | Provides a two-way spoken conversation with Life over `GET /live-voice/conversation`. Must be the sole capability, with no `events` or `permissions.memoryRead`, and only one `live_voice` plugin may be enabled at a time. |
 
 ## Live voice conversations

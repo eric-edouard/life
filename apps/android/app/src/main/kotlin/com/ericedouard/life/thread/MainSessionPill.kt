@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -347,6 +348,8 @@ internal fun MainSessionDetails(
     onClose: () -> Unit,
     onChangeModel: () -> Unit,
     pluginChatName: String?,
+    pluginChatId: String?,
+    blocks: List<AgentWork.PillBlock>,
     pluginChatNote: String?,
     onOpenPluginChat: () -> Unit,
     modifier: Modifier = Modifier,
@@ -364,9 +367,34 @@ internal fun MainSessionDetails(
         presentation.pendingSwitchText?.let {
             BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
         }
+        val chatRow: @Composable () -> Unit = {
+            if (!pluginChatName.isNullOrBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Disc { Icon(painterResource(R.drawable.ic_chat), contentDescription = null, Modifier.size(16.dp), tint = brand.ink) }
+                    Column {
+                        BasicText(pluginChatName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
+                        if (pluginChatNote != null) BasicText(pluginChatNote, style = small(brand.muted).copy(fontSize = 13.sp))
+                    }
+                }
+            }
+        }
         val scroll = rememberScrollState()
         Box(Modifier.weight(1f, fill = false)) {
-            Column(Modifier.verticalScroll(scroll).animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion)), content = agents)
+            Column(Modifier.verticalScroll(scroll).animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion))) {
+                agents()
+                if (blocks.isNotEmpty()) {
+                    chatRow()
+                    blocks.forEach { block ->
+                        key(block.pluginId) {
+                            PillBlockView(block, if (block.opensChat(pluginChatId)) onOpenPluginChat else null)
+                        }
+                    }
+                }
+            }
             // What leaves softens out at both edges.
             val clear = panelColor.copy(alpha = 0f)
             if (scroll.canScrollBackward) {
@@ -376,17 +404,30 @@ internal fun MainSessionDetails(
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp).background(Brush.verticalGradient(listOf(clear, panelColor))))
             }
         }
-        if (!pluginChatName.isNullOrBlank()) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Disc { Icon(painterResource(R.drawable.ic_chat), contentDescription = null, Modifier.size(16.dp), tint = brand.ink) }
-                Column {
-                    BasicText(pluginChatName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
-                    if (pluginChatNote != null) BasicText(pluginChatNote, style = small(brand.muted).copy(fontSize = 13.sp))
-                }
+        if (blocks.isEmpty()) chatRow()
+    }
+}
+
+@Composable
+private fun PillBlockView(block: AgentWork.PillBlock, openChat: (() -> Unit)?) {
+    val brand = Brand.current
+    val accent = when (block.accent) {
+        "ok" -> brand.ok
+        "ai" -> brand.ai
+        "flag" -> brand.flag
+        else -> brand.ink
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(18.dp)).background(brand.wash)
+            .then(if (openChat == null) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "Open chat", onClick = openChat))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BasicText(block.headline, style = rowTitle(accent).copy(fontSize = 26.sp, lineHeight = 30.sp))
+        block.detail?.let { BasicText(it, style = small(brand.muted).copy(fontSize = 13.sp)) }
+        block.progress?.let { progress ->
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(brand.wash).progressSemantics(progress)) {
+                Box(Modifier.fillMaxWidth(progress).height(4.dp).background(accent))
             }
         }
     }

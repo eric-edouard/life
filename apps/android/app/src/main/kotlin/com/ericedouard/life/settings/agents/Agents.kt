@@ -133,7 +133,19 @@ fun providerShortLabel(driver: String?): String = when {
     val version: String? = null,
     val running: List<Turn> = emptyList(),
     val finished: List<Turn> = emptyList(),
+    val pillBlocks: List<PillBlock> = emptyList(),
 ) {
+    @Serializable data class PillBlock(
+        val pluginId: String,
+        val headline: String,
+        val detail: String? = null,
+        val accent: String? = null,
+        val progress: Float? = null,
+        val action: String? = null,
+    ) {
+        fun opensChat(chatId: String?): Boolean = action == "openChat" && pluginId == chatId
+    }
+
     /** The session pill's second row: how many work, or what the one is on. */
     val label: String?
         get() = when (running.size) {

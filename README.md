@@ -130,20 +130,22 @@ MCP connector, and it answers from your life too, with the same sources.
 Connect one: [connect your assistant](docs/use/connect.md). Agents that work for you in the background, started and
 woken by Life: [your agents](docs/use/agent.md).
 
-### Yours alone
+### What stays on your computer
 
-Your memory is plain text in a folder on your own computer, and nothing of it goes to us. The only text that leaves
-goes to the AI you pick, to read your day, and to the services you turn on yourself, each named in
-[what leaves your computer](SECURITY.md#what-leaves-the-mac). Don't take our word for it. Give this to your own coding agent in a clone
-of this repository:
+Life stores your memory on your Mac or Windows PC. Your AI provider can receive private messages, emails,
+notes, photos and PDF pages from chats, and location or health information from sources you connect.
+Cloud transcription can send audio and names to Microsoft through OpenRouter. On iPhone, Life’s push relay
+and Apple can read Live Activity text, including your question and the start of Life’s answer.
+
+See [what leaves your computer](SECURITY.md#what-leaves-the-mac) for recipients, reporting settings and how to
+turn features off. Agents and plugins with access to your computer can contact other services.
+
+To check the code yourself, give your coding agent this prompt in a clone of the repository.
 
 ```text
 Audit this project: will any of my data leak? Is it safe? Read SECURITY.md, then check it against the code: every
 host the code calls, what each one is sent, and how to turn it off.
 ```
-
-Every host Life talks to, and how to turn it off: [SECURITY.md](SECURITY.md#what-leaves-the-mac). A test fails when
-the code calls one that isn't listed there.
 
 ## How it works
 
@@ -161,7 +163,7 @@ the code calls one that isn't listed there.
 
 Life runs on a computer of yours that stays on: a Mac, or a Windows PC. A model reads your
 life a day at a time, every channel together, so the voice note, the WhatsApp thread and the mail about the same
-dinner end up in one place. Your phone reaches that computer directly, encrypted end to end. Life drafts a message, and
+dinner end up in one place. The connection between your phone and computer is encrypted end to end, even through a relay. Life drafts a message, and
 it goes when you tap **Send**, or without a tap only where you told Life to send without asking.
 
 You pay for the AI Life thinks with: your Claude or ChatGPT plan, or OpenRouter. Nothing else.
