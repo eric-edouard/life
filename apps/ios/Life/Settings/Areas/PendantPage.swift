@@ -104,14 +104,15 @@ private struct PendantPageContent: View {
         return PicturePage(title: SettingsArea.pendant.title) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let elsewhere {
-                    Text(elsewhere.linkedLine(for: viewer))
-                        .font(.line).foregroundStyle(Palette.muted)
-                        .accessibilityIdentifier("pendant.settings.linkedLine")
-                    if onboarding?.record.hasNoPendant == true {
-                        Text(elsewhere.stillLinkedLine(for: viewer))
-                            .font(.line).foregroundStyle(Palette.muted)
-                            .accessibilityIdentifier("pendant.settings.stillLinked")
-                    }
+                    Text(
+                        onboarding?.record.hasNoPendant == true
+                            ? elsewhere.stillLinkedLine(for: viewer)
+                            : elsewhere.linkedLine(for: viewer)
+                    )
+                    .font(.line).foregroundStyle(Palette.muted)
+                    .accessibilityIdentifier(
+                        onboarding?.record.hasNoPendant == true
+                            ? "pendant.settings.stillLinked" : "pendant.settings.linkedLine")
                 }
                 if let light {
                     AreaChoice(setting: light, off: off, pending: $pending)
@@ -134,6 +135,15 @@ private struct PendantPageContent: View {
                 )
                 AreaSettingLine(key: SettingsMap.pressInstruction)
                 NamedPlaceRow(area: .pendant)
+            }
+            if elsewhere != nil, !isPaired, onboarding?.record.hasNoPendant != true,
+                ReportedPendant.pairHereTitle(for: viewer) != nil
+            {
+                Button("I don’t use one") {
+                    onboarding?.setNoPendant(true)
+                }
+                .buttonStyle(.pill(.quiet))
+                .accessibilityIdentifier("pendant.settings.noPendant")
             }
         }
     }

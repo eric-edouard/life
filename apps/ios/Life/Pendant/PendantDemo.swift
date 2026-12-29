@@ -18,9 +18,10 @@
     /// the voice server kept on the Mac, so a design can be judged on real speech that never enters the repo.
     struct PendantDemo: View {
         enum State: String {
-            case live, settled, away, low
+            case live, settled, away, low, localPaused
             case elsewhereRecording, elsewherePaused, elsewhereOld, elsewhereAway, elsewhereNoPendant
-            case macElsewhere, elsewhereButton, elsewhereSettings, elsewhereSetup
+            case macElsewhere, elsewhereButton, elsewhereSettings, elsewherePendantSettings
+            case elsewhereSetup, elsewhereSetupNoPendant
         }
 
         let state: State
@@ -37,23 +38,30 @@
 
         var body: some View {
             switch state {
-            case .live, .settled, .away, .low:
+            case .live, .settled, .away, .low, .localPaused:
                 CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
                     .task { if state == .live { await play() } }
             case .elsewhereRecording:
-                reportedPage(viewer: .iphone, recording: "recording", age: 60, isAway: false, noPendant: false)
+                reportedPage(
+                    viewer: .iphone, recording: "recording", age: 60, isAway: false, noPendant: false, heyLife: true)
             case .elsewherePaused:
-                reportedPage(viewer: .iphone, recording: "paused", age: 60, isAway: false, noPendant: false)
+                reportedPage(
+                    viewer: .iphone, recording: "paused", age: 60, isAway: false, noPendant: false, heyLife: true)
             case .elsewhereOld:
                 reportedPage(
-                    viewer: .iphone, recording: "recording", age: ReportedPendant.overdueAfter + 600,
-                    isAway: false, noPendant: false)
+                    viewer: .iphone, recording: "recording", age: 25 * 3600,
+                    isAway: false, noPendant: false, heyLife: true)
             case .elsewhereAway:
-                reportedPage(viewer: .iphone, recording: "recording", age: 120, isAway: true, noPendant: false)
+                reportedPage(
+                    viewer: .iphone, recording: "recording", age: 120, isAway: true, noPendant: false, heyLife: false)
             case .elsewhereNoPendant:
-                reportedPage(viewer: .iphone, recording: "recording", age: 60, isAway: false, noPendant: true)
+                reportedPage(
+                    viewer: .iphone, recording: "recording", age: 60, isAway: false, noPendant: true, heyLife: true)
             case .macElsewhere:
-                reportedPage(viewer: .mac, recording: "recording", age: 60, isAway: false, noPendant: false)
+                reportedPage(
+                    viewer: .mac, recording: "recording", age: 60, isAway: false, noPendant: false, heyLife: true
+                )
+                .environment(\.readingWidth, Metrics.desktopReadingWidth)
             case .elsewhereButton:
                 PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
                     Color(Palette.bg).ignoresSafeArea()
@@ -71,11 +79,34 @@
                 }
                 .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
                 .environment(OutsideThreadDoor())
+                .onAppear { onboarding.setNoPendant(false, writesToLife: false) }
+            case .elsewherePendantSettings:
+                PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
+                    PendantPage()
+                }
+                .environment(seededSettings(heyLife: true))
+                .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
+                .environment(OutsideThreadDoor())
+                .onAppear { onboarding.setNoPendant(false, writesToLife: false) }
             case .elsewhereSetup:
                 DayPendantPage(isLit: true) { _ in }
                     .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
                     .background(Palette.bg.ignoresSafeArea())
+                    .onAppear { onboarding.setNoPendant(false, writesToLife: false) }
+            case .elsewhereSetupNoPendant:
+                DayPendantPage(isLit: true) { _ in }
+                    .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
+                    .background(Palette.bg.ignoresSafeArea())
+                    .onAppear { onboarding.setNoPendant(true, writesToLife: false) }
             }
+        }
+
+        private func seededSettings(heyLife: Bool) -> ReadStore<SettingsView> {
+            let store = ReadStore<SettingsView>(generation: PairingGeneration())
+            if heyLife, let view = AreaSample.view(["voice.heyLife": "true"]) {
+                store.apply(.succeeded(view, .now))
+            }
+            return store
         }
 
         private func reportedStore(
@@ -93,11 +124,13 @@
         }
 
         private func reportedPage(
-            viewer: ReportedPendant.Viewer, recording: String, age: Double, isAway: Bool, noPendant: Bool
+            viewer: ReportedPendant.Viewer, recording: String, age: Double, isAway: Bool, noPendant: Bool,
+            heyLife: Bool
         ) -> some View {
             PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
                 ReportedPendantView(latest: latest, isPreview: true)
             }
+            .environment(seededSettings(heyLife: heyLife))
             .environment(reportedStore(viewer: viewer, recording: recording, age: age, isAway: isAway))
             .environment(OutsideThreadDoor())
             .onAppear {
@@ -122,8 +155,10 @@
             let seen = state == .away ? now.addingTimeInterval(-2_400) : now
             var status = CaptureStatus()
             status.connection = state == .away ? .disconnected(UUID(), .linkLost(nil)) : .ready(UUID())
-            status.recording = state == .away ? .unknown : .recording(confirmedAt: seen)
-            status.lastKnownRecording = Observed(.recording, at: seen)
+            status.recording =
+                state == .away
+                ? .unknown : state == .localPaused ? .paused(confirmedAt: seen) : .recording(confirmedAt: seen)
+            status.lastKnownRecording = Observed(state == .localPaused ? .paused : .recording, at: seen)
             status.batteryPercent = Observed(state == .low ? 12 : 82, at: seen)
             (status.lastContact, status.lastReply) = (seen, seen)
             return CaptureFacts(

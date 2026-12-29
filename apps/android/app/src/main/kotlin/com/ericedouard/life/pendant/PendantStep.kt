@@ -308,16 +308,12 @@ fun DayPendantPage(
         if (mode == 2 && elsewhereReport != null) {
             DayPage(
                 heading = "Your pendant is ready",
-                lead = elsewhereReport.linkedLine(ReportedPendant.Viewer.Android),
-                picture = { WornPendantPicture(isLit = true, isSquare = false, isConnected = true) },
-                middle = {
-                    if (app.setup.record.hasNoPendant) {
-                        BasicText(
-                            elsewhereReport.stillLinkedLine(ReportedPendant.Viewer.Android),
-                            style = small(brand.muted),
-                        )
-                    }
+                lead = if (app.setup.record.hasNoPendant) {
+                    elsewhereReport.stillLinkedLine(ReportedPendant.Viewer.Android)
+                } else {
+                    elsewhereReport.linkedLine(ReportedPendant.Viewer.Android)
                 },
+                picture = { WornPendantPicture(isLit = true, isSquare = false, isConnected = true) },
                 foot = {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }

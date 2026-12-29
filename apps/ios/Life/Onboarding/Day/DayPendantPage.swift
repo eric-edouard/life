@@ -101,15 +101,11 @@ struct DayPendantPage: View {
         let viewer = reported?.viewer ?? PhoneServices.pendantViewer
         return DayPage(
             title: "Your pendant is ready",
-            lead: report.linkedLine(for: viewer)
+            lead: onboarding.record.hasNoPendant
+                ? report.stillLinkedLine(for: viewer)
+                : report.linkedLine(for: viewer)
         ) {
             WornPendantPicture(light: 1, isSquare: false, isConnected: true)
-        } middle: {
-            if onboarding.record.hasNoPendant {
-                Text(report.stillLinkedLine(for: viewer))
-                    .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                    .accessibilityIdentifier("pendant.setup.stillLinked")
-            }
         } foot: {
             DayButton(title: "Next") { leave(.next) }
             DayQuiet(title: ReportedPendant.pairHereTitle(for: viewer) ?? "Pair a pendant here") {

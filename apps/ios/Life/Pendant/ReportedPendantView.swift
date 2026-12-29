@@ -41,23 +41,29 @@ struct ReportedPendantView: View {
         return true
     }
 
-    private var heyLife: String {
+    private var heyLife: String? {
         guard !isAway, case .loaded(let view) = settings[""].shown(),
             let enabled = view.setting(SettingsMap.heyLife)?.value.isOn
-        else { return HeyLifeSetup.Step.unread.line }
+        else { return nil }
         return enabled ? "On" : "Off"
     }
 
     var body: some View {
         let facts = pendant.facts(at: .now, isHostAway: isAway)
         let pairTitle = ReportedPendant.pairHereTitle(for: pendant.viewer)
+        let heyLifeDetail = heyLife
         PendantScreen(
             isOn: facts?.isRecording == true, isFlag: false,
-            line: ReportedPendant.stateLine(facts: facts, moment: { $0.moment }),
+            line: ReportedPendant.stateLine(facts: facts),
             latest: isAway ? latest?.withoutProgress : latest,
             isVoiceServerReachable: !isAway,
             allowsVoiceConfirmation: false
         ) {
+            if isAway, toasts?.stack.holds(.connection) != true {
+                Text(outOfReachLine)
+                    .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    .accessibilityIdentifier("pendant.outOfReach")
+            }
             if let facts, let level = facts.battery {
                 BatteryLine(
                     battery: .init(
@@ -68,42 +74,36 @@ struct ReportedPendantView: View {
                 Text("Battery unknown").font(.line).foregroundStyle(Palette.muted)
             }
             if let reported = pendant.reported {
-                Text(reported.linkedLine(for: pendant.viewer))
-                    .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                    .accessibilityIdentifier("pendant.linkedLine")
+                Text(
+                    pairTitle != nil && onboarding?.record.hasNoPendant == true
+                        ? reported.stillLinkedLine(for: pendant.viewer)
+                        : reported.linkedLine(for: pendant.viewer)
+                )
+                .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                .accessibilityIdentifier(
+                    pairTitle != nil && onboarding?.record.hasNoPendant == true
+                        ? "pendant.stillLinked" : "pendant.linkedLine")
             }
-            SettingsBlock {
-                VStack(spacing: Metrics.Spacing.zero) {
-                    SettingsFactRow(title: "Hey Life", detail: heyLife)
-                    if let pairTitle {
-                        Divider()
-                        SettingsRowButton(title: pairTitle, id: "pendant.pairHere") {
-                            door?.open(.pendantPair, zoom: .system)
+            if heyLifeDetail != nil || pairTitle != nil {
+                SettingsBlock {
+                    VStack(spacing: Metrics.Spacing.zero) {
+                        if let heyLifeDetail {
+                            SettingsFactRow(title: "Hey Life", detail: heyLifeDetail)
+                        }
+                        if heyLifeDetail != nil, pairTitle != nil {
+                            Divider()
+                        }
+                        if let pairTitle {
+                            SettingsRowButton(title: pairTitle, id: "pendant.pairHere") {
+                                door?.open(.pendantPair, zoom: .system)
+                            }
                         }
                     }
                 }
-            }
-            .padding(.top, Metrics.Spacing.s)
-            if pairTitle != nil {
-                if onboarding?.record.hasNoPendant == true {
-                    if let reported = pendant.reported {
-                        Text(reported.stillLinkedLine(for: pendant.viewer))
-                            .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                            .accessibilityIdentifier("pendant.stillLinked")
-                    }
-                } else if let onboarding {
-                    Button("I don’t use one") {
-                        onboarding.setNoPendant(true)
-                    }
-                    .buttonStyle(.pill(.quiet))
-                    .accessibilityIdentifier("pendant.noPendant")
-                }
+                .padding(.top, Metrics.Spacing.s)
             }
         } details: {
-            if isAway, toasts?.stack.holds(.connection) != true {
-                Text(outOfReachLine).font(.line).foregroundStyle(Palette.muted)
-                    .accessibilityIdentifier("pendant.outOfReach")
-            }
+            EmptyView()
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)

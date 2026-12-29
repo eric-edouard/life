@@ -247,18 +247,68 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     #expect(ReportedPendant.pairHereTitle(for: .android) == "Pair a pendant here")
     #expect(ReportedPendant.pairHereTitle(for: .mac) == nil)
 
-    // State lines: never a start time.
+    // State lines: never a start time, and never repeat "at".
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let enGB = Locale(identifier: "en_GB")
+    let enUS = Locale(identifier: "en_US")
+    let todayNow = try Date("2026-12-28T19:30:00Z", strategy: .iso8601)
+    let todayEarlier = try Date("2026-12-28T19:10:00Z", strategy: .iso8601)
+    let yesterday = try Date("2026-12-27T19:10:00Z", strategy: .iso8601)
+    let beforeMidnight = try Date("2026-12-27T23:59:00Z", strategy: .iso8601)
+    let afterMidnight = try Date("2026-12-28T00:00:00Z", strategy: .iso8601)
+
     let recordingFacts = report(.ios, recording: "recording").facts(at: now)
-    #expect(ReportedPendant.stateLine(facts: recordingFacts, moment: { _ in "2:24 PM" }) == "Recording")
+    #expect(ReportedPendant.stateLine(facts: recordingFacts, now: todayNow, calendar: utc, locale: enGB) == "Recording")
     let pausedFacts = report(.ios, recording: "paused").facts(at: now)
-    #expect(ReportedPendant.stateLine(facts: pausedFacts, moment: { _ in "2:24 PM" }) == "Paused")
-    let oldRecordingFacts = report(.ios, recording: "recording", age: ReportedPendant.overdueAfter + 60).facts(at: now)
+    #expect(ReportedPendant.stateLine(facts: pausedFacts, now: todayNow, calendar: utc, locale: enGB) == "Paused")
     #expect(
-        ReportedPendant.stateLine(facts: oldRecordingFacts, moment: { _ in "2:24 PM" }) == "Was recording at 2:24 PM")
-    let oldPausedFacts = report(.ios, recording: "paused", age: ReportedPendant.overdueAfter + 60).facts(at: now)
+        ReportedPendant.stateLine(facts: nil, now: todayNow, calendar: utc, locale: enGB) == "Recording status unknown")
+
+    // Same day (today): "at <time>", both 24h and 12h.
+    let todayOld = ReportedPendant(
+        connection: "disconnected", isAskingPhone: false, knownAt: todayEarlier, linkedPlatform: .ios,
+        recording: "recording", recordingKnownAt: todayEarlier
+    ).facts(at: todayNow)
     #expect(
-        ReportedPendant.stateLine(facts: oldPausedFacts, moment: { _ in "2:24 PM" }) == "Wasn’t recording at 2:24 PM")
-    #expect(ReportedPendant.stateLine(facts: nil, moment: { _ in "2:24 PM" }) == "Recording status unknown")
+        ReportedPendant.stateLine(facts: todayOld, now: todayNow, calendar: utc, locale: enGB)
+            == "Was recording at 19:10")
+    let todayUS = ReportedPendant.stateLine(facts: todayOld, now: todayNow, calendar: utc, locale: enUS)
+    #expect(todayUS.hasPrefix("Was recording at 7:10"))
+    #expect(todayUS.contains("PM"))
+    #expect(!todayUS.contains("at 28") && !todayUS.contains("at Dec"))
+
+    // Yesterday: "on <day> at <time>", both 24h and 12h.
+    let yesterdayOld = ReportedPendant(
+        connection: "disconnected", isAskingPhone: false, knownAt: yesterday, linkedPlatform: .ios,
+        recording: "recording", recordingKnownAt: yesterday
+    ).facts(at: todayNow)
+    #expect(
+        ReportedPendant.stateLine(facts: yesterdayOld, now: todayNow, calendar: utc, locale: enGB)
+            == "Was recording on 27 Dec at 19:10")
+    let yesterdayUS = ReportedPendant.stateLine(facts: yesterdayOld, now: todayNow, calendar: utc, locale: enUS)
+    #expect(yesterdayUS.hasPrefix("Was recording on Dec 27 at 7:10"))
+    #expect(yesterdayUS.contains("PM"))
+
+    // Midnight boundary: 23:59 yesterday is "on 27 Dec at 23:59"; 00:00 today is "at 00:00".
+    let beforeMid = ReportedPendant(
+        connection: "disconnected", isAskingPhone: false, knownAt: beforeMidnight, linkedPlatform: .ios,
+        recording: "paused", recordingKnownAt: beforeMidnight
+    ).facts(at: todayNow)
+    #expect(
+        ReportedPendant.stateLine(facts: beforeMid, now: todayNow, calendar: utc, locale: enGB)
+            == "Wasn’t recording on 27 Dec at 23:59")
+    #expect(
+        ReportedPendant.whenPhrase(afterMidnight, now: todayNow, calendar: utc, locale: enGB) == "at 00:00")
+    let afterMidUS = ReportedPendant.whenPhrase(afterMidnight, now: todayNow, calendar: utc, locale: enUS)
+    #expect(afterMidUS.hasPrefix("at 12:00") && afterMidUS.contains("AM"))
+
+    // Battery phrasing uses the same whenPhrase: never "at ... at ...".
+    #expect(
+        "82% \(ReportedPendant.whenPhrase(todayEarlier, now: todayNow, calendar: utc, locale: enGB))" == "82% at 19:10")
+    #expect(
+        "82% \(ReportedPendant.whenPhrase(yesterday, now: todayNow, calendar: utc, locale: enGB))"
+            == "82% on 27 Dec at 19:10")
 
     // Wire decoding of linkedPlatform & isAskingPhone.
     let wire = """

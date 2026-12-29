@@ -140,30 +140,34 @@ fun PendantSheet(
 fun ReportedPendantSheet(
     reported: ReportedPendant,
     now: Long,
-    heyLife: String,
+    heyLife: String?,
     outOfReachReason: OutOfReachReason?,
     hasNoPendant: Boolean,
     latest: LatestTurns?,
     pairHere: () -> Unit,
-    noPendant: () -> Unit,
 ) {
     val brand = Brand.current
     val context = LocalContext.current
+    val is24Hour = DateFormat.is24HourFormat(context)
     val facts = reported.facts(now, isHostAway = outOfReachReason != null)
-    val stateText = ReportedPendant.stateLine(facts) { moment(context, it) }
+    val stateText = ReportedPendant.stateLine(facts, now, is24Hour = is24Hour)
     BasicText(
         stateText,
         Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
         style = title(brand.ink),
     )
-    BasicText(reported.linkedLine(ReportedPendant.Viewer.Android), style = body(brand.muted))
     if (outOfReachReason != null) {
         BasicText(outOfReachReason.shortLine, style = small(brand.muted))
     }
+    BasicText(
+        if (hasNoPendant) reported.stillLinkedLine(ReportedPendant.Viewer.Android)
+        else reported.linkedLine(ReportedPendant.Viewer.Android),
+        style = body(brand.muted),
+    )
     Panel {
         val batteryText = facts.battery?.let { pct ->
             when {
-                !facts.isBatteryCurrent -> "$pct% at ${moment(context, facts.batteryAtMillis)}"
+                !facts.isBatteryCurrent -> "$pct% ${ReportedPendant.whenPhrase(facts.batteryAtMillis, now, is24Hour = is24Hour)}"
                 facts.isCharging -> "$pct%, charging"
                 else -> "$pct%"
             }
@@ -175,15 +179,12 @@ fun ReportedPendantSheet(
         }
         Line("Battery", batteryColor, batteryText)
         if (facts.isLow) BasicText("Charge it soon.", style = heading(brand.flag))
-        Line("Hey Life", brand.muted, heyLife)
+        if (heyLife != null) {
+            Line("Hey Life", brand.muted, heyLife)
+        }
     }
     ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title ->
         Wide(title, primary = false, pairHere)
-    }
-    if (hasNoPendant) {
-        BasicText(reported.stillLinkedLine(ReportedPendant.Viewer.Android), style = small(brand.muted))
-    } else {
-        Wide("I don’t use one", primary = false, noPendant)
     }
     if (latest != null) {
         JustHeardSection(latest, formatTime = { ms -> moment(context, ms) })

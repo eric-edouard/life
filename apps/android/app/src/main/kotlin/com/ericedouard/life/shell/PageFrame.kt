@@ -150,12 +150,13 @@ private fun PhoneActions(app: App) {
         when (place) {
             is ReportedPendant.Place.Elsewhere -> {
                 val reportedState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
+                val now = System.currentTimeMillis()
                 val facts = place.reported.facts(
-                    System.currentTimeMillis(),
+                    now,
                     isHostAway = reportedState.isHostAway || app.thread.outOfReachReason != null,
                 )
                 tone = if (facts.isRecording == true) brand.ok else brand.muted
-                words = ReportedPendant.stateLine(facts) { "" }
+                words = ReportedPendant.stateLine(facts, now)
             }
             ReportedPendant.Place.Here -> {
                 val pendant = pendantInShort(app)

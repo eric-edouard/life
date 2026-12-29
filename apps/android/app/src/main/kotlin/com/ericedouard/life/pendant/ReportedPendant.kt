@@ -5,6 +5,10 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.OutOfReachReason
 import java.io.IOException
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -156,11 +160,43 @@ data class ReportedPendant(
             Viewer.Mac -> null
         }
 
+        /**
+         * "at 19:10" / "at 7:10 PM" for today; "on 28 Dec at 19:10" / "on Dec 28 at 7:10 PM" for another day.
+         * Never repeats "at".
+         */
+        fun whenPhrase(
+            atMillis: Long,
+            nowMillis: Long,
+            zone: ZoneId = ZoneId.systemDefault(),
+            locale: Locale = Locale.getDefault(),
+            is24Hour: Boolean? = null,
+        ): String {
+            val instant = Instant.ofEpochMilli(atMillis).atZone(zone)
+            val now = Instant.ofEpochMilli(nowMillis).atZone(zone)
+            val timeFmt = when (is24Hour) {
+                true -> DateTimeFormatter.ofPattern("HH:mm", locale)
+                false -> DateTimeFormatter.ofPattern("h:mm a", locale)
+                null -> DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+            }
+            val time = instant.format(timeFmt)
+            if (instant.toLocalDate() == now.toLocalDate()) return "at $time"
+            val dayPattern = if (locale.country.equals("US", ignoreCase = true)) "MMM d" else "d MMM"
+            val day = instant.format(DateTimeFormatter.ofPattern(dayPattern, locale))
+            return "on $day at $time"
+        }
+
         /** State line for a reported pendant. Never shows a start time. */
-        fun stateLine(facts: Facts?, moment: (Long) -> String): String {
+        fun stateLine(
+            facts: Facts?,
+            nowMillis: Long,
+            zone: ZoneId = ZoneId.systemDefault(),
+            locale: Locale = Locale.getDefault(),
+            is24Hour: Boolean? = null,
+        ): String {
             val recorded = facts?.lastRecording ?: return "Recording status unknown"
             if (facts.isRecording != null) return if (recorded) "Recording" else "Paused"
-            return if (recorded) "Was recording at ${moment(facts.atMillis)}" else "Wasn’t recording at ${moment(facts.atMillis)}"
+            val whenText = whenPhrase(facts.atMillis, nowMillis, zone, locale, is24Hour)
+            return if (recorded) "Was recording $whenText" else "Wasn’t recording $whenText"
         }
 
         @Serializable

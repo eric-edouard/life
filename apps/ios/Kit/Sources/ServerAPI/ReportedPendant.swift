@@ -133,11 +133,33 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
     /// Connected here: make no reads. Otherwise read on foreground and every 5 s while elsewhere and visible.
     public static func shouldRead(isConnectedHere: Bool) -> Bool { !isConnectedHere }
 
+    /// "at 19:10" / "at 7:10 PM" for today; "on 28 Dec at 19:10" / "on Dec 28 at 7:10 PM" for another day.
+    public static func whenPhrase(
+        _ date: Date,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
+        let time = date.formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar))
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "at \(time)"
+        }
+        let day = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar).day().month(.abbreviated))
+        return "on \(day) at \(time)"
+    }
+
     /// State line for a reported pendant. Never shows a start time.
-    public static func stateLine(facts: Facts?, moment: (Date) -> String) -> String {
+    public static func stateLine(
+        facts: Facts?,
+        now: Date = .now,
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
         guard let facts, let recorded = facts.lastRecording else { return "Recording status unknown" }
         if facts.isRecording != nil { return recorded ? "Recording" : "Paused" }
-        return recorded ? "Was recording at \(moment(facts.at))" : "Wasn’t recording at \(moment(facts.at))"
+        let when = whenPhrase(facts.at, now: now, calendar: calendar, locale: locale)
+        return recorded ? "Was recording \(when)" : "Wasn’t recording \(when)"
     }
 
     public struct Facts: Equatable, Sendable {

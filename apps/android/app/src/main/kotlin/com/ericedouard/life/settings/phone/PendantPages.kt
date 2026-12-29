@@ -120,10 +120,10 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
         return
     }
     if (elsewhere != null) {
-        Said(elsewhere.linkedLine(ReportedPendant.Viewer.Android))
-        if (app.setup.record.hasNoPendant) {
-            Said(elsewhere.stillLinkedLine(ReportedPendant.Viewer.Android))
-        }
+        Said(
+            if (app.setup.record.hasNoPendant) elsewhere.stillLinkedLine(ReportedPendant.Viewer.Android)
+            else elsewhere.linkedLine(ReportedPendant.Viewer.Android),
+        )
     }
     val model = app.store.settingsModel
     WhileInFront { app.voice.readStatus() }
@@ -164,6 +164,11 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     if (isHeyLifeOn && app.voice.status?.state == OwnerVoiceStatus.State.Needed) {
         SettingsRow("Voice recognition", "Hey Life works once your voice is confirmed", isFlagged = true) {
             app.pages.open(SettingsPathPage(SettingsPath.VoiceRecognition))
+        }
+    }
+    if (elsewhere != null && state != PendantState.Paired && !app.setup.record.hasNoPendant) {
+        Pill("I don’t use one", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+            app.sayNoPendant(true)
         }
     }
 }

@@ -152,7 +152,7 @@ data object PendantPage : Page {
                         val awayReason = app.thread.outOfReachReason ?: reportedState.outOfReachReason.takeIf { reportedState.isHostAway }
                         val heyLifeSetting = settingsModel.view?.setting(SettingsMap.HEY_LIFE)?.let(settingsModel::shown)?.isOn
                         val heyLifeDetail = when {
-                            awayReason != null || heyLifeSetting == null -> "Unknown"
+                            awayReason != null || heyLifeSetting == null -> null
                             heyLifeSetting -> "On"
                             else -> "Off"
                         }
@@ -167,7 +167,6 @@ data object PendantPage : Page {
                                 sync.askToLook()
                                 app.pages.open(PairPendantPage)
                             },
-                            noPendant = { app.sayNoPendant(true) },
                         )
                     } else {
                         PendantSheet(

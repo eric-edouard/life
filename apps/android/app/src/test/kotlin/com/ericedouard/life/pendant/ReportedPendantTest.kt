@@ -2,6 +2,9 @@ package com.ericedouard.life.pendant
 
 import com.ericedouard.life.onboarding.SetupPage
 import com.ericedouard.life.onboarding.SetupWalk
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -99,16 +102,69 @@ class ReportedPendantTest {
         assertEquals("Pair a pendant here", ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android))
         assertNull(ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Mac))
 
-        // State line never shows a start time.
+        // State line never shows a start time and never repeats "at".
+        val utc = ZoneOffset.UTC
+        val todayNow = Instant.parse("2026-12-28T19:30:00Z").toEpochMilli()
+        val todayEarlier = Instant.parse("2026-12-28T19:10:00Z").toEpochMilli()
+        val yesterday = Instant.parse("2026-12-27T19:10:00Z").toEpochMilli()
+        val beforeMidnight = Instant.parse("2026-12-27T23:59:00Z").toEpochMilli()
+        val afterMidnight = Instant.parse("2026-12-28T00:00:00Z").toEpochMilli()
+
         val liveRec = report(recording = "recording").facts(now)
-        assertEquals("Recording", ReportedPendant.stateLine(liveRec) { "2:24 PM" })
+        assertEquals("Recording", ReportedPendant.stateLine(liveRec, todayNow, utc, Locale.UK, is24Hour = true))
         val livePaused = report(recording = "paused").facts(now)
-        assertEquals("Paused", ReportedPendant.stateLine(livePaused) { "2:24 PM" })
-        val oldRec = report(recording = "recording", ageMillis = ReportedPendant.OVERDUE_AFTER_MILLIS + 60_000L).facts(now)
-        assertEquals("Was recording at 2:24 PM", ReportedPendant.stateLine(oldRec) { "2:24 PM" })
-        val oldPaused = report(recording = "paused", ageMillis = ReportedPendant.OVERDUE_AFTER_MILLIS + 60_000L).facts(now)
-        assertEquals("Wasn’t recording at 2:24 PM", ReportedPendant.stateLine(oldPaused) { "2:24 PM" })
-        assertEquals("Recording status unknown", ReportedPendant.stateLine(null) { "2:24 PM" })
+        assertEquals("Paused", ReportedPendant.stateLine(livePaused, todayNow, utc, Locale.UK, is24Hour = true))
+        assertEquals("Recording status unknown", ReportedPendant.stateLine(null, todayNow, utc, Locale.UK, is24Hour = true))
+
+        // Today: 24h & 12h.
+        val todayOld = ReportedPendant(
+            connection = "disconnected", isAskingPhone = false, knownAtMillis = todayEarlier,
+            linkedPlatform = ReportedPendant.Platform.Ios, recording = "recording", recordingKnownAtMillis = todayEarlier,
+        ).facts(todayNow)
+        assertEquals(
+            "Was recording at 19:10",
+            ReportedPendant.stateLine(todayOld, todayNow, utc, Locale.UK, is24Hour = true),
+        )
+        assertEquals(
+            "Was recording at 7:10 PM",
+            ReportedPendant.stateLine(todayOld, todayNow, utc, Locale.US, is24Hour = false),
+        )
+
+        // Yesterday: 24h & 12h.
+        val yesterdayOld = ReportedPendant(
+            connection = "disconnected", isAskingPhone = false, knownAtMillis = yesterday,
+            linkedPlatform = ReportedPendant.Platform.Ios, recording = "recording", recordingKnownAtMillis = yesterday,
+        ).facts(todayNow)
+        assertEquals(
+            "Was recording on 27 Dec at 19:10",
+            ReportedPendant.stateLine(yesterdayOld, todayNow, utc, Locale.UK, is24Hour = true),
+        )
+        assertEquals(
+            "Was recording on Dec 27 at 7:10 PM",
+            ReportedPendant.stateLine(yesterdayOld, todayNow, utc, Locale.US, is24Hour = false),
+        )
+
+        // Midnight boundary: 23:59 yesterday vs 00:00 today.
+        val beforeMid = ReportedPendant(
+            connection = "disconnected", isAskingPhone = false, knownAtMillis = beforeMidnight,
+            linkedPlatform = ReportedPendant.Platform.Ios, recording = "paused", recordingKnownAtMillis = beforeMidnight,
+        ).facts(todayNow)
+        assertEquals(
+            "Wasn’t recording on 27 Dec at 23:59",
+            ReportedPendant.stateLine(beforeMid, todayNow, utc, Locale.UK, is24Hour = true),
+        )
+        assertEquals(
+            "at 00:00",
+            ReportedPendant.whenPhrase(afterMidnight, todayNow, utc, Locale.UK, is24Hour = true),
+        )
+        assertEquals(
+            "at 12:00 AM",
+            ReportedPendant.whenPhrase(afterMidnight, todayNow, utc, Locale.US, is24Hour = false),
+        )
+
+        // Battery phrasing: never repeats "at".
+        assertEquals("82% at 19:10", "82% ${ReportedPendant.whenPhrase(todayEarlier, todayNow, utc, Locale.UK, is24Hour = true)}")
+        assertEquals("82% on 27 Dec at 19:10", "82% ${ReportedPendant.whenPhrase(yesterday, todayNow, utc, Locale.UK, is24Hour = true)}")
     }
 
     @Test fun decodesLiveStatusEnvelope() {
