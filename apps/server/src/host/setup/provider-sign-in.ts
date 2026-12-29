@@ -122,9 +122,10 @@ async function exchangeSignInCode(
       }),
       headers: { "content-type": "application/json" },
       method: "POST",
+      redirect: "error",
       signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     });
-    if (isAborted(signal)) {
+    if (!answered.ok || isAborted(signal)) {
       return undefined;
     }
     const key = (await answered.json()) as { key?: unknown };

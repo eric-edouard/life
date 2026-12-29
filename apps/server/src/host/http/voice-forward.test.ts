@@ -1,4 +1,4 @@
-import { afterAll, expect, it } from "bun:test";
+import { afterAll, expect, it, spyOn } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
 import { connect } from "node:net";
 import { join } from "node:path";
@@ -648,5 +648,24 @@ it("sets x-life-client-id from the verified OAuth client on reads, writes and Ma
   } finally {
     await gateway.stop(true);
     await upstream.stop(true);
+  }
+});
+
+it("both paired voice paths bypass proxies and refuse redirects", async () => {
+  const desktop = bearer(await pairedAccessTokenOf(call, "macApp"));
+  const sent = spyOn(globalThis, "fetch");
+  try {
+    await fetch(at("/voice/health"), { headers });
+    await fetch(at(reads[0]), { headers: desktop });
+    const upstream = sent.mock.calls.filter(
+      ([input]) =>
+        new URL(input instanceof Request ? input.url : String(input)).port ===
+        String(voice.port)
+    );
+    expect(upstream).toHaveLength(2);
+    for (const [, init] of upstream)
+      expect(init).toMatchObject({ proxy: false, redirect: "manual" });
+  } finally {
+    sent.mockRestore();
   }
 });

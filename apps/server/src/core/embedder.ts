@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { digest } from "./hash";
 import { USER_PORT_OFFSET } from "./helper-environment";
+import { localHttp } from "./local-http";
 
 // Search by meaning's model, for the voice server's voice and Life's memory alike: EmbeddingGemma-300M (Q8), run on the Mac by
 // llama.cpp's server, voice's `embedder` (`host/processes/voice.ts`, a launchd job). Chosen on 5 Nov 2026 against OpenAI's
@@ -120,7 +121,9 @@ export function embedderAt(
 ): Embedder {
   return {
     embed: async (texts, as) => {
-      const res = await fetch(new URL("/v1/embeddings", url), {
+      const target = new URL("/v1/embeddings", url);
+      const res = await fetch(target, {
+        ...localHttp(target),
         body: JSON.stringify({
           input: texts.map((t) => inputOf(PROMPTS[as] + t)),
           model: EMBEDDER_MODEL,

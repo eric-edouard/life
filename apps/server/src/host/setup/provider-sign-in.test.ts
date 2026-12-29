@@ -499,3 +499,26 @@ test("signInClaude extracts ANSI-wrapped chunked OAuth URL from stderr on macOS 
     program.mockRestore();
   }
 });
+
+test("a failed PKCE exchange cannot persist a key from the error body", async () => {
+  const realFetch = globalThis.fetch;
+  const exchange = spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ key: "sk-or-synthetic" }, { status: 403 })
+  );
+  try {
+    const opened: string[] = [];
+    const pending = signInOpenRouter((url) => {
+      opened.push(url);
+    });
+    const callback = new URL(
+      new URL(opened[0] ?? "").searchParams.get("callback_url") ?? ""
+    );
+    callback.searchParams.set("code", "synthetic");
+    await realFetch(callback);
+    expect(await pending).toMatchObject({ ok: false });
+    expect(exchange.mock.calls[0]?.[1]?.redirect).toBe("error");
+    expect(existsSync(SECRETS.signInKeys)).toBe(false);
+  } finally {
+    exchange.mockRestore();
+  }
+});

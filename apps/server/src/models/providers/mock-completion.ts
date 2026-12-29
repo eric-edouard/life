@@ -1,6 +1,8 @@
 // OpenAI Chat Completions loopback transport for `LIFE_LLM_MOCK_URL` (measured copies only).
 import { z } from "zod";
 
+import { localHttp } from "../../core/local-http";
+
 const MockCompletion = z.object({
   choices: z
     .array(
@@ -27,7 +29,9 @@ export async function fetchMockCompletion(
   body: Record<string, unknown>,
   signal: AbortSignal
 ): Promise<MockCompletionResult> {
-  const res = await fetch(`${mockUrl}/v1/chat/completions`, {
+  const target = new URL(`${mockUrl}/v1/chat/completions`);
+  const res = await fetch(target.href, {
+    ...localHttp(target),
     body: JSON.stringify(body),
     headers: { "content-type": "application/json" },
     method: "POST",

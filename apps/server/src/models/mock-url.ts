@@ -2,11 +2,10 @@
 // Active only on a measured copy (`isMeasuredCopy() && !isOwnLife(dataDir)`); strictly loopback `http:` only so
 // nothing can ever leave the Mac.
 import { isMeasuredCopy } from "../core/clock";
+import { isLocalHelper } from "../core/local-http";
 import { isOwnLife } from "../core/platform";
 
 export { fetchMockCompletion } from "./providers/mock-completion";
-
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /**
  * Resolves `LIFE_LLM_MOCK_URL` to a validated loopback `http:` base URL (no trailing slash), or `null` when
@@ -32,14 +31,14 @@ export function resolveMockLlmUrl(
   try {
     parsed = new URL(raw);
   } catch {
-    throw new Error(`LIFE_LLM_MOCK_URL is not a valid URL: ${raw}`);
+    throw new Error(`LIFE_LLM_MOCK_URL is not a valid URL`);
   }
   if (parsed.protocol !== "http:") {
     throw new Error(
       `LIFE_LLM_MOCK_URL must use http: protocol, got ${parsed.protocol}`
     );
   }
-  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+  if (!isLocalHelper(parsed)) {
     throw new Error(
       `LIFE_LLM_MOCK_URL must target loopback (127.0.0.1, localhost, or [::1]), got ${parsed.hostname}`
     );

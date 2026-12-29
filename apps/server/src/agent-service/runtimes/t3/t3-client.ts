@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { localHttp } from "../../../core/local-http";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { bootstrapTokenOf } from "./t3-server";
@@ -90,7 +91,7 @@ function socketOf(ws: WebSocket): T3Socket {
 }
 
 export const REAL_T3_CLIENT_DEPS: T3ClientDeps = {
-  fetch: (url, init) => fetch(url, { redirect: "error", ...init }),
+  fetch: (url, init) => fetch(url, { ...init, ...localHttp(new URL(url)) }),
   now: Date.now,
   openSocket: (url) => socketOf(new WebSocket(url)),
 };
@@ -218,6 +219,24 @@ export function t3ClientOf(
   endpoint: T3Endpoint,
   deps: T3ClientDeps = REAL_T3_CLIENT_DEPS
 ): T3Client {
+  const attachmentRequest = async (relativeUrl: string, init: RequestInit) => {
+    const target = URL.parse(relativeUrl, endpoint.url);
+    if (
+      !relativeUrl.startsWith("/") ||
+      !target ||
+      target.origin !== new URL(endpoint.url).origin ||
+      target.username ||
+      target.password
+    ) {
+      throw new T3CallFailed("Invalid attachment address", "refused");
+    }
+    try {
+      return await deps.fetch(target.href, init);
+    } catch {
+      init.signal?.throwIfAborted();
+      throw new T3CallFailed("Attachment transfer failed");
+    }
+  };
   let token: Promise<string> | undefined;
   let socket: Promise<T3Socket> | undefined;
   let isClosed = false;
@@ -609,7 +628,7 @@ export function t3ClientOf(
     },
     async upload(relativeUrl, bytes, mimeType, signal) {
       const timeout = AbortSignal.timeout(30_000);
-      const r = await deps.fetch(`${endpoint.url}${relativeUrl}`, {
+      const r = await attachmentRequest(relativeUrl, {
         body: new Uint8Array(bytes),
         headers: {
           "content-length": String(bytes.byteLength),
@@ -620,14 +639,14 @@ export function t3ClientOf(
       });
       if (!r.ok) {
         throw new T3CallFailed(
-          `${relativeUrl}: ${r.status} ${(await r.text()).slice(0, 300)}`,
+          `Attachment upload refused (HTTP ${r.status})`,
           "refused"
         );
       }
     },
     async fetchAsset(relativeUrl, signal) {
       const timeout = AbortSignal.timeout(30_000);
-      return await deps.fetch(`${endpoint.url}${relativeUrl}`, {
+      return await attachmentRequest(relativeUrl, {
         method: "GET",
         signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
       });
