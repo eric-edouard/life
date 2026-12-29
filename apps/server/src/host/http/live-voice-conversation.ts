@@ -464,7 +464,6 @@ export function createLiveVoiceManager(
         inFlightAsks += 1;
         lastActivityAt = clock().getTime();
         emit({ ask, kind: "asked", words: parsed.data.words });
-        let steeredInto: number | undefined;
         try {
           const answer = await askLife(
             {
@@ -477,9 +476,7 @@ export function createLiveVoiceManager(
               words: parsed.data.words,
             },
             (line) => {
-              if (line.kind === "thinking" && line.replyEntry !== undefined) {
-                steeredInto = line.replyEntry;
-              } else if (line.kind === "step") {
+              if (line.kind === "step") {
                 const text = `${line.verb} ${line.what}`.trim();
                 if (text.length > 0) {
                   emit({ ask, kind: "step", text: text.slice(0, 400) });
@@ -493,7 +490,7 @@ export function createLiveVoiceManager(
               answer.acts,
               isOpenDraftCard
             );
-            if (spoken.length === 0 && steeredInto !== undefined) {
+            if (spoken.length === 0 && answer.replyEntry !== undefined) {
               return { text: "Answered together with the other question." };
             }
             return { text: spoken };

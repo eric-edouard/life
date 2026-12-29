@@ -624,7 +624,7 @@ describe("live-voice routes and conversation manager", () => {
     const installed = installFakeVoicePlugin(pluginsDir, true);
     const fields = installed.settings ?? [];
 
-    // 1. Overlapping live asks: second ask steered into first returns empty text with thinking.replyEntry.
+    // 1. Overlapping live asks: one with no words of its own names the ask holding the answer.
     let callCount = 0;
     const { app: overlapApp } = makeApp({
       askLife: async (_ask, report) => {
@@ -640,13 +640,14 @@ describe("live-voice routes and conversation manager", () => {
             text: "Nora said yes, and [Sam](life:person:sam) is free.",
           };
         }
-        report({ entry: 11, kind: "thinking", replyEntry: 10 });
+        report({ entry: 11, kind: "thinking" });
         await Bun.sleep(30);
         return {
           acts: [],
           entry: 11,
           kind: "reply",
           refs: [],
+          replyEntry: 10,
           text: "",
         };
       },
