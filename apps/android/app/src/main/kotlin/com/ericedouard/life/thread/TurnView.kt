@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onLongClick
@@ -288,9 +290,11 @@ private fun Answer(
     // Read here: a streamed word draws this answer alone again.
     val live = app.thread.live[entry.id]
     SideEffect(drawn)
+    val isWorking = app.thread.working?.id == entry.id || hasPressStep
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (live != null) {
             live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
+            if (!isWorking && live.runs.isNotEmpty()) UnderWordsRoom()
             live.loadingBlock?.let { kind ->
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 96.dp)
@@ -305,7 +309,6 @@ private fun Answer(
         } else if (!entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest, timeline, timelineIndex)
         }
-        val isWorking = app.thread.working?.id == entry.id || hasPressStep
         val hidesWorking = suppressesWorking && live?.hasStreamedContent != true
         if ((isWorking || live?.isCutOff == true) && !hidesWorking) {
             if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
@@ -349,6 +352,12 @@ private fun Answer(
             )
         }
     }
+}
+
+/** Nothing more is written over it: the marks' room is kept until they show, so his next message under it never moves. */
+@Composable
+private fun UnderWordsRoom() = UnderWords(Modifier.padding(top = 4.dp).alpha(0f).clearAndSetSemantics {}) {
+    IconButton({}, enabled = false) {}
 }
 
 @Composable

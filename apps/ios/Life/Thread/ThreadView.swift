@@ -1232,6 +1232,8 @@ private struct EntryView: View {
         let isFolded = entry.reminder.map { [.done, .later, .stopped, .set].contains($0.state) } == true
         let items = isFolded ? [] : answerItems(live: live)
         let direct = live == nil ? entry.peerDirect.map(DirectAnswer.init) : nil
+        // His next message took over, so nothing more is written here. `live` first: a settled row never follows the activity.
+        let isPassed = live.map { !$0.parts.contains(where: \.isVisual) && thread.activityID != entry.id } ?? false
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if live == nil, let receipt = entry.memoryReceipt, !receipt.isEmpty {
                 WriteReceiptRow(receipt: receipt)
@@ -1248,7 +1250,9 @@ private struct EntryView: View {
                 let dynamicItems = Array(items.dropFirst(splitIndex))
                 if !contentItems.isEmpty {
                     AnswerWithActions(
-                        entry: live == nil ? entry : nil, parts: live == nil ? thread.parts(of: entry) : []
+                        entry: entry, isSettled: live == nil,
+                        keepsRoom: isPassed,
+                        parts: live == nil ? thread.parts(of: entry) : isPassed ? [.markdown("")] : []
                     ) {
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             AnswerView(

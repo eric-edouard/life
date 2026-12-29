@@ -35,12 +35,16 @@ import XCTest
         }
         keep("his-message-after-lifes-words")
         let gap = said.frame.minY - first.frame.maxY
+        let room = second.frame.minY - said.frame.maxY
         let answer = text("Friday is free now.")
         appears(answer, "the answer to his second message")
         XCTAssertGreaterThanOrEqual(answer.frame.minY, second.frame.maxY)
         XCTAssertLessThanOrEqual(said.frame.maxY, second.frame.minY)
         XCTAssertEqual(said.frame.minY - first.frame.maxY, gap, accuracy: 1, "Life's words stay where they were")
         vanishes(stop, "both settled", within: 40)
+        poll("the marks under both answers") { app.buttons.matching(identifier: AID.answerCopy).count >= 2 }
+        XCTAssertEqual(
+            second.frame.minY - said.frame.maxY, room, accuracy: 1, "his message stays as the answer over it settles")
         XCTAssertGreaterThanOrEqual(answer.frame.minY, second.frame.maxY)
         XCTAssertLessThanOrEqual(said.frame.maxY, second.frame.minY)
         keep("both-in-order")

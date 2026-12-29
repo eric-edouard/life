@@ -107,6 +107,10 @@ public enum LivePart: Equatable, Sendable {
     public var isVisualLoading: Bool {
         if case .visualLoading = self { true } else { false }
     }
+    /// A visual, drawn or still loading: it keeps its own actions' room.
+    public var isVisual: Bool {
+        if case .block(.visual) = self { true } else { isVisualLoading }
+    }
 }
 
 /// Streaming progress observed by one row.
