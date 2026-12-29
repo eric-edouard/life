@@ -407,21 +407,21 @@ class AnswersTest {
         assertEquals("new", call.pairings.last())
     }
 
-    /** The first card showed every message, so nothing more goes from it: the rest goes by its own card's Send. */
+    /** A run that stopped partway offers Send for its remainder from the same card (never wait/other options). */
     @Test fun aRunThatStoppedPartwayOffersNothingAndItsRestGoesFromItsOwnCard() = runBlocking {
         val call = says(fixture("answer_request_for_owner_stopped.json"), sent)
         val answers = answers(call)
         val card = drafted(fields = """"bubbles":["One","Two","Three"]""").copy(ref = "dec_000000000001", cardVersion = "0000000000000001")
         answers.tap(card, "send")!!.join()
-        assertEquals(emptyList<String>(), answers.offered(card))
+        assertEquals(listOf("send"), answers.offered(card))
         assertFalse(card.isUnsure(answers.states.value[card.ref], answers.answerGiven(card.ref), answers.unsureSends.value))
-        for (id in listOf("send", "wait")) assertNull(id, answers.tap(card, id))
+        assertNull("wait", answers.tap(card, "wait"))
         // Other words on it since: a new card to him.
         assertEquals(listOf("send", "wait", "later"), answers.offered(card.copy(cardVersion = "0000000000000009")))
-        val rest = drafted(fields = """"bubbles":["Two","Three"]""").copy(ref = "dec_000000000002", cardVersion = "0000000000000002")
-        assertEquals(listOf("send", "wait", "later"), answers.offered(rest))
-        answers.tap(rest, "send")!!.join()
+        // Tapping Send on the stopped card sends the remainder (`dec_000000000002`) with priorConfirmed offset.
+        answers.tap(card, "send")!!.join()
         assertEquals(listOf("dec_000000000001" to "0000000000000001", "dec_000000000002" to "0000000000000002"), call.requests.map { it.ref to it.cardVersion })
+        assertEquals(1, answers.cardAnswer(card.ref)?.priorConfirmed)
     }
 
     @Test fun aRunThatStoppedWithNoRemainderMayHaveGone() = runBlocking {

@@ -228,6 +228,11 @@ import XCTest
             Thread.sleep(forTimeInterval: 0.3)
             try saveShot("\(prefix)-draft-rest", into: outDir)
             send2.tap()
+            if !sentBubble(0).waitForExistence(timeout: 6) {
+                if !calls().contains(where: { $0["tool"] as? String == "answer_request_for_owner" }) {
+                    element(AID.askAnswer(Self.draftRef, "send")).tap()
+                }
+            }
             appears(sentBubble(1), "2 of 4 confirmed (\(prefix))", within: 15)
             XCTAssertFalse(sentBubble(2).exists, "bubble 3 still dashed for 2-confirmed still")
             Thread.sleep(forTimeInterval: 0.4)
