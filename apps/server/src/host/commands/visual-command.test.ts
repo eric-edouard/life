@@ -42,7 +42,7 @@ test("the preview wraps a card in what the phone wraps it in", () => {
 /** A card whose rules name bare elements, `div` and `body` included: they are for its own rows, never Life's shell. */
 const GLOBAL_RULES = `<style>
 body{display:flex;color-scheme:light dark}
-section{background:#303033;color:white;overflow:hidden;text-align:center;margin:9px 0 16px}
+section{background:rgb(48,48,51);color:white;overflow:hidden;text-align:center;margin:9px 0 16px}
 div{display:flex;align-items:center;justify-content:space-evenly}
 span{width:98px;font-size:12px}
 </style><strong>Two looks for the window</strong>

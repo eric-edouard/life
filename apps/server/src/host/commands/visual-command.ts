@@ -9,7 +9,7 @@ import { BLOCKS } from "../../wire/answer-blocks";
 import type { ExitSlot } from "./cli-output";
 import { refusingCommand, setExit } from "./cli-output";
 import { findingsIn } from "./visual-findings";
-import { wrappedVisualOf } from "./visual-shell";
+import { VISUAL_BRAND_CSS, wrappedVisualOf } from "./visual-shell";
 
 /** A card's drawing area, from an old phone's thread to a wide one. */
 const CARD_WIDTHS = [250, 300, 340, 390];
@@ -42,13 +42,15 @@ function cardPageOf(fragment: string, sheet: (typeof SHEETS)[number]) {
 
 /** One page holding the card at each width, each in its own frame: its media queries and `vw` see the card's width. */
 const sheetOf = (sheet: (typeof SHEETS)[number]) =>
-  `<!doctype html><meta charset="utf-8"><style>
-body{margin:0;padding:${GAP}px;display:flex;gap:${GAP}px;align-items:start;width:max-content;font:13px system-ui;background:${sheet.isDark ? "#0b0c0e;color:#8a867e" : "#e8e9eb;color:#57544f"}}
+  `<!doctype html><html data-theme="${sheet.isDark ? "dark" : "light"}"><meta charset="utf-8"><style>
+${VISUAL_BRAND_CSS}
+html{background:var(--bg)}
+main{padding:${GAP}px;display:flex;gap:${GAP}px;align-items:start;width:max-content;font-size:13px;color:var(--muted)}
 figure{margin:0}figcaption{height:${LABEL}px}iframe{border:0;display:block}
-</style>${CARD_WIDTHS.map(
+</style><main>${CARD_WIDTHS.map(
     (w) =>
       `<figure><figcaption>${w} ${sheet.name}</figcaption><iframe src="/card" style="width:${w}px;height:460px"></iframe></figure>`
-  ).join("")}`;
+  ).join("")}</main></html>`;
 
 /** Draws `fragment` as a card would, after tapping `taps` in order; answers the pictures and what looks wrong in them. */
 export async function previewVisual(
