@@ -850,11 +850,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             session?.pressCheck = nil
             return page
         }
-        let timeout = min(configuration.replyTimeout, .seconds(2))
-        Task {
-            try? await clock.sleep(for: timeout)
-            await self.queryTimedOut(requestID, generation)
-        }
+        expireQuery(requestID, generation, after: min(configuration.replyTimeout, .seconds(2)))
         return await withCheckedContinuation { continuation in
             guard session?.generation == generation else {
                 continuation.resume(returning: nil)
@@ -884,7 +880,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
 
     func query(_ purpose: StatusPurpose, _ generation: UInt64) async {
         guard let requestID = await send(.getDeviceStatus, generation, purpose: purpose) else { return }
-        let timeout = configuration.replyTimeout
+        expireQuery(requestID, generation, after: configuration.replyTimeout)
+    }
+
+    private func expireQuery(_ requestID: Int64, _ generation: UInt64, after timeout: Duration) {
         Task {
             try? await clock.sleep(for: timeout)
             await self.queryTimedOut(requestID, generation)

@@ -65,6 +65,7 @@ import com.ericedouard.life.blocks.QuestionTurn
 import com.ericedouard.life.blocks.QuestionWorkingState
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
+import com.ericedouard.life.pageOf
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantProblem
 import com.ericedouard.life.pendant.RecordingState
@@ -232,15 +233,20 @@ private fun Question(
     ) {
         if (showPressLine) PressLine()
         if (entry.files.isNotEmpty()) SentFiles(entry.files, app.tray) { app.pages.open(FilePage(it)) }
-        if (entry.words.isNotEmpty()) Box {
-            BasicText(
-                entry.words,
-                Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint)
-                    .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
-                    .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } }
-                    .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
-                style = questionStyle(),
-            )
+        val about = entry.about
+        val words = about?.own(entry.words) ?: entry.words
+        if (words.isNotEmpty() || about != null) Box {
+            val bubble = Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint)
+                .pointerInput(Unit) { detectTapGestures(onLongPress = { openMenu() }) }
+                .semantics { onLongClick("Copy, or edit and ask again") { openMenu(); true } }
+            val inset = Modifier.padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp)
+            if (about == null) BasicText(words, bubble.then(inset), style = questionStyle())
+            else ReplyBubble(bubble) {
+                ReplyHeader(about, Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = if (words.isEmpty()) 4.dp else 0.dp)) {
+                    app.pages.open(pageOf(about.ref))
+                }
+                if (words.isNotEmpty()) BasicText(words, inset, style = questionStyle())
+            }
             // Life's reaction badge on the bubble's top-start corner (row A079, `ThreadTurnQuestion.swift`).
             androidx.compose.animation.AnimatedVisibility(
                 visible = reaction != null,
@@ -256,7 +262,7 @@ private fun Question(
             }
             DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                 fun item(run: () -> Unit) = { isMenuOpen = false; run() }
-                DropdownMenuItem({ Text("Copy") }, item { copy(entry.words) })
+                DropdownMenuItem({ Text("Copy") }, item { copy(words) })
                 DropdownMenuItem({ Text("Edit and ask again") }, item { app.write(entry.words) })
                 if (entry.canAskAgain && !isLatest) DropdownMenuItem({ Text("Try again") }, item { app.thread.askAgain(entry.id) })
             }

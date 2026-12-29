@@ -10,6 +10,8 @@ import UIKit
 struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String
+    /// What he replied to, over his words.
+    var about: ThreadWireEntry.About?
     var spoken: ThreadWireEntry.Spoken?
     /// True when the ask originated from the pendant (either batch `spoken` or fast verified `wakeStart`).
     var isFromPendant = false
@@ -80,6 +82,40 @@ struct ThreadTurnQuestion: View {
     }
 
     private var question: some View {
+        Group {
+            if let about {
+                ReplyBubbleLayout {
+                    ReplyHeader(about: about, ink: foreground)
+                        .padding([.top, .horizontal], Metrics.Spacing.xs)
+                        .padding(.bottom, words.isEmpty ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                    if !words.isEmpty { said }
+                }
+            } else {
+                said
+            }
+        }
+        .card(background)
+        .overlay {
+            if isLivePendant {
+                RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous)
+                    .strokeBorder(Palette.ai.opacity(0.35), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
+        }
+        // A long press lifts the bubble with the system's menu.
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
+        .contextMenu {
+            // A live Hey Life bubble has no entry yet: its words are still coming, nothing to copy or ask again.
+            if heyLife == nil {
+                Button(GlanceCopy.copy) { UIPasteboard.general.string = words }
+                if let fillAsk {
+                    Button("Edit and ask again") { fillAsk(about?.told(words) ?? words) }
+                }
+            }
+        }
+    }
+
+    private var said: some View {
         let threshold = singleLineThreshold
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Group {
@@ -111,32 +147,13 @@ struct ThreadTurnQuestion: View {
                     + (isMultiline ? Metrics.Spacing.optical : Metrics.Spacing.zero)
                 : Metrics.Spacing.zero
         )
-        .card(background)
-        .overlay {
-            if isLivePendant {
-                RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous)
-                    .strokeBorder(Palette.ai.opacity(0.35), lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
-        }
-        // A long press lifts the bubble with the system's menu.
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
-        .contextMenu {
-            // A live Hey Life bubble has no entry yet: its words are still coming, nothing to copy or ask again.
-            if heyLife == nil {
-                Button(GlanceCopy.copy) { UIPasteboard.general.string = words }
-                if let fillAsk {
-                    Button("Edit and ask again") { fillAsk(words) }
-                }
-            }
-        }
     }
 
     /// His files, then his words: one question, which a failed one's tap asks again and Life's reaction marks.
     private var asked: some View {
         VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
             if !files.isEmpty { SentFiles(files: files) }
-            if !words.isEmpty { question }
+            if !words.isEmpty || about != nil { question }
         }
         // Only a failed question is a button: a disabled one would dim his words.
         .onTapGesture {

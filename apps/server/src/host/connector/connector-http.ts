@@ -32,6 +32,9 @@ export const HEADERS = {
   "x-content-type-options": "nosniff",
 };
 
+/** Body cap for `POST /plugin-chat/send` on both HTTP hops: 40 MB of files plus multipart overhead. */
+export const PLUGIN_CHAT_SEND_BODY = 42 * 1024 * 1024;
+
 const isBunServer = (env: unknown): env is Pick<Server<unknown>, "timeout"> =>
   typeof env === "object" && env !== null && "timeout" in env;
 

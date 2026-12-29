@@ -133,22 +133,25 @@ final class CaptureStore {
     }
 
     private static func loadSavedRecordingMode(for peripheral: UUID?) -> Observed<Bool>? {
-        guard let peripheral,
-            let data = UserDefaults.standard.data(forKey: savedRecordingModeKey),
-            let saved = try? JSONDecoder().decode(SavedRecordingMode.self, from: data),
-            saved.peripheral == peripheral
-        else { return nil }
-        return saved.mode
+        guard let peripheral, let data = UserDefaults.standard.data(forKey: savedRecordingModeKey) else { return nil }
+        do {
+            let saved = try JSONDecoder().decode(SavedRecordingMode.self, from: data)
+            return saved.peripheral == peripheral ? saved.mode : nil
+        } catch {
+            _ = report(error)
+            return nil
+        }
     }
 
     private static func saveRecordingMode(_ mode: Observed<Bool>?, for peripheral: UUID?) {
-        guard let peripheral, let mode,
-            let data = try? JSONEncoder().encode(SavedRecordingMode(peripheral: peripheral, mode: mode))
-        else {
+        guard let peripheral, let mode else {
             UserDefaults.standard.removeObject(forKey: savedRecordingModeKey)
             return
         }
-        UserDefaults.standard.set(data, forKey: savedRecordingModeKey)
+        do {
+            let data = try JSONEncoder().encode(SavedRecordingMode(peripheral: peripheral, mode: mode))
+            UserDefaults.standard.set(data, forKey: savedRecordingModeKey)
+        } catch { _ = report(error) }
     }
     /// The paired pendant's kind, kept with it: known before it connects.
     /// The storage slot defaults to Limitless. Guidance must never infer a device from that default.

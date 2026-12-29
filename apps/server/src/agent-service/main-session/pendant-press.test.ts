@@ -282,7 +282,7 @@ for (const [end, said, answered, kept] of [
     { kind: "reply", text: "Your next one is at 3." },
     { answer: "Your next one is at 3.", error: null },
   ],
-  ["fails", null, { kind: "error" }, { error: expect.any(String) }],
+  ["fails", null, { kind: "error" }, { error: expect.any(String) as unknown }],
 ] as const) {
   test(`a press on a paused pendant, the turn ${end}`, async () => {
     const { s, fake, send } = session();

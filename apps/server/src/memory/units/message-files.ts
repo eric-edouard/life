@@ -167,8 +167,11 @@ const oneLineOf = (s: string, max = TEXT_MAX) =>
   s.replace(SPACE, " ").trim().slice(0, max).trimEnd();
 
 /** A program's output, or nothing when it failed or is missing (logged): the file stays a tag, and is tried again. */
-async function run(cmd: string[]) {
-  const r = await exec(cmd);
+async function run(
+  cmd: string[],
+  options?: { signal?: AbortSignal; timeout?: number }
+) {
+  const r = await exec(cmd, options);
   if (r.code !== 0) {
     log("file.read", { cmd: cmd[0], error: r.stderr.trim().slice(-200) });
     return;
@@ -215,15 +218,32 @@ export async function readPdfText(
   {
     osascript = resolveBinary("osascript"),
     pdftotext = resolveBinary("pdftotext"),
-  }: { osascript?: string | null; pdftotext?: string | null } = {}
+    signal,
+    timeoutMs,
+  }: {
+    osascript?: string | null;
+    pdftotext?: string | null;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+  } = {}
 ): Promise<string | undefined> {
+  const execOpts =
+    signal !== undefined || timeoutMs !== undefined
+      ? {
+          ...(signal !== undefined ? { signal } : {}),
+          ...(timeoutMs !== undefined ? { timeout: timeoutMs } : {}),
+        }
+      : undefined;
   if (pdftotext !== null) {
-    return await run([pdftotext, src, "-"]);
+    return await run([pdftotext, src, "-"], execOpts);
   }
   if (osascript !== null) {
     const script =
       'function run(argv){ObjC.import("Foundation");ObjC.import("PDFKit");var doc=$.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(argv[0]));return doc&&!doc.isNil()?ObjC.unwrap(doc.string)||"":"";}';
-    return await run([osascript, "-l", "JavaScript", "-e", script, src]);
+    return await run(
+      [osascript, "-l", "JavaScript", "-e", script, src],
+      execOpts
+    );
   }
   return undefined;
 }

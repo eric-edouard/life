@@ -142,7 +142,7 @@ func pressAudioCutsAfterSilenceWithStopMarkerAndProof(silenceMs: Int64) async th
     #expect(clip.to == button.advanced(by: -silenceMs).date)
 }
 
-@Test func pressAudioSilenceProofRejectsMissingStopMarkerWrongPageAndGuards() async {
+@Test func pressAudioSilenceProofRejectsMissingStopMarkerWrongPageAndGuards() async throws {
     // Missing didStopSession: rejected.
     let noStop = audioTail()
     page(noStop, from: -12_000, count: 100, index: 10, didStopSession: false)
@@ -156,7 +156,7 @@ func pressAudioCutsAfterSilenceWithStopMarkerAndProof(silenceMs: Int64) async th
     // When the late correction page (11) arrives with didStopSession, clip keeps all words.
     async let lateClip = sealedAnother.clip(
         at: button, previous: nil, silenceProof: { .init(writingPage: 12) }, held: { _ in false })
-    try? await Task.sleep(for: .milliseconds(40))
+    try await Task.sleep(for: .milliseconds(40))
     page(sealedAnother, from: -2_000, count: 50, index: 11, didStopSession: true)
     let kept = await lateClip
     #expect(kept != nil)

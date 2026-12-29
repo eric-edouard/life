@@ -133,16 +133,17 @@ extension AppDelegate {
         let sync = self.sync
         let capture = self.capture
         let audio = capture.pressAudio
+        let held: @Sendable (Range<CaptureInstant>) async throws -> Bool = {
+            if sync.isDictatingNow { return true }
+            return try await library.isQuiet(overlapping: $0)
+        }
         Task {
             let soundStart = ContinuousClock.now
             guard
                 let clip = await audio.clip(
                     at: press.at, previous: press.previous,
                     silenceProof: { await capture.checkPressSilence().map(PressAudio.SilenceProof.init) },
-                    held: {
-                        if sync.isDictatingNow { return true }
-                        return try await library.isQuiet(overlapping: $0)
-                    })
+                    held: held)
             else {
                 Self.logPressFast(
                     id: press.id, outcome: "no_sound", soundMs: Self.elapsedMs(since: soundStart), checkMs: 0,

@@ -39,6 +39,24 @@ class ThreadPictures : Pictures() {
         seeIcon("Stop")
     }
 
+    @Test fun reply() = picture(
+        "thread-reply-header", "Life", "Words he sent from a draft's page: his bubble names the draft over them, with its state and the way to it.", Light, Dark, LargeText, Wide,
+        life = {
+            life(MadeUpDay.thread(listOf(BOILER, MadeUpDay.turn(3, "09:39", "About Send the garden plan to Nora: Send it to Sam instead", "Sam gets it instead.") + mapOf(
+                "about" to buildJsonObject {
+                    put("kind", "mail")
+                    put("line", "Draft mail")
+                    put("ref", "dec_000000000061")
+                    put("title", "Send the garden plan to Nora")
+                },
+            ))))
+        },
+    ) {
+        see("Send the garden plan to Nora")
+        see("Send it to Sam instead")
+        see("Sam gets it instead")
+    }
+
     @Test fun markdown() = picture(
         "thread-answer-markdown", "Life", "An answer with a heading, lists numbered under bold lines, boxes, a quote with its source, code and a table.", Light, Dark, LargeText,
         life = {
