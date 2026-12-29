@@ -37,7 +37,7 @@
   "connector": ["maclink"],
   "dictation": ["connector", "ui"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
-  "files": ["answers", "connector", "shell", "toasts", "ui"],
+  "files": ["answers", "connector", "pluginchat", "shell", "toasts", "ui"],
   "health": ["onboarding", "settings", "ui"],
   "heylife": ["connector", "spokenask"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
@@ -126,7 +126,15 @@
     "thread",
     "ui"
   ],
-  "pluginchat": ["connector", "shell", "thread", "ui"],
+  "pluginchat": [
+    "connector",
+    "dictation",
+    "files",
+    "messaging",
+    "shell",
+    "thread",
+    "ui"
+  ],
   "press": ["connector", "pendant", "spokenask", "thread"],
   "push": [
     "answers",

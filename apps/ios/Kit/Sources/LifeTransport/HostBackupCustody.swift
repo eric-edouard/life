@@ -16,6 +16,7 @@ public enum HostBackupCustodyResult: Equatable, Sendable {
 /// Phone-only host backup custody: enforces pairing generation before storage and before acknowledgment,
 /// exact read-back via `BackupKeys.keep`, key-ID-verified `POST /backup/key-saved`, and bounded lost-response
 /// reconciliation via `GET /backup`.
+@preconcurrency
 @MainActor
 public enum HostBackupCustody {
     public static func startAndKeep(
