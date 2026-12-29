@@ -2,20 +2,28 @@ import Foundation
 import PendantProtocol
 import Timeline
 
+/// What the phone knew of the pendant's recording mode when the button was pressed.
+/// Never collapses `unknown` into "not paused".
+public enum PressMode: String, Sendable, Equatable, Codable {
+    case paused
+    case recording
+    case unknown
+}
+
 /// One accepted live short press from a wearable: marks the end of the preceding spoken request.
 /// Never toggles recording state.
 public struct ShortPress: Sendable, Equatable, Codable {
     public let id: String
     public let at: CaptureInstant
-    public let isPausedAtPress: Bool
+    public let mode: PressMode
 
     public let previous: CaptureInstant?
 
-    public init(id: String, at: CaptureInstant, isPausedAtPress: Bool, previous: CaptureInstant? = nil) {
+    public init(id: String, at: CaptureInstant, mode: PressMode, previous: CaptureInstant? = nil) {
         self.previous = previous
         self.id = id
         self.at = at
-        self.isPausedAtPress = isPausedAtPress
+        self.mode = mode
     }
 }
 

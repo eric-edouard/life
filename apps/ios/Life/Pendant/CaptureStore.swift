@@ -125,6 +125,31 @@ final class CaptureStore {
     nonisolated private static let knownDeviceKey = "pendantPeripheral"
     private static let knownKindKey = "pendantKind"
     private static let lastDeviceIDKey = "lastPendantDeviceID"
+    nonisolated private static let savedRecordingModeKey = "pendantRecordingMode"
+
+    private struct SavedRecordingMode: Codable {
+        let peripheral: UUID
+        let mode: Observed<Bool>
+    }
+
+    private static func loadSavedRecordingMode(for peripheral: UUID?) -> Observed<Bool>? {
+        guard let peripheral,
+            let data = UserDefaults.standard.data(forKey: savedRecordingModeKey),
+            let saved = try? JSONDecoder().decode(SavedRecordingMode.self, from: data),
+            saved.peripheral == peripheral
+        else { return nil }
+        return saved.mode
+    }
+
+    private static func saveRecordingMode(_ mode: Observed<Bool>?, for peripheral: UUID?) {
+        guard let peripheral, let mode,
+            let data = try? JSONEncoder().encode(SavedRecordingMode(peripheral: peripheral, mode: mode))
+        else {
+            UserDefaults.standard.removeObject(forKey: savedRecordingModeKey)
+            return
+        }
+        UserDefaults.standard.set(data, forKey: savedRecordingModeKey)
+    }
     /// The paired pendant's kind, kept with it: known before it connects.
     /// The storage slot defaults to Limitless. Guidance must never infer a device from that default.
     var guidanceKind: DeviceKind? {
@@ -443,6 +468,7 @@ final class CaptureStore {
             UserDefaults.standard.set(Self.deviceID, forKey: Self.lastDeviceIDKey)
         }
         UserDefaults.standard.removeObject(forKey: Self.knownDeviceKey)
+        UserDefaults.standard.removeObject(forKey: Self.savedRecordingModeKey)
         hasKnownPendant = false
         // Clear last-known recording state and emit a fresh heartbeat immediately so the server exits Paired.
         status.lastKnownRecording = nil
@@ -549,12 +575,18 @@ final class CaptureStore {
             return
         }
         // Cut over: the old app is retired, so ACK the durable prefix and the Pendant stops re-sending it.
+        let persistKnownDevice = transport is CoreBluetoothTransport
+        let savedMode = persistKnownDevice ? Self.loadSavedRecordingMode(for: knownDevice) : nil
         let coordinator = DrainCoordinator(
             transport: transport, sink: store,
             deviceIDForPeripheral: { kind, peripheral in
                 kind.deviceID(for: peripheral ?? Self.pairedPeripheral)
             },
             configuration: CaptureConfiguration(ackPolicy: .acknowledge),
+            savedRecordingMode: savedMode,
+            onRecordingModeChange: persistKnownDevice
+                ? { mode in Self.saveRecordingMode(mode, for: Self.pairedPeripheral) }
+                : nil,
             event: appEvent,
             onLiveAudioPage: { [heyLifeDetector, heyLifeLiveWords, pressAudio] page in
                 heyLifeDetector.observe(page)
@@ -563,7 +595,8 @@ final class CaptureStore {
                     pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
                 pressAudio.observe(
                     packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
-                    pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis)
+                    pageIndex: page.pageIndex, boot: page.boot, uptimeMillis: page.uptimeMillis,
+                    didStopSession: page.didStopSession)
             })
         self.transport = transport
         self.sourceStore = store
@@ -574,7 +607,6 @@ final class CaptureStore {
         refreshPhoneFreeSpace()
         Task { await refreshArchive() }
         Task { await relearnBattery() }
-        let persistKnownDevice = transport is CoreBluetoothTransport
         run = Task {
             await withDiscardingTaskGroup { group in
                 group.addTask { await coordinator.run(knownDevice: knownDevice) }
@@ -598,6 +630,10 @@ final class CaptureStore {
     @ObservationIgnored var onPendantForgotten: (() -> Void)?
     /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
     @ObservationIgnored var onShortPress: ((PressEvent) -> Void)?
+    /// Called when fresh recording-mode evidence arrives (`.paused` or `.recording`), resolving pending unknown presses.
+    @ObservationIgnored var onRecordingModeEvidence: ((PressMode) -> Void)?
+    /// Asks the connected Limitless pendant a numbered status query right at a press to prove silence.
+    func checkPressSilence() async -> UInt64? { await coordinator?.checkPressSilence() }
     /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
     /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`SpokenAsks.interrupted`).
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
@@ -643,12 +679,19 @@ final class CaptureStore {
         }
         // ponytail: the change is stored just after the status that confirms it, so this read can miss it; the next
         // report (every few seconds on screen) reads it again.
-        if new.recording != old.recording, let sourceStore {
-            Task {
-                do {
-                    recordingChanges = try await sourceStore.recordingChanges(deviceID: Self.deviceID)
-                } catch {
-                    recordingChanges = []
+        if new.recording != old.recording {
+            switch new.recording {
+            case .paused: onRecordingModeEvidence?(.paused)
+            case .recording: onRecordingModeEvidence?(.recording)
+            default: break
+            }
+            if let sourceStore {
+                Task {
+                    do {
+                        recordingChanges = try await sourceStore.recordingChanges(deviceID: Self.deviceID)
+                    } catch {
+                        recordingChanges = []
+                    }
                 }
             }
         }

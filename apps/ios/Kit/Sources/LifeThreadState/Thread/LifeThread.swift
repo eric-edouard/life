@@ -20,6 +20,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public let words: String
     public var spoken: ThreadWireEntry.Spoken?
     public var pressId: String?
+    public var isPendantPaused: Bool?
     public var files: [ThreadFile]?
     /// The key that makes a retry ask once.
     public var key: String
@@ -281,7 +282,7 @@ public final class LifeThread {
             record.pressId == key || (row.map { Self.isSameAsk($0, record) } ?? (record.askKey == key))
         }
         let isPress = row?.pressId != nil || saved?.pressId != nil
-        guard let words = isPress ? ThreadEntry.pressLabel : row?.words ?? saved?.words else { return nil }
+        guard let words = isPress ? PressCopy.pressed : row?.words ?? saved?.words else { return nil }
         // Life's own record says the most: whether it settled, and what it handed over. One sharing an earlier ask's
         // answer has an empty one of its own.
         if let saved {
@@ -1344,7 +1345,8 @@ public final class LifeThread {
             }
         return ThreadEntry(
             id: stableRowID(for: w.id), at: w.at,
-            timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, pressId: w.pressId, files: w.files, key: "",
+            timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, pressId: w.pressId,
+            isPendantPaused: w.isPendantPaused, files: w.files, key: "",
             phase: phase,
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, answeredAt: w.answeredAt,
             memoryReceipt: w.memoryReceipt, refs: w.refs,
@@ -1710,17 +1712,31 @@ public final class LifeThread {
         return entries.last { $0.reminder?.id == id || $0.reminders?.contains { $0.id == id } == true }
     }
 
-    /// Only the recording retries a button. Its pending display carries neither audio nor heard words.
-    public func showPress(id: String, at: Date) {
+    /// Only the recording retries a non-paused button. Its pending display carries neither audio nor heard words.
+    public func showPress(id: String, at: Date, isPaused: Bool = false) {
         guard let uuid = UUID(uuidString: id), !wire.contains(where: { $0.pressId == id }),
             !pending.contains(where: { $0.pressId == id })
         else { return }
         askedKey = id
-        pending.append(ThreadEntry(id: uuid, at: at, words: "", pressId: id, key: id, phase: .sending))
+        pending.append(
+            ThreadEntry(
+                id: uuid, at: at, words: "", pressId: id, isPendantPaused: isPaused ? true : nil,
+                key: id, phase: .sending))
         scroll.go(.sent(uuid))
+        guard !isPaused else { return }
         Task { [weak self] in
             do { try await Task.sleep(for: .seconds(SpokenAskState.noNewsAfter)) } catch { return }
             self?.expirePress(id)
+        }
+    }
+
+    /// Updates a pending press row once fresh mode evidence proves the pendant was paused.
+    public func markPressPaused(id: String) {
+        guard let index = pending.firstIndex(where: { $0.pressId == id && $0.entry == nil }) else { return }
+        pending[index].isPendantPaused = true
+        if pending[index].answer == PressCopy.heardNothing {
+            pending[index].answer = nil
+            pending[index].phase = .sending
         }
     }
 
@@ -1728,16 +1744,33 @@ public final class LifeThread {
         guard let row = pending.first(where: { $0.pressId == id && $0.phase == .sending }) else { return }
         if let record = wire.first(where: { $0.pressId == id }) {
             rowIDs[record.id] = row.id
-        } else if askedKey == id {
+            pending.removeAll { $0.id == row.id }
+            return
+        }
+        if askedKey == id {
             (askedKey, toldAsked) = (nil, nil)
             onAskedChange?(nil)
         }
-        pending.removeAll { $0.id == row.id }
+        guard row.isPendantPaused != true else { return }
+        update(row.id) { item in
+            item.phase = .answered
+            item.answer = PressCopy.heardNothing
+        }
     }
 
-    public func sendPress(_ press: MainSessionRequest.Press, screen: MainSessionScreen) async {
-        guard let row = pending.first(where: { $0.pressId == press.id }) else { return }
+    @discardableResult
+    public func sendPress(
+        _ press: MainSessionRequest.Press, at: Date? = nil, screen: MainSessionScreen
+    ) async -> Bool {
+        if wire.contains(where: { $0.pressId == press.id }) { return true }
+        if !pending.contains(where: { $0.pressId == press.id }) {
+            guard press.isPaused == true else { return false }
+            showPress(id: press.id, at: at ?? now(), isPaused: true)
+        }
+        guard let row = pending.first(where: { $0.pressId == press.id }) else { return false }
         await deliver(row.id, screen: screen, in: currentPairing, press: press)
+        return wire.contains(where: { $0.pressId == press.id })
+            || pending.contains(where: { $0.pressId == press.id && ($0.entry != nil || $0.phase == .answered) })
     }
 
     /// Submit words or files and preserve the screen for retries.
