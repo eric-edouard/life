@@ -298,7 +298,8 @@ Thread $thread was started on this over 2 hours ago. Read it first (t3_thread_re
 
 You are the one repair coordinator for main. Group the failures by root cause and fix each on main through a normal
 reviewed PR (CONTRIBUTING.md, docs/workflow.md \"When something goes red\"). First look for an open PR or a newer commit
-that already fixes a cause, and reuse it. Never weaken a check, drop a regression case or change intended behavior. A
+that already fixes a cause, and reuse it. Land with tools/merge-pr.sh as soon as the PR is open: it waits for the one
+required check. Never watch the PR instead, that waits for every slow run. Never weaken a check, drop a regression case or change intended behavior. A
 promotion batch being repaired belongs to the promoter's coordinator: leave its candidate and its claims alone.
 A failure that is only infrastructure (a download, a runner) needs no code: say so.
 
