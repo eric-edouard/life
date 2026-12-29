@@ -173,6 +173,17 @@ private fun TenMinuteChecks(updates: HostUpdates) {
 }
 
 /** What he may do now: Update/Later, Try again/Skip, Not now after 5 min wait, and Check for updates when idle. */
+internal enum class ComputerChoices { Progress, Recovery, Offer, Check }
+
+// A phone download is a separate choice, never a reason to hide the computer controls.
+internal val HostUpdates.computerChoices: ComputerChoices
+    get() = when {
+        isUnderWay -> ComputerChoices.Progress
+        hasFailed -> ComputerChoices.Recovery
+        canAccept -> ComputerChoices.Offer
+        else -> ComputerChoices.Check
+    }
+
 @Composable
 private fun Choices(app: App) {
     val updates = app.hostUpdates
@@ -193,8 +204,8 @@ private fun Choices(app: App) {
     }
     if (app.hasNewVersion) Box(Modifier.inset.padding(vertical = 8.dp)) { NewVersion(app.laterVersion.offered, updates.isPhonesTurn) }
     val waitedOverFiveMin = updates.waitingSinceMillis?.let { System.currentTimeMillis() - it >= 300_000L } == true
-    when {
-        updates.isUnderWay -> {
+    when (updates.computerChoices) {
+        ComputerChoices.Progress -> {
             if (waitedOverFiveMin && updates.canCancel) {
                 choice("Not now", Action.Cancel, isPrimary = false)
             } else if (updates.isSilentTenMinutes) {
@@ -203,7 +214,7 @@ private fun Choices(app: App) {
                 }
             }
         }
-        updates.hasFailed -> {
+        ComputerChoices.Recovery -> {
             if (status != null && updates.allows(Action.Retry, status)) {
                 choice("Try again", Action.Retry, isPrimary = true)
             } else if (!updates.isLooking) {
@@ -216,11 +227,11 @@ private fun Choices(app: App) {
             }
             choice("Skip this version", Action.Skip, isPrimary = false)
         }
-        updates.canAccept -> {
+        ComputerChoices.Offer -> {
             choice(if (!updates.phoneNeedsUpdate) "Update" else "Update computer", Action.Update, isPrimary = !updates.isPhonesTurn)
             if (!updates.isPhonesTurn && status?.isDeferred == false) choice("Later", Action.Later, isPrimary = false)
         }
-        else -> {
+        ComputerChoices.Check -> {
             if (!updates.isLooking) {
                 Pill("Check for updates", primary = false, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
                     app.viewModelScope.launch {

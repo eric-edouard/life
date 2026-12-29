@@ -2,6 +2,7 @@ import Wire
 import LifeTransport
 import SwiftUI
 #if DEBUG
+    import LifeReadState
     import LifeUI
     import Foundation
     import LifeWire
@@ -143,6 +144,7 @@ import SwiftUI
             guard removeCaches else { return }
             // Setup another flow left halfway would cover the chat.
             UserDefaults.standard.removeObject(forKey: Onboarding.key)
+            HostUpdates().reset()
             let support = URL.applicationSupportDirectory.appending(path: "lifelog")
             for name in ["life-reads", "life-thread"] {
                 try? FileManager.default.removeItem(at: support.appending(path: name))
