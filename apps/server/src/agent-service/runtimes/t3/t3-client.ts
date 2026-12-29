@@ -283,7 +283,7 @@ export function t3ClientOf(
       method: "POST",
     });
 
-  const post = async (path: string, body?: unknown) => {
+  const post = async (path: string, body?: Record<string, unknown>) => {
     const used = accessToken();
     let r = await sendPost(path, body, await used);
     if (r.status === 401) {
@@ -293,10 +293,13 @@ export function t3ClientOf(
       r = await sendPost(path, body, await accessToken());
     }
     if (!r.ok) {
-      throw new T3CallFailed(
-        `${path}: ${r.status} ${(await r.text()).slice(0, 300)}`,
-        "refused"
-      );
+      // T3 reports an already-created project as invalid_command. Keep it without echoing the refusal.
+      if (
+        body?.type === "project.create" &&
+        (await r.text()).slice(0, 300).includes("invalid_command")
+      )
+        return null;
+      throw new T3CallFailed(`${path}: ${r.status}`, "refused");
     }
     const answer: unknown = await r.json();
     return answer;
@@ -524,14 +527,6 @@ export function t3ClientOf(
         title,
         type: "project.create",
         workspaceRoot,
-      }).catch((error: unknown) => {
-        // T3 refuses a second create of an id as an invalid command: the project Life made before, kept (a launch on
-        // a project that is truly missing fails on its own).
-        if (
-          !(error instanceof Error && error.message.includes("invalid_command"))
-        ) {
-          throw error;
-        }
       });
       // T3 takes no icon on create: set after it, on a kept project too. A refused icon never fails the launch.
       await post("/api/projects/mutate", {

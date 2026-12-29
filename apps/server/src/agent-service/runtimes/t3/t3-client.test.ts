@@ -148,6 +148,46 @@ test("a stream the server ends is heard as ended and not followed again", async 
   c.close();
 });
 
+test("pairing, ticket and project refusals omit the response body and the next launch can succeed", async () => {
+  const f = fakeServer();
+  let refused = true;
+  const c = t3ClientOf(
+    { bootstrapSecret: "s", url: "http://t3.test" },
+    {
+      ...f.deps,
+      fetch: (url) =>
+        url.endsWith("/oauth/token") || !refused
+          ? f.deps.fetch(url)
+          : Promise.resolve(new Response("private-canary", { status: 403 })),
+    }
+  );
+  for (const [path, request] of [
+    [
+      "auth/pairing-token",
+      () => c.pairingCredential(["orchestration:read"], "fixture"),
+    ],
+    ["auth/websocket-ticket", () => c.rpc("fixture", {})],
+    [
+      "projects/mutate",
+      () => c.createProject("fixture", "Example", "/tmp/example"),
+    ],
+  ] as const) {
+    await expect(request()).rejects.toMatchObject({
+      kind: "refused",
+      message: `/api/${path}: 403`,
+    });
+  }
+  expect(f.sockets).toHaveLength(0);
+  refused = false;
+  await c.createProject("fixture", "Example", "/tmp/example");
+  expect(f.posts).toEqual([
+    "/oauth/token",
+    "/api/projects/mutate",
+    "/api/projects/mutate",
+  ]);
+  c.close();
+});
+
 test("a project Life makes gets Life's icon, on a kept project too, and a refused icon fails nothing", async () => {
   const bodies: Record<string, unknown>[] = [];
   const f = fakeServer();

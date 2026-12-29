@@ -234,6 +234,9 @@ the Mac's access (his files, his accounts). The risk that remains: an agent acti
 refuses (Life's own doors); for the rest the gate is its instruction, not enforcement. Between that and harm stand the model's judgment, wakes
 that hand facts and never words (a payment's category, the money app's own word, is a fact; a text can choose a wake, never ride on it), and Life's own send path (a card's draft, his answer). The risk is his, accepted.
 
+When embedded T3 refuses pairing, a WebSocket ticket or a project change over HTTP, Life reports the fixed
+request path and status without the response body. A repeat project creation still keeps the existing project.
+
 On the embedded T3 (`agent-service/runtimes/t3/`), a turn is one T3 thread run on one of T3's own provider instances:
 T3 owns their setup, sign-in, installs, updates and catalog (the owner's direction of 19 Dec 2026), and Life writes
 none (it took out once the ones it had written into its old homes, `t3SettingsOf`). They run signed in as he is
