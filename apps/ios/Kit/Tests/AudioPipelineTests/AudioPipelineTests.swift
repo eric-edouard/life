@@ -331,6 +331,27 @@ private func derivedArchive() async throws
     #expect(!FileManager.default.fileExists(atPath: output.audioURL(device, pages: old.pages).path))
 }
 
+/// Sidecars written before the pendant's folder moved to its own slot (#5898) name the old one: eviction wrote them back
+/// there, threw and ran again at every sync, which kept the phone hot (26 to 29 Dec 2026).
+@Test func evictionWorksAfterThePendantsFolderMoved() async throws {
+    let (_, worker, output, old) = try await derivedArchive()
+    let moved = "\(device)-0a1b2c3d"
+    output.migrateDeviceID(from: device, to: moved)
+
+    #expect(try output.manifest(deviceID: moved).segments.map(\.deviceID) == [moved])
+    #expect(try await worker.evictPlayback(now: .now.addingTimeInterval(2 * 86_400)) == 1)
+    #expect(output.segment(moved, pages: old.pages)?.evicted == true)
+    #expect(!FileManager.default.fileExists(atPath: output.audioURL(moved, pages: old.pages).path))
+}
+
+@Test func aHotPhoneStillSendsSpeechAndLeavesBackupsForLater() {
+    #expect(DerivedAudioWorker.allowsSpeech(at: .serious))
+    #expect(!DerivedAudioWorker.allowsSpeech(at: .critical))
+    #expect(!DerivedAudioWorker.allowsHeavyWork(at: .serious, isLowPower: false))
+    #expect(!DerivedAudioWorker.allowsHeavyWork(at: .nominal, isLowPower: true))
+    #expect(DerivedAudioWorker.allowsHeavyWork(at: .fair, isLowPower: false))
+}
+
 /// The day's eviction decodes only the sidecars of playback files still on disk and past the grace day: an archive's
 /// thousands of evicted sidecars took a sync run 84 s while a "Hey Life" ask waited (21 Dec 2026). Unreadable sidecars
 /// stand in for ones that must not be decoded.

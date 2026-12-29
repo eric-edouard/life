@@ -9,7 +9,8 @@ import Wire
 /// The raw backup (docs/formats.md "Backup"): what the bucket needs so the archive survives losing the phone. The app
 /// runs one round at a time in a lane of its own, beside the driver's runs, on Wi-Fi or power only: an item can take
 /// minutes, and fragments never wait for it. Its network waits leave the actor free, so a run goes on meanwhile. In order:
-/// today's snapshot, then sealed packs oldest first. After a failed snapshot, packs get the next round.
+/// today's snapshot, then sealed packs oldest first. A snapshot that didn't go is tried again an hour later
+/// (`snapshotRetry`); packs go meanwhile.
 ///
 /// ponytail: a pack's hash and the day's `VACUUM INTO` run on the actor (a fraction of a second, once a day), and in the
 /// background the backup and fragments each rest as long as they rendered, so together they can near a core; move the
@@ -87,11 +88,9 @@ extension Uploader {
             }
         }
         var skipped: [String] = []
-        let packsFirst = givePacksNextRound && !packs.isEmpty
-        givePacksNextRound = false
-        if snapshot && !packsFirst {
+        if snapshot && snapshotDue <= .now {
             guard canRunHeavyWork(), meter.admit() else { return skipped }
-            givePacksNextRound = true
+            snapshotDue = .now + Self.snapshotRetry
             guard
                 try await attempt(
                     "snapshot", today, &skipped,
@@ -99,7 +98,7 @@ extension Uploader {
             else {
                 return skipped
             }
-            givePacksNextRound = !skipped.isEmpty
+            if skipped.isEmpty { snapshotDue = .now }
         }
         for pack in packs {
             guard canRunHeavyWork(), meter.admit(bytes: pack.bytes) else { return skipped }

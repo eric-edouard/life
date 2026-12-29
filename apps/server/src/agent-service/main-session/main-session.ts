@@ -414,7 +414,8 @@ export const sayOnAsk = (
 /** His words of ask `ask` on entry `entry`, as its turn counts them (`hisWordsIn`). */
 const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
   ask: askScopeOfAsk(ask.key, entry),
-  isSpoken: ask.spoken !== undefined,
+  isLive: ask.input === "live",
+  isSpoken: ask.spoken !== undefined || ask.input === "live",
   isPress: ask.press !== undefined,
   isTap:
     (ask.press !== undefined && ask.words === "") ||

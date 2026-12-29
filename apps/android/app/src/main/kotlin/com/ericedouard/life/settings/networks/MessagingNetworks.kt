@@ -19,8 +19,8 @@ import com.ericedouard.life.settings.SettingsModel
 /** How the drafts of one network tell him. */
 @Serializable enum class DraftAlerts(val wire: String, val title: String, val note: String) {
     @SerialName("on") On("on", "On", "A notification when a draft is ready"),
-    @SerialName("quiet") Quiet("quiet", "Quiet", "Delivered quietly, with no sound"),
-    @SerialName("off") Off("off", "Off", "No notification. Drafts still wait in Life"),
+    @SerialName("quiet") Quiet("quiet", "Quiet", "Drafts arrive with no sound"),
+    @SerialName("off") Off("off", "Off", "No notification for drafts. They still wait in Life"),
 }
 
 /** What people on a network see of him: whether he lets each go out, or whether the network carries it at all. */
@@ -93,9 +93,18 @@ data class MessagingNetwork(val source: String, val label: String, val reach: Ne
             return integration?.holds?.takeIf { it.isNotEmpty() }
         }
 
-    /** The network on his list: its drafts are named only while it works. */
-    fun detail(alerts: DraftAlerts?): String =
-        if (reach == null || alerts == null || isFlagged) connection else "$connection. Draft notifications: ${alerts.title.lowercase()}"
+    /** The network on his list: matches UI Spec section 1.3 table while signed in. */
+    fun detail(alerts: DraftAlerts?, messagesOn: Boolean = false): String {
+        if (reach == null || alerts == null || isFlagged) return connection
+        return when {
+            messagesOn && alerts == DraftAlerts.On -> "Notifies you of messages and drafts"
+            messagesOn && alerts == DraftAlerts.Quiet -> "Notifies you of messages. Drafts arrive quietly"
+            messagesOn && alerts == DraftAlerts.Off -> "Notifies you of messages only"
+            alerts == DraftAlerts.On -> "Notifies you of drafts only"
+            alerts == DraftAlerts.Quiet -> "Drafts arrive quietly"
+            else -> "No notifications"
+        }
+    }
 
     companion object {
         /** The networks he has, then those he could sign in to. */

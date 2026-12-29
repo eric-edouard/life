@@ -62,19 +62,27 @@ export const markFromNotification = (db: Database, id: number) =>
     "1",
   ]);
 
-/** What `isRequestClosed` and `requestSendHoldOf` read of `thread_entry` `id`: its closed and unconfirmed marks, wake and ask key. */
+/** Marks his request in `thread_entry` `id` as heard live through a voice plugin, so outgoing messages wait for his Send. */
+export const markLiveVoiceInput = (db: Database, id: number) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `thread_live_voice:${id}`,
+    "1",
+  ]);
+
+/** What `isRequestClosed` and `requestSendHoldOf` read of `thread_entry` `id`: its closed, unconfirmed and live-voice marks, wake and ask key. */
 export const requestCloseOf = (db: Database, id: number) =>
   db
     .query<
       {
         askKey: string | null;
+        isLiveVoice: number;
         isMarked: number;
         isPartlyUnconfirmed: number;
         wakeStart: string | null;
       },
       [number]
     >(
-      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked, unconfirmed.name is not null as isPartlyUnconfirmed from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id left join cursor unconfirmed on unconfirmed.name = 'thread_partly_unconfirmed:' || thread_entry.id where id = ?"
+      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked, unconfirmed.name is not null as isPartlyUnconfirmed, live_voice.name is not null as isLiveVoice from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id left join cursor unconfirmed on unconfirmed.name = 'thread_partly_unconfirmed:' || thread_entry.id left join cursor live_voice on live_voice.name = 'thread_live_voice:' || thread_entry.id where id = ?"
     )
     .get(id);
 
@@ -105,6 +113,7 @@ export function insertThreadEntryWithFiles(
     askedAt: string;
     files?: readonly { id: string; name: string; type: string }[];
     isFromNotification?: boolean;
+    isLiveVoice?: boolean;
     isPartlyUnconfirmed?: boolean;
     key: string | null;
     /** The pendant press that opens it: its key is a hash his phone could not match. */
@@ -148,6 +157,9 @@ export function insertThreadEntryWithFiles(
   }
   if (e.isPartlyUnconfirmed === true) {
     markPartlyUnconfirmed(db, id);
+  }
+  if (e.isLiveVoice === true) {
+    markLiveVoiceInput(db, id);
   }
   if (e.isFromNotification === true) {
     markFromNotification(db, id);
