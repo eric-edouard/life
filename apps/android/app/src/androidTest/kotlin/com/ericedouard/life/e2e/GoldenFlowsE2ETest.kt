@@ -334,6 +334,148 @@ class GoldenFlowsE2ETest {
         }
     }
 
+    /** A5: floating pills fade out while an open call card's answers sit under them and return when scrolled clear. */
+    @Test fun floatingPillsLeaveCallCardAnswersFree() {
+        val above = (1..3).map { i ->
+            MadeUpDay.turn(
+                i, "08:${(10 + i).toString().padStart(2, '0')}",
+                "Earlier check $i?",
+                "Earlier answer $i with enough detail to give the thread real height above the call card.",
+            )
+        }
+        val callCard = MadeUpDay.card(
+            ref = "dec_call_bikes",
+            at = "08:20",
+            title = "Call North Pier Bikes",
+            question = "Confirm the rear wheel is ready before Friday?",
+            context = "Nora dropped off the touring bike on Tuesday and asked whether the rear wheel is trued and ready.\n\n" +
+                "FULL_CONTEXT_ONLY_ON_PAGE: Ask them to leave the spare spokes and receipt in the pannier bag.",
+            options = listOf(
+                MadeUpDay.option("called", "Called"),
+                MadeUpDay.option("no-answer", "No answer"),
+            ),
+            recommended = "called",
+            more = buildJsonObject {
+                put("group", JsonPrimitive("agent question"))
+                put(
+                    "needs",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("kind", JsonPrimitive("call"))
+                                put("line", JsonPrimitive("Call North Pier Bikes at +33 1 42 68 53 00"))
+                                put("label", JsonPrimitive("North Pier Bikes"))
+                                put("number", JsonPrimitive("+33 1 42 68 53 00"))
+                            },
+                        ),
+                    ),
+                )
+            },
+        )
+        val below = (4..15).map { i ->
+            MadeUpDay.turn(
+                i, "08:${(20 + i).toString().padStart(2, '0')}",
+                "Errand $i before Friday?",
+                "Yes, errand $i is sorted and logged. Sam confirmed the schedule and left the printed notes by the door.",
+            )
+        }
+        val thread = MadeUpDay.thread(above + listOf(callCard) + below)
+        MadeUpLife(
+            mapOf(
+                "read_life_conversation" to thread,
+                "read_agent_work" to agentWorkFixture(),
+                "answer_request_for_owner" to """{"ref":"dec_call_bikes","kind":"agent question"}""",
+            ),
+        ).use { life ->
+            launch(life = life)
+            see("2 agents working")
+            val workPill = find(By.desc("2 agents working"), "agent work pill")
+            val stripTopY = workPill.visibleBounds.top - (workPill.visibleBounds.height() * 2)
+            val stripBottomY = workPill.visibleBounds.bottom + 24
+
+            // Scroll up until the call card's "No answer" button stands in the bottom pill strip.
+            val cx = device.displayWidth / 2
+            val h = device.displayHeight
+            var placed = false
+            repeat(18) {
+                val btn = device.findObject(By.text("No answer"))
+                if (btn != null) {
+                    val midY = btn.visibleBounds.centerY()
+                    if (midY in stripTopY..stripBottomY) {
+                        placed = true
+                        return@repeat
+                    }
+                    if (midY < stripTopY) {
+                        device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.52f).toInt(), 30)
+                    } else {
+                        device.swipe(cx, (h * 0.58f).toInt(), cx, (h * 0.42f).toInt(), 30)
+                    }
+                } else {
+                    device.swipe(cx, (h * 0.30f).toInt(), cx, (h * 0.72f).toInt(), 25)
+                }
+                device.waitForIdle()
+            }
+            assertTrue("No answer button must stand in the bottom pill strip", placed)
+
+            // Compact call card: title + number shown, full long context stays off the chat card.
+            see("Call North Pier Bikes")
+            see("+33 1 42 68 53 00")
+            assertFalse(
+                "full long context must not show inline in chat call card",
+                device.hasObject(By.textContains("FULL_CONTEXT_ONLY_ON_PAGE")),
+            )
+
+            // Both floating pills must be gone while the card's answers sit under them.
+            waitUntilGone(By.desc("2 agents working"))
+            waitUntilGone(By.desc("Scroll to bottom"))
+
+            // Scroll up slightly so the answers leave the strip (still > 1 screen above bottom): both pills return.
+            repeat(4) {
+                val btn = device.findObject(By.text("No answer"))
+                if (btn != null && btn.visibleBounds.bottom < stripTopY - 40) return@repeat
+                device.swipe(cx, (h * 0.65f).toInt(), cx, (h * 0.38f).toInt(), 30)
+                device.waitForIdle()
+            }
+            see("2 agents working")
+            assertTrue(
+                "Scroll to bottom pill must return once answers scroll clear",
+                device.wait(Until.hasObject(By.desc("Scroll to bottom")), WAIT_MILLIS),
+            )
+
+            // Tapping the call card opens the full request page with the full context, then go back.
+            tap("Call North Pier Bikes")
+            see("FULL_CONTEXT_ONLY_ON_PAGE")
+            tapIcon("Back")
+            see("Call North Pier Bikes")
+
+            // Scroll "No answer" back into the bottom strip, verify pills fade again, and tap by screen coordinates.
+            repeat(6) {
+                val btn = device.findObject(By.text("No answer"))
+                if (btn != null) {
+                    val midY = btn.visibleBounds.centerY()
+                    if (midY in stripTopY..stripBottomY) return@repeat
+                    if (midY < stripTopY) {
+                        device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.55f).toInt(), 30)
+                    } else {
+                        device.swipe(cx, (h * 0.58f).toInt(), cx, (h * 0.42f).toInt(), 30)
+                    }
+                }
+                device.waitForIdle()
+            }
+            waitUntilGone(By.desc("2 agents working"))
+            waitUntilGone(By.desc("Scroll to bottom"))
+
+            val noAnswerBtn = find(By.text("No answer"), "No answer button")
+            val bounds = noAnswerBtn.visibleBounds
+            device.click(bounds.centerX(), bounds.centerY())
+            waitUntil("answer_request_for_owner sent for call card") {
+                life.answers.any { it.contains("dec_call_bikes") && it.contains("no-answer") }
+            }
+            assertFalse("tapping No answer must not open Working on", device.hasObject(By.text("Working on")))
+            assertFalse("tapping No answer must not jump to bottom", device.hasObject(By.textContains("Errand 15")))
+        }
+    }
+
     private fun launch(
         life: MadeUpLife?,
         link: String? = null,

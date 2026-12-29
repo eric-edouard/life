@@ -191,6 +191,13 @@ struct ThreadActionRequestBody: View {
                 MarkdownView(text: lead, isAnswer: true)
             }
             RichVisualView(visual: visual)
+        } else if info.kind == .call {
+            if let line = info.question, !line.isEmpty {
+                Text(line)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .accessibleLineLimit(1)
+            }
         } else {
             if let lead = card.leadQuestion(beside: title, drawsPeople: true) {
                 MarkdownView(text: lead, isAnswer: true)

@@ -224,6 +224,106 @@ class ThreadPictures : Pictures() {
         see("move the paperwork")
     }
 
+    @Test fun pillsFadedOverCallCard() = picture(
+        "pills-faded", "Life", "Floating pills fade out while an open call card's answers sit in the bottom strip.", Light, Dark,
+        life = { pillsLife() },
+    ) {
+        see("2 agents working")
+        placeCallCardAnswersInStrip()
+        see("Call North Pier Bikes")
+        see("No answer")
+        waitUntilGone("2 agents working")
+        waitUntilGone("Scroll to bottom")
+    }
+
+    @Test fun pillsReturnedAboveCallCard() = picture(
+        "pills-returned", "Life", "Floating pills return once the open call card's answers scroll clear of the bottom strip.", Light, Dark,
+        life = { pillsLife() },
+    ) {
+        see("2 agents working")
+        val stripTopY = placeCallCardAnswersInStrip()
+        val ui = androidx.test.uiautomator.UiDevice.getInstance(
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(),
+        )
+        val cx = ui.displayWidth / 2
+        val h = ui.displayHeight
+        repeat(4) {
+            val btn = ui.findObject(androidx.test.uiautomator.By.text("No answer"))
+            if (btn != null && btn.visibleBounds.bottom < stripTopY - 40) return@repeat
+            ui.swipe(cx, (h * 0.65f).toInt(), cx, (h * 0.38f).toInt(), 30)
+            ui.waitForIdle()
+        }
+        see("2 agents working")
+        seeIcon("Scroll to bottom")
+    }
+
+    private fun placeCallCardAnswersInStrip(): Int {
+        val ui = androidx.test.uiautomator.UiDevice.getInstance(
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation(),
+        )
+        val workPill = ui.findObject(androidx.test.uiautomator.By.desc("2 agents working"))
+            ?: error("agent work pill not found")
+        val stripTopY = workPill.visibleBounds.top - (workPill.visibleBounds.height() * 2)
+        val stripBottomY = workPill.visibleBounds.bottom + 24
+        val cx = ui.displayWidth / 2
+        val h = ui.displayHeight
+        repeat(18) {
+            val btn = ui.findObject(androidx.test.uiautomator.By.text("No answer"))
+            if (btn != null) {
+                val midY = btn.visibleBounds.centerY()
+                if (midY in stripTopY..stripBottomY) return stripTopY
+                if (midY < stripTopY) {
+                    ui.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.52f).toInt(), 30)
+                } else {
+                    ui.swipe(cx, (h * 0.58f).toInt(), cx, (h * 0.42f).toInt(), 30)
+                }
+            } else {
+                ui.swipe(cx, (h * 0.30f).toInt(), cx, (h * 0.72f).toInt(), 25)
+            }
+            ui.waitForIdle()
+        }
+        return stripTopY
+    }
+
+    private fun pillsLife(): MadeUpLife {
+        val callCard = MadeUpDay.card(
+            ref = "dec_call_bikes",
+            at = "08:20",
+            title = "Call North Pier Bikes",
+            question = "Confirm the rear wheel is ready before Friday?",
+            context = "Nora dropped off the touring bike on Tuesday and asked whether the rear wheel is trued and ready.\n\n" +
+                "Second paragraph stays on the request page.",
+            options = listOf(MadeUpDay.option("called", "Called"), MadeUpDay.option("no-answer", "No answer")),
+            recommended = "called",
+            more = buildJsonObject {
+                put("group", JsonPrimitive("agent question"))
+                put(
+                    "needs",
+                    kotlinx.serialization.json.JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("kind", JsonPrimitive("call"))
+                                put("line", JsonPrimitive("Call North Pier Bikes at +33 1 42 68 53 00"))
+                                put("label", JsonPrimitive("North Pier Bikes"))
+                                put("number", JsonPrimitive("+33 1 42 68 53 00"))
+                            },
+                        ),
+                    ),
+                )
+            },
+        )
+        val agentWork = """{"version":"aw1","running":[
+            {"turn":41,"title":"Car for Saturday","doing":"Comparing the last two quotes","steps":{"done":3,"total":5},"eta":null,"since":"2026-12-28T08:00:00.000Z","isStarting":false,"isSilent":false,"matter":null,"runsOn":{"driver":"claudeAgent","label":"Claude","model":"Opus 5.5"},"endedAt":null,"outcome":null},
+            {"turn":42,"title":"Subtask","doing":null,"steps":null,"eta":null,"since":"2026-12-28T08:05:00.000Z","isStarting":false,"isSilent":false,"matter":null,"runsOn":{"driver":"codex","label":"Codex","model":null},"endedAt":null,"outcome":null}
+        ],"finished":[]}"""
+        return MadeUpLife(
+            mapOf(
+                "read_life_conversation" to MadeUpDay.thread(day(1..3, "08") + listOf(callCard) + day(4..15, "09")),
+                "read_agent_work" to agentWork,
+            ),
+        )
+    }
+
     private fun suggesting() = life(MadeUpDay.thread(listOf(BOILER)).with("promptSuggestion" to buildJsonObject {
         put("entry", 2)
         put("text", SUGGESTION)

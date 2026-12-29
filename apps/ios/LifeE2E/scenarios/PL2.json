@@ -1,0 +1,28 @@
+{
+  "name": "Floating pills leave open call card answers free",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/pills_call_card.json",
+        "read_agent_work": "e2e/agent_work.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000061",
+      "options": ["no-answer"],
+      "progressDetails": [
+        { "step": "recorded" }
+      ],
+      "pace": 0.05,
+      "then": "e2e/pills_call_ok.json"
+    }
+  ],
+  "items": [
+    "dec_000000000061"
+  ]
+}
