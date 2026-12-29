@@ -578,7 +578,7 @@ and it does until the first Android release. Until Google Play, people install i
   (`release-manual`), and publishes nothing.
 - **What refuses a file** (`apps/android/release/check.sh`, run after signing and again before publishing): no signature, any signer but the fingerprint in
   `apps/android/release/signer.sha256`, a debuggable build, another version or app. The job that builds sees no secret; the job that
-  signs runs no build. `android.yml` proves each refusal with a throwaway key and starts the minified app on an emulator (`release/rehearse.sh`, `release/try.sh`).
+  signs runs no build. On main `android.yml` proves each refusal with a throwaway key and starts the minified app on an emulator (`release/rehearse.sh`, `release/try.sh`).
 - **On a phone's processor.** One file holds arm64 and 32-bit ARM. Without the second, phones that run a 32-bit Android 13 (the Galaxy A13) answer "App not installed".
 - **The offer in the app.** A paired phone asks its own computer (`GET /host-update?phone=android`), which looks for the newest release's `Life.apk` at most hourly while
   `updateChecks` is on, whatever version the computer runs. A release without its Android file offers nothing.

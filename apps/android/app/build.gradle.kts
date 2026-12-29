@@ -51,6 +51,7 @@ android {
     testOptions {
         animationsDisabled = true
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.maxParallelForks = 2 }
         managedDevices.localDevices.create("pixel") {
             device = "Pixel 9"
             apiLevel = 36
