@@ -42,7 +42,7 @@ public enum SettingsPath: Hashable, Sendable {
     /// An area's settings under its one choice.
     case more(SettingsArea)
     /// What he changed in an area, each with its way back.
-    case defaults(SettingsArea)
+    case defaults(SettingsArea?)
     case ai(AIPage)
     /// Every setting, A to Z.
     case all

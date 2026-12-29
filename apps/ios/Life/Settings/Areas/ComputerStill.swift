@@ -31,7 +31,7 @@ struct ComputerStill: View {
         let isLocked: Bool?
     }
 
-    var body: some View {
+    @ViewBuilder var phonePicture: some View {
         let known = self.known
         VStack(spacing: Metrics.Spacing.s) {
             ComputerStillLook(

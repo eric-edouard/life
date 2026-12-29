@@ -9,43 +9,46 @@ import SwiftUI
 /// The phone's named place: its settings and pages under their pictures.
 struct PhoneMorePage: View {
     @Environment(LifeStore.self) private var life
-    @Environment(ReadStore<InstructionsView>.self) private var instructions
     @Environment(MessagingStore.self) private var messaging
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
-    @Environment(\.scenePhase) private var scene
 
     var body: some View {
         PhoneMoreContent(
-            permissions: onboarding.permissions.lines(hasNoPendant: onboarding.effectiveHasNoPendant),
-            networks: messaging.list.read.value == nil ? nil : life.messagingNetworks, filters: filters,
-            diagnostics: DiagnosticsView.summary(life: life, sync: sync, capture: capture),
-            computer: DiagnosticsView.computerLink(life), pendant: DiagnosticsView.pendantLink(capture, sync)
+            values: .now(life: life, messaging: messaging, onboarding: onboarding, sync: sync, capture: capture)
         )
-        .task {
-            async let settings: Void = life.refreshSettings()
-            async let design: Void = life.refreshDesignCatalog()
-            async let chats: Void = messaging.list.refresh()
-            async let integrations: Void = life.refreshIntegrations()
-            if instructions.value == nil { await life.refreshInstructions() }
-            _ = await (settings, design, chats, integrations)
-        }
-        .task(id: scene) {
-            guard scene == .active else { return }
-            await onboarding.permissions.refresh()
-        }
-    }
-
-    private var filters: PhoneMoreContent.Filters? {
-        let list = messaging.list
-        return list.read.value.map { read in
-            PhoneMoreContent.Filters(all: read.filters.count, on: read.filters.count { list.isOn($0) })
-        }
+        .modifier(PhoneMoreReads())
     }
 }
 
-private struct PhoneMoreContent: View {
+/// What Text and messaging reads, wherever it is drawn.
+struct PhoneMoreReads: ViewModifier {
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
+    @Environment(MessagingStore.self) private var messaging
+    @Environment(OnboardingStore.self) private var onboarding
+    @Environment(\.scenePhase) private var scene
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                async let settings: Void = life.refreshSettings()
+                async let design: Void = life.refreshDesignCatalog()
+                async let chats: Void = messaging.list.refresh()
+                async let integrations: Void = life.refreshIntegrations()
+                if instructions.value == nil { await life.refreshInstructions() }
+                _ = await (settings, design, chats, integrations)
+            }
+            .task(id: scene) {
+                guard scene == .active else { return }
+                await onboarding.permissions.refresh()
+            }
+    }
+}
+
+/// What the phone itself knows, drawn on the tiles.
+struct PhoneMoreValues {
     struct Filters: Equatable { let all, on: Int }
 
     /// Empty until iOS has answered.
@@ -57,6 +60,48 @@ private struct PhoneMoreContent: View {
     var diagnostics: String?
     var computer = DiagnosticsLink.up
     var pendant: DiagnosticsLink?
+
+    @MainActor static func now(
+        life: LifeStore, messaging: MessagingStore, onboarding: OnboardingStore, sync: SyncStore,
+        capture: CaptureStore
+    ) -> PhoneMoreValues {
+        let list = messaging.list
+        return PhoneMoreValues(
+            permissions: onboarding.permissions.lines(hasNoPendant: onboarding.effectiveHasNoPendant),
+            networks: list.read.value == nil ? nil : life.messagingNetworks,
+            filters: list.read.value.map { read in
+                Filters(all: read.filters.count, on: read.filters.count { list.isOn($0) })
+            },
+            diagnostics: DiagnosticsView.summary(life: life, sync: sync, capture: capture),
+            computer: DiagnosticsView.computerLink(life), pendant: DiagnosticsView.pendantLink(capture, sync))
+    }
+}
+
+private struct PhoneMoreContent: View {
+    var values = PhoneMoreValues()
+    @Environment(ReadStore<SettingsView>.self) private var settings
+
+    var body: some View {
+        NamedPlacePage(area: .phone) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                LastKnownLine()
+                PhoneMoreTiles(values: values)
+            }
+        } rows: {
+            PhoneMoreFoot()
+            if settings.value == nil { ReadWait(state: settings[""]) }
+        }
+    }
+}
+
+struct PhoneMoreFoot: View {
+    var body: some View {
+        NamedPlaceFoot(area: .phone, drawn: [SettingsMap.siri, SettingsMap.promptSuggestions])
+    }
+}
+
+struct PhoneMoreTiles: View {
+    let values: PhoneMoreValues
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.designCatalog) private var catalog
     @Environment(OutsideThreadDoor.self) private var door
@@ -64,16 +109,8 @@ private struct PhoneMoreContent: View {
     private static let notRead = "Not read yet"
 
     var body: some View {
-        NamedPlacePage(area: .phone) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                LastKnownLine()
-                PlaceTileGrid { phoneTiles }
-                PlaceTileGrid(title: "Messaging") { messagingTiles }
-            }
-        } rows: {
-            NamedPlaceFoot(area: .phone, drawn: [SettingsMap.siri, SettingsMap.promptSuggestions])
-            if settings.value == nil { ReadWait(state: settings[""]) }
-        }
+        PlaceTileGrid { phoneTiles }
+        PlaceTileGrid(title: "Messaging") { messagingTiles }
     }
 
     @ViewBuilder private var phoneTiles: some View {
@@ -85,31 +122,32 @@ private struct PhoneMoreContent: View {
         ) { TextSizePicture() }
         PlaceSettingTile(key: SettingsMap.siri) { _ in PhonePlacePicture(what: .siri) }
         PlaceTile(
-            title: "Permissions", words: permissions.summary ?? "Unknown", isFlagged: permissions.missing > 0,
+            title: "Permissions", words: values.permissions.summary ?? "Unknown",
+            isFlagged: values.permissions.missing > 0,
             zooming: { door.open(.phoneSheet(.permissions), zoom: .from($0)) }
-        ) { PermissionsPicture(lines: permissions.lines) }
+        ) { PermissionsPicture(lines: values.permissions.lines) }
         PlaceSettingTile(key: SettingsMap.promptSuggestions, title: "Suggestions") { _ in SuggestionPicture() }
         PlaceTile(
-            title: "Diagnostics", words: diagnostics ?? "Nothing failing",
-            isFlagged: diagnostics == DiagnosticsView.needsAttention,
+            title: "Diagnostics", words: values.diagnostics ?? "Nothing failing",
+            isFlagged: values.diagnostics == DiagnosticsView.needsAttention,
             zooming: { door.openSettings(.phone(.diagnostics), zoom: .from($0)) }
-        ) { PhonePlacePicture(what: .links(computer: computer, pendant: pendant)) }
+        ) { PhonePlacePicture(what: .links(computer: values.computer, pendant: values.pendant)) }
     }
 
     @ViewBuilder private var messagingTiles: some View {
-        let networks = NetworksNow(networks ?? [])
+        let networks = NetworksNow(values.networks ?? [])
         PlaceTile(
-            title: "Messaging networks", words: self.networks == nil ? Self.notRead : networks.words,
+            title: "Messaging networks", words: values.networks == nil ? Self.notRead : networks.words,
             isFlagged: networks.isFlagged, zooming: { door.openSettings(.messagingNetworks, zoom: .from($0)) }
         ) { NetworksPicture(networks: networks) }
         .accessibilityIdentifier(AID.settingsSection("messaging"))
         PlaceTile(
             title: "Chat filters", words: filterWords, zooming: { door.openSettings(.chatFilters, zoom: .from($0)) }
-        ) { PhonePlacePicture(what: .filters(isOn: (filters?.on ?? 0) > 0)) }
+        ) { PhonePlacePicture(what: .filters(isOn: (values.filters?.on ?? 0) > 0)) }
     }
 
     private var filterWords: String {
-        guard let filters else { return Self.notRead }
+        guard let filters = values.filters else { return Self.notRead }
         return filters.on > 0 ? "\(filters.on) on" : filters.all > 0 ? "None on" : "None yet"
     }
 }
@@ -251,19 +289,23 @@ private struct PhonePlacePicture: View {
 
     #Preview("Text and messaging") {
         PhoneMoreContent(
-            permissions: PhoneMoreSample.permissions, networks: PhoneMoreSample.networks,
-            filters: .init(all: 2, on: 1), diagnostics: "Everything works", pendant: .up
+            values: .init(
+                permissions: PhoneMoreSample.permissions, networks: PhoneMoreSample.networks,
+                filters: .init(all: 2, on: 1), diagnostics: "Everything works", pendant: .up)
         ).areaPreview()
     }
     #Preview("Text and messaging, dark, off and failing") {
         PhoneMoreContent(
-            permissions: PhoneMoreSample.permissions, networks: NetworkSample.offered, filters: .init(all: 0, on: 0),
-            diagnostics: DiagnosticsView.needsAttention, computer: .down, pendant: .resting
+            values: .init(
+                permissions: PhoneMoreSample.permissions, networks: NetworkSample.offered,
+                filters: .init(all: 0, on: 0), diagnostics: DiagnosticsView.needsAttention, computer: .down,
+                pendant: .resting)
         ).areaPreview(["phone.siri": "false"]).preferredColorScheme(.dark)
     }
     #Preview("Text and messaging, unknown") { PhoneMoreContent().areaPreview(unknown: ["phone.siri"]) }
     #Preview("Text and messaging, nothing read") { PhoneMoreContent().areaPreview(isRead: false) }
     #Preview("Text and messaging, largest text") {
-        PhoneMoreContent(networks: PhoneMoreSample.networks).areaPreview().dynamicTypeSize(.accessibility5)
+        PhoneMoreContent(values: .init(networks: PhoneMoreSample.networks)).areaPreview().dynamicTypeSize(
+            .accessibility5)
     }
 #endif

@@ -7,43 +7,73 @@ import SwiftUI
 /// The named place of Interruptions, Automation or Privacy: a picture for each thing in it, switches in place.
 struct SettingsMorePage: View {
     let area: SettingsArea
-    @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(ReadStore<InstructionsView>.self) private var instructions
-    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let isRead = settings.value != nil
         NamedPlacePage(area: area) {
-            if isRead {
-                switch area {
-                case .interruptions: AlertsAndWordingTiles()
-                case .automation: AgentsAndAppsTiles()
-                case .privacy: PeopleAndServicesTiles()
-                case .security, .pendant, .phone, .computer, .aiUsage: EmptyView()
-                }
-            }
+            if isRead { SettingsMoreTiles(area: area) }
         } rows: {
             if isRead {
-                switch area {
-                case .interruptions:
-                    EmptyView()
-                case .automation:
-                    SettingsRowButton(
-                        title: "Earlier instructions", detail: "What you changed or ended", id: AID.instructionsHistory,
-                        zooming: { door.openSettings(.history, zoom: .from($0)) }
-                    )
-                case .privacy, .security, .pendant, .phone, .computer, .aiUsage: EmptyView()
-                }
-                NamedPlaceFoot(area: area, drawn: drawn)
+                SettingsMoreOwnRows(area: area)
+                SettingsMoreFoot(area: area)
             } else {
                 ReadWait(state: settings[""])
             }
         }
-        .task {
+        .modifier(SettingsMoreReads(area: area))
+    }
+}
+
+/// What these places read, wherever they are drawn.
+struct SettingsMoreReads: ViewModifier {
+    let area: SettingsArea
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<InstructionsView>.self) private var instructions
+
+    func body(content: Content) -> some View {
+        content.task {
             if area == .automation { await life.refreshRegisteredAgents() }
             if instructions.value == nil { await life.refreshInstructions() }
         }
+    }
+}
+
+struct SettingsMoreTiles: View {
+    let area: SettingsArea
+
+    var body: some View {
+        switch area {
+        case .interruptions: AlertsAndWordingTiles()
+        case .automation: AgentsAndAppsTiles()
+        case .privacy: PeopleAndServicesTiles()
+        case .security, .pendant, .phone, .computer, .aiUsage: EmptyView()
+        }
+    }
+}
+
+/// The rows that are no setting.
+struct SettingsMoreOwnRows: View {
+    let area: SettingsArea
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        switch area {
+        case .automation:
+            SettingsRowButton(
+                title: "Earlier instructions", detail: "What you changed or ended", id: AID.instructionsHistory,
+                zooming: { door.openSettings(.history, zoom: .from($0)) }
+            )
+        case .interruptions, .privacy, .security, .pendant, .phone, .computer, .aiUsage: EmptyView()
+        }
+    }
+}
+
+struct SettingsMoreFoot: View {
+    let area: SettingsArea
+
+    var body: some View {
+        NamedPlaceFoot(area: area, drawn: drawn)
     }
 
     private var drawn: Set<String> {
