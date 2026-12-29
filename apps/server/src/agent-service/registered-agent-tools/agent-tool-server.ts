@@ -162,8 +162,8 @@ export function agentToolRequestHandler(agentService: AgentService) {
   ) => {
     const url = new URL(req.url);
     const [, path, id] = DOOR_PATH.exec(url.pathname) ?? [];
-    const serve = path === undefined ? undefined : paths[path];
-    if (serve === undefined || id === undefined) {
+    const serve = path && paths[path];
+    if (!(serve && id)) {
       return text("not found", 404);
     }
     const given = req.headers.get("authorization")?.replace(BEARER, "") ?? "";
