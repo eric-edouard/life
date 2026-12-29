@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readlinkSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
 import { MIN, realTime } from "@life/server/src/core/clock";
@@ -10,7 +10,10 @@ import {
   runPackagedOnboarding,
 } from "../e2e/packaged-onboarding";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import { detachDmg, verifyDmgVolumeLayout } from "./dmg-layout";
 import { finderLayout } from "./finder-layout";
+
+export { detachDmg, verifyDmgVolumeLayout } from "./dmg-layout";
 
 // Release DMG gate (M5): mounts the exact signed/notarized `Life-<version>.dmg` read-only without modifying it,
 // verifies `/Applications` symlink, signature/Gatekeeper/stapled ticket on both the DMG and copied `Life.app`,
@@ -30,50 +33,6 @@ export function parseHdiutilMountPoint(plistXml: string): string {
     throw new Error("hdiutil attach plist contained no mount-point");
   }
   return mount;
-}
-
-/** Verifies the mounted DMG contains `Life.app` and an `/Applications` symlink. */
-export function verifyDmgVolumeLayout(mountDir: string): {
-  appPath: string;
-  applicationsTarget: string;
-} {
-  const appPath = join(mountDir, "Life.app");
-  if (!existsSync(appPath)) {
-    throw new Error(`mounted DMG at ${mountDir} has no Life.app`);
-  }
-  const appsLink = join(mountDir, "Applications");
-  if (!existsSync(appsLink) && !lstatSafe(appsLink)) {
-    throw new Error(`mounted DMG at ${mountDir} has no Applications symlink`);
-  }
-  const stat = lstatSync(appsLink);
-  if (!stat.isSymbolicLink()) {
-    throw new Error(`mounted DMG Applications entry is not a symlink`);
-  }
-  const target = readlinkSync(appsLink);
-  if (target !== "/Applications") {
-    throw new Error(
-      `mounted DMG Applications symlink points to ${target}, expected /Applications`
-    );
-  }
-  return { appPath, applicationsTarget: target };
-}
-
-function lstatSafe(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Detaches a mounted DMG volume cleanly, falling back to `-force` if Finder/Spotlight briefly holds it. */
-export async function detachDmg(mountDir: string): Promise<void> {
-  try {
-    await run(["hdiutil", "detach", mountDir]);
-  } catch {
-    await run(["hdiutil", "detach", "-force", mountDir]);
-  }
 }
 
 const MAX_LAUNCH_STDERR_BYTES = 64 * 1024;

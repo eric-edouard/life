@@ -155,6 +155,7 @@ class MessagingPictures : Pictures() {
         tapRow("Marta Lindqvist")
         see("Friday it is")
         tap("iMessage")
+        tap("Chat settings")
         see("Notifications for this chat")
     }
 
@@ -165,8 +166,10 @@ class MessagingPictures : Pictures() {
         tapRow("Marta Lindqvist")
         see("Tuesday then")
         tap("iMessage")
+        tap("Chat settings")
         scrollTo("Show hidden messages")
         tap("Show hidden messages")
+        back()
         back()
         see("Hidden in Life")
     }
@@ -176,7 +179,9 @@ class MessagingPictures : Pictures() {
         see("Marta Lindqvist")
         loseTheComputer()
         see("Your computer isn’t answering")
-        tapRow("Marta Lindqvist")
+        // Beyond the first 6 chats prefetched when Messaging opened.
+        scrollTo("Nadia Okafor")
+        tapRow("Nadia Okafor")
         see("This chat opens when your computer answers")
     }
 

@@ -3,8 +3,11 @@ package com.ericedouard.life.e2e
 import android.content.Intent
 import android.os.Build
 import androidx.core.net.toUri
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.SearchCondition
@@ -13,6 +16,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.ericedouard.life.App
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
 import com.ericedouard.life.onboarding.SetupPage
@@ -150,7 +154,8 @@ class GoldenFlowsE2ETest {
             launch(life = life)
             see("Lunch with Inês")
             // Seen, and kept as read.
-            Thread.sleep(1_500)
+            waitUntil("initial read recorded") { currentReadThrough() != null }
+            val beforeRead = currentReadThrough()!!
 
             device.pressHome()
             says["read_life_conversation"] = MadeUpDay.thread(listOf(before, MadeUpDay.turn(2, "09:00", "And the week?", week)))
@@ -168,6 +173,8 @@ class GoldenFlowsE2ETest {
             tap("1 new message")
             see("Here is your whole week.")
             waitUntilGone(By.text("1 new message"))
+            // Wait for ThreadScreen's 600ms reading-dwell to persist readThrough before relaunching.
+            waitUntil("catch-up read recorded") { currentReadThrough()?.isAfter(beforeRead) == true }
 
             relaunch()
             see("That is all.")
@@ -442,6 +449,15 @@ class GoldenFlowsE2ETest {
 
     private fun find(selector: BySelector, words: String, within: Long = WAIT_MILLIS): UiObject2 =
         device.wait(Until.findObject(selector), within) ?: error("“$words” never showed (${screenSummary()})")
+
+    private fun currentReadThrough(): Instant? {
+        var result: Instant? = null
+        instrumentation.runOnMainSync {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).firstOrNull() as? MainActivity
+            result = activity?.let { ViewModelProvider(it)[App::class.java].thread.readThrough }
+        }
+        return result
+    }
 
     private fun screenSummary(): String {
         val pkg = device.currentPackageName ?: "unknown"
