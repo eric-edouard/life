@@ -27,7 +27,7 @@ export const SECRET_LINE_REMOVED = "[line removed: looked like a secret]";
 
 const PHRASE = /(?:\b|_)(?:seed|recovery|mnemonic)[ _-]phrase\b/i;
 const WORD_LIST = /^[a-z]+(?:[ \t]+[a-z]+){2,}$/;
-const DIGIT = /\d{2}|\d[ -]\d/;
+const CODE_DIGITS = /\d{2}|\d[ -]\d/;
 const BARE_ASSIGNMENT = /[:=][ \t]*\r?$/;
 
 function redactCredentials(text: string) {
@@ -47,7 +47,7 @@ function redactCredentials(text: string) {
       CREDENTIAL.test(line) ||
       (hasCode &&
         VERIFICATION.test(line) &&
-        (DIGIT.test(line) || BARE_ASSIGNMENT.test(line)));
+        (CODE_DIGITS.test(line) || BARE_ASSIGNMENT.test(line)));
     const hide = label || (next && line.trim() !== "");
     next = label && BARE_ASSIGNMENT.test(line);
     if (!hide) {
