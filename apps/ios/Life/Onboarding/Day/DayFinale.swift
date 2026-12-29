@@ -345,7 +345,7 @@ private struct CommunityMark: View {
                 }
             }
         }
-        .frame(width: 98, height: 125)
+        .frame(width: 98)
         .accessibilityHidden(true)
     }
 

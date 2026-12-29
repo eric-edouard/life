@@ -41,7 +41,7 @@ describe("developer reporting", (): void => {
     ]);
   });
   it("fresh and restored switches are off and reading never grants permission", async () => {
-    for (const reporting of [{}, { analytics: false }]) {
+    for (const reporting of [{}, { analytics: false }] as const) {
       setSettings({ reporting });
       for (const key of [
         "reporting.analytics",

@@ -110,13 +110,15 @@ private struct RecentAIActivity: View {
                 SettingsRowWords(
                     title: "Recent AI activity", detail: "Direct requests Life tried to send", isFlagged: false)
                 Spacer()
-                Image(systemName: expanded ? "chevron.down" : "chevron.right").foregroundStyle(Palette.muted)
+                Glyph(.fold, size: 16).foregroundStyle(Palette.muted)
+                    .rotationEffect(.degrees(expanded ? 180 : 90))
+                    .accessibilityHidden(true)
             }
             .frame(minHeight: Metrics.Settings.row)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+        .accessibilityValue(expanded ? UICopy.expanded : UICopy.collapsed)
         if expanded {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let activity {
