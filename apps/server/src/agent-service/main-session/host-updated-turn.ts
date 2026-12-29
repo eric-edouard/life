@@ -30,6 +30,7 @@ import {
 } from "../../host/updates/recovery-handshake";
 import { standingInstructionsFor } from "../../memory/matters/instructions";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
+import { closeTurnToolAccess } from "../agent-turns/active-turns";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { standingAgentOf } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
@@ -517,7 +518,7 @@ export async function runPendingHostUpdatedTurn(
       assignmentId: newAssignmentId,
       cause: HOST_UPDATED_CAUSE,
       context: {
-        awaitEnd: async (run, { ref, signal }) => {
+        awaitEnd: async (run, { ref, signal, turn }) => {
           let timer: ReturnType<typeof setTimeout> | undefined;
           const timedOut = new Promise<"timeout">((resolve) => {
             timer = setTimeout(() => resolve("timeout"), timeoutMs);
@@ -538,6 +539,7 @@ export async function runPendingHostUpdatedTurn(
               aborted,
             ]);
             if (raced === "timeout" || raced === "aborted") {
+              closeTurnToolAccess(db, turn);
               if (ref !== undefined && ref.length > 0) {
                 await runtime.cancel(ref).catch(logCancelMiss);
               }
