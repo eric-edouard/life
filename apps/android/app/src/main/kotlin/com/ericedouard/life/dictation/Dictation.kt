@@ -464,9 +464,17 @@ class Dictation(
         if (_state.value.phase == Phase.Rest) _state.update { it.copy(problem = Problem.Unsure) }
     }
 
+    // Ordinary fields can follow navigation. Crossing a card answer pins both success and retry.
+    private val transcriptTarget: String?
+        get() = if (recordingTarget?.startsWith("answer:") == true || recoveryTarget?.startsWith("answer:") == true) {
+            recordingTarget
+        } else recoveryTarget
+
     fun fix(openSettings: () -> Unit) {
         pruneExpiredProblem()
-        if (problemTarget != null && problemTarget != recoveryTarget && problemTarget?.startsWith("answer:") != true) {
+        if (problemTarget != null && problemTarget != recoveryTarget &&
+            problemTarget != transcriptTarget && problemTarget?.startsWith("answer:") != true
+        ) {
             problemCreatedAtMs = null
             problemTarget = null
             _state.update { it.copy(problem = null, activeRecoveryId = null) }
@@ -548,9 +556,7 @@ class Dictation(
             recoveryId = _state.value.activeRecoveryId,
             sendDestination = if (armed) sendDestination else null,
             sends = armed,
-            recoveryTarget = if (recordingTarget?.startsWith("answer:") == true || recoveryTarget?.startsWith("answer:") == true) {
-                recordingTarget
-            } else recoveryTarget,
+            recoveryTarget = transcriptTarget,
         )
         sendDestination = null
         problemCreatedAtMs = null
@@ -569,7 +575,7 @@ class Dictation(
         sendDestination = null
         if (problem.hasSavedAudio) {
             if (problemCreatedAtMs == null) problemCreatedAtMs = nowMs()
-            problemTarget = recordingTarget?.takeIf { it.startsWith("answer:") } ?: recoveryTarget
+            problemTarget = transcriptTarget
         } else {
             problemCreatedAtMs = null
             problemTarget = null

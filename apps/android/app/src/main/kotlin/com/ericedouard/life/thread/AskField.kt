@@ -348,6 +348,23 @@ internal fun ComposerField(
     }
 }
 
+/** A transcript for a field behind the visible one can insert words, never send. */
+internal fun Dictation.consumeAside(
+    landed: Dictation.Landed,
+    destination: String,
+    subject: String,
+    draft: (String) -> TextFieldState,
+    answer: (String) -> TextFieldState,
+) {
+    val recorded = landed.recoveryTarget ?: return
+    val field = when {
+        recorded.startsWith("answer:") -> answer(recorded)
+        destination.startsWith("answer:") && recorded == subject.ifEmpty { "thread" } -> draft(subject)
+        else -> return
+    }
+    consumeDictationLanded(this, landed, field, expectedTarget = recorded)
+}
+
 /** Ask Life, the one field under the thread and a card: his words, sent with the button or not at all. `prompt`
  * says what it speaks about, `matter` is the one Life reads them about; `sent` runs once they left the field. Its words are kept while he looks elsewhere; sent
  * while Life answers, they steer it. Each key has a place of its own, so a second tap never lands on another one. */
@@ -508,8 +525,8 @@ fun AskField(
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
         val recorded = landed.recoveryTarget
-        if (recorded != destination && recorded?.startsWith("answer:") == true) {
-            consumeDictationLanded(dictation, landed, app.draftEdits.field(recorded), expectedTarget = recorded)
+        if (recorded != null && recorded != destination) {
+            dictation.consumeAside(landed, destination, subject, app::draft, app.draftEdits::field)
         } else {
             consumeDictationLanded(
                 dictation, landed, draft, expectedTarget = destination,
