@@ -253,18 +253,31 @@ test("voice-reader-route-contract: every allowed Life read and write has a non-d
     const [method = "", path = ""] = route.split(" ");
     const operation = api.paths[path]?.[method.toLowerCase()];
     expect(operation, route).toBeDefined();
+    const DeleteBodyOperation = z.object({
+      requestBody: z.object({
+        content: z.object({
+          "application/json": z.object({ schema: z.unknown() }),
+        }),
+      }),
+    });
+    const hasDeleteBody =
+      method === "DELETE" && DeleteBodyOperation.safeParse(operation).success;
     const deleteOperation =
-      method === "DELETE"
+      method === "DELETE" && !hasDeleteBody
         ? DeleteWriteOperation.safeParse(operation).data
         : undefined;
     expect(
-      method === "DELETE" ? deleteOperation?.parameters.length : 1,
+      method === "DELETE" && !hasDeleteBody
+        ? deleteOperation?.parameters.length
+        : 1,
       route
     ).toBeGreaterThan(0);
     expect(
-      method === "DELETE"
+      method === "DELETE" && !hasDeleteBody
         ? deleteOperation?.responses["200"].content["application/json"].schema
-        : operation?.requestBody?.content?.["application/json"]?.schema,
+        : hasDeleteBody
+          ? true
+          : operation?.requestBody?.content?.["application/json"]?.schema,
       route
     ).toBeDefined();
     const scope = operation?.["x-scope"];

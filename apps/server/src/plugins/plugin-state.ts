@@ -185,6 +185,15 @@ export function setPluginPendingApproval(
   });
 }
 
+export function isPendingPluginApproval(
+  requestId: string,
+  dir = defaultPluginsDir()
+): boolean {
+  return Object.values(readPluginState(dir).pendingApproval ?? {}).some(
+    (entry) => entry.requestId === requestId
+  );
+}
+
 export function settlePluginApproval(
   requestId: string,
   chosenOptions: readonly string[],

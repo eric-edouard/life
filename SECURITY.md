@@ -934,9 +934,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   On the Mac, in the voice server's archive, the ask's latest state (with those words) is kept until its outcome
   has reached every activity, then 15 minutes more for a still-paired phone whose activity token comes late, and never
   past a day after the ask's first wake.
-  Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): iOS then starts no activity,
-  so no activity's token reaches the Mac and none of these words leave, his agents' included; only the wordless start push still goes, and
-  iOS drops it.
+  Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): the iPhone app detects the
+  change via `ActivityAuthorizationInfo` (`areActivitiesEnabled` / `activityEnablementUpdates`) and calls
+  `DELETE /live-activity-token`, clearing its stored push-to-start and activity tokens on the computer so no Live
+  Activity text or start push leaves for it (Android never sends Live Activity text through the relay or Google).
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
