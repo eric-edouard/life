@@ -1,12 +1,20 @@
 // Offline experiment only. Neither the relay nor a shipping phone accepts this wire.
 import { expect, test } from "bun:test";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
 import { z } from "zod";
 
-import { apnsRequestOf, lifeActivityPushOf } from "./apns-request";
+import { PUSH_TOKEN, apnsRequestOf, lifeActivityPushOf } from "./apns-request";
 import { LifeActivityPush, LifeActivityState, RelayPush } from "./push";
 
 function reportMeasurement(values: Record<string, unknown>) {
@@ -17,7 +25,7 @@ function reportMeasurement(values: Record<string, unknown>) {
 
 const envelope = z
   .object({
-    v: z.literal(1),
+    v: z.literal([1, 2]),
     generation: z.int().positive(),
     event: LifeActivityPush.shape.event,
     sequence: z.int().positive(),
@@ -36,7 +44,7 @@ function seal(
   compact = false
 ) {
   const header = {
-    v: 1 as const,
+    v: compact ? (2 as const) : (1 as const),
     generation: device.generation,
     event: push.event,
     sequence,
@@ -60,6 +68,7 @@ function receiver(id: string, compact = false) {
   return (raw: unknown, device: Pair | null) => {
     const packet = envelope.parse(raw);
     if (
+      packet.v !== (compact ? 2 : 1) ||
       !device ||
       packet.generation !== device.generation ||
       packet.sequence <= last
@@ -133,8 +142,14 @@ function measure(push: LifeActivityPush, packet: Envelope, length: number) {
     .passthrough()
     .parse(JSON.parse(apnsRequestOf(push, "example.test").body));
   const relay = { token, push: { ...push, state: packet } };
-  const token64 = Buffer.from(token, "hex").toString("base64");
-  expect(Buffer.from(token64, "base64").toString("hex")).toBe(token);
+  const token64 = Buffer.from(
+    token.padEnd(length + (length % 2), "0"),
+    "hex"
+  ).toString("base64");
+  expect(PUSH_TOKEN.test(token)).toBe(true);
+  expect(Buffer.from(token64, "base64").toString("hex").slice(0, length)).toBe(
+    token
+  );
   const apple = { aps: { ...body.aps, "content-state": packet } };
   for (const payload of [apple, relay]) {
     expect(JSON.stringify(payload)).not.toContain("Private synthetic text");
@@ -144,7 +159,7 @@ function measure(push: LifeActivityPush, packet: Envelope, length: number) {
   expect(RelayPush.safeParse(relay.push).success).toBe(false);
   return {
     before: [size({ token, push }), size(body)],
-    packedRelay: size({ token64, push: relay.push }),
+    packedRelay: size({ token64, length, push: relay.push }),
     after: [size(relay), size(apple)],
   };
 }
@@ -223,7 +238,7 @@ test("untrusted and stale input never advances acceptance or falls back to words
 
 // Compare a separate, fixed-codec experiment. No codec negotiation or decoding before authentication.
 test("lossless field compression preserves varied near-limit states", () => {
-  const device = pair(999999);
+  const device = pair(Number.MAX_SAFE_INTEGER);
   for (const voice of [false, true]) {
     const push = sample("start", voice);
     let n = 7;
@@ -245,13 +260,24 @@ test("lossless field compression preserves varied near-limit states", () => {
       Math.max(0, Math.ceil((size(push.state) - 3200) / 3))
     );
     LifeActivityPush.parse(push);
-    const packet = seal(push, device, 999999, true);
+    const packet = seal(push, device, Number.MAX_SAFE_INTEGER, true);
     expect(receiver(id, true)(packet, device)).toEqual(push.state);
     const result = measure(push, packet, 512);
     reportMeasurement({ voice, compact: true, ...result });
     expect(Math.max(...result.before)).toBeLessThanOrEqual(4096);
     expect(result.packedRelay).toBeLessThanOrEqual(4096);
     expect(result.after[1]).toBeLessThanOrEqual(4096);
+    // The strict wire parser also accepts larger inputs than today's composer produces.
+    ask.asked = words(300);
+    LifeActivityPush.parse(push);
+    const wider = measure(
+      push,
+      seal(push, device, Number.MAX_SAFE_INTEGER, true),
+      16
+    );
+    reportMeasurement({ voice, wider });
+    expect(Math.max(...wider.before)).toBeLessThanOrEqual(4096);
+    expect(wider.after[1]).toBeGreaterThan(4096);
   }
 });
 
@@ -276,4 +302,224 @@ test("time local composition and authenticated round trips separately from deliv
     composeMs: baseline - start,
     roundTripMs: end - baseline,
   });
+});
+
+test("the compressed host fixture opens with the same version and answer as Swift", () => {
+  const [box] = z
+    .array(z.string())
+    .length(5)
+    .parse(
+      JSON.parse(
+        readFileSync(
+          new URL(
+            "../../fixtures/wire/activity-deflate-vectors.json",
+            import.meta.url
+          ),
+          "utf8"
+        )
+      )
+    );
+  const state = receiver(id, true)(
+    { v: 2, generation: 7, event: "end", sequence: 3, box },
+    { generation: 7, key: Buffer.alloc(32, 2) }
+  );
+  expect(state.lead).toEqual({
+    asked: {
+      state: {
+        asked: "Book the bike in",
+        phase: { answered: { entry: 4128, firstLine: "Booked for Friday." } },
+      },
+    },
+  });
+});
+
+// One serial writer, one trusted file per pair and activity. An absent file after setup is an error.
+function restart(path: string, device: Pair | null) {
+  const read = () => envelope.parse(JSON.parse(readFileSync(path, "utf8")));
+  return {
+    redraw: () => receiver(id, true)(read(), device),
+    deliver: (packet: Envelope) => {
+      const previous = read();
+      const open = receiver(id, true);
+      open(previous, device);
+      if (previous.event === "end" || packet.event === "start") {
+        throw new Error("invalid transition");
+      }
+      const state = open(packet, device);
+      writeFileSync(`${path}.new`, JSON.stringify(packet));
+      renameSync(`${path}.new`, path);
+      return state;
+    },
+  };
+}
+
+test("restart rejects replays, preserves authenticated redraws and fails closed on state loss", () => {
+  const dir = mkdtempSync(join(tmpdir(), "activity-test-"));
+  try {
+    const path = join(dir, "current");
+    const device = pair();
+    const start = seal(sample("start", true), device, 1, true);
+    const update = seal(sample("update", true), device, 2, true);
+    const end = seal(sample("end", true), device, 3, true);
+    receiver(id, true)(start, device);
+    writeFileSync(path, JSON.stringify(start));
+    expect(() =>
+      restart(path, device).deliver({ ...update, sequence: 9 })
+    ).toThrow();
+    const shown = restart(path, device).deliver(update);
+    expect(restart(path, device).redraw()).toEqual(shown);
+    for (const bad of [
+      start,
+      update,
+      seal(sample("start", true), device, 4, true),
+    ]) {
+      expect(() => restart(path, device).deliver(bad)).toThrow();
+    }
+    for (const key of [null, pair(), pair(2)]) {
+      expect(() => restart(path, key).redraw()).toThrow();
+      expect(() => restart(path, key).deliver(end)).toThrow();
+    }
+    const final = restart(path, device).deliver(end);
+    expect(restart(path, device).redraw()).toEqual(final);
+    expect(() =>
+      restart(path, device).deliver(
+        seal(sample("update", true), device, 4, true)
+      )
+    ).toThrow();
+    writeFileSync(path, "{");
+    expect(() => restart(path, device).redraw()).toThrow();
+    rmSync(path);
+    expect(() => restart(path, device).deliver(update)).toThrow();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("simulated host, relay and reader matrix exposes incompatible combinations", () => {
+  const device = pair();
+  const push = sample("update", false);
+  for (const encryptedHost of [false, true]) {
+    const state = encryptedHost ? seal(push, device, 2, true) : push.state;
+    const wire = { ...push, state };
+    expect(JSON.stringify(wire).includes("Private synthetic text")).toBe(
+      !encryptedHost
+    );
+    for (const relay of ["direct", "current", "encrypted"]) {
+      const forwarded =
+        relay === "direct" ||
+        (relay === "current"
+          ? RelayPush.safeParse(wire).success
+          : envelope.safeParse(state).success);
+      for (const encryptedPhone of [false, true]) {
+        const delivered =
+          forwarded &&
+          (encryptedPhone
+            ? envelope.safeParse(state).success
+            : LifeActivityState.safeParse(state).success);
+        expect(delivered).toBe(
+          encryptedHost === encryptedPhone &&
+            (relay === "direct" || (relay === "encrypted") === encryptedHost)
+        );
+        const received =
+          delivered && encryptedPhone
+            ? receiver(id, true)(state, device)
+            : null;
+        expect(received).toEqual(
+          encryptedHost && relay !== "current" && encryptedPhone
+            ? push.state
+            : null
+        );
+      }
+    }
+  }
+});
+
+test("budget long counters, odd token lengths, escapes and varied multilingual text", () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const device = pair(max);
+  let largestRelay = 0;
+  let largestApple = 0;
+  for (const voice of [true, false]) {
+    for (const text of [
+      '"\\'.repeat(150),
+      "\u0001".repeat(300),
+      "🌍".repeat(150),
+      "漢字ไทยمرحبا".repeat(27),
+    ]) {
+      const push = sample("start", voice, text);
+      const packet = seal(push, device, max, true);
+      expect(receiver(id, true)(packet, device)).toEqual(push.state);
+      for (const length of [511, 512]) {
+        const bytes = measure(push, packet, length);
+        if (Math.max(...bytes.before) > 4096) {
+          continue;
+        }
+        largestRelay = Math.max(largestRelay, bytes.packedRelay);
+        largestApple = Math.max(largestApple, bytes.after[1] ?? 0);
+        expect(bytes.packedRelay).toBeLessThanOrEqual(4096);
+        expect(bytes.after[1]).toBeLessThanOrEqual(4096);
+      }
+    }
+  }
+  reportMeasurement({ largestRelay, largestApple });
+});
+
+test("the shipping composer removes agents once, even when escaped text still exceeds its threshold", () => {
+  const device = pair();
+  for (const voice of [true, false]) {
+    for (const text of ["界".repeat(300), "\u0001".repeat(300)]) {
+      const push = sample("update", voice, text);
+      expect(push.state.agents).toEqual([]);
+      expect(push.state.agentCount).toBe(3);
+      expect(size(push.state) > 3200).toBe(text.startsWith("\u0001"));
+      const packet = seal(push, device, 2, true);
+      const restored = receiver(id, true)(packet, device);
+      expect(restored).toEqual(push.state);
+      const result = measure(push, packet, 512);
+      reportMeasurement({ voice, postRemoval: size(push.state), ...result });
+      expect(result.packedRelay).toBeLessThanOrEqual(4096);
+      expect(result.after[1]).toBeLessThanOrEqual(4096);
+    }
+  }
+});
+
+test("older conversion and direct Apple composition keep the same spoken lead", () => {
+  const device = pair();
+  for (const text of ["Spoken test", "界".repeat(300)]) {
+    const current = sample("update", true, text);
+    const lead = current.state.lead;
+    if (!("heyLife" in lead)) {
+      throw new Error("expected spoken lead");
+    }
+    const older = RelayPush.parse({
+      kind: "heyLife.activity",
+      event: "update",
+      state: lead.heyLife.state,
+    });
+    const bodyOf = (push: RelayPush) =>
+      z
+        .object({
+          aps: z
+            .object({ "content-state": z.record(z.string(), z.unknown()) })
+            .passthrough(),
+        })
+        .parse(JSON.parse(apnsRequestOf(push, "example.test").body));
+    const legacy = bodyOf(older);
+    const direct = bodyOf(current);
+    const converted = legacy.aps["content-state"];
+    const baseline = direct.aps["content-state"];
+    expect(baseline.lead).toEqual(lead);
+    expect(converted.phase).toEqual(lead.heyLife.state.phase);
+    expect(converted.asked).toEqual(text);
+    expect(converted.lead !== undefined).toBe(text.length < 300);
+    expect(baseline.phase !== undefined).toBe(text.length < 300);
+    const packet = seal(current, device, 1, true);
+    const restored = receiver(id, true)(packet, device);
+    expect(restored.lead).toEqual(lead);
+    reportMeasurement({
+      olderApple: size(legacy),
+      directApple: size(direct),
+      encryptedApple: size({ aps: { ...direct.aps, "content-state": packet } }),
+    });
+  }
 });
