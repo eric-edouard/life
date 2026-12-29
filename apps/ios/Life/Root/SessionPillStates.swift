@@ -35,9 +35,9 @@
             ("Renew the parking permit", "Filling in the form", "m7", "codex", 3),
         ]
 
-        private static var pendingSwitch: MainSessionStatus.SwitchState? {
+        private static var pendingSwitch: AIAccountsOverview.SwitchState? {
             try? JSONDecoder().decode(
-                MainSessionStatus.SwitchState.self,
+                AIAccountsOverview.SwitchState.self,
                 from: Data(#"{"status":"pending","target":"Sonnet 5.6","reason":""}"#.utf8))
         }
 
