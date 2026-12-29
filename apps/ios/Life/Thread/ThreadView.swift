@@ -84,21 +84,18 @@ struct ThreadView: View, Equatable {
         of turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool
     ) -> BlockActions {
         var actions = isLatest ? self.actions : BlockActions()
-        if let entry = asked(in: turn) {
-            let questions = thread.questions(in: entry)
-            if !questions.isEmpty {
-                actions.questions = QuestionTurn(
-                    asked: questions,
-                    thread: thread,
-                    hasReplyDirectlyBelow: hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline),
-                    answer: { question, words in
-                        thread.answerQuestion(
-                            question, in: entry, with: words, screen: cards.threadScreen())
-                    },
-                    reopen: { thread.reopenQuestion($0, in: entry) },
-                    writeOwn: { fillAsk?.answer(entry, $0) },
-                    keepInView: keepAboveField)
-            }
+        let questions = thread.questions(in: turn.entry)
+        if !questions.isEmpty {
+            actions.questions = QuestionTurn(
+                asked: questions,
+                thread: thread,
+                hasReplyDirectlyBelow: hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline),
+                answer: { question, words in
+                    thread.answerQuestion(question, in: turn.entry, with: words, screen: cards.threadScreen())
+                },
+                reopen: { thread.reopenQuestion($0, in: turn.entry) },
+                writeOwn: { fillAsk?.answer(turn.entry, $0) },
+                keepInView: keepAboveField)
         }
         return actions
     }
@@ -122,10 +119,9 @@ struct ThreadView: View, Equatable {
         for turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline
     ) -> Bool {
         guard turn.entry.phase == .sending,
-            let above = timeline.questionTurnAbove(replyAt: index),
-            case let entry = above.entry
+            let above = timeline.questionTurnAbove(replyAt: index)
         else { return false }
-        let questions = thread.questions(in: entry)
+        let questions = thread.questions(in: above.entry)
         guard questions.contains(where: { $0.state == .open }) else { return false }
         return questions.contains { asked in
             if case .answered = asked.state, case .working(let id) = asked.delivery {
