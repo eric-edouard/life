@@ -47,6 +47,7 @@ import {
   cancelRun,
   failedJobsOf,
   findRun,
+  isSwiftQueuedFor,
   isSwiftStarved,
   isUnpassed,
   latestRunOf,
@@ -83,6 +84,8 @@ const AWAITING_APPROVAL = "awaiting approval";
 const APPROVAL_WAIT_MINUTES = 10;
 const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_MINUTES * MINUTE;
 const MAX_APPROVAL_LAUNCHES = 3;
+const SWIFT_QUEUE_GRACE_MINUTES = 2;
+const SWIFT_QUEUE_GRACE_MS: number = SWIFT_QUEUE_GRACE_MINUTES * MINUTE;
 
 interface Tips {
   main: string;
@@ -582,8 +585,9 @@ const waitOnUnreadable = async (
 };
 
 /**
- * Asks the owner's own Mac for the Swift checks GitHub never started, once per candidate; `tools/promote.sh` starts the
- * worker. Waiting ends with its answer or after SWIFT_WAIT_MS. Without that Mac, GitHub's reruns alone answer.
+ * Asks the owner's own Mac for the Swift checks GitHub never started (or kept queued past SWIFT_QUEUE_GRACE_MS after
+ * Static passed), once per candidate; `tools/promote.sh` starts the worker. Waiting ends with its answer or after
+ * SWIFT_WAIT_MS. Without that Mac, GitHub's reruns alone answer.
  */
 const askOwnMacForSwift = async (
   io: Io,
@@ -591,9 +595,12 @@ const askOwnMacForSwift = async (
   jobs: JobRecord[]
 ): Promise<{ isWaiting: boolean; state: PromotionState }> => {
   const candidate = state.candidate ?? "";
+  const isStarved = isSwiftStarved(jobs);
+  const isQueuedTooLong =
+    !isStarved && isSwiftQueuedFor(jobs, io.now(), SWIFT_QUEUE_GRACE_MS);
   if (
     !io.hasSwiftMac ||
-    !isSwiftStarved(jobs) ||
+    (!isStarved && !isQueuedTooLong) ||
     (await readSwiftReceipt(io.common, candidate)) !== undefined
   ) {
     return { isWaiting: false, state };
@@ -605,7 +612,9 @@ const askOwnMacForSwift = async (
     };
   }
   await io.log(
-    `GitHub gave ${shortOf(candidate)}'s Swift checks no Mac: asking the owner's own`
+    isStarved
+      ? `GitHub gave ${shortOf(candidate)}'s Swift checks no Mac: asking the owner's own`
+      : `GitHub kept ${shortOf(candidate)}'s Swift checks queued: asking the owner's own early`
   );
   return {
     isWaiting: true,

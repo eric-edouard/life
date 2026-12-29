@@ -95,6 +95,10 @@ interface Run {
   id: number;
   /** `failJob` never got a runner. */
   isUnstarted?: boolean;
+  /** Jobs already passed while the run is still in progress. */
+  passed?: string[];
+  /** Jobs still queued with no runner while the run is in progress. */
+  queued?: string[];
   /** More jobs that never got a runner. */
   starved?: string[];
   /** Jobs GitHub skipped, as it does when a run is cancelled before they start. */
@@ -223,20 +227,31 @@ const jobsAnswerOf = (run: Run | undefined): string => {
   return JSON.stringify({
     jobs: runJobs.map((name: string, index: number) => {
       const isStarved = run?.starved?.includes(name) === true;
+      const isQueued = run?.queued?.includes(name) === true;
+      const isPassed = run?.passed?.includes(name) === true;
       const isDone =
-        run?.status === "completed" || run?.failJob === name || isStarved;
+        run?.status === "completed" ||
+        run?.failJob === name ||
+        isStarved ||
+        isPassed;
       const isUnstarted =
-        isStarved || (run?.isUnstarted === true && run.failJob === name);
+        isStarved ||
+        isQueued ||
+        (run?.isUnstarted === true && run.failJob === name);
       return {
         // As GitHub reports a job no runner took.
         [RUNNER_NAME]: isUnstarted ? null : "GitHub Actions 1",
         steps: isUnstarted ? [] : [{ name: "Run" }],
         // GitHub's null for a job still running; any non-passing value reads the same.
         [COMPLETED_AT]: isDone ? (run.completedAt ?? null) : null,
-        conclusion: isDone ? jobConclusionOf(run, name) : "",
+        conclusion: isDone
+          ? isPassed
+            ? "success"
+            : jobConclusionOf(run, name)
+          : "",
         id: (run?.id ?? 0) * JOBS.length + index,
         name,
-        status: isDone ? "completed" : "in_progress",
+        status: isDone ? "completed" : isQueued ? "queued" : "in_progress",
       };
     }),
   });
