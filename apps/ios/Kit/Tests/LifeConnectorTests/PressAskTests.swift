@@ -45,7 +45,8 @@ private let buttonID = UUID().uuidString.lowercased()
     thread.adopt([entry])
     #expect(thread.entries.count == 1)
     #expect(thread.entries.first?.words == "Check tomorrow")
-    #expect(told.allSatisfy { $0.words == "On it" })
+    #expect(told.allSatisfy { $0.words == PressCopy.pressed })
+    #expect(PressCopy.pressed == "Pendant button pressed")
 }
 
 @MainActor @Test func pressAskErrorsLeaveOnlyRecordingAndSilentEntryHasCaption() async throws {
@@ -104,7 +105,8 @@ private let buttonID = UUID().uuidString.lowercased()
     await thread.sendPress(press, screen: .init())
     #expect(thread.entries.first?.entry == (numbered ? 52 : nil))
     thread.expirePress(buttonID)
-    #expect(thread.entries.isEmpty)
+    #expect(thread.entries.count == 1)
+    #expect(thread.entries.first?.answer == PressCopy.heardNothing)
     #expect(ended)
 }
 
@@ -150,4 +152,28 @@ private let buttonID = UUID().uuidString.lowercased()
     ended.markedWakeEnd = "noRequest"
     #expect([other, ended].releasesPress(heldUnder: buttonAt, now: buttonAt) == true)
     #expect([other].releasesPress(heldUnder: buttonAt, now: buttonAt.addingTimeInterval(86_401)) == false)
+}
+
+@MainActor @Test func pausedPressEncodesIsPausedRefusesTurnsAndNeverShowsOnIt() async throws {
+    let paused = try #require(MainSessionRequest.Press(id: buttonID, at: buttonAt, isPaused: true))
+    let data = try JSONEncoder().encode(paused)
+    let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(json["isPaused"] as? Bool == true)
+    #expect((json["turns"] as? [Any])?.isEmpty == true)
+    #expect(
+        MainSessionRequest.Press(
+            id: buttonID, at: buttonAt, turns: [.init(who: .owner, text: "Hello")], isPaused: true) == nil)
+    #expect(PressCopy.pressed != "On it")
+    #expect(PressCopy.processing != "On it")
+
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"reply","entry":12,"text":"Your pendant is paused, so Life didn’t hear you."}"#
+    }
+    let thread = LifeThread(api: life)
+    // Restored paused press not yet in pending creates its row and sends cleanly.
+    let ok = await thread.sendPress(paused, at: buttonAt, screen: .init())
+    #expect(ok)
+    #expect(thread.entries.first?.isPendantPaused == true)
+    #expect(thread.entries.first?.answer == PressCopy.pausedSentence)
 }

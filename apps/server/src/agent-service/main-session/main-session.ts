@@ -45,7 +45,9 @@ import {
   encodeStoredFailure,
   errorAnswerOf,
   hisOwnWordsOf,
+  NO_ANSWER,
   ownerPressWordsOf,
+  PENDANT_PAUSED,
   presentPrePromptRefusal,
   QUESTION_CLOSED,
   SPOKEN_CANCELLED,
@@ -342,12 +344,12 @@ const NOTHING = { refs: [], text: "" };
 
 /**
  * How his message `entry` ends with a turn whose end is told on another of his messages (`ran`): with what Life had said
- * on it (`left`), else with no words of its own beside that one's answer, or the same failure.
+ * on it (`left`), else that the pendant was paused, else with no words of its own beside that one's answer, or the same failure.
  */
 const endOfMessage = (
   entry: number,
   ran: MainSessionAnswer,
-  { isUnsure }: Pick<FollowUp, "isUnsure">,
+  { isPendantPaused, isUnsure }: Pick<FollowUp, "isPendantPaused" | "isUnsure">,
   left: { refs: string[]; text: string }
 ): MainSessionAnswer => {
   if (left.text) {
@@ -361,8 +363,15 @@ const endOfMessage = (
       ran.action
     );
   }
-  return isUnsure
-    ? errorAnswerOf(entry, UNSURE)
+  if (isPendantPaused === true) {
+    return { acts: [], entry, kind: "reply", refs: [], text: PENDANT_PAUSED };
+  }
+  if (isUnsure) {
+    return errorAnswerOf(entry, UNSURE);
+  }
+  // That his pendant was paused answers the press alone, never what else he asked.
+  return ran.text === PENDANT_PAUSED
+    ? errorAnswerOf(entry, NO_ANSWER)
     : { acts: [], entry, kind: "reply", replyEntry: ran.entry, ...NOTHING };
 };
 
@@ -432,6 +441,7 @@ const wordsOf = (
     ask.fromConnectedAssistant === true || isAssistantEntry(db, entry),
   isLive: ask.input === "live",
   isSpoken: ask.spoken !== undefined || ask.input === "live",
+  isPendantPaused: ask.press?.isPaused === true,
   isPress: ask.press !== undefined,
   isTap:
     (ask.press !== undefined && ask.words === "") ||
@@ -500,6 +510,7 @@ const steerOf =
       catalog: next.catalog,
       say,
       isUnsure: false,
+      isPendantPaused: words.isPendantPaused,
       isSpoken: words.isSpoken,
       isUndecided: true,
       words: words.text,
@@ -761,7 +772,13 @@ async function runMainAsk(
             [last.entry, settled.answer],
           ]);
           for (const [on, followUp] of [
-            [entry, { isUnsure: false }] as const,
+            [
+              entry,
+              {
+                isPendantPaused: state.words[0]?.isPendantPaused,
+                isUnsure: false,
+              },
+            ] as const,
             ...state.followUps,
           ]) {
             if (!ends.has(on)) {
@@ -1315,12 +1332,10 @@ export function askLife(
         settings().voice?.pressInstruction ??
         String(settingDefinitionOf("voice.pressInstruction")?.default);
       if (existingEntry !== undefined) {
-        replaceUnclaimedPress(
-          agentService.db,
-          existingEntry,
-          ask.words ?? "",
-          ask.isPartlyUnconfirmed === true
-        );
+        replaceUnclaimedPress(agentService.db, existingEntry, ask.words ?? "", {
+          isHeld: ask.isPartlyUnconfirmed === true,
+          isPendantPaused: ask.press.isPaused === true,
+        });
       }
     }
     const entry = existingEntry ?? openEntry(agentService.db, ask);

@@ -70,6 +70,19 @@ export const askKeySpentAt = (db: Database, key: string) =>
     )
     .get(askKeySpentCursorOf(key))?.value;
 
+/** Marks the press in `thread_entry` `id` as made while the pendant was paused. */
+export const markPendantPaused = (db: Database, id: number) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    `thread_press_paused:${id}`,
+    "1",
+  ]);
+
+/** The press's own words arrived after all, so it is no longer one made while paused. */
+const unmarkPendantPaused = (db: Database, id: number) =>
+  runWrite(db, "delete from cursor where name = ?", [
+    `thread_press_paused:${id}`,
+  ]);
+
 const FROM_NOTIFICATION = "thread_from_notification:";
 
 /** Marks his ask in `thread_entry` `id` as tapped in a notification: every ending of it owes his phone a push. */
@@ -108,7 +121,7 @@ export function replaceUnclaimedPress(
   db: Database,
   id: number,
   words: string,
-  held: boolean
+  marks: { isHeld: boolean; isPendantPaused: boolean }
 ) {
   db.transaction(() => {
     const changed = runWrite(
@@ -119,7 +132,9 @@ export function replaceUnclaimedPress(
     if (changed.changes !== 1) {
       throw new Error("Press already claimed");
     }
-    if (held) markPartlyUnconfirmed(db, id);
+    if (marks.isHeld) markPartlyUnconfirmed(db, id);
+    if (marks.isPendantPaused) markPendantPaused(db, id);
+    else unmarkPendantPaused(db, id);
   })();
 }
 
@@ -133,6 +148,7 @@ export function insertThreadEntryWithFiles(
     isFromNotification?: boolean;
     isLiveVoice?: boolean;
     isPartlyUnconfirmed?: boolean;
+    isPendantPaused?: boolean;
     key: string | null;
     /** The pendant press that opens it: its key is a hash his phone could not match. */
     pressId?: string;
@@ -169,6 +185,9 @@ export function insertThreadEntryWithFiles(
       `thread_press:${id}`,
       e.pressId,
     ]);
+  }
+  if (e.isPendantPaused === true) {
+    markPendantPaused(db, id);
   }
   if (e.wake?.isClosed === true) {
     markRequestClosed(db, id);

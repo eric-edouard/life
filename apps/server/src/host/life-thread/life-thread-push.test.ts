@@ -1045,7 +1045,7 @@ describe("a spoken ask's wake", (): void => {
     }
   });
 
-  it("his phone alone reads how a marked wake ended and which press opened an entry", async (): Promise<void> => {
+  it("his phone alone reads how a marked wake ended, his own apps which press opened an entry and that it was paused", async (): Promise<void> => {
     const { cleanup, db } = await setupThreadPushFixture();
     try {
       const at = new Date(clock().getTime() - ONE_MINUTE_MS).toISOString();
@@ -1067,11 +1067,26 @@ describe("a spoken ask's wake", (): void => {
         "thread_press:1",
         "press-1",
       ]);
+      db.run("insert into cursor (name, value) values (?, ?)", [
+        "thread_press_paused:1",
+        "1",
+      ]);
+      const mac = await readLifeConversation({ isMacApp: true });
+      expect(mac).toMatchObject({
+        items: [{ isPendantPaused: true, pressId: "press-1" }],
+      });
+      expect(JSON.stringify(mac)).not.toContain("markedWakeEnd");
       expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
-        items: [{ markedWakeEnd: "noRequest", pressId: "press-1" }],
+        items: [
+          {
+            isPendantPaused: true,
+            markedWakeEnd: "noRequest",
+            pressId: "press-1",
+          },
+        ],
       });
       expect(JSON.stringify(await readLifeConversation())).not.toMatch(
-        /markedWakeEnd|pressId/u
+        /markedWakeEnd|pressId|isPendantPaused/u
       );
     } finally {
       cleanup();

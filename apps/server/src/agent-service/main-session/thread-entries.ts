@@ -62,6 +62,7 @@ export const openEntry = (
       isFromNotification: ask.fromNotification === true,
       isLiveVoice: ask.input === "live",
       isPartlyUnconfirmed: ask.isPartlyUnconfirmed === true,
+      isPendantPaused: ask.press?.isPaused === true,
       key: ask.key ?? null,
       pressId: ask.press?.id,
       screen: ask.screen ? JSON.stringify(ask.screen) : null,

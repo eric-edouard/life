@@ -141,14 +141,17 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
 
         public let id: String
         public let at: String
+        /// Sent only when the pendant was confirmed paused at the press, with `turns: []`.
+        public let isPaused: Bool?
         public let turns: [Turn]
 
-        public init?(id: String, at: Date, turns: [Turn]) {
-            guard UUID(uuidString: id) != nil, turns.count <= 128,
+        public init?(id: String, at: Date, turns: [Turn] = [], isPaused: Bool = false) {
+            guard UUID(uuidString: id) != nil, (!isPaused || turns.isEmpty), turns.count <= 128,
                 turns.reduce(0, { $0 + $1.text.utf16.count }) <= 8_000
             else { return nil }
             self.id = id
             self.at = MainSessionRequest.instant(at)
+            self.isPaused = isPaused ? true : nil
             self.turns = turns
         }
     }

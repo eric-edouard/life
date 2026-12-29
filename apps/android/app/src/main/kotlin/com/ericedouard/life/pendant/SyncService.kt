@@ -1,6 +1,7 @@
 package com.ericedouard.life.pendant
 
 import com.ericedouard.life.press.ButtonReport
+import com.ericedouard.life.press.PressMode
 
 import android.Manifest
 import android.app.ForegroundServiceStartNotAllowedException
@@ -187,7 +188,7 @@ class SyncService : Service() {
             stayAwake = { awake.acquire(AWAKE_MILLIS) },
             rest = awake::release,
             upload = { UploadWorker.start(this, now = it) },
-            onPress = { press -> pressed(store, press, isPaused = false) },
+            onPress = { press -> pressed(store, press, PressMode.Recording) },
             onLiveAudio = { batch -> if (store.pendant.recorder == address) store.onLiveOmiAudio(batch) },
             afterDrain = {
                 readOutcome()
@@ -205,7 +206,7 @@ class SyncService : Service() {
         LimitlessCopies(
             address, store.pendant, store.outbox, store.pendantAlerts,
             stayAwake = { awake.acquire(AWAKE_MILLIS) }, rest = awake::release, upload = { UploadWorker.start(this, now = it) },
-            pressed = { press, isPaused -> pressed(store, press, isPaused) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
+            pressed = { press, mode -> pressed(store, press, mode) }, phoneFree = filesDir::getUsableSpace, watchedMillis = ::watchedMillis,
             onLivePage = { page -> if (store.pendant.recorder == address) store.onLivePendantPage(page) },
             wantedLight = { store.settings.phone.value.wantedLight },
         ).serve(limitless, settled)
@@ -220,10 +221,10 @@ class SyncService : Service() {
 
     /** Said at once, sent at once, then what he said before it is copied as it lands on the pendant. Never waits: Android's own
      * thread may call it. */
-    private fun pressed(store: Store, press: ButtonReport, isPaused: Boolean) {
-        store.onButton(press.copy(elapsedMs = android.os.SystemClock.elapsedRealtime()), isPaused) {
+    private fun pressed(store: Store, press: ButtonReport, mode: PressMode) {
+        store.onButton(press.copy(elapsedMs = android.os.SystemClock.elapsedRealtime()), mode) {
             wakeLock().acquire(PRESS_LOOKS.sum() + PRESS_REST_MILLIS)
-            if (!isPaused) scope.launch {
+            if (mode != PressMode.Paused) scope.launch {
                 for (wait in PRESS_LOOKS) {
                     delay(wait)
                     store.pendant.nextCopy.ask()
