@@ -453,15 +453,30 @@ struct CardFullScreenView: View {
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isInteractive = ask.isAnswerable && !isQueued && !isAnswered && !action.isRunning
 
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                matterLink(of: ask)
-                AskHeader(
-                    requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
-                    line: stateBadgeLine(of: ask, look: look, outcome: outcome),
-                    ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
-                )
+        let matterLine: AskHeader.MatterLine? = ask.matterLink(keptRequest: keptRequest, fallbackName: "").map {
+            matter in
+            let source = zoomID(zoomScope, "matter-\(matter.id)")
+            let displayName = matter.name.isEmpty ? "a matter" : matter.name
+            let pageTitle = matter.name.isEmpty ? GlanceCopy.matter : matter.name
+            return AskHeader.MatterLine(name: displayName, zoomSource: source) {
+                door?.open(
+                    .matter(
+                        MatterPresentation(
+                            matterId: matter.id, title: pageTitle,
+                            origin: life.pairedOrigin?.absoluteString,
+                            client: life.pairedClientID,
+                            pairing: cards.pairing)),
+                    zoom: .from(source))
             }
+        }
+
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            AskHeader(
+                requestForOwner: card, keptRequest: keptRequest, look: look, title: title, matter: matterLine,
+                state: state,
+                line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
+            )
             .arrivesAfterLoading(1)
 
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
@@ -570,40 +585,6 @@ struct CardFullScreenView: View {
         .accessibilityValue(isQueued ? UICopy.queued : "")
         .motion(Motion.standard, value: ask.state)
         .motion(Motion.standard, value: action.isRunning)
-    }
-
-    /// The matter it belongs to, over its title: under the draft stand only its answers and what came of them (the owner,
-    /// 29 Dec 2026).
-    @ViewBuilder private func matterLink(of ask: RequestThreadItem) -> some View {
-        if let matter = ask.matterLink(keptRequest: keptRequest, fallbackName: GlanceCopy.matter) {
-            let source = zoomID(zoomScope, "matter-\(matter.id)")
-            Button {
-                door?.open(
-                    .matter(
-                        MatterPresentation(
-                            matterId: matter.id, title: matter.name,
-                            origin: life.pairedOrigin?.absoluteString,
-                            client: life.pairedClientID,
-                            pairing: cards.pairing)),
-                    zoom: .from(source))
-            } label: {
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Text(matter.name)
-                        .font(.line)
-                        .multilineTextAlignment(.leading)
-                        .accessibleLineLimit(1)
-                    Glyph(.fold, size: 12)
-                        .rotationEffect(.degrees(90))
-                        .accessibilityHidden(true)
-                }
-                .foregroundStyle(Palette.muted)
-                .frame(minHeight: Metrics.tapTarget)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open matter \(matter.name)")
-            .pageZoomSource(source)
-        }
     }
 
     /// Right pane on iPhone Duo open landscape (and directly below context in portrait/folded):

@@ -1298,10 +1298,19 @@ const savedLineRefsOf = (acts: string) =>
 /** Whether a deletion's `holds` finds its words in entry `e`: its words, what was open as he wrote them (its reply header shows the title), answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
 export const isEntryHolding = (
   holds: Parameters<DeletionThreadReads["holding"]>[0],
-  e: Pick<ThreadEntryRow, "acts" | "answer" | "heardByVoice" | "refs" | "screen" | "words">
+  e: Pick<
+    ThreadEntryRow,
+    "acts" | "answer" | "heardByVoice" | "refs" | "screen" | "words"
+  >
 ): boolean =>
   holds(
-    [e.words, e.heardByVoice, titleOnScreenOf(e.screen), e.answer, ...actTextsOf(e.acts)],
+    [
+      e.words,
+      e.heardByVoice,
+      titleOnScreenOf(e.screen),
+      e.answer,
+      ...actTextsOf(e.acts),
+    ],
     [...(JSON.parse(e.refs) as string[]), ...savedLineRefsOf(e.acts)]
   );
 
