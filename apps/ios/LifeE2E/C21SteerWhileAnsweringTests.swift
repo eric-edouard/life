@@ -9,7 +9,7 @@ import XCTest
         field.tap()
         // Keys typed before the keyboard is up are lost.
         appears(app.keyboards.firstMatch, "the keyboard")
-        field.typeText("Plan my week")
+        write("Plan my week")
         app.buttons["Send"].tap()
         let stop = app.buttons["Stop"]
         appears(stop, "Stop, while Life answers")
@@ -22,7 +22,7 @@ import XCTest
         appears(said, "Life's first words")
         field.tap()
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
-        field.typeText("Skip Friday")
+        write("Skip Friday")
         vanishes(stop, "Stop, once he wrote")
         app.buttons["Send"].tap()
         poll("his words reached Life while it answered") { asks().count == 2 }
@@ -44,6 +44,17 @@ import XCTest
         XCTAssertGreaterThanOrEqual(answer.frame.minY, second.frame.maxY)
         XCTAssertLessThanOrEqual(said.frame.maxY, second.frame.minY)
         keep("both-in-order")
+    }
+
+    /// Types `words` until the field holds them: a busy simulator drops keys.
+    private func write(_ words: String) {
+        for _ in 0..<4 {
+            field.typeText(words)
+            let held = field.value as? String ?? ""
+            if held == words { return }
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count + 8))
+        }
+        XCTFail("The simulator never typed: \(words)")
     }
 
     private func asks() -> [String] {
