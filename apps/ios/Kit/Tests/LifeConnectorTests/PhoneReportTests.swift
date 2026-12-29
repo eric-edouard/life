@@ -33,13 +33,15 @@ import Testing
     #expect(PhoneReport.pendantFirmware(kind: "omi", revision: "", seconds: 0) == nil)
 }
 
-/// The onboarding's one switch over developer reporting reads Life's `reporting.*` switches, on by default.
-@Test func theOnboardingSwitchCoversEveryReportingSetting() throws {
+@Test func onboardingChangesOnlyTheSelectedReport() throws {
     let view = try SettingsView.parsed(wireText("life/read_settings.json"))
-    #expect(view.isReportingOn)
-    #expect(view.reportingChanges(isOn: true).isEmpty)
-    #expect(view.reportingChanges(isOn: false).map(\.key) == ["reporting.diagnostics", "reporting.analytics"])
-    #expect(view.reportingChanges(isOn: false).allSatisfy { $0.value == .bool(false) })
+    let choices = try #require(view.reportingChoices)
+    #expect(choices.count == 2)
+    #expect(view.reportingChanges(choices) == [])
+    #expect(view.reportingChanges([:]) == [])
+    let key = "reporting.analytics"
+    let wanted = choices[key] != true
+    #expect(view.reportingChanges([key: wanted, "reporting.setup": true]) == [.init(key: key, value: .bool(wanted))])
 }
 
 @Test func phoneSetupObservationsAreBoundedAndNeverCarryWordsOrTimestamps() throws {

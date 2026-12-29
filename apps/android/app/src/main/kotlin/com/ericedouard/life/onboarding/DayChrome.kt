@@ -3,16 +3,14 @@ package com.ericedouard.life.onboarding
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,24 +18,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -48,16 +46,15 @@ import androidx.compose.ui.unit.sp
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.pendant.PendantKind
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.readReporting
 import com.ericedouard.life.settings.setReporting
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.headline
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.ui.springPress
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -166,7 +163,7 @@ fun DayWait(words: String) {
 
 /**
  * The finale (`DayFinale.swift`): plays through the day once on the arc, shows each moment's picture and what is on or
- * off, "Set this up" for the phone's own steps, the developer reporting toggle, and "Open Life". It can finish offline.
+ * off, "Set this up" for the phone's own steps, then the optional community invitation. It can finish offline.
  * Computer moments are read-only status.
  */
 @Composable
@@ -181,6 +178,11 @@ fun DayFinale(
     pairedKind: PendantKind? = null,
 ) {
     val brand = Brand.current
+    var community by rememberSaveable { mutableStateOf(false) }
+    if (community) {
+        CommunityInvitation(api, onFinish)
+        return
+    }
     val reduceMotion = isReducedMotion
     val presence = LocalDayPresence.current
     val pages = walk.dayPages
@@ -314,7 +316,7 @@ fun DayFinale(
             )
         }
 
-        // Footer actions & brand-styled reporting line.
+        // Footer actions.
         Column(
             Modifier.fillMaxWidth().dayPart(3),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -325,7 +327,7 @@ fun DayFinale(
                 Pill("Check again", primary = false, onClick = onRetry)
             }
             if (off.isEmpty()) {
-                Pill("Open Life", primary = true, Modifier.fillMaxWidth(), onClick = onFinish)
+                Pill("Continue", primary = true, Modifier.fillMaxWidth(), onClick = { community = true })
             } else {
                 val isSettingUp = !isPlaying && selected.isPhonePage && !isOn
                 val primaryLabel = if (isSettingUp) "Set this up" else "See what’s off"
@@ -336,10 +338,7 @@ fun DayFinale(
                         else off.firstOrNull()?.let { selected = it }
                     }
                 }
-                Pill("Open Life", primary = false, Modifier.fillMaxWidth(), onClick = onFinish)
-            }
-            Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (isPlaying) 0f else 1f }) {
-                ReportingLine(api, enabled = !isPlaying)
+                Pill("Continue", primary = false, Modifier.fillMaxWidth(), onClick = { community = true })
             }
         }
     }
@@ -347,97 +346,95 @@ fun DayFinale(
 
 private fun <T> List<T>.dropFirst(): List<T> = if (size <= 1) emptyList() else subList(1, size)
 
-/**
- * Developer reporting toggle styled with Life's brand tokens (quiet chip, matching `DayFinale.swift:95-103`),
- * replacing unstyled Material `Switch`.
- */
 @Composable
-private fun ReportingLine(api: () -> LifeAPI?, enabled: Boolean = true) {
+private fun CommunityInvitation(api: () -> LifeAPI?, finish: () -> Unit) {
     val brand = Brand.current
     val scope = rememberCoroutineScope()
-    // Default to `true` immediately while the live setting loads (matches iOS `DayFinale.swift`).
-    var isOn by remember { mutableStateOf<Boolean?>(true) }
-    var hasLoaded by remember { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
-    var problem by remember { mutableStateOf<String?>(null) }
+    val pairing = api()?.pairingId
+    var choices by remember(pairing) { mutableStateOf<Map<String, Boolean>?>(null) }
+    var edits by remember(pairing) { mutableStateOf(emptyMap<String, Boolean>()) }
     var attempt by remember { mutableStateOf(0) }
-
-    LaunchedEffect(attempt) {
-        problem = null
-        try {
-            api()?.readReporting()?.let {
-                isOn = it
-                hasLoaded = true
-            }
-        } catch (e: LifeError) {
-            problem = e.reason
-        }
+    var checking by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pairing, attempt) {
+        checking = true
+        choices = try { api()?.readReporting() } catch (_: LifeError) { null }
+        checking = false
     }
-
-    val on = isOn
-    val words = if (on != false) {
-        "Usage and errors go to Life’s developer."
-    } else {
-        "Nothing goes to Life’s developer."
-    }
-    Column(
-        Modifier.fillMaxWidth().padding(top = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText(
-                words,
-                Modifier.weight(1f, fill = false),
-                style = small(brand.muted).copy(textAlign = TextAlign.Center),
-            )
-            if (on != null) {
-                val interaction = remember { MutableInteractionSource() }
-                Box(
-                    Modifier
-                        .springPress(interaction, enabled = enabled && !isSaving)
-                        .clip(RoundedCornerShape(50))
-                        .background(brand.tint)
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = LocalIndication.current,
-                            enabled = enabled && !isSaving,
-                            role = Role.Button,
-                        ) {
-                            val wanted = !on
-                            isSaving = true
-                            problem = null
-                            scope.launch {
-                                api()?.setReporting(wanted)?.let {
-                                    isOn = it.isOn
-                                    problem = it.problem
-                                }
-                                isSaving = false
-                            }
-                        }
-                        .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        if (on) "Turn off" else "Turn on",
-                        style = TextStyle(
-                            fontFamily = Brand.sans,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            color = brand.ink,
-                        ),
-                    )
+    DayPage(
+        heading = "Help make Life better for everyone",
+        lead = "Life is open source. When lots of phones get stuck pairing, shared reports help us find where to fix it.",
+        picture = { CommunitySun((choices.orEmpty() + edits).values.count { it }) },
+        middle = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val held = choices
+                if (held != null) {
+                    fun edit(key: String, on: Boolean) {
+                        edits = if (held[key] == on) edits - key else edits + (key to on)
+                    }
+                    val current = held + edits
+                    SwitchRow("Share usage", "Feature counts, timing, setup and sync", current.getValue("reporting.analytics"), !saving) {
+                        edit("reporting.analytics", it)
+                    }
+                    SwitchRow("Share diagnostics", "Crash and error categories", current.getValue("reporting.diagnostics"), !saving) {
+                        edit("reporting.diagnostics", it)
+                    }
+                    BasicText("Life’s developer gets reports through PostHog EU. They include platform, build and a random ID per switch. PostHog sees your IP address. No messages or recordings.", style = small(brand.muted))
+                    BasicText("Earlier versions switched these on automatically. Review anytime in Settings → Privacy.", style = small(brand.muted))
+                } else if (checking) {
+                    BasicText("Checking your choices…", style = small(brand.muted))
+                } else {
+                    BasicText("Can’t reach your computer. You can choose later in Settings → Privacy.", style = small(brand.muted))
+                    Pill("Try again", primary = false) { attempt++ }
                 }
+                problem?.let { BasicText(it, style = small(brand.muted)) }
+            }
+        },
+    ) {
+        when {
+            saving -> DayWait("Saving choices…")
+            edits.isEmpty() -> Pill("Open Life", primary = true, Modifier.fillMaxWidth(), onClick = finish)
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Save and open Life", primary = true, Modifier.fillMaxWidth()) {
+                    if (!saving) {
+                        saving = true
+                        scope.launch {
+                            val host = api()?.takeIf { it.pairingId == pairing }
+                            problem = if (host == null) "Check your choices in Settings → Privacy." else host.setReporting(edits)
+                            saving = false
+                            if (problem == null) finish()
+                        }
+                    }
+                }
+                Pill(if (problem == null) "Skip changes" else "Open Life", primary = false, Modifier.fillMaxWidth(), onClick = finish)
             }
         }
-        problem?.let {
-            BasicText(it, style = small(brand.flag))
-            if (!hasLoaded) Pill("Try again", primary = false) { attempt++ }
+    }
+}
+
+@Composable
+private fun CommunitySun(count: Int) {
+    val brand = Brand.current
+    val lift by animateFloatAsState(count.toFloat(), tween(if (isReducedMotion) 0 else 300), label = "Sunrise")
+    Canvas(Modifier.size(224.dp, 152.dp)) {
+        val sun = center - Offset(0f, (29 + lift * 6).dp.toPx())
+        val scale = 1 + lift * 0.1f
+        repeat(12) { ray ->
+            rotate(ray * 30f, sun) {
+                drawLine(brand.ai, sun - Offset(0f, 27.dp.toPx() * scale), sun - Offset(0f, 35.dp.toPx() * scale), 3.dp.toPx(), StrokeCap.Round)
+            }
+        }
+        drawCircle(brand.ai, 20.dp.toPx() * scale, sun)
+        for (i in -2..2) {
+            val color = when (kotlin.math.abs(i)) { 0 -> brand.ai; 1 -> brand.ink; else -> brand.ok }
+            val head = center + Offset((i * 42).dp.toPx(), (32 - i * i * 7).dp.toPx())
+            rotate(i * 8f, head) {
+                drawCircle(color, 13.dp.toPx(), head)
+                for (eye in listOf(-3, 3)) drawCircle(brand.card, 1.5.dp.toPx(), head + Offset(eye.dp.toPx(), 0f))
+                val body = head + Offset(0f, 27.dp.toPx())
+                drawLine(color, body - Offset(11.dp.toPx(), 0f), body + Offset(11.dp.toPx(), 0f), 20.dp.toPx(), StrokeCap.Round)
+            }
         }
     }
 }

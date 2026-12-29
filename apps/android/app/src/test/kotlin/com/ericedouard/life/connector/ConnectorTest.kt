@@ -35,7 +35,6 @@ import kotlin.concurrent.thread
 import java.util.concurrent.atomic.AtomicInteger
 import java.net.ServerSocket
 import java.net.InetAddress
-import com.ericedouard.life.settings.ReportingChange
 import com.ericedouard.life.settings.changeSetting
 import com.ericedouard.life.thread.readLifeConversation
 import com.ericedouard.life.settings.readReporting
@@ -96,8 +95,8 @@ class ConnectorTest {
         assertTrue(failure { api.readSettings() } is LifeError.Failed)
     }
 
-    /** Setup's one switch over Life's two reports: on only when both are, and both change in one call. */
-    @Test fun theReportsToTheDeveloperAreOneSwitch() = runBlocking {
+    /** Mixed choices survive edits to one report. */
+    @Test fun reportChoicesAreIndependent() = runBlocking {
         val credentials = life.pair()
         val api = LifeAPI(MCPClient(FakeLife.Memory(credentials)), credentials.pairingId)
         fun reports(analytics: Boolean, diagnostics: Boolean) {
@@ -107,14 +106,15 @@ class ConnectorTest {
             life.answer = { """{"version":"v1","sections":[],"settings":$rows}""" }
         }
         reports(analytics = true, diagnostics = false)
-        assertEquals(false, api.readReporting())
-        reports(analytics = true, diagnostics = true)
-        assertEquals(true, api.readReporting())
-        api.setReporting(false)
+        assertEquals(mapOf("reporting.analytics" to true, "reporting.diagnostics" to false), api.readReporting())
+        val before = life.bodies.size
+        api.setReporting(emptyMap())
+        assertEquals(before, life.bodies.size)
+        api.setReporting(mapOf("reporting.analytics" to false))
         val change = Json.parseToJsonElement(life.bodies.last()).jsonObject["params"]!!.jsonObject["arguments"]
         assertEquals(
             Json.parseToJsonElement(
-                """{"changes":[{"key":"reporting.analytics","value":false},{"key":"reporting.diagnostics","value":false}],"confirmed":true}""",
+                """{"changes":[{"key":"reporting.analytics","value":false}],"confirmed":true}""",
             ),
             change,
         )
@@ -138,13 +138,13 @@ class ConnectorTest {
             }
         }
         after(held = false)
-        assertEquals(ReportingChange(false), api.setReporting(false))
+        assertEquals(null, api.setReporting(mapOf("reporting.analytics" to false)))
         after(held = true)
-        assertEquals(ReportingChange(true, SettingsModel.NOT_KEPT), api.setReporting(false))
+        assertEquals(SettingsModel.NOT_KEPT, api.setReporting(mapOf("reporting.analytics" to false)))
         after(held = null)
-        assertEquals(ReportingChange(null, SettingsModel.UNKNOWN), api.setReporting(false))
+        assertEquals(SettingsModel.UNKNOWN, api.setReporting(mapOf("reporting.analytics" to false)))
         after(held = false, isRefused = true)
-        assertEquals(ReportingChange(true, "Not changed. Not now."), api.setReporting(false))
+        assertEquals("Not changed. Not now.", api.setReporting(mapOf("reporting.analytics" to false)))
     }
 
     @Test fun aPollNamesItsEventAndNoTool() = runBlocking {

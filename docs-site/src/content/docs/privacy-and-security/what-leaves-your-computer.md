@@ -70,11 +70,11 @@ Read receipts and typing indicators are off for each network until you turn them
 | Hugging Face and GitHub, for speech and speaker recognition | Your IP address, when the models and their code are downloaded | Only after you agree to download them (computers that already have them keep working without asking again) | Tap **Not now** when asked in **Settings**, **Computer**, **Speech** (or skip the speech step on Windows) |
 | GitHub, for iMessage reactions, edits and unsends | Your IP address, when the tool is downloaded | Off | Do not [unlock those actions](../messaging/imessage.md) |
 | Astral, PyPI, npm and Anthropic | Your IP address, when speech or agent programs are installed | Off until you use them | Do not install those features |
-| PostHog, in the EU | Your IP address, platform, errors, feature counts and setup steps, under random IDs | On | **Usage and diagnostics** in **Settings**, **Privacy**, **People and services**, or on the first setup screen |
+| PostHog, in the EU | Your IP address, platform, errors, feature counts and setup steps, under random IDs | Off | **Usage and diagnostics** in **Settings**, **Privacy**, **People and services**, or on the first setup screen |
 | Google, for the nightly report by email | The full report, from your own Google account to itself | Off | **Computer alerts** in **Settings**, **Interruptions**, **Alerts and wording** |
 | Your cloud storage | Encrypted backup files | Off | **Backup** in **Settings**, **Computer** |
 
-Life's reports to PostHog leave out message text, names and email addresses.
+Life's reports to PostHog leave out message text, names and email addresses. Earlier versions switched reports on automatically. Check each switch in **Usage and diagnostics**.
 
 ## What this list does not cover
 

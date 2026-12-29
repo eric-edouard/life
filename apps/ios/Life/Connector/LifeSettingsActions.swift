@@ -118,7 +118,13 @@ internal final class LifeSettingsActions {
         await life?.inviteLife(change) ?? (nil, nil)
     }
 
-    internal func setReporting(_ isOn: Bool) async -> String? {
-        await life?.setReporting(isOn)
+    internal func readReporting() async -> [String: Bool]? {
+        guard let life, await life.rereadSettings() else { return nil }
+        return life.settings.value?.reportingChoices
+    }
+
+    internal func setReporting(_ edits: [String: Bool]) async -> String? {
+        guard let life else { return "Check your choices in Settings → Privacy." }
+        return await life.setReporting(edits)
     }
 }

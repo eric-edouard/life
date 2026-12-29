@@ -576,9 +576,9 @@
       "control": {
         "kind": "switch"
       },
-      "default": true,
+      "default": false,
       "info": {
-        "default": "On. You can turn this off independently.",
+        "default": "Off for new installations. Earlier versions turned this on by default.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
         "title": "Share error reports",
         "what": "Life sends the kind of crash or error. AI errors can include the provider family and whether sign-in, an update, a limit or a backup was involved. Account details, model names, reset times, messages, recordings, error text and call stacks stay private."
@@ -588,16 +588,16 @@
       "label": "Share error reports",
       "rules": ["leaves"],
       "section": "general",
-      "value": true
+      "value": false
     },
     {
       "caption": "Send feature counts to PostHog EU",
       "control": {
         "kind": "switch"
       },
-      "default": true,
+      "default": false,
       "info": {
-        "default": "On. You can turn this off independently.",
+        "default": "Off for new installations. Earlier versions turned this on by default.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
         "title": "Share feature usage",
         "what": "Life tells its developer when you ask Life a question or search messages, and how phone setup, pairing, voice training, sync and computer updates went. It includes the phone app build, the versions before and after an update, time spent, whether audio is dated in the future and how recent the latest transcript is. Your words, results and devices stay private."
@@ -607,16 +607,16 @@
       "label": "Share feature usage",
       "rules": ["leaves"],
       "section": "general",
-      "value": true
+      "value": false
     },
     {
       "caption": "Mac and Windows setup steps to PostHog EU, until done",
       "control": {
         "kind": "switch"
       },
-      "default": true,
+      "default": false,
       "info": {
-        "default": "On until setup is done, with an off switch on setup's first screen.",
+        "default": "Off. You can turn it on before starting setup.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Life stops on its own once Life is set up and a phone is paired. Turn it off to stop and forget the ID.",
         "title": "Share setup progress",
         "what": "While setup is unfinished, Life tells its developer which step you are on, whether a setup step finished, failed or stalled, and how long it took. Your name, answers, accounts and messages stay private."
@@ -626,7 +626,7 @@
       "label": "Share setup progress",
       "rules": ["leaves"],
       "section": "general",
-      "value": true
+      "value": false
     },
     {
       "choices": [

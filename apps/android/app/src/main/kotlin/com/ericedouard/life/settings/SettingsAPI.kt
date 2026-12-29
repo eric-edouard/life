@@ -94,27 +94,33 @@ suspend fun LifeAPI.readIntegrations(): List<Integration> {
     return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
 }
 
-/** The two standing reports to Life's developer, which setup shows as one switch (`SettingsView.reportingKeys` on the iPhone). */
 private val REPORTING = listOf("reporting.analytics", "reporting.diagnostics")
 
-/** Whether both are on. */
-suspend fun LifeAPI.readReporting(): Boolean = readSettings().let { view -> REPORTING.all { view.setting(it)?.value?.isOn == true } }
+suspend fun LifeAPI.readReporting(): Map<String, Boolean> {
+    val view = readSettings()
+    return REPORTING.associateWith { key ->
+        when (view.setting(key)?.takeUnless { it.isUnavailable }?.value) {
+            JsonPrimitive(true) -> true
+            JsonPrimitive(false) -> false
+            else -> throw LifeError.Failed(SettingsModel.UNKNOWN)
+        }
+    }
+}
 
-/** Where his tap on that switch left it: null, nobody knows. `problem`: why it is not what he asked. */
-data class ReportingChange(val isOn: Boolean?, val problem: String? = null)
-
-/** His tap on it. An answer that was lost is settled by reading what Life holds. */
-suspend fun LifeAPI.setReporting(isOn: Boolean): ReportingChange {
+/** Only edited choices cross the wire. Settle a lost reply against those keys alone. */
+suspend fun LifeAPI.setReporting(edits: Map<String, Boolean>): String? {
+    require(edits.keys.all { it in REPORTING })
+    if (edits.isEmpty()) return null
     try {
-        changeSettings(REPORTING.associateWith { JsonPrimitive(isOn) }, confirmed = true)
-        return ReportingChange(isOn)
+        changeSettings(edits.mapValues { JsonPrimitive(it.value) }, confirmed = true)
+        return null
     } catch (e: LifeError) {
-        if (!e.isLost) return ReportingChange(!isOn, "Not changed. ${e.reason}")
+        if (!e.isLost) return "Not changed. ${e.reason}"
     }
     val held = try {
         readReporting()
     } catch (_: LifeError) {
-        return ReportingChange(null, SettingsModel.UNKNOWN)
+        return SettingsModel.UNKNOWN
     }
-    return ReportingChange(held, SettingsModel.NOT_KEPT.takeIf { held != isOn })
+    return SettingsModel.NOT_KEPT.takeIf { edits.any { (key, wanted) -> held[key] != wanted } }
 }

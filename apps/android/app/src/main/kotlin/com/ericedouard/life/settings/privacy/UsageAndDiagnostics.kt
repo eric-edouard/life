@@ -47,7 +47,10 @@ internal fun DiagnosticsRows(app: App, view: SettingsView) {
     }
     settings.forEach { SettingLine(app, view, it, reports[it.key]?.caption) }
     val (shared, examples) = sharedWithDeveloper(view, app.store.settingsModel::shown)
-    if (shared.isNotEmpty()) SettingsHeading("Shared now")
+    if (shared.isNotEmpty()) {
+        Said("Earlier versions turned these switches on automatically. Reports go to Life’s developer through PostHog EU, which sees your IP address and a random ID per switch.")
+        SettingsHeading("Shared now")
+    }
     Received(shared, "Names, messages, recordings")
     if (examples.isNotEmpty()) Said(examples.joinToString(prefix = if (examples.size == 1) "Example: " else "Examples: ") { "“$it”" })
     Pill("Send a problem report", primary = false, Modifier.inset.padding(vertical = 12.dp)) { app.pages.open(SettingsAskPage(SettingsAsk.problemReport)) }

@@ -1050,20 +1050,22 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     /// A step on the computer, by its id.
     public func macStep(_ id: String) -> MacStep? { macSteps.first { $0.id == id } }
 
-    /// Developer reporting's two standing switches, which the onboarding's last step shows as one (Windows setup's own
-    /// `reporting.setup` turns itself off once set up, so it is not one of them).
-    private static let reportingKeys: Set<String> = ["reporting.analytics", "reporting.diagnostics"]
-
-    /// Whether both standing developer reporting switches are on.
-    public var isReportingOn: Bool {
-        let reporting = settings.filter { Self.reportingKeys.contains($0.key) }
-        return !reporting.isEmpty && reporting.allSatisfy(\.value.isOn)
+    /// Desktop setup has its own, temporary permission. A missing row is not a choice.
+    public var reportingChoices: [String: Bool]? {
+        var choices: [String: Bool] = [:]
+        for key in ["reporting.analytics", "reporting.diagnostics"] {
+            guard let row = setting(key), !row.isUnavailable, case .bool(let value) = row.value else { return nil }
+            choices[key] = value
+        }
+        return choices
     }
 
-    /// Both standing developer reporting switches to `isOn`, in one change.
-    public func reportingChanges(isOn: Bool) -> [SettingChangeRequest.Change] {
-        settings.filter { Self.reportingKeys.contains($0.key) && $0.value.isOn != isOn }
-            .map { SettingChangeRequest.Change(key: $0.key, value: .bool(isOn)) }
+    public func reportingChanges(_ edits: [String: Bool]) -> [SettingChangeRequest.Change]? {
+        guard let held = reportingChoices else { return nil }
+        return held.keys.sorted().compactMap { key in
+            guard let value = edits[key], value != held[key] else { return nil }
+            return .init(key: key, value: .bool(value))
+        }
     }
 
     /// A section's values line on the root (rows Life defines elsewhere `leading`, his defaults): its first changed

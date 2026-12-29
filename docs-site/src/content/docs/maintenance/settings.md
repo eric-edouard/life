@@ -161,6 +161,8 @@ More controls live under **People and services**.
 | **Feature use** | Sends feature counts to PostHog, in the EU, under random IDs |
 | **Setup progress** | Sends setup step events to PostHog, in the EU, under random IDs |
 
+All three reporting switches start off. Earlier versions turned them on automatically. Your existing settings stay as they were.
+
 ## Security
 
 | Setting | What it changes |

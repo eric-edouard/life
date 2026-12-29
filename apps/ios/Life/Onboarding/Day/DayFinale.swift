@@ -11,16 +11,13 @@ struct DayFinale: View {
     @Binding var hasPlayed: Bool
     let setUp: (SetupPage) -> Void
     let finish: () -> Void
-    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(OnboardingStore.self) private var onboarding
-    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dayPresence) private var presence
     @State private var page = SetupPage.health
     @State private var isPlaying = false
     @State private var isTrying = false
-    /// His tap on the reporting line, shown before Life's read confirms it.
-    @State private var isReportingOn: Bool?
+    @State private var community = false
 
     private var pages: [SetupPage] { walk.dayPages }
     /// Only phone pages drive "See what's off" and "Set this up"; computer moments stay read-only status.
@@ -28,7 +25,13 @@ struct DayFinale: View {
     private func isOn(_ page: SetupPage) -> Bool { walk.standing(page) == .lit }
 
     var body: some View {
-        day.task(id: walk.hasUnresolvedHostVoiceOrPendant) { await retryUnresolvedSteps() }
+        DaySwap(id: community, value: community) { show in
+            if show {
+                CommunityInvitation(finish: finish)
+            } else {
+                day.task(id: walk.hasUnresolvedHostVoiceOrPendant) { await retryUnresolvedSteps() }
+            }
+        }
     }
 
     private func retryUnresolvedSteps() async {
@@ -76,7 +79,6 @@ struct DayFinale: View {
         .motion(Motion.onboardingStep, value: page)
         .onAppear { if let first = pages.first, !pages.contains(page) { page = first } }
         .task(id: presence.isShown) { if presence.isShown { await play() } }
-        .task { await settingsActions.refreshSettings() }
     }
 
     /// Every line has its room from the start, so nothing jumps once the day has played.
@@ -84,19 +86,18 @@ struct DayFinale: View {
         let isSettingUp = !isPlaying && page.isPhonePage && !isOn(page)
         return VStack(spacing: Metrics.Spacing.xs) {
             if off.isEmpty {
-                DayButton(title: "Open Life", act: finish)
+                DayButton(title: "Continue") { community = true }
             } else {
                 DayButton(title: isSettingUp ? "Set this up" : "See what’s off") {
                     if isSettingUp { setUp(page) } else if let next = off.first { page = next }
                 }
                 .modifier(Kept(isShown: !isPlaying))
                 // Always here: a tap that comes late still opens Life.
-                DayQuiet(title: "Open Life", act: finish)
+                DayQuiet(title: "Continue") { community = true }
             }
             if walk.hasUnresolvedHostVoiceOrPendant {
                 offlineVoiceRetry.modifier(Kept(isShown: !isPlaying))
             }
-            reporting.modifier(Kept(isShown: !isPlaying))
         }
         .frame(maxWidth: .infinity, minHeight: Metrics.Day.foot, alignment: .top)
         .motion(Motion.onboardingStep, value: isPlaying)
@@ -120,19 +121,6 @@ struct DayFinale: View {
         }
         .onAppear { onboarding.reporter.uiFailure("onboarding", action: "shown") }
         .onDisappear { onboarding.reporter.clearUiFailure("onboarding") }
-    }
-
-    /// Developer reporting, said once: on by default, one switch over Life's two (Settings › Privacy keeps each).
-    private var reporting: some View {
-        let isReporting = isReportingOn ?? settings.value?.isReportingOn ?? true
-        return HStack(spacing: Metrics.Spacing.xs) {
-            Text(isReporting ? "Usage and errors go to Life’s developer." : "Nothing goes to Life’s developer.")
-                .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-            QuietChip(title: isReporting ? "Turn off" : "Turn on") {
-                isReportingOn = !isReporting
-                Task { if await settingsActions.setReporting(!isReporting) != nil { isReportingOn = nil } }
-            }
-        }
     }
 
     /// One moment after the other, once. A finger on the sun, or Reduce Motion, stops it.
@@ -186,5 +174,115 @@ struct DayMomentPicture: View {
             ChatsPicture(apps: walk.chatApps.filter { isOn ? $0.setup == .connected : $0.setup != .off })
         case .plate: KnownVoicePicture(isKnown: isOn)
         }
+    }
+}
+
+private struct CommunityInvitation: View {
+    let finish: () -> Void
+    @Environment(LifeSettingsActions.self) private var actions
+    @State private var choices: [String: Bool]?
+    @State private var edits: [String: Bool] = [:]
+    @State private var attempt = 0
+    @State private var checking = true
+    @State private var saving = false
+    @State private var problem: String?
+
+    var body: some View {
+        DayPage(
+            title: "Help make Life better for everyone",
+            lead:
+                "Life is open source. When lots of phones get stuck pairing, shared reports help us find where to fix it."
+        ) {
+            CommunitySun(count: (choices ?? [:]).merging(edits) { _, new in new }.values.filter { $0 }.count)
+        } middle: {
+            VStack(spacing: Metrics.Spacing.m) {
+                if let choices {
+                    choice("reporting.analytics", "Share usage", "Feature counts, timing, setup and sync", choices)
+                    choice("reporting.diagnostics", "Share diagnostics", "Crash and error categories", choices)
+                    Text(
+                        "Life’s developer gets reports through PostHog EU. They include platform, build and a random ID per switch. PostHog sees your IP address. No messages or recordings."
+                    )
+                    Text("Earlier versions switched these on automatically. Review anytime in Settings → Privacy.")
+                } else if checking {
+                    Text("Checking your choices…")
+                } else {
+                    Text("Can’t reach your computer. You can choose later in Settings → Privacy.")
+                    DayQuiet(title: "Try again") { attempt += 1 }
+                }
+                if let problem { Text(problem) }
+            }
+            .font(.line).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .disabled(saving)
+        } foot: {
+            if edits.isEmpty {
+                DayButton(title: "Open Life", act: finish)
+            } else {
+                DayButton(title: "Save and open Life", isBusy: saving) {
+                    guard !saving else { return }
+                    saving = true
+                    Task {
+                        problem = await actions.setReporting(edits)
+                        saving = false
+                        if problem == nil { finish() }
+                    }
+                }
+                DayQuiet(title: problem == nil ? "Skip changes" : "Open Life", act: finish).disabled(saving)
+            }
+        }
+        .task(id: attempt) {
+            checking = true
+            choices = await actions.readReporting()
+            checking = false
+        }
+    }
+
+    private func choice(_ key: String, _ title: String, _ detail: String, _ held: [String: Bool]) -> some View {
+        Toggle(
+            isOn: Binding {
+                edits[key] ?? held[key] ?? false
+            } set: { wanted in
+                edits[key] = held[key] == wanted ? nil : wanted
+            }
+        ) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                Text(title).font(.rowTitle).foregroundStyle(Palette.fg)
+                Text(detail)
+            }
+        }
+    }
+}
+
+/// Five little faces under the same rising sun as the day the owner just played.
+private struct CommunitySun: View {
+    let count: Int
+
+    var body: some View {
+        ZStack {
+            ZStack {
+                ForEach(0..<12, id: \.self) { ray in
+                    Capsule().fill(Palette.ai).frame(width: 3, height: 9)
+                        .offset(y: -31).rotationEffect(.degrees(Double(ray) * 30))
+                }
+                Circle().fill(Palette.ai).frame(width: 40, height: 40)
+            }
+            .scaleEffect(1 + CGFloat(count) * 0.1)
+            .offset(y: -29 - CGFloat(count) * 6)
+            ForEach(-2..<3, id: \.self) { i in
+                let color = i == 0 ? Palette.ai : abs(i) == 1 ? Palette.fg : Palette.ok
+                VStack(spacing: 4) {
+                    HStack(spacing: 6) {
+                        Circle().fill(Palette.raised).frame(width: 3, height: 3)
+                        Circle().fill(Palette.raised).frame(width: 3, height: 3)
+                    }
+                    .frame(width: 26, height: 26).background(color, in: Circle())
+                    Capsule().fill(color).frame(width: 42, height: 20)
+                }
+                .rotationEffect(.degrees(Double(i) * 8))
+                .offset(x: CGFloat(i) * 42, y: 44 - CGFloat(i * i) * 7)
+            }
+        }
+        .motion(Motion.onboardingStep, value: count)
+        .accessibilityHidden(true)
     }
 }
