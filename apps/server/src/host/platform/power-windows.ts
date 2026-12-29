@@ -57,22 +57,26 @@ const HOT_KELVIN = 363;
 const HOT_TENTHS_KELVIN = 3630;
 
 /**
- * Parses `Win32_PerfFormattedData_Counters_ThermalZoneInformation` lines (`"<temp> <highPrec> <throttle> <passive>"`, pure):
+ * Parses `Win32_PerfFormattedData_Counters_ThermalZoneInformation` lines (`"<temp>|<highPrec>|<throttle>|<passive>"`, pure):
  * hot when any zone is >= 90 °C, reports thermal throttle reasons, or has passive limit under 50% (mirroring macOS).
- * Returns false cleanly when Windows hardware does not expose non-admin thermal counters.
+ * Uses `|` so an empty/null WMI field never shifts columns. Returns false cleanly when counters are absent.
  */
 export const isThermalHotOf = (text: string | null): boolean => {
   if (text === null || text.trim() === "") {
     return false;
   }
+  const parseField = (raw: string | undefined): number => {
+    const s = raw?.trim() ?? "";
+    return s === "" ? Number.NaN : Number(s);
+  };
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (trimmed === "") {
       continue;
     }
     const [temp, highPrec, throttle, passive] = trimmed
-      .split(/\s+/)
-      .map(Number);
+      .split("|")
+      .map(parseField);
     if (
       (temp !== undefined && !Number.isNaN(temp) && temp >= HOT_KELVIN) ||
       (highPrec !== undefined &&
@@ -240,7 +244,7 @@ export const WINDOWS_POWER: HostPower = {
       readValues(),
       run(
         powershellCommandOf(
-          '$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" }; Write-Output "---THERMAL---"; try { Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction Stop | ForEach-Object { "$($_.Temperature) $($_.HighPrecisionTemperature) $($_.ThrottleReasons) $($_.PercentPassiveLimit)" } } catch {}'
+          '$b = Get-CimInstance Win32_Battery | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" }; Write-Output "---THERMAL---"; try { Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction Stop | ForEach-Object { "$($_.Temperature)|$($_.HighPrecisionTemperature)|$($_.ThrottleReasons)|$($_.PercentPassiveLimit)" } } catch {}'
         )
       ).then((r) =>
         r.code === 0

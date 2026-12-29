@@ -198,4 +198,15 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   } finally {
     await rm(join(dir, "hang-backup"), { force: true });
   }
+
+  // Failed verification check on Sunday must never tag `complete` or run `forget --prune`.
+  await writeFile(join(dir, "fail-check"), "");
+  try {
+    const failedSunday = new Date(2026, 10, 8, 12);
+    expect(await restic.daily(failedSunday)).toBe(false);
+    expect(await calls()).toEqual(["cat", "backup", "check"]);
+    expect(restic.status().lastError).toContain("damaged pack");
+  } finally {
+    await rm(join(dir, "fail-check"), { force: true });
+  }
 });

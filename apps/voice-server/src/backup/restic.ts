@@ -11,6 +11,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { clock, HOUR, MIN, SECOND } from "@life/server/src/core/clock";
+import { checkHostTakeover } from "@life/server/src/core/host-lease";
 import {
   interpretResticBackup,
   isNoResticRepository,
@@ -180,6 +181,9 @@ export function resticFor(
   };
 
   async function snapshot(now: Date) {
+    if (checkHostTakeover({ repository: RESTIC_REPOSITORY }).stopped) {
+      throw new Error("Another computer took over Life.");
+    }
     // No repository there yet: the first snapshot makes it (the same read as Life's own backup).
     await ensureRepository();
     const date = localDate(now);
@@ -225,6 +229,9 @@ export function resticFor(
     }
     // Verify the repository before qualifying the snapshot as `complete` so a failed check is never offered for restore.
     await run(RESTIC_CHECK_ARGS);
+    if (checkHostTakeover({ repository: RESTIC_REPOSITORY }).stopped) {
+      throw new Error("Another computer took over Life.");
+    }
     await run(resticCompleteTagArgs(summary.snapshot_id));
     const missed: string[] = [];
     recordResticSnapshot(db, summary, localDate(now));

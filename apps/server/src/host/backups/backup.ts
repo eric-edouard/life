@@ -512,12 +512,23 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
       staging,
     });
     const completeSummary = qualified.summary;
+    const hostId = readOrCreateHostId();
+    // Re-read active-host.json BEFORE Sunday `forget --prune` so a slow backup never prunes or clobbers a second computer's takeover.
+    if (completeSummary && isLocalRepository(expandedRepo)) {
+      const currentLease = readActiveHostLease(expandedRepo);
+      if (currentLease !== undefined && currentLease.hostId !== hostId) {
+        checkHostTakeover({ repository: expandedRepo });
+        return {
+          at: clock().toISOString(),
+          error: "Another computer took over Life.",
+          state: "failed",
+        };
+      }
+    }
     // ponytail: a Sunday the Mac never wakes skips that week's pass; track the last pass if that ever matters.
     if (completeSummary && clock().getDay() === 0) {
       await run(["restic", ...resticForgetArgs("life")]);
     }
-    const hostId = readOrCreateHostId();
-    // Re-read active-host.json after backup/verify so a slow backup never clobbers a second computer's takeover.
     if (completeSummary && isLocalRepository(expandedRepo)) {
       const currentLease = readActiveHostLease(expandedRepo);
       if (currentLease === undefined || currentLease.hostId === hostId) {
@@ -529,8 +540,6 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
           updatedAt: clock().toISOString(),
           version: 1,
         });
-      } else {
-        checkHostTakeover({ repository: expandedRepo });
       }
     }
     const verification: Pick<
