@@ -173,7 +173,7 @@ test.each(["install", "enable", "action"])(
   }
 );
 
-test("live_voice approval card discloses audio, messages, situation, names and answers", () => {
+test("live_voice approval card discloses audio, messages, names and answers, no situation", () => {
   const ask = pluginApprovalAskOf(
     {
       capabilities: ["live_voice"],
@@ -191,7 +191,8 @@ test("live_voice approval card discloses audio, messages, situation, names and a
   );
   expect(ask.context).toContain("microphone audio");
   expect(ask.context).toContain("recent Life messages");
-  expect(ask.context).toContain("current situation");
+  expect(ask.context).toContain("those that come meanwhile");
+  expect(ask.context).not.toContain("situation");
   expect(ask.context).toContain("contact names");
   expect(ask.context).toContain("Life's answers");
 });

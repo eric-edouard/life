@@ -1692,7 +1692,7 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
     "frozen": {
-      "live-voice.v1.md": "d68e3a794d7c2d6d31b45d71da5358acad0bd7045d179056a88c622b8ea953e7"
+      "live-voice.v2.md": "e5c2e9623b98ae13e404b4507725959de74634f60fc18f01f903a779ab5206b7"
     },
     "cases": [
       {

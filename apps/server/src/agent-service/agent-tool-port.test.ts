@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   LOCAL_PORT,
+  LIVE_VOICE_EXCHANGE_PATH,
   MAIN_SESSION_PATH,
   PLUGIN_CHAT_PATH,
   PROVIDER_SETUP_PATH,
@@ -103,6 +104,7 @@ describe("agent tool port admission", () => {
     expect([...AGENT_TOOL_PORT_ROUTES.keys()].toSorted()).toEqual(
       [
         PLUGIN_CHAT_PATH,
+        LIVE_VOICE_EXCHANGE_PATH,
         MAIN_SESSION_PATH,
         T3_OWNER_PAIRING_PATH,
         PROVIDER_SETUP_PATH,
@@ -144,6 +146,7 @@ describe("agent tool port admission", () => {
   });
 
   for (const path of [
+    LIVE_VOICE_EXCHANGE_PATH,
     MAIN_SESSION_PATH,
     PLUGIN_CHAT_PATH,
     T3_OWNER_PAIRING_PATH,

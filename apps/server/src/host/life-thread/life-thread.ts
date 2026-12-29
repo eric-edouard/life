@@ -322,6 +322,9 @@ function wireThreadEntryOf(
       ? { speechStart: e.speechStart }
       : {}),
     timeZone: readEventZone(e.asked_at),
+    ...(e.heardByVoice === null
+      ? {}
+      : { voiceExchange: { heard: e.heardByVoice } }),
     spoken: isHisPhone === true ? e.spoken : undefined,
     ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoicePlugin()
       ? { startsLiveVoice: true }
@@ -794,6 +797,7 @@ async function readPushIdConversation(
         ? {
             ...e,
             answer: "Open Life to read.",
+            heardByVoice: null,
             peerDirect: null,
             refs: "[]",
             reminder: e.reminder
@@ -1032,6 +1036,8 @@ export async function readLifeConversation(
     before?: string;
     ifNot?: string;
     includeHidden?: boolean;
+    /** Read to be given to a voice provider: what touches a subject he hid stays out, his own asks too. */
+    isForProvider?: boolean;
     pushId?: string;
   } = {}
 ) {
@@ -1105,7 +1111,7 @@ export async function readLifeConversation(
   const visibleEntries = entries.filter(
     (e) =>
       !isGoneOf(gone, e) &&
-      ((e.words !== null && e.words !== "") ||
+      ((o.isForProvider !== true && e.words !== null && e.words !== "") ||
         !isThreadEntryTouchingHidden(e, visibility))
   );
   const promptSuggestion = promptSuggestionFor(visibleEntries, o.before);
@@ -1233,6 +1239,7 @@ export function conversationAroundOf(db: Database, entry: number) {
     .map((e) => ({
       answer: e.answer,
       at: e.asked_at,
+      ...(e.heardByVoice === null ? {} : { heardByVoice: e.heardByVoice }),
       id: e.id,
       refs: JSON.parse(e.refs) as string[],
       words: e.words,
@@ -1270,10 +1277,10 @@ const savedLineRefsOf = (acts: string) =>
 /** Whether a deletion's `holds` finds its words in entry `e`: its words, answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
 export const isEntryHolding = (
   holds: Parameters<DeletionThreadReads["holding"]>[0],
-  e: Pick<ThreadEntryRow, "acts" | "answer" | "refs" | "words">
+  e: Pick<ThreadEntryRow, "acts" | "answer" | "heardByVoice" | "refs" | "words">
 ): boolean =>
   holds(
-    [e.words, e.answer, ...actTextsOf(e.acts)],
+    [e.words, e.heardByVoice, e.answer, ...actTextsOf(e.acts)],
     [...(JSON.parse(e.refs) as string[]), ...savedLineRefsOf(e.acts)]
   );
 
@@ -1335,7 +1342,7 @@ export const deletionThreadReads: DeletionThreadReads = {
     const read = readAgentServiceStore(
       (db) => {
         const e = shownEntryOf(db, entry);
-        return e ? (e.words ?? "") : undefined;
+        return e ? (e.words ?? e.heardByVoice ?? "") : undefined;
       },
       undefined,
       true

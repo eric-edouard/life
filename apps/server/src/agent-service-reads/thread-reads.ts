@@ -57,6 +57,10 @@ interface OwnerAskRow {
 
 // Bound the page first, then resolve its turns together through thread_entry_by_turn.
 // A root may precede the page. A live link stays provisional until the runtime accepts it.
+/** What he said to a voice that answered without asking Life (`insertVoiceExchangeEntry`), of the entry `id` names; null on any other. */
+const heardByVoiceSqlOf = (id: string) =>
+  `(select value from cursor where name = 'voice_exchange:' || ${id}) as heardByVoice`;
+
 const threadPageSql = (selection: string): string => `with page as (
     select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wake_start as wakeStart, wake_sent_at as wakeSentAt
     from thread_entry where deleted_at is null and ${selection}
@@ -70,6 +74,7 @@ const threadPageSql = (selection: string): string => `with page as (
     speech.value as wakeSpeechStart,
     press.value as pressId,
     peer_direct.value as peerDirect,
+    ${heardByVoiceSqlOf("page.id")},
     case when answered_at is not null and follows is null and first_id < page.id and coalesce(answer, '') = '' and error is null then first_id end as replyEntry
   from page
   left join roots using (turn_id)
@@ -91,6 +96,8 @@ export interface ThreadEntryRow {
   askKey: string | null;
   error: string | null;
   follows: number | null;
+  /** What he said to a voice that answered without asking Life. Data, never his ask. */
+  heardByVoice: string | null;
   id: number;
   /** Structured metadata for a `peer_direct` entry (`PeerDirectMeta` as JSON), if stored. */
   peerDirect: string | null;
@@ -263,6 +270,7 @@ export interface Exchange {
   error: string | null;
   files: string | null;
   follows: number | null;
+  heardByVoice: string | null;
   id: number;
   /** `first_message` on what Life said first (`firstMessagesSince`). */
   kind: string | null;
@@ -278,7 +286,7 @@ export const exchangesBefore = (
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, ${askFileNamesSqlOf("e")} as files from thread_entry e where e.id < ? and e.deleted_at is null and e.kind is not 'reminder' and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, ${heardByVoiceSqlOf("e.id")}, ${askFileNamesSqlOf("e")} as files from thread_entry e where e.id < ? and e.deleted_at is null and e.kind is not 'reminder' and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 
@@ -534,12 +542,15 @@ export const saidOnEntry = (db: Database, entry: number) =>
 export const threadEntryOf = (db: Database, entry: number) =>
   db
     .query<
-      Pick<ThreadEntryRow, "asked_at" | "id" | "refs" | "words"> & {
+      Pick<
+        ThreadEntryRow,
+        "asked_at" | "heardByVoice" | "id" | "refs" | "words"
+      > & {
         kind: string | null;
       },
       [number]
     >(
-      "select id, asked_at, words, refs, kind from thread_entry where id = ? and deleted_at is null"
+      `select id, asked_at, words, refs, kind, ${heardByVoiceSqlOf("thread_entry.id")} from thread_entry where id = ? and deleted_at is null`
     )
     .get(entry);
 
@@ -615,12 +626,31 @@ export const threadEntriesUpTo = (
 ) =>
   db
     .query<
-      Pick<ThreadEntryRow, "answer" | "asked_at" | "id" | "refs" | "words">,
+      Pick<
+        ThreadEntryRow,
+        "answer" | "asked_at" | "heardByVoice" | "id" | "refs" | "words"
+      >,
       [string, string, number, number]
     >(
-      "select id, asked_at, words, answer, refs from thread_entry where deleted_at is null and asked_at >= ? and (asked_at < ? or id = ?) order by asked_at desc limit ?"
+      `select id, asked_at, words, answer, refs, ${heardByVoiceSqlOf("thread_entry.id")} from thread_entry where deleted_at is null and asked_at >= ? and (asked_at < ? or id = ?) order by asked_at desc limit ?`
     )
     .all(from, at, entry, before + 1);
+
+/** The newest entries' ids, ask keys and instants, by primary key: whether his thread changed, read every few seconds during a live voice conversation. */
+export const newestEntryStampsOf = (db: Database) =>
+  db
+    .query<
+      {
+        answered_at: string | null;
+        ask_key: string | null;
+        deleted_at: string | null;
+        id: number;
+      },
+      []
+    >(
+      "select id, ask_key, answered_at, deleted_at from thread_entry order by id desc limit 20"
+    )
+    .all();
 
 /** Every entry not yet blanked: its words, answer, refs and acts, and how it was asked. */
 export const undeletedThreadEntriesOf = (db: Database) =>
@@ -632,6 +662,7 @@ export const undeletedThreadEntriesOf = (db: Database) =>
         | "answer"
         | "asked_at"
         | "askKey"
+        | "heardByVoice"
         | "id"
         | "refs"
         | "wakeStart"
@@ -639,7 +670,7 @@ export const undeletedThreadEntriesOf = (db: Database) =>
       >,
       []
     >(
-      "select id, asked_at, ask_key as askKey, wake_start as wakeStart, words, answer, refs, acts from thread_entry where deleted_at is null order by id"
+      `select id, asked_at, ask_key as askKey, wake_start as wakeStart, words, answer, refs, acts, ${heardByVoiceSqlOf("thread_entry.id")} from thread_entry where deleted_at is null order by id`
     )
     .all();
 
