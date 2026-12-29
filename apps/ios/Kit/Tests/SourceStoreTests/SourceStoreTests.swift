@@ -32,6 +32,25 @@ private func fileSize(_ url: URL) throws -> Int {
     #expect(try await store.ackableIndex(deviceID: "other", startingAt: 10) == nil)
 }
 
+/// Every upload pass asks which pendants have pages: listing them once read every page ever stored (29 Dec 2026).
+@Test func pendantsAreListedWithoutReadingEveryPage() async throws {
+    let directory = temporaryDirectory()
+    let store = try SourceStore(directory: directory)
+    #expect(try await store.devices() == [])
+    for pendant in ["pendant-c", "pendant-a", "pendant-b"] {
+        for index: UInt64 in 0..<3 {
+            _ = try await store.persist(
+                RawPage(
+                    key: PageKey(deviceID: pendant, index: index), session: 1, deviceTimeMillis: 1_790_000_000_000,
+                    payload: Data("\(pendant) \(index)".utf8), receivedAt: .now))
+        }
+    }
+    #expect(try await store.devices() == ["pendant-a", "pendant-b", "pendant-c"])
+    let db = try SQLite(path: directory.appending(path: "source.sqlite").path)
+    let plan = try db.query("EXPLAIN QUERY PLAN " + SourceStore.eachDevice) { $0.text(3) }
+    #expect(!plan.contains { $0.hasPrefix("SCAN receipts") }, "\(plan)")
+}
+
 @Test func corruptPageBecomesAGapAndSyncProceeds() async throws {
     let store = try SourceStore(directory: temporaryDirectory())
     _ = try await store.persist(page(0))
