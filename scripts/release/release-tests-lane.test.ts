@@ -3,6 +3,8 @@ import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
+import { execOk } from "@life/server/src/core/proc";
+
 import { FIXTURE_NOW, release } from "./release-main-fixture";
 
 const TITLE = "Main Linux watch";
@@ -87,12 +89,23 @@ describe("release-tests-lane", () => {
   it.concurrent("main-tests-watch-repairs-once: a red run starts one coordinator, and only a green one ends it", async () => {
     // regression case: main-tests-watch-repairs-once
     const at = { first: "", head: "" };
-    const result = await tick((shas) => {
-      Object.assign(at, shas);
-      return [{ conclusion: "failure", headSha: shas.first }];
-    });
-    expect(result.calls).toContain("repair-agent Repair main's Linux tests at");
-    expect(result.calls).toContain("| coordinate");
+    const result = await tick(
+      (shas) => {
+        Object.assign(at, shas);
+        return [{ conclusion: "failure", headSha: shas.first }];
+      },
+      {
+        before: async ({ state }) => {
+          const origin = join(state, "..", "origin.git");
+          await execOk(["git", "-C", origin, "tag", "v1.6.1", "main~1"]);
+          await execOk(["git", "-C", origin, "tag", "v1.10.0", "main"]);
+          await execOk(["git", "-C", origin, "tag", "v2-draft", "main~1"]);
+        },
+      }
+    );
+    expect(result.calls).toContain(
+      "repair-agent Repair main's Linux tests (v1.10.0 → next) | coordinate"
+    );
     expect(result.calls).toContain(
       "Your job ends when one is green\non a commit holding your fixes"
     );

@@ -543,7 +543,7 @@ const advance = (r: Rehearsal, minutes = NEXT_BATCH_MINUTES): void => {
 const step = (r: Rehearsal, isNow = false): Promise<PromotionState> =>
   stepPromotion(ioOf(r), { isNow });
 const repairs = (r: Rehearsal): string[] =>
-  r.agents.filter((a: string): boolean => a.startsWith("Repair"));
+  r.agents.filter((a: string): boolean => a.includes("\n[coordinate]\n"));
 
 /** The coordinator's side: claim the open batch, then report it. */
 const coordinate = async (

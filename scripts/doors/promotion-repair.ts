@@ -49,9 +49,9 @@ import {
   shortOf,
   writeState,
 } from "./promotion-state";
+import { promotionThreadTitleOf } from "./promotion-version";
 
 const MINUTE = 60_000;
-const TITLE_SHA = 9;
 /** Unsuccessful attempts on one cause before the loop stops and mails. */
 const MAX_REPAIR_ATTEMPTS = 2;
 /** Coordinator rounds for one batch, whatever the causes: a safety cap (main's later work never enters a batch). */
@@ -256,7 +256,7 @@ const launchCoordinator = async (
         io.repository,
         io.common
       ),
-      `Repair Life promotion ${repair.batch.slice(0, TITLE_SHA)}`,
+      promotionThreadTitleOf(pending, `repair round ${repair.rounds + 1}`),
       "coordinate"
     )
     .catch((error: unknown): string => `failed: ${String(error)}`);

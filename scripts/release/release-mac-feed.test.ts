@@ -25,7 +25,9 @@ describe("release-main.sh offers promoted versions to the Mac", () => {
     ]);
     expect(offered.read("release.log")).toContain("mac offered 1.6.1");
     expect(broken.read("release.log")).toContain("mac update feed FAILED");
-    expect(countOf(broken.calls, "Unblock the Mac update feed")).toBe(1);
+    expect(
+      countOf(broken.calls, "Unblock the Mac update feed release (v1.6.1) |")
+    ).toBe(1);
     expect(offline.calls).not.toContain("Unblock the Mac update feed");
     expect(phone.calls).not.toContain("mac-feed.ts");
     await broken.run("tick");
