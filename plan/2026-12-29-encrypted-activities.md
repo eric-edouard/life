@@ -152,3 +152,11 @@ shape alone and direct current composition kept the current shape alone.
 The same spoken lead survived encryption. No threshold changed. The Kit
 test compares decoded state and the entire presentation including the tap
 link with the existing typed answer. Apple delivery is still untested.
+
+For hardware parity count taps and prompts. On first use require only the
+existing pairing flow. On repeat updates require no app launch, unlock or
+fetch. During rotation or transient failure require automatic recovery and
+the original one-tap destination without widening preview permissions.
+Verify a revoked pairing stays revoked. A new trust decision requires
+intentional pairing, never silent reauthorization. Any additional routine
+step blocks cutover. These interactions cannot be verified offline.

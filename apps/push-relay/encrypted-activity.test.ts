@@ -307,7 +307,7 @@ test("time local composition and authenticated round trips separately from deliv
 test("the compressed host fixture opens with the same version and answer as Swift", () => {
   const [box] = z
     .array(z.string())
-    .length(4)
+    .length(5)
     .parse(
       JSON.parse(
         readFileSync(

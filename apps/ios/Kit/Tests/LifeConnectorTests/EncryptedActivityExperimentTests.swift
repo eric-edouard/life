@@ -68,7 +68,9 @@ struct EncryptedActivityExperimentTests {
         let expected = try LifeActivityPushContractTests().pushed("liveActivity.typed")
         #expect(state == expected)
         #expect(LifeActivityPresentation(state) == LifeActivityPresentation(expected))
-        for bad in Array(vectors.dropFirst()) + [
+        let atLimit = try decode(vectors[1])
+        #expect(atLimit == expected)
+        for bad in Array(vectors.dropFirst(2)) + [
             String(repeating: "A", count: 4100), "AABB" + String(encoded.dropFirst(4)),
         ] {
             #expect(throws: (any Error).self) { try decode(bad) }
