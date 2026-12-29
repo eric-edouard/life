@@ -892,6 +892,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     }
     let remainder = try #require(failure.stopped?.remainder)
     #expect(DraftDelivery(state) == .partlySent(sent: 1, of: 3))
+    #expect(failure.reason == "1 of 3 sent. Mai Tran wrote since.")
     #expect(!DraftDelivery(state).isDrafted(bubble: 0) && DraftDelivery(state).isDrafted(bubble: 1))
     #expect(failure.canTryAgain)
 

@@ -1,0 +1,20 @@
+{
+  "name": "AT1 four messages may have gone after two",
+  "origins": { "a": "ABC234" },
+  "steps": [
+    { "reads": { "read_life_conversation": "e2e/at1_thread.json" } }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000092",
+      "options": ["send"],
+      "progressDetails": [
+        { "step": "confirmed", "part": "1", "of": "4" },
+        { "step": "confirmed", "part": "2", "of": "4" }
+      ],
+      "pace": 0.1,
+      "then": "e2e/at1_may_have_gone2.json"
+    }
+  ],
+  "items": ["dec_000000000091", "dec_000000000092"]
+}

@@ -339,8 +339,9 @@ fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: Answ
 /** What a send that stopped partway says, open or closed; null for any other. */
 private fun partLine(state: ActionState?): CardLine? {
     val part = state?.let { DraftDelivery.of(it) } as? DraftDelivery.PartlySent ?: return null
-    val why = (state as? ActionState.Failed)?.failure?.stopped?.why?.let { ": $it" }.orEmpty()
-    return CardLine("${part.word} The rest did not go$why. Life asked it on a card of its own.", isProblem = true)
+    val why = (state as? ActionState.Failed)?.failure?.stopped?.why?.trim().orEmpty()
+    val sentence = if (why.isEmpty()) "" else if (why.last() in ".!?") " $why" else " $why."
+    return CardLine("${part.word}$sentence", isProblem = true)
 }
 
 /** What a card he can no longer answer says. Life's own record of the send comes first: he may have sent it since from

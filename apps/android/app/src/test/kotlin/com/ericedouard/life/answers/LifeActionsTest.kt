@@ -213,6 +213,7 @@ class LifeActionsTest {
         val state = run(ScriptedCall({ text }))
         val delivery = DraftDelivery.of(state)
         assertEquals(DraftDelivery.PartlySent(1, 3), delivery)
+        assertEquals("1 of 3 sent. Mai Tran wrote since.", failure(state).reason)
         assertTrue(!delivery.isDrafted(0) && delivery.isDrafted(1))
 
         val unsure = text.replace("\"remainder\": \"dec_000000000002\"", "\"remainder\": null")

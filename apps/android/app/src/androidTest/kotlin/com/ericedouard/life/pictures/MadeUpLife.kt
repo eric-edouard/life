@@ -39,6 +39,8 @@ class MadeUpLife(
     private val refusesFiles: String? = null,
     /** What `/plugin-chat` routes answer; null returns 204. */
     private val pluginChat: ((RecordedRequest) -> MockResponse)? = null,
+    /** Optional custom response (e.g. SSE progress stream) for `answer_request_for_owner`. */
+    private val onAnswer: ((RecordedRequest) -> MockResponse)? = null,
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -71,7 +73,10 @@ class MadeUpLife(
                         .body("""{"id":"file_${request.body!!.sha256().hex()}","size":${request.bodySize}}""").build()
                 }
                 val tool = request.headers["mcp-name"] ?: return MockResponse(code = 404)
-                if (tool == "answer_request_for_owner") answers += request.body?.utf8().orEmpty()
+                if (tool == "answer_request_for_owner") {
+                    answers += request.body?.utf8().orEmpty()
+                    onAnswer?.invoke(request)?.let { return it }
+                }
                 val isOlder = older != null && tool == "read_life_conversation" && "\"before\"" in request.body?.utf8().orEmpty()
                 if (isOlder) Thread.sleep(OLDER_MILLIS)
                 val isArchived = tool == "read_chat_list" && "\"archived\":true" in request.body?.utf8().orEmpty()

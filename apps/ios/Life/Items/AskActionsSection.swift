@@ -260,10 +260,10 @@ struct AskActionsSection: View {
         .disabled(isLocked)
     }
 
-    /// An option's words on its pill: once his tap on it failed, what became of it.
+    /// An option's words on its pill: plain answers always return their own label so the tapped option never turns into
+    /// a duplicate "Try again"; only once-only answers switch to "May have gone" / "Not sent".
     private func label(_ option: RequestForOwner.Option, look: AskLook) -> String {
-        guard !isConfirmed, let failure, option.id == tapped else { return look.label(option) }
-        guard isOnce else { return PhoneCopy.tryAgain }
+        guard !isConfirmed, let failure, option.id == tapped, isOnce else { return look.label(option) }
         return failure.mayHaveHappened ? GlanceCopy.mayHaveGone : GlanceCopy.notSent
     }
 
