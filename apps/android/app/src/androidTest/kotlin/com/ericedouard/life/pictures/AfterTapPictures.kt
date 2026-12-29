@@ -61,7 +61,7 @@ class AfterTapPictures : Pictures() {
         },
     ) {
         tap("Confirm Friday 14:30")
-        see("Confirmed")
+        see("Done")
     }
 
     @Test fun twoOfFourConfirmed() = picture(
@@ -89,8 +89,8 @@ class AfterTapPictures : Pictures() {
         },
     ) {
         tap("Show full draft")
-        scrollTo("Send to Lena")
-        tap("Send to Lena")
+        scrollTo("Send it")
+        tap("Send it")
         Thread.sleep(1_200)
     }
 
@@ -108,8 +108,8 @@ class AfterTapPictures : Pictures() {
         },
     ) {
         tap("Show full draft")
-        scrollTo("Send to Lena")
-        tap("Send to Lena")
+        scrollTo("Send it")
+        tap("Send it")
         see("2 of 4 sent. Lena wrote since.")
     }
 
