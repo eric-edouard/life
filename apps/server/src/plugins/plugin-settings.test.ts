@@ -7,6 +7,7 @@ import type { PluginSettingField } from "./contract";
 import { PluginManifest, PluginSettingFieldSchema } from "./contract";
 import {
   listPluginSettingRows,
+  listSettingsPlugins,
   pluginSettingsPath,
   preparePluginSettingChange,
   readPluginAllowedChats,
@@ -201,23 +202,24 @@ describe("plugin-settings read/write/reset & row projection", () => {
       })
     );
     writeFileSync(join(pluginDir, "index.mjs"), "export default {};\n");
+    await setPluginEnabled("acme", true, pluginsDir);
 
     const rows = listPluginSettingRows(pluginsDir, dataRoot);
     expect(rows).toEqual([
       {
         caption: "Installed plugin.",
         control: { kind: "switch" },
-        default: true,
+        default: false,
         info: {
-          default: "true",
+          default: "false",
           effect: "Enables or disables this plugin.",
           title: "Acme",
           what: "Installed plugin.",
         },
-        isChanged: false,
+        isChanged: true,
         key: "plugin.acme._enabled",
         label: "Acme",
-        rules: ["typed"],
+        rules: ["typed", "confirm"],
         section: "plugins",
         value: true,
       },
@@ -358,6 +360,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
       })
     );
     writeFileSync(join(bareDir, "index.mjs"), "export default {};\n");
+    await setPluginEnabled("bare", true, pluginsDir);
     await setPluginEnabled("bare", false, pluginsDir);
 
     // Plugin pending approval.
@@ -383,7 +386,7 @@ describe("plugin-settings read/write/reset & row projection", () => {
     const rows = listPluginSettingRows(pluginsDir, dataRoot);
     const bareEnabled = rows.find((r) => r.key === "plugin.bare._enabled");
     expect(bareEnabled?.value).toBe(false);
-    expect(bareEnabled?.isChanged).toBe(true);
+    expect(bareEnabled?.isChanged).toBe(false);
     expect(bareEnabled?.caption).toBe("events, annotations · disabled");
 
     const pendingEnabled = rows.find(
@@ -429,18 +432,26 @@ describe("plugin-settings read/write/reset & row projection", () => {
     });
     expect(readPluginAllowedChats("bare", dataRoot)).toBeNull();
 
-    // Enabling a normal disabled plugin succeeds.
-    expect(
-      await preparePluginSettingChange(
+    // Enabling a normal disabled plugin requires confirmation and succeeds when confirmed.
+    expect(() =>
+      preparePluginSettingChange(
         "plugin.bare._enabled",
         true,
         pluginsDir,
         dataRoot
-      ).commit()
-    ).toEqual({
+      )
+    ).toThrow(/needs your confirmation/);
+    const enableChange = preparePluginSettingChange(
+      "plugin.bare._enabled",
+      true,
+      pluginsDir,
+      dataRoot,
+      { confirmed: true }
+    );
+    expect(await enableChange.commit()).toEqual({
       after: true,
       before: false,
-      default: true,
+      default: false,
       label: "Bare Plugin",
     });
     expect(
@@ -490,5 +501,69 @@ describe("plugin-settings read/write/reset & row projection", () => {
     expect(() =>
       preparePluginSettingChange("plugin.bare._chats", 42, pluginsDir, dataRoot)
     ).toThrow(/expects a string/);
+  });
+
+  test("listSettingsPlugins reports needsApproval, path-free errors, facts, and omits empty optional arrays", () => {
+    const pluginsDir = makeTempDir();
+    const secretsDir = makeTempDir();
+
+    // 1. Folder dropped directly without approval -> needsApproval: true, isEnabled: false.
+    const droppedDir = join(pluginsDir, "dropped-one");
+    mkdirSync(droppedDir, { recursive: true });
+    writeFileSync(
+      join(droppedDir, "plugin.json"),
+      JSON.stringify({
+        capabilities: ["tools", "actions"],
+        command: ["bun", "index.mjs"],
+        id: "dropped-one",
+        name: "Dropped One",
+        permissions: {
+          memoryRead: ["day"],
+          network: ["api.github.com", "generativelanguage.googleapis.com"],
+          secrets: ["API_KEY"],
+        },
+      })
+    );
+
+    // 2. Invalid manifest folder -> path-free error, isEnabled: false.
+    const brokenDir = join(pluginsDir, "broken-one");
+    mkdirSync(brokenDir, { recursive: true });
+    writeFileSync(join(brokenDir, "plugin.json"), "{bad-json");
+
+    // 3. Missing plugin.json -> path-free error without leaking local directory path.
+    const missingDir = join(pluginsDir, "missing-manifest");
+    mkdirSync(missingDir, { recursive: true });
+
+    const summaries = listSettingsPlugins(pluginsDir, secretsDir);
+    const byId = new Map(summaries.map((s) => [s.id, s]));
+
+    expect(byId.get("dropped-one")).toEqual({
+      capabilities: ["tools", "actions"],
+      id: "dropped-one",
+      isEnabled: false,
+      isPendingApproval: false,
+      missingSecrets: ["API_KEY"],
+      name: "Dropped One",
+      needsApproval: true,
+      reads: ["day"],
+      talksTo: ["api.github.com", "Google"],
+    });
+
+    expect(byId.get("broken-one")).toEqual({
+      error: "Its plugin.json file isn’t valid JSON.",
+      id: "broken-one",
+      isEnabled: false,
+      isPendingApproval: false,
+      name: "broken-one",
+    });
+
+    expect(byId.get("missing-manifest")).toEqual({
+      error: "Its plugin.json file is missing.",
+      id: "missing-manifest",
+      isEnabled: false,
+      isPendingApproval: false,
+      name: "missing-manifest",
+    });
+    expect(byId.get("missing-manifest")?.error).not.toContain(pluginsDir);
   });
 });

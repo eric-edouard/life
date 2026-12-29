@@ -54,7 +54,7 @@ The host and each search worker check every three seconds. They restart only plu
 
 When the owner runs `bun life plugin install <folder>` or `bun life plugin enable <id>` without `--yes`, Life records the plugin in both `disabled` and `pendingApproval` in `state.json` and sends a 24-hour approval card to the owner's phone. Life writes the card's rows from the manifest (`pluginFactsOf`) and stamps them on the card as `plugin`; an agent or connected app cannot set that field. Permissions are declarations: a plugin with a `command` runs unsandboxed, and its card says so. `loadPlugins()` skips any plugin in `disabled` or `pendingApproval`. Its first button (**Add plugin**, or **Turn on** for `enable`) enables the plugin automatically. The other leaves it disabled.
 
-Passing `--yes` enables the plugin in `state.json` without a card. A valid folder placed directly in `$LIFE_STATE_DIR/plugins/` with no entry in `state.json` is treated as enabled on the next start without a card. If `state.json` or a plugin manifest is malformed, Life logs the error and skips loading rather than crashing.
+Passing `--yes` enables the plugin in `state.json` without a card. A folder placed directly in `$LIFE_STATE_DIR/plugins/` with no `installId` in `state.json` never runs (neither at startup nor live) until the owner reviews and turns it on in **Settings**, **Security**, **Plugins** or runs `bun life plugin enable <id>`. Symlinked plugin folders are skipped and refused by `setPluginEnabled`. If `state.json` or a plugin manifest is malformed, Life logs the error and skips loading rather than crashing.
 
 ## Capabilities
 
@@ -106,7 +106,7 @@ Life stops a subprocess when a call exceeds `timeoutMs` (10 seconds by default, 
 
 Plugins are not sandboxed. Plugin processes run as the owner's OS user and can read local files or contact any network host regardless of `permissions.network`, including inside tools declared as read-only.
 
-Plugin CLI mutations (`install`, `enable`, `disable`, `remove`, `secret`) are refused when a registered agent runs them. Plugin settings (`_enabled`, `_chats`, and manifest fields) cannot be changed by voice or by an agent. `change_setting` also refuses a connected assistant that turns a plugin on or widens `_chats`. Plugin approval cards and action cards are answered only in the owner's Life app on a phone or Mac. `answer_request_for_owner` refuses an answer from a connected assistant or from Ask Life.
+Plugin CLI mutations (`install`, `enable`, `disable`, `remove`, `secret`) are refused when a registered agent runs them. Plugin settings (`_enabled`, `_chats`, and manifest fields) cannot be changed by voice or by an agent. Turning a plugin on via `change_setting` requires confirmation in the Life app or `--yes` on the CLI, and `change_setting` refuses a connected assistant that turns a plugin on or widens `_chats`. Plugin approval cards and action cards are answered only in the owner's Life app on a phone or Mac. `answer_request_for_owner` refuses an answer from a connected assistant or from Ask Life.
 
 ## In the code
 

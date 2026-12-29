@@ -89,7 +89,6 @@ const failures = new Map<
 let timer: ReturnType<typeof setInterval> | undefined;
 let generation = 0;
 let running: Promise<PluginLoadResult> | undefined;
-let startupFolders: Set<string> | undefined;
 const pluginTools = new Map<string, RegisteredPluginTool>();
 const pluginActions = new Map<string, RegisteredPluginAction>();
 const pluginEventListeners = new Map<PluginId, RegisteredPluginEventListener>();
@@ -195,7 +194,6 @@ export function closePlugins(): void {
   generation++;
   clearInterval(timer);
   timer = undefined;
-  startupFolders = undefined;
   running = undefined;
   for (const plugin of active.values()) plugin.close();
   active.clear();
@@ -443,21 +441,17 @@ async function reconcile(
     skip(dir, reasonOf(error), "unreadable");
     return result;
   }
-  startupFolders ??= new Set(
-    folders.filter((id) => state.installs?.[id] === undefined)
-  );
   for (const id of [...active.keys(), ...failures.keys()]) {
     if (!folders.includes(id)) {
       drop(id);
       failures.delete(id);
-      startupFolders.delete(id);
     }
   }
   for (const id of folders) {
     const installId = state.installs?.[id];
-    if (installId !== undefined) startupFolders.delete(id);
-    if (installId === undefined && !startupFolders.has(id)) {
+    if (installId === undefined) {
       drop(id);
+      skip(id, "not approved", "not approved");
       continue;
     }
     if (state.pendingApproval?.[id] || state.disabled.includes(id)) {
