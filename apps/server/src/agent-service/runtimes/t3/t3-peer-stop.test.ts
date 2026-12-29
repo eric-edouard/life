@@ -50,13 +50,14 @@ test("a local Stop settles without a remote reply and late peer delivery does no
   expect(t3Dispatched(f, "thread.stop")).toEqual([]);
   await runtime.stop(task.threadId);
   expect(await run.ended).toMatchObject({ ok: false, why: "cancelled" });
-  expect(t3Dispatched(f, "thread.stop")).toContainEqual(
-    expect.objectContaining({
-      reason: "Life stopped the turn",
-      stopDelegatedTasks: true,
-      threadId: task.threadId,
-    })
-  );
+  expect(
+    t3Dispatched(f, "thread.stop").some(
+      (row) =>
+        row.reason === "Life stopped the turn" &&
+        row.stopDelegatedTasks === true &&
+        row.threadId === task.threadId
+    )
+  ).toBe(true);
   // The peer reconnects after local settlement. Its late report cannot reopen this turn.
   update("cancelled", true, 3);
   await Promise.resolve();

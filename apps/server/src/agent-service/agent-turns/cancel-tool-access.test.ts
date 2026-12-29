@@ -136,7 +136,8 @@ for (const settle of [true, false]) {
     const a = worker();
     const b = worker();
     const childKey = issueChildTurnCredential(db, a.key);
-    if (!childKey) throw new Error("Missing child grant");
+    if (childKey === undefined || childKey === "")
+      throw new Error("Missing child grant");
     const childRead = requestsFor(service, a.id, childKey);
     expect(await (await childRead()).text()).toContain("2026-01-01");
     const exit = Promise.withResolvers<void>();
