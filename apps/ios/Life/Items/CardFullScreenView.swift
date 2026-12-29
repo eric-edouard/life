@@ -94,8 +94,8 @@ struct CardFullScreenView: View {
     @State private var reviewReloadAttempt = 0
 
     private var isEditingThisDraft: Bool {
-        guard let ref = ask?.ref ?? activeRef else { return false }
-        return cards.draftEdit()?.ref == ref
+        guard let ref = ask?.ref ?? activeRef, let edit = cards.draftEdit() else { return false }
+        return edit.ref == ref && !edit.isAnsweringCard
     }
 
     private var notificationOrigin: String? {

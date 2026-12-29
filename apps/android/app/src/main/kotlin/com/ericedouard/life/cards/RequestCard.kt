@@ -689,7 +689,7 @@ fun RequestCard(
                     mainOptions.forEach { option ->
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             OptionButton(
-                                label(option), isPrimary = option == recommended,
+                                label(option), isPrimary = if (activeComposerOption != null) activeComposerOption == option.id else option == recommended,
                                 isBusy = isAnyBusy && activeTappedId == option.id,
                                 busyStatus = busyStatusFor(option),
                                 confirmedLabel = confirmedLabelFor(option),
@@ -706,7 +706,7 @@ fun RequestCard(
                 recommended?.let { option ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         OptionButton(
-                            label(option), isPrimary = true,
+                            label(option), isPrimary = activeComposerOption == null || activeComposerOption == option.id,
                             isBusy = isAnyBusy && activeTappedId == option.id,
                             busyStatus = busyStatusFor(option),
                             confirmedLabel = confirmedLabelFor(option),
