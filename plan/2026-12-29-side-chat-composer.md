@@ -1,4 +1,4 @@
-# The side chat uses Life's own composer and thread parts [REVIEWING]
+# The side chat uses Life's own composer and thread parts [IMPLEMENTING]
 
 Created: 2026-12-29
 Updated: 2026-12-29
@@ -30,13 +30,13 @@ Done when, on iPhone, the Mac app and Android:
 
 ### Server
 
-1. **Files go with the send, never before it.** `POST /plugin-chat/send` also takes a multipart body: the JSON it takes today, then the files. Nothing waits on the computer, so there is no upload route, no unsent file to sweep and no tray removal to report. The body is read whole and measured first: at most 10 files, 10 MB each and 40 MB together, within T3's own caps.
+1. **Files go with the send, never before it.** `POST /plugin-chat/send` also takes a multipart body: the JSON it takes today, then the files. Nothing waits on the computer, so there is no upload route, no unsent file to sweep and no tray removal to report. The body is read whole and measured first: at most 10 files, 10 MB each and 40 MB together, within T3's own caps. `server.ts` and `agent-tool-port.ts` both cap a body at 256 KiB today: only this one route gets the larger cap, on both hops, and the route forwards the raw bytes with their content type. Every other route keeps 256 KiB.
 2. **What is readable.** Pictures (jpeg, png, webp, gif, told by their bytes, never their name) on models that accept them. UTF-8 text and PDFs through the existing `readPdfText`. Each other class is refused with its own sentence and the draft and files stay in the composer: empty file, too big, too many, picture on a model that takes none, a kind this chat can't read (svg, heic, binary named .txt), a PDF with no text, a computer with no PDF reader (Windows without `pdftotext`).
 3. **The message.** A file's text goes in the prefix `chatText` already separates from the owner's words, wrapped by `asDataOf`. The 120,000 limit is checked on the whole message (context, file text, words) before dispatch. Words may be empty when there is a file.
-4. **T3 holds the files.** For each file: `attachments.createUploadUrl`, its id saved in the chat record's `uploads`, then the bytes, then `attachments` on `launch` or `message.dispatch`. Once the send is settled either way, and at the next start after a crash, the originals named in `uploads` are deleted and the list emptied. A first message therefore writes its record before its files.
+4. **T3 holds the files.** For each file: `attachments.createUploadUrl`, its id saved in `plugin-chat/uploads.json`, then the bytes, then `attachments` on `launch` or `message.dispatch`. Once the send is settled either way, and at the next start after a crash, the originals named there are deleted and the file goes. It is apart from `chat.json`, so a first message that never reached T3 leaves no chat behind.
 5. **Reading back.** `messagesOf` adds `files` from T3's rows. `GET /plugin-chat/files/:id` serves bytes only for a file the current chat's messages hold.
 6. **Try again** on a message with files sends `again: <message id>`: the server reuses that message's stored text and T3 attachments. No file leaves the phone twice.
-7. **Delete.** After the existing purge check, Life deletes the originals in `uploads` and any file still named for this thread in T3's attachments folder, sidecars included (a crash in T3 between claim and commit leaves one no row names). The record goes only when none is left; a failure keeps the existing retry.
+7. **Delete.** After the existing purge check, Life deletes the originals in `uploads.json` and any file still named for this thread in T3's attachments folder, sidecars included (a crash in T3 between claim and commit leaves one no row names). The record goes only when none is left; a failure keeps the existing retry.
 8. **Steps.** `runChatTurn` stops dropping `thinking`, `compacting` and `working` updates. `state` gains an optional `step: {verb, what}` made by `stepOf`, the main chat's own words, sent as the `{chat}` line installed apps already read. No new line kind: the installed iPhone and Mac apps stop on one. Nothing is stored.
 9. **Names.** The display is built from the id each time by one pure function: `{id, name, detail, variant, takesPictures}`. The provider's name wins when it gives one. Otherwise: drop the maker before "/", split on "-", capitalise with a short table of well-known model families, move a build number and common build words (preview, instruct and the like) to a quiet detail, and take the part after ":" as the variant (usual router suffixes read Fastest and Cheapest, any other is capitalised). An id the rules can't split shows whole. Nothing stored changes, and the manifest doesn't either: changing it would need a new approval and end the open chat.
 
@@ -74,19 +74,35 @@ Life's own files, screen capture, voice conversation, message queue, Reply, Word
 - iPhone, Mac and Android pictures of: empty, typing, dictating, a file waiting, a refused file, thinking, a lookup, an answer, failed, light and dark, large text.
 - The Life chat's own composer tests pass unchanged on Android after the split.
 
+## Contract
+
+`GET /plugin-chat` and each `{chat}` line, additions only:
+
+```
+model, models[]: { id, name, detail?, variant?, family, takesPictures }
+messages[].files?: [{ id, name, type, size }]
+step?: { verb, what? }        // while a reply is under way and before its words; none reads as thinking
+```
+
+`family` is the id without its variant, so an app lists each family once and offers its variants apart.
+
+- `POST /plugin-chat/send`, `application/json`: `{ id, text, model, switches, again? }`, or `multipart/form-data`: one part `message` with that JSON, then one part `files` per file, with its name and type. `text` may be empty with a file or `again`.
+- `GET /plugin-chat/files/:id`: the bytes, as a download, else 404.
+- A refusal is a 4xx whose text is the sentence to show, as today.
+
 ## Order
 
-Server first with its wire fixtures, then iPhone/Mac and Android together against them. Open PRs #6490, #6491 and #6495 touch the same composer and thread files: builders rebase on them as they land and take their version of a shared line.
-
-One PR per part, landed in that order. Every server change is an added optional field or body kind, so the installed apps keep working between them.
+The contract above is fixed, so the three parts are built together. They land server, then iPhone and Mac, then Android, one PR each. Every server change is an added optional field or body kind, so the installed apps keep working between them. Open PRs #6490, #6491 and #6495 touch the same composer and thread files: builders rebase on them as they land.
 
 ## Review
 
 Round 1 (29 Dec 2026): reshape. Taken: the new stream line, upload leaks, copies on the phones, the limit at send, the missing refused classes, and no manifest change. Uploading on pick was dropped for files that go with the send.
 
+Round 2 (29 Dec 2026): reshape, everything else holds. Taken: the larger body cap on both hops for this route alone, and `uploads.json` apart from the chat record.
+
 ## Milestones
 
-- [ ] Independent plan review · C01
+- [x] Independent plan review · C01
 - [ ] Server: files, steps, names, delete · C02
 - [ ] iPhone and Mac on the shared composer · C03
 - [ ] Android on the shared composer · C04
