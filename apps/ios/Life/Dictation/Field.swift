@@ -9,10 +9,10 @@ struct Field: View {
     var surface = Surface.page
     /// A symbol leading the text, as a search field has.
     var icon: String?
+    /// Stable recovery key forwarded to `DictationField`.
+    var recoveryTarget: String?
     /// Its one submit, when it has one: the field's Send (`DictationField.send`).
     var send: (() -> Void)?
-    /// Stable recovery key forwarded to `DictationField`.
-    var recoveryTarget: String? = nil
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.m) {
