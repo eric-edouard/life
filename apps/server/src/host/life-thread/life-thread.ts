@@ -86,7 +86,10 @@ import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-an
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import {
+  agentQuestionsNow,
+  readSubmittedRequestById,
+} from "../../memory/owner-requests/submitted-requests";
 import { readPeople, readPeopleStamp } from "../../memory/people/read-people";
 import { isReminderRef, threadEntryRefOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -134,7 +137,7 @@ import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
 import type { ReplyAboutReads } from "./reply-about";
-import { replyOf, titleOnScreenOf } from "./reply-about";
+import { replyOf, replyRefOnScreenOf, titleOnScreenOf } from "./reply-about";
 
 // The Life thread (`read_life_conversation`): his asks to Life and its answers (the agent service's `thread_entry` rows), the agents' cards
 // as they were delivered and answered (`requests-for-owner.jsonl`) and Life's own checks, merged by time, a few days a page. Never
@@ -802,8 +805,20 @@ async function readPushIdConversation(
     null
   );
   const usageCtx = usageContextAt(now);
-  const aboutReads = aboutReadsOf(agentQuestionsNow(now), gone, visibility);
   const found = matched.state === "ok" ? matched.value : null;
+  const requests: SubmittedRequestForOwner[] = [];
+  const seenRequestIds = new Set<string>();
+  for (const e of found?.entries ?? []) {
+    const ref = replyRefOnScreenOf(e.screen);
+    if (ref !== null && !seenRequestIds.has(ref)) {
+      seenRequestIds.add(ref);
+      const req = readSubmittedRequestById(ref, now);
+      if (req) {
+        requests.push(req);
+      }
+    }
+  }
+  const aboutReads = aboutReadsOf(requests, gone, visibility);
   const entryItems = (found?.entries ?? [])
     .filter((e) => !isGoneOf(gone, e))
     .map((e) => {
