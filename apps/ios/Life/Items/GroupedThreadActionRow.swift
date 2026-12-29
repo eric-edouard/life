@@ -15,7 +15,7 @@ struct GroupedThreadActionRow: View {
     var onDismiss: (() -> Void)?
 
     @Environment(LifeReachability.self) private var reachability
-    @State private var words = ""
+    @Environment(ThreadRequests.self) private var cards
     @State private var tapped: String?
     @State private var isConfirmingUndo = false
     @State private var inProgress = AskInProgressState()
@@ -66,7 +66,7 @@ struct GroupedThreadActionRow: View {
             hasLocalState: hasLocalState,
             onDismiss: onDismiss,
             onCardVersionChanged: {
-                words = ""
+                cards.cardVersionChanged(ask.ref, cardVersion: card.cardVersion)
                 tapped = nil
                 isConfirmingUndo = false
                 inProgress = AskInProgressState()
@@ -80,7 +80,6 @@ struct GroupedThreadActionRow: View {
                     requiresExpandGate: context.requiresExpandGate,
                     isBusy: context.isBusy,
                     rowState: context.rowState,
-                    words: $words,
                     tapped: $tapped,
                     isConfirmingUndo: $isConfirmingUndo,
                     inProgress: $inProgress,

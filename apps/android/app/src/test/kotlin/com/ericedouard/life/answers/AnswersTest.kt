@@ -680,4 +680,70 @@ class AnswersTest {
         assertNull(answers.tap(draftCard, "send"))
         assertEquals(2, call.requests.size)
     }
+
+    /** A3 routing & eligibility: right option & version, "Something else" (options: []), card changed closes bar,
+     * ✕/Back/switching sets words aside and restores them, and "Something else" is absent on excluded card kinds. */
+    @Test fun onePlaceToTypeRoutingAndSomethingElseEligibility() = runBlocking {
+        val store = DraftEditStore()
+        val callEdit = DraftEdit(
+            ref = "dec_call", matter = null, original = emptyList(), cardVersion = "v1",
+            kind = DraftEdit.Kind.AnsweringCard(option = "called", label = "I called", title = "Call the bike shop"),
+        )
+        val somethingElse = DraftEdit(
+            ref = "dec_call", matter = null, original = emptyList(), cardVersion = "v1",
+            kind = DraftEdit.Kind.AnsweringCard(option = null, label = "Something else", title = "Call the bike shop"),
+        )
+        val otherCard = DraftEdit(
+            ref = "dec_other", matter = null, original = emptyList(), cardVersion = "v9",
+            kind = DraftEdit.Kind.AnsweringCard(option = null, label = "Something else", title = "Book train"),
+        )
+
+        // 1. Tap "I called", type, cancel (✕/Back) -> bar closes, words set aside and restored on re-tap.
+        store.begin(callEdit)
+        store.setWords("Left a voicemail")
+        store.cancel()
+        assertNull(store.activeEdit())
+        store.begin(callEdit)
+        assertEquals("Left a voicemail", store.activeWords())
+
+        // 2. Switching options or switching to another card keeps each option's words separate.
+        store.begin(somethingElse)
+        assertEquals("", store.activeWords())
+        store.setWords("Try Friday")
+        store.begin(otherCard)
+        assertEquals("dec_other", store.activeEdit()?.ref)
+        store.setWords("Morning train")
+        store.begin(somethingElse)
+        assertEquals("Try Friday", store.activeWords())
+
+        // 3. Card version changed -> closes bar and preserves held words (never follows v2).
+        store.cardVersionChanged("dec_call", "v2")
+        assertNull(store.activeEdit())
+        store.begin(somethingElse)
+        assertEquals("Try Friday", store.activeWords())
+
+        // 4. finishCardAnswer clears bar and drops held words for that option only.
+        store.finishCardAnswer("dec_call")
+        assertNull(store.activeEdit())
+        store.begin(somethingElse)
+        assertEquals("", store.activeWords())
+        store.begin(callEdit)
+        assertEquals("Left a voicemail", store.activeWords())
+
+        // 5. "Something else" eligibility: true on agent question with no draft; false on excluded kinds.
+        val agentQ = card("""[{"id":"called","label":"I called","takes":"note"}]""")
+        assertTrue(agentQ.takesSomethingElse)
+        assertFalse(drafted().takesSomethingElse)
+        assertFalse(card("""[{"id":"ok","label":"OK"}]""").copy(asker = "life", agent = null).takesSomethingElse)
+        assertFalse(card("""[{"id":"si","label":"Sign in","signsIn":true}]""").takesSomethingElse)
+        assertFalse(card("""[{"id":"ad","label":"Run","runsAdmin":true}]""").takesSomethingElse)
+        assertFalse(card(itsMe).takesSomethingElse)
+
+        // 6. Submitting free words ("Something else") sends options: [] with note and cardVersion.
+        val call = says(done)
+        val answers = answers(call)
+        val freeReq = AnswerRequest(agentQ.ref, emptyList(), agentQ.cardVersion, note = "Next Tuesday works")
+        answers.answer(freeReq, agentQ, DRAWN_DRAFT_FIELDS)!!.join()
+        assertEquals(listOf(freeReq), call.requests)
+    }
 }

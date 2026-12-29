@@ -37,7 +37,25 @@
       ],
       "pace": 0.05,
       "then": "e2e/at1_plain_ok.json"
+    },
+    {
+      "ref": "dec_000000000096",
+      "options": ["called"],
+      "progressDetails": [
+        { "step": "recorded" }
+      ],
+      "pace": 0.05,
+      "then": "e2e/at1_plain_ok.json"
+    },
+    {
+      "ref": "dec_000000000091",
+      "options": [],
+      "progressDetails": [
+        { "step": "recorded" }
+      ],
+      "pace": 0.05,
+      "then": "e2e/at1_plain_ok.json"
     }
   ],
-  "items": ["dec_000000000091", "dec_000000000092", "dec_000000000094", "dec_000000000095"]
+  "items": ["dec_000000000091", "dec_000000000092", "dec_000000000094", "dec_000000000095", "dec_000000000096"]
 }

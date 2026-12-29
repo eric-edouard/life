@@ -807,13 +807,25 @@ struct RootView: View {
     /// The active draft edit when its Ask or matter page is on top, or when editing a live draft inline on the Life
     /// thread root; an edit under another page never hijacks Life's chat field.
     private var activeDraftEdit: DraftEdit? {
-        Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
+        guard !isFieldHeldByPendant else { return nil }
+        return Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
     }
 
     @MainActor private static func activeDraftEdit(
         door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, life: LifeStore
     ) -> DraftEdit? {
         guard let edit = cards.draftEdit() else { return nil }
+        if edit.isAnsweringCard {
+            guard let ask = cards.askOnAMatter(edit.ref), ask.isAnswerable,
+                let card = ask.requestForOwner, card.cardVersion == edit.cardVersion
+            else { return nil }
+            if let top = door.topField {
+                return askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
+                    ? edit : nil
+            }
+            return door.selectedTab == .life && cards.canAnswerCardInThread(edit.ref, cardVersion: edit.cardVersion)
+                ? edit : nil
+        }
         if let top = door.topField {
             return askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
                 ? edit : nil
@@ -887,7 +899,8 @@ struct RootView: View {
                             let target = life.pairedLife
                             Task { await life.nameTyped(for: target) }
                         } : { send($0, input: $1) },
-                    onQueue: fieldOwner == .thread && thread.canStop && !isNaming
+                    onQueue: fieldOwner == .thread && thread.canStop && !isNaming && !isEditingDraft
+                        && !isAnsweringQuestion
                         ? { queueSend($0, input: $1) } : nil,
                     stop: { Task { await thread.stop() } },
                     cancelDraftEdit: cancelDraftEdit,
@@ -1259,6 +1272,25 @@ struct RootView: View {
     }
 
     private func send(_ words: String, input: MainSessionRequest.Input? = nil) {
+        // Answering a card option that needs words (or "Something else") in the shared composer: goes directly through
+        // `answerTapped` with the exact card version seen, never to `ask_life` or a person.
+        if let edit = activeDraftEdit, case .answeringCard(let option, _) = edit.kind {
+            let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !life.state(of: .answer(ref: edit.ref)).isRunning else { return }
+            guard let ask = cards.askOnAMatter(edit.ref), ask.isAnswerable,
+                let card = ask.requestForOwner, card.cardVersion == edit.cardVersion
+            else {
+                cards.setAsideDraftEdit(edit.ref)
+                return
+            }
+            let request = AnswerRequest(
+                ref: edit.ref, options: option.map { [$0] } ?? [], cardVersion: edit.cardVersion, note: trimmed)
+            cards.finishCardAnswer(edit.ref)
+            isAsking = false
+            let target = life.pairedLife
+            Task { await life.answerTapped(request, on: card, for: target) }
+            return
+        }
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
         if activeDraftEdit != nil, let submission = cards.captureDraftEditSubmission() {
@@ -1330,7 +1362,7 @@ struct RootView: View {
     }
 
     private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil) {
-        guard !isResolvingOverlay else { return }
+        guard activeDraftEdit == nil, thread.replyTarget?.question == nil, !isResolvingOverlay else { return }
         let files = attachments.compactMap(\.sent)
         guard files.count == attachments.count else { return }
         let screen = Onboarding.screen(

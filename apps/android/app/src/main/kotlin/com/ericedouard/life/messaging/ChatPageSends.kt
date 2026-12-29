@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -63,7 +62,6 @@ import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.DraftBlock
-import com.ericedouard.life.cards.HandEditDraftBar
 import com.ericedouard.life.cards.RequestMediaGallery
 import com.ericedouard.life.cards.RequestMediaGalleryView
 import com.ericedouard.life.cards.RequestMediaLoadState
@@ -109,7 +107,6 @@ internal fun ChatPageSends(
     val sendsFromHere = list?.sendsFromHere
     val chat = model.chat
     val tappedByRef = remember(activeTarget) { mutableStateMapOf<String, String>() }
-    var revisingRef by remember(activeTarget) { mutableStateOf<String?>(null) }
 
     // Only what goes last tells how far it is, as only his newest message will.
     val lastSent = slots.lastOrNull { it.isOnItsWay(answerStates, unsureSends) }
@@ -250,14 +247,13 @@ internal fun ChatPageSends(
                         val activity = sends.draftActivity(draft, originalRef = slot.active?.originalRef)
                         val isBusy = activity.isBusy || barState is DraftBarState.Busy
                         val canEdit = slot.active == null && shownCard.canHandEdit && !isBusy && !isSavingEdit && !isLifeOutOfReach
-                        val isRevisingOpen = revisingRef == ref && barState is DraftBarState.Open
 
                         LaunchedEffect(ref, draft.cardVersion, stored.bubbleWords) {
                             app.draftEdits.draftShown(ref, stored.bubbleWords, draft.cardVersion)
                         }
                         DisposableEffect(app.draftEdits, ref) {
                             onDispose {
-                                if (app.draftEdits.isEditing(ref)) app.draftEdits.cancel()
+                                if (app.draftEdits.activeEdit()?.ref == ref) app.draftEdits.cancel()
                             }
                         }
                         LaunchedEffect(ref, draft.cardVersion, slot.active == null) {
@@ -268,14 +264,15 @@ internal fun ChatPageSends(
                             if (seenVersion != draft.cardVersion) {
                                 seenVersion = draft.cardVersion
                                 tappedByRef.remove(ref)
-                                revisingRef = revisingRef?.takeUnless { it == ref }
+                                if (app.draftEdits.activeEdit()?.ref == ref && app.draftEdits.activeEdit()?.kind is DraftEdit.Kind.ByWords) {
+                                    app.draftEdits.cancel()
+                                }
                             }
                         }
                         val activeEdit = app.draftEdits.activeEdit()?.takeIf { it.ref == ref }
                         val overlayWords = if (slot.active == null) app.draftEdits.editedWords(ref, draft.cardVersion) else null
                         fun beginHandEdit(bubble: Int) {
-                            revisingRef = null
-                            if (activeEdit != null) {
+                            if (activeEdit?.isByHand == true) {
                                 app.draftEdits.selectBubble(bubble)
                             } else {
                                 app.draftEdits.begin(
@@ -347,23 +344,6 @@ internal fun ChatPageSends(
                                 )
                             }
 
-                            if (activeEdit != null) {
-                                val submission = app.draftEdits.captureSubmission()
-                                HandEditDraftBar(
-                                    edit = activeEdit,
-                                    words = app.draftEdits.activeWords(),
-                                    canDone = submission?.isComplete == true,
-                                    isOutOfReach = isLifeOutOfReach,
-                                    onWordsChange = app.draftEdits::setWords,
-                                    onCancelBubble = app.draftEdits::undoBubble,
-                                    onDone = {
-                                        tappedByRef.remove(ref)
-                                        app.commitDraftEdit { app.store.scope.launch { model.refresh() } }
-                                    },
-                                    dictationHost = app.dictationHost,
-                                    dictationTarget = "draft-edit:$ref:${activeEdit.bubble}",
-                                )
-                            }
                             val draftGallery = remember(ref, shownDraft.files) {
                                 RequestMediaGallery.draftPhotos(ref, shownDraft.files)
                             }
@@ -397,15 +377,26 @@ internal fun ChatPageSends(
                                         sends.stopChange(ref, draft.cardVersion)
                                     },
                                     onDiscard = { option ->
-                                        revisingRef = null
+                                        if (app.draftEdits.activeEdit()?.ref == ref) app.draftEdits.cancel()
                                         app.discard(option, shownCard) {
                                             model.drafts.firstOrNull { it.requestForOwner == ref }?.toRequestForOwner(chat?.name.orEmpty())
                                         }
                                     },
                                     onEdit = { beginHandEdit(activeEdit?.bubble ?: 0) },
                                     onToggleChange = {
-                                        if (app.draftEdits.isEditing(ref)) app.draftEdits.cancel()
-                                        revisingRef = if (revisingRef == ref) null else ref
+                                        if (app.draftEdits.activeEdit()?.ref == ref && app.draftEdits.activeEdit()?.kind is DraftEdit.Kind.ByWords) {
+                                            app.draftEdits.cancel()
+                                        } else {
+                                            app.draftEdits.begin(
+                                                DraftEdit(
+                                                    ref = ref,
+                                                    matter = shownCard.matter?.id,
+                                                    original = emptyList(),
+                                                    cardVersion = draft.cardVersion,
+                                                    kind = DraftEdit.Kind.ByWords(draft.edits),
+                                                ),
+                                            )
+                                        }
                                     },
                                     onSend = { option, isRetry ->
                                         if (isSavingEdit || activeEdit != null ||
@@ -416,7 +407,7 @@ internal fun ChatPageSends(
                                         val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true)
                                         val request = if (isRetry) base.retriedAfter(action) else base
                                         tappedByRef[ref] = option.id
-                                        revisingRef = null
+                                        if (app.draftEdits.activeEdit()?.ref == ref) app.draftEdits.cancel()
                                         app.store.scope.launch {
                                             sends.answerDraft(
                                                 ChatAnswer.Card(request),
@@ -429,21 +420,6 @@ internal fun ChatPageSends(
                                 )
                             }
 
-                            if (isRevisingOpen) {
-                                ReviseInlineBar(
-                                    edits = draft.edits,
-                                    enabled = !isBusy && !isLifeOutOfReach,
-                                    dictationHost = app.dictationHost,
-                                    dictationTarget = "draft-revise:$ref",
-                                    onCancel = { revisingRef = null },
-                                    onSubmit = { words ->
-                                        revisingRef = null
-                                        app.store.scope.launch {
-                                            sends.reviseDraft(ref, words, draft.cardVersion)
-                                        }
-                                    },
-                                )
-                            }
                         }
                     }
                 }
@@ -590,75 +566,6 @@ private fun DraftControlRow(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReviseInlineBar(
-    edits: List<String>,
-    enabled: Boolean,
-    dictationHost: DictationHost? = null,
-    dictationTarget: String? = null,
-    onCancel: () -> Unit,
-    onSubmit: (String) -> Unit,
-) {
-    val brand = Brand.current
-    var words by remember { mutableStateOf("") }
-    val fieldDictation = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
-        applyLandedText(dictation, landed, target, words, onApply = { words = it })
-    }
-    val isOwnerActive = fieldDictation.isOwnerActive
-    Column(
-        Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(16.dp)).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (dictationHost != null && isOwnerActive) {
-            DictationStatusBar(dictationHost.dictation)
-        }
-        if (edits.isNotEmpty()) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                edits.forEach { chip ->
-                    Pill(chip, primary = false) { if (enabled) onSubmit(chip) }
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                if (words.isEmpty()) BasicText("What should Life change?", style = small(brand.muted))
-                BasicTextField(
-                    value = words,
-                    onValueChange = { words = it },
-                    textStyle = body(brand.ink),
-                    cursorBrush = SolidColor(brand.ink),
-                    maxLines = 3,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { if (enabled && words.isNotBlank()) onSubmit(words) }),
-                    modifier = Modifier.fillMaxWidth().then(fieldDictation.modifier),
-                )
-            }
-            if (dictationHost != null && isOwnerActive) {
-                DictationMicKey(dictationHost.dictation)
-            }
-            IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
-            }
-            val canGo = enabled && words.isNotBlank()
-            IconButton(
-                onClick = { if (canGo) onSubmit(words) },
-                enabled = canGo,
-                modifier = Modifier.size(48.dp).clip(CircleShape).background(if (canGo) brand.ink else brand.tint),
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_sparkle),
-                    contentDescription = "Change draft",
-                    modifier = Modifier.size(16.dp),
-                    tint = if (canGo) brand.page else brand.muted,
-                )
             }
         }
     }

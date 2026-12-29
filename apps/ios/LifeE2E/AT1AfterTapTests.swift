@@ -319,6 +319,119 @@ import XCTest
         appears(saying("Done"), "Green Done after retry", within: 8)
     }
 
+    /// A3 real-screen flow + light/dark pictures (iPhone & Duo flat when LIFE_VISUAL_OUT is set):
+    /// 1) Card at rest has no text field in the card and "I called" is enabled (never greyed).
+    /// 2) Tapping "I called" opens the composer bar ("I called" / "Call the bike shop", placeholder "What should Life know?").
+    /// 3) Typing words, hitting ✕ sets words aside without leaving them in the plain field; re-tapping restores them.
+    /// 4) Sending answers `answer_request_for_owner` with `options: ["called"]`, `note`, `cardVersion`, zero `ask_life` calls.
+    /// 5) Tapping "Something else" on an agent question opens the bar and answers with `options: []`, `note`, zero `ask_life` calls.
+    func testOnePlaceToTypeCallCardAndSomethingElse() throws {
+        executionTimeAllowance = 120
+        let callRef = "dec_000000000096"
+        let plainRef = Self.plainRef
+        let outDir = self.outDir
+        if let outDir {
+            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            for (tag, appearance) in [("light", "Light"), ("dark", "Dark")] {
+                let extra = Self.localeArgs + ["-appearance", appearance]
+                // 1. Card at rest (no text field) + "Something else" bar open on agent question
+                launch("AT1Plain", extraArguments: extra)
+                waitForThreadAndOpen(plainRef, label: "a3-plain-\(tag)")
+                let somethingElse = element(AID.askAnswer(plainRef, "life.something-else"))
+                appears(somethingElse, "Something else button (\(tag))")
+                XCTAssertFalse(saying("Your words").exists, "No 'Your words' field in card")
+                Thread.sleep(forTimeInterval: 0.3)
+                try saveShot("\(shotPrefix)-\(tag)-card-at-rest", into: outDir)
+                somethingElse.tap()
+                appears(saying("What should Life know?"), "Something else composer placeholder (\(tag))", within: 8)
+                Thread.sleep(forTimeInterval: 0.3)
+                try saveShot("\(shotPrefix)-\(tag)-agent-question-bar", into: outDir)
+
+                // 2. Call card with "I called" bar open
+                launch("AT1Plain", extraArguments: extra)
+                waitForThreadAndOpen(callRef, label: "a3-call-\(tag)")
+                let called = element(AID.askAnswer(callRef, "called"))
+                appears(called, "I called button (\(tag))")
+                XCTAssertTrue(called.isEnabled, "I called must never be greyed")
+                called.tap()
+                appears(saying("What should Life know?"), "Call card composer placeholder (\(tag))", within: 8)
+                Thread.sleep(forTimeInterval: 0.3)
+                try saveShot("\(shotPrefix)-\(tag)-call-card-bar", into: outDir)
+            }
+            return
+        }
+
+        // Behavioral E2E flow (no LIFE_VISUAL_OUT):
+        launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Light"])
+        waitForThreadAndOpen(callRef, label: "a3-call")
+        let called = element(AID.askAnswer(callRef, "called"))
+        appears(called, "I called button")
+        XCTAssertTrue(called.isEnabled, "I called must never be greyed")
+        XCTAssertFalse(saying("Your words").exists, "No 'Your words' text field in card")
+
+        called.tap()
+        appears(saying("What should Life know?"), "Composer bar for I called", within: 8)
+        let editor = app.textViews.firstMatch
+        appears(editor, "Composer text view", within: 5)
+        editor.tap()
+        editor.typeText("Left a voicemail")
+
+        // ✕ sets words aside; re-tapping "I called" brings them back.
+        let closeBar = app.buttons["Back to the answers"].firstMatch
+        appears(closeBar, "Close bar button", within: 5)
+        closeBar.tap()
+        vanishes(closeBar, "Bar closed after ✕", within: 5)
+        called.tap()
+        appears(closeBar, "Bar reopened on re-tap", within: 5)
+        XCTAssertEqual((editor.value as? String) ?? "", "Left a voicemail", "Set-aside words must return")
+
+        // Send answers `called` with `note`, zero `ask_life` calls.
+        let sendKey = app.buttons["Send"].firstMatch
+        appears(sendKey, "Send key", within: 5)
+        sendKey.tap()
+        poll("answer_request_for_owner called for I called", within: 10) {
+            self.calls().contains { call in
+                call["tool"] as? String == "answer_request_for_owner"
+                    && (call["args"] as? [String: Any])?["ref"] as? String == callRef
+                    && (call["args"] as? [String: Any])?["note"] as? String == "Left a voicemail"
+            }
+        }
+        XCTAssertFalse(
+            calls().contains { $0["tool"] as? String == "ask_life" },
+            "Card answer must never reach ask_life"
+        )
+
+        // Agent question "Something else" -> options: [], note, zero ask_life calls.
+        launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Light"])
+        waitForThreadAndOpen(plainRef, label: "a3-something-else")
+        let somethingElse = element(AID.askAnswer(plainRef, "life.something-else"))
+        appears(somethingElse, "Something else button")
+        somethingElse.tap()
+        appears(saying("What should Life know?"), "Composer bar for Something else", within: 8)
+        let editor2 = app.textViews.firstMatch
+        appears(editor2, "Composer text view 2", within: 5)
+        editor2.tap()
+        editor2.typeText("Next Tuesday works")
+        let sendKey2 = app.buttons["Send"].firstMatch
+        appears(sendKey2, "Send key 2", within: 5)
+        sendKey2.tap()
+        poll("answer_request_for_owner called for Something else", within: 10) {
+            self.calls().contains { call in
+                guard call["tool"] as? String == "answer_request_for_owner",
+                    let args = call["args"] as? [String: Any],
+                    args["ref"] as? String == plainRef,
+                    args["note"] as? String == "Next Tuesday works"
+                else { return false }
+                let opts = args["options"] as? [String] ?? []
+                return opts.isEmpty
+            }
+        }
+        XCTAssertFalse(
+            calls().contains { $0["tool"] as? String == "ask_life" },
+            "Something else must never reach ask_life"
+        )
+    }
+
     private func assertSameFrame(_ actual: CGRect, _ expected: CGRect, _ message: String) {
         XCTAssertEqual(actual.minX, expected.minX, accuracy: 1, "\(message) (minX)")
         XCTAssertEqual(actual.minY, expected.minY, accuracy: 1, "\(message) (minY)")

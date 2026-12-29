@@ -74,7 +74,6 @@ struct CardFullScreenView: View {
         if case .evidence = presentation.kind { true } else { false }
     }
 
-    @State private var words = ""
     @State private var isConfirmingUndo = false
     /// The option his tap answered (`AnswerPills.later` for Later): its pill spins, then settles.
     @State private var tapped: String?
@@ -183,6 +182,11 @@ struct CardFullScreenView: View {
                 .onDisappear {
                     let isStillMounted = door?.fieldPages.contains { $0.what.askID == presentation.id } ?? false
                     guard !isStillMounted else { return }
+                    if let ref = ask?.ref ?? activeRef, cards.draftEdit()?.ref == ref,
+                        cards.draftEdit()?.isAnsweringCard == true
+                    {
+                        cards.setAsideDraftEdit(ref)
+                    }
                     cards.closeOpenedAsk(id: presentation.id)
                 }
                 .task(id: autoReturnToken) { await returnAfterSettling() }
@@ -195,6 +199,9 @@ struct CardFullScreenView: View {
                     open(latest)
                 }
                 .onChange(of: ask?.requestForOwner?.cardVersion) { old, new in
+                    if let ref = ask?.ref, old != new {
+                        cards.cardVersionChanged(ref, cardVersion: new)
+                    }
                     guard old != nil, old != new else { return }
                     let isRunning = ask.map { life.state(of: .answer(ref: $0.ref)).isRunning } ?? false
                     if !isRunning && autoReturnToken == nil {
@@ -202,6 +209,11 @@ struct CardFullScreenView: View {
                     }
                     inProgress = AskInProgressState()
                     failedReviewFileIDs.removeAll()
+                }
+                .onChange(of: ask?.isAnswerable) { _, isAnswerable in
+                    if isAnswerable == false, let ref = ask?.ref {
+                        cards.cardVersionChanged(ref, cardVersion: nil)
+                    }
                 }
                 .onChange(of: cards.readConfirmedAt) { _, confirmedAt in
                     if let tapAt = handoffTapConfirmedAt, tapAt != (confirmedAt ?? .distantPast) {
@@ -237,7 +249,11 @@ struct CardFullScreenView: View {
     private var autoReturnToken: String? {
         guard let ask, !isConfirmingUndo, !isEditingThisDraft else { return nil }
         let answer = life.runs.cardAnswer(on: ask.ref, version: ask.requestForOwner?.cardVersion)
-        let effectiveTapped = tapped ?? answer?.request.options.first
+        let answerOption =
+            answer.flatMap { a in
+                a.request.options.isEmpty && a.request.note != nil ? AppPillID.somethingElse : a.request.options.first
+            }
+        let effectiveTapped = tapped ?? answerOption
         guard let effectiveTapped else { return nil }
         let ownerRequest = ask.requestForOwner ?? keptRequest
         let isSend = ownerRequest?.options.first { $0.id == effectiveTapped }?.outgoing == true
@@ -596,13 +612,6 @@ struct CardFullScreenView: View {
                     if isDiscard { goOn() } else { tapped = picked }
                 }
                 .isWaitingDraftTarget(hasWaitingOutgoingDraft(for: ask))
-                if isShown {
-                    askNoteField(ask: ask, requestForOwner: card, look: look)
-                        .disabled(isAnswered || action.isRunning)
-                }
-            } else if let ownerRequest, isShown {
-                askNoteField(ask: ask, requestForOwner: ownerRequest, look: look)
-                    .disabled(isAnswered || action.isRunning)
             }
 
             // Primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
@@ -612,7 +621,7 @@ struct CardFullScreenView: View {
             } else {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
-                    ask: ask, requestForOwner: card, action: action, tapped: tapped, words: words,
+                    ask: ask, requestForOwner: card, action: action, tapped: tapped,
                     isRedoing: card?.change(sent: cards.sentChange(ask.ref))?.state == .redoing,
                     isEditingThisDraft: isEditingThisDraft, drawsAnswers: card?.draft == nil,
                     failedReviewFileIDs: failedReviewFileIDs,
@@ -751,24 +760,6 @@ struct CardFullScreenView: View {
         }
     }
 
-    @ViewBuilder private func askNoteField(ask: RequestThreadItem, requestForOwner: RequestForOwner, look: AskLook?)
-        -> some View
-    {
-        // His words for an answer that takes a note, sent by the field's own Send.
-        if let wordsOption = (look ?? AskLook(requestForOwner: requestForOwner)).answers.first(where: {
-            $0.takes == .note
-        }) {
-            Field(
-                prompt: GlanceCopy.yourWords, text: $words, recoveryTarget: "card:\(ask.ref)"
-            ) { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
-            .disabled(
-                requestForOwner.unavailableProofReason(forOption: wordsOption.id, failedFileIDs: failedReviewFileIDs)
-                    != nil
-            )
-            .appears(Motion.fade)
-        }
-    }
-
     // MARK: Actions & Helpers
 
     /// The people he may name instead of Life's guess, and Back to its answers.
@@ -829,7 +820,7 @@ struct CardFullScreenView: View {
         }
         tap(
             AnswerRequest(
-                ref: ask.ref, options: [option.id], note: option.takes == .note ? words : nil,
+                ref: ask.ref, options: [option.id], note: nil,
                 cardVersion: isLater ? nil : ownerRequest.cardVersion),
             on: ownerRequest)
     }

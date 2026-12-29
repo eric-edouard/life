@@ -4,15 +4,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Metadata for a draft hand edit (`DraftEdit`, `DraftEdit.swift`). */
+/** Metadata for an edit or card-answer session open in the shared composer (`DraftEdit`, `DraftEdit.swift`). */
 data class DraftEdit(
     val ref: String,
     val matter: String?,
     val original: List<String>,
     val cardVersion: String? = null,
     val bubble: Int = 0,
+    val kind: Kind = Kind.ByHand,
 ) {
-    val bubbleCount: Int get() = original.size.coerceAtLeast(1)
+    sealed interface Kind {
+        /** Hand-editing a draft's bubbles. */
+        data object ByHand : Kind
+        /** Saying what Life should change in a chat draft ("What should Life change?"). */
+        data class ByWords(val edits: List<String> = emptyList()) : Kind
+        /** Answering a card option that takes words (`option != null`) or "Something else" (`option == null`). */
+        data class AnsweringCard(val option: String?, val label: String, val title: String) : Kind
+        /** Searching or typing a person's name for a who-is-it card. */
+        data class NamingPerson(val title: String) : Kind
+    }
+
+    val isByHand: Boolean get() = kind is Kind.ByHand
+    val isAnsweringCard: Boolean get() = kind is Kind.AnsweringCard
+    val bubbleCount: Int get() = if (kind is Kind.ByHand) original.size.coerceAtLeast(1) else 1
 }
 
 /** Snapshot of an in-progress or submitted hand edit across all bubbles (`DraftEditSubmission`). */
@@ -75,6 +89,9 @@ class DraftEditStore(
     private var activeRef by mutableStateOf<String?>(null)
     private var revision by mutableStateOf(0)
     private val sessions = mutableMapOf<String, Active>()
+    /** Words set aside for a card answer (`"$ref:${option.orEmpty()}"`): back when he taps that answer again. */
+    private val heldAnswers = mutableMapOf<String, String>()
+    private fun answerKey(ref: String, option: String?): String = "$ref:${option.orEmpty()}"
 
     /** Current active edit (read in Compose to trigger recomposition on any edit state change). */
     fun activeEdit(): DraftEdit? {
@@ -91,7 +108,22 @@ class DraftEditStore(
 
     fun isEditing(ref: String): Boolean {
         revision
-        return activeRef == ref && sessions[ref]?.let { !it.isSetAside && !it.saving } == true
+        return activeRef == ref && sessions[ref]?.let { !it.isSetAside && !it.saving && it.edit.isByHand } == true
+    }
+
+    /** Active card-answer mode for `ref`, if open in the composer. */
+    fun activeCardAnswer(ref: String): DraftEdit.Kind.AnsweringCard? {
+        revision
+        if (activeRef != ref) return null
+        return sessions[ref]?.takeUnless { it.isSetAside || it.saving }?.edit?.kind as? DraftEdit.Kind.AnsweringCard
+    }
+
+    /** Whether `ref` is currently picking/naming a person in the composer, and its query text. */
+    fun activeNamingQuery(ref: String): String? {
+        revision
+        if (activeRef != ref) return null
+        val session = sessions[ref]?.takeUnless { it.isSetAside || it.saving } ?: return null
+        return if (session.edit.kind is DraftEdit.Kind.NamingPerson) session.words.firstOrNull().orEmpty() else null
     }
 
     fun isSavingEdit(ref: String, cardVersion: String?): Boolean {
@@ -103,19 +135,27 @@ class DraftEditStore(
     /** Overlay words to show on a draft while editing or while its save is settling before the new version lands. */
     fun editedWords(ref: String, cardVersion: String?): List<String>? {
         revision
-        val session = sessions[ref] ?: return null
+        val session = sessions[ref]?.takeIf { it.edit.isByHand } ?: return null
         if (session.saving) {
             return if (session.edit.cardVersion == cardVersion) session.words.toList() else null
         }
         return if (activeRef == ref && !session.isSetAside) session.words.toList() else null
     }
 
-    /** Opens (or resumes) editing `edit`, setting any other active draft's words aside. */
+    private fun saveAnsweringAside(session: Active) {
+        val kind = session.edit.kind as? DraftEdit.Kind.AnsweringCard ?: return
+        val text = session.words.firstOrNull().orEmpty()
+        val key = answerKey(session.edit.ref, kind.option)
+        if (text.isNotEmpty()) heldAnswers[key] = text else heldAnswers.remove(key)
+    }
+
+    /** Opens (or resumes) editing or answering `edit`, setting any other active session's words aside. */
     fun begin(edit: DraftEdit) {
         val currentRef = activeRef
-        if (currentRef != null && currentRef != edit.ref) {
+        if (currentRef != null) {
             val previous = sessions[currentRef]
-            if (previous != null) {
+            if (previous != null && (currentRef != edit.ref || previous.edit.kind != edit.kind)) {
+                saveAnsweringAside(previous)
                 restoreEmptied(previous)
                 previous.isSetAside = true
                 if (!previous.saving) releaseLease(previous)
@@ -123,21 +163,25 @@ class DraftEditStore(
         }
         val existing = sessions[edit.ref]
         val clampedBubble = edit.bubble.coerceIn(0, (edit.bubbleCount - 1).coerceAtLeast(0))
-        val session = if (existing != null) {
-            applyServerUpdate(existing, edit.original, edit.cardVersion)
+        val session = if (existing != null && existing.edit.kind == edit.kind) {
+            if (edit.isByHand) applyServerUpdate(existing, edit.original, edit.cardVersion)
             existing.edit = existing.edit.copy(bubble = clampedBubble)
             existing.isSetAside = false
             existing.saving = false
             existing
         } else {
-            val initial = if (edit.original.isEmpty()) mutableListOf("") else edit.original.toMutableList()
+            val initial = when (val k = edit.kind) {
+                is DraftEdit.Kind.ByHand -> if (edit.original.isEmpty()) mutableListOf("") else edit.original.toMutableList()
+                is DraftEdit.Kind.AnsweringCard -> mutableListOf(heldAnswers.remove(answerKey(edit.ref, k.option)).orEmpty())
+                is DraftEdit.Kind.ByWords, is DraftEdit.Kind.NamingPerson -> mutableListOf("")
+            }
             Active(
                 edit = edit.copy(bubble = clampedBubble),
                 words = initial,
             ).also { sessions[edit.ref] = it }
         }
         activeRef = edit.ref
-        acquireLease(session)
+        if (edit.isByHand) acquireLease(session)
         bump()
     }
 
@@ -205,15 +249,39 @@ class DraftEditStore(
         }
     }
 
-    /** Leaves the editor (back / close button / leaving screen): restores emptied bubbles, keeps edits aside, releases lease. */
+    /** Leaves the editor (back / close button / leaving screen): restores emptied bubbles, keeps edits/answers aside, releases lease. */
     fun cancel() {
         val ref = activeRef ?: return
         val session = sessions[ref] ?: return
+        saveAnsweringAside(session)
         restoreEmptied(session)
         session.isSetAside = true
         activeRef = null
         releaseLease(session)
         bump()
+    }
+
+    /** Clears a card-answer bar after Send has captured its words (drops set-aside words for that option too). */
+    fun finishCardAnswer(ref: String) {
+        val session = sessions[ref]
+        if (session != null) {
+            val kind = session.edit.kind as? DraftEdit.Kind.AnsweringCard
+            if (kind != null) heldAnswers.remove(answerKey(ref, kind.option))
+        }
+        finishSession(ref, remove = true)
+    }
+
+    /** A card's version changed or it is no longer answerable: an open card-answer bar closes and sets its words aside. */
+    fun cardVersionChanged(ref: String, cardVersion: String?) {
+        val session = sessions[ref] ?: return
+        if (!session.edit.isAnsweringCard) return
+        if (cardVersion == null || session.edit.cardVersion != cardVersion) {
+            saveAnsweringAside(session)
+            session.isSetAside = true
+            if (activeRef == ref) activeRef = null
+            sessions.remove(ref)
+            bump()
+        }
     }
 
     /** App went to background (`ON_STOP`): releases every non-saving matter lease without discarding typed words. */
@@ -244,6 +312,8 @@ class DraftEditStore(
 
     /** Discard finished (or card closed permanently): drops saved/in-progress edit words and releases lease. */
     fun forget(ref: String) {
+        val prefix = "$ref:"
+        heldAnswers.keys.removeAll { it.startsWith(prefix) }
         finishSession(ref, remove = true)
     }
 
@@ -290,6 +360,12 @@ class DraftEditStore(
      */
     fun draftShown(ref: String, words: List<String>, cardVersion: String?) {
         val session = sessions[ref] ?: return
+        if (session.edit.isAnsweringCard) {
+            if (cardVersion == null || cardVersion != session.edit.cardVersion) {
+                cardVersionChanged(ref, cardVersion)
+            }
+            return
+        }
         if (session.saving && cardVersion != null && (cardVersion == session.savedMadeVersion || cardVersion != session.edit.cardVersion)) {
             session.savedReplaced = true
             if (session.savedTaken) {
@@ -306,6 +382,7 @@ class DraftEditStore(
     fun startOver() {
         activeRef = null
         sessions.clear()
+        heldAnswers.clear()
         lease?.startOver()
         bump()
     }

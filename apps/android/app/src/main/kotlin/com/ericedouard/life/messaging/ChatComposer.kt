@@ -53,6 +53,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.ericedouard.life.answers.DraftEdit
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.dictation.ComposerOwner
@@ -65,6 +68,7 @@ import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
@@ -173,6 +177,28 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
     }
 
     val effectiveNetworks = app.chats.networksForReach(activeTarget, into?.source).orEmpty()
+    val chatDraftEdit = app.draftEdits.activeEdit()?.takeIf { edit ->
+        (edit.isByHand || edit.kind is DraftEdit.Kind.ByWords) && model.drafts.any { it.requestForOwner == edit.ref }
+    }
+    fun submitChatDraftEdit() {
+        val edit = chatDraftEdit ?: return
+        if (isLifeOutOfReach) return
+        when (edit.kind) {
+            is DraftEdit.Kind.ByHand -> {
+                if (app.draftEdits.captureSubmission()?.isComplete == true) {
+                    app.commitDraftEdit { app.store.scope.launch { model.refresh() } }
+                }
+            }
+            is DraftEdit.Kind.ByWords -> {
+                val trimmed = app.draftEdits.activeWords().trim()
+                if (trimmed.isNotEmpty()) {
+                    app.draftEdits.cancel()
+                    app.store.scope.launch { sends.reviseDraft(edit.ref, trimmed, edit.cardVersion) }
+                }
+            }
+            else -> Unit
+        }
+    }
     val canSend = into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into.source)
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into?.source)
     val canAttach = ChatFiles.canAttach(chat, into)
@@ -457,7 +483,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
         }
 
         // Translation toggle + "Better wording" chip (A248 / A249, computer translates only).
-        if ((isTranslatedChat || (slot.text.isNotBlank() && chatLanguage != null && !isLifeOutOfReach)) && !isLifeOutOfReach) {
+        if (chatDraftEdit == null && (isTranslatedChat || (slot.text.isNotBlank() && chatLanguage != null && !isLifeOutOfReach)) && !isLifeOutOfReach) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -489,41 +515,89 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
             }
         }
 
+        // Draft hand-edit / "What should Life change?" bar above the chat composer (moved out of the scroll).
+        if (chatDraftEdit != null) {
+            val barTitle = when (chatDraftEdit.kind) {
+                is DraftEdit.Kind.ByHand -> if (chatDraftEdit.bubbleCount > 1) {
+                    "Editing message ${chatDraftEdit.bubble + 1} of ${chatDraftEdit.bubbleCount}"
+                } else "Editing draft"
+                is DraftEdit.Kind.ByWords -> "Life changes the draft"
+                else -> ""
+            }
+            ComposerNoticeBanner(
+                title = barTitle,
+                subtitle = null,
+                isWarning = false,
+                onDismiss = {
+                    if (chatDraftEdit.isByHand) app.draftEdits.undoBubble() else app.draftEdits.cancel()
+                },
+            )
+            val byWords = chatDraftEdit.kind as? DraftEdit.Kind.ByWords
+            if (byWords != null && byWords.edits.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    byWords.edits.forEach { chip ->
+                        Pill(chip, primary = false) {
+                            if (!isLifeOutOfReach) {
+                                app.draftEdits.cancel()
+                                app.store.scope.launch { sends.reviseDraft(chatDraftEdit.ref, chip, chatDraftEdit.cardVersion) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Input row + attach (+) + mic + Send button wearing its network badge (long-press opens picker, never sends).
         if (isThisChatDictating) {
             DictationStatusBar(dictation)
         }
+        val showAttach = canAttach && chatDraftEdit == null
         Row(
             Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(24.dp))
-                .padding(start = if (canAttach) 4.dp else 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .padding(start = if (showAttach) 4.dp else 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (canAttach) AttachKey(
+            if (showAttach) AttachKey(
                 subject = fileSubject,
                 canCaptureScreen = app.store.settingsModel.view?.setting("phone.composerScreenCapture")?.value?.isOn == true,
                 onAttach = app::attach,
                 onToast = app.toasts::say,
             )
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                if (slot.text.isEmpty()) {
-                    BasicText("Message", style = body(brand.muted))
+                val activeText = if (chatDraftEdit != null) app.draftEdits.activeWords() else slot.text
+                val placeholder = when (chatDraftEdit?.kind) {
+                    is DraftEdit.Kind.ByHand -> "Your message"
+                    is DraftEdit.Kind.ByWords -> "What should Life change?"
+                    else -> "Message"
+                }
+                if (activeText.isEmpty()) {
+                    BasicText(placeholder, style = body(brand.muted))
                 }
                 BasicTextField(
-                    value = slot.text,
+                    value = activeText,
                     onValueChange = { words ->
-                        val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
-                        applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
-                        sends.clearRefusal()
-                        typingTracker.sync(into, typingAllowed, typing::stop)
-                        typing.isAllowed = typingAllowed
-                        typing.changed(words)
+                        if (chatDraftEdit != null) {
+                            app.draftEdits.setWords(words)
+                        } else {
+                            val next = ChatComposerRules.onTextChanged(slot, words, into, model.messages, chat)
+                            applyComposerInput(app.chats.composers, pageTarget, next, into, hasTrayFiles = trayAttachments.isNotEmpty())
+                            sends.clearRefusal()
+                            typingTracker.sync(into, typingAllowed, typing::stop)
+                            typing.isAllowed = typingAllowed
+                            typing.changed(words)
+                        }
                     },
                     textStyle = body(brand.ink),
                     cursorBrush = SolidColor(brand.ink),
                     maxLines = 5,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { sendOnce() }),
+                    keyboardActions = KeyboardActions(onSend = {
+                        if (chatDraftEdit != null) submitChatDraftEdit() else sendOnce()
+                    }),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -531,7 +605,7 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                 DictationMicKey(dictation)
             }
 
-            val showSparkle = isComposerEmpty && openDrafts.isEmpty() && !isDictatingHere
+            val showSparkle = chatDraftEdit == null && isComposerEmpty && openDrafts.isEmpty() && !isDictatingHere
             if (showSparkle) {
                 val canDraft = replyChat != null && !isDrafting && !isLifeOutOfReach
                 Box(
@@ -560,23 +634,35 @@ internal fun ChatComposer(app: App, model: ChatPageModel, row: ChatRow?) {
                     )
                 }
             } else Box {
-                val badge = if (choices.size > 1 && into != null) NetworkName.of(into.source) else null
-                val sendDescription = if (badge != null) "Send on $badge" else "Send"
-                val canTapSend = !isWritingHere && (isDictatingHere || isSendReady)
+                val badge = if (chatDraftEdit == null && choices.size > 1 && into != null) NetworkName.of(into.source) else null
+                val sendDescription = if (chatDraftEdit != null) {
+                    if (chatDraftEdit.isByHand) "Save edit" else "Change draft"
+                } else if (badge != null) "Send on $badge" else "Send"
+                val canTapSend = if (chatDraftEdit != null) {
+                    !isLifeOutOfReach && when (chatDraftEdit.kind) {
+                        is DraftEdit.Kind.ByHand -> app.draftEdits.captureSubmission()?.isComplete == true
+                        is DraftEdit.Kind.ByWords -> app.draftEdits.activeWords().isNotBlank()
+                        else -> false
+                    }
+                } else {
+                    !isWritingHere && (isDictatingHere || isSendReady)
+                }
                 Row(
                     Modifier
                         .clip(CircleShape)
                         .background(if (canTapSend) brand.ink else brand.tint)
                         .combinedClickable(
                             onClick = {
-                                if (isDictatingHere) {
+                                if (chatDraftEdit != null) {
+                                    if (canTapSend) submitChatDraftEdit()
+                                } else if (isDictatingHere) {
                                     dictation.send(fileSubject)
                                 } else if (isSendReady && !isWritingHere) {
                                     sendOnce()
                                 }
                             },
-                            onLongClick = { if (choices.size > 1) menuOpen = true },
-                            onLongClickLabel = if (choices.size > 1) "Choose network" else null,
+                            onLongClick = if (chatDraftEdit == null && choices.size > 1) ({ menuOpen = true }) else null,
+                            onLongClickLabel = if (chatDraftEdit == null && choices.size > 1) "Choose network" else null,
                         )
                         .padding(horizontal = if (badge != null) 12.dp else 10.dp, vertical = 10.dp)
                         .alpha(if (canTapSend) 1f else 0.55f)

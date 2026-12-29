@@ -170,19 +170,30 @@ struct AskField: View {
 
     private var act: SendKey.Act {
         if reviewsFirst { return .review }
-        return draftEdit.map { $0.isByHand ? .save : .askLife } ?? .send
+        return draftEdit.map { $0.isByHand ? .save : ($0.isAnsweringCard ? .send : .askLife) } ?? .send
     }
-    /// What he writes about in the draft: one of its messages, or what to change.
-    private var draftKey: String? { draftEdit.map { "\($0.ref):\($0.isByHand ? "\($0.bubble)" : "change")" } }
+    /// What he writes about in the draft or card answer: one of its messages, what to change, or which option.
+    private var draftKey: String? {
+        draftEdit.map {
+            let suffix =
+                switch $0.kind {
+                case .byHand: "\($0.bubble)"
+                case .byWords, .toWrite: "change"
+                case .answeringCard(let option, _): "answer:\(option ?? "")"
+                }
+            return "\($0.ref):\(suffix)"
+        }
+    }
 
     private var prompt: String {
-        if liveVoiceSession?.isOpen == true {
+        if liveVoiceSession?.isOpen == true, draftEdit == nil {
             return "Type while you talk"
         }
         switch draftEdit?.kind {
         case .byHand: return "Your message"
         case .byWords: return "What should Life change?"
         case .toWrite: return "What should it be about?"
+        case .answeringCard: return "What should Life know?"
         case nil: break
         }
         return contextPrompt
@@ -272,7 +283,9 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: { words, input in
-                    if let session = liveVoiceSession, session.isOpen, attachments.isEmpty, session.sendText(words) {
+                    if draftEdit == nil, let session = liveVoiceSession, session.isOpen, attachments.isEmpty,
+                        session.sendText(words)
+                    {
                         text = ""
                     } else {
                         send(words, input)
@@ -311,7 +324,12 @@ struct AskField: View {
             if let next { frozenLiveBar = next }
         }
         .task(id: isTakingShares) { await takeShares() }
-        .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
+        .onChange(of: draftKey) { _, key in focusDraftEdit(key) }
+        .onKeyPress(.escape, phases: .down) { _ in
+            guard draftEdit != nil else { return .ignored }
+            cancelDraftEdit()
+            return .handled
+        }
     }
 
     private struct FrozenLiveBar: Equatable {

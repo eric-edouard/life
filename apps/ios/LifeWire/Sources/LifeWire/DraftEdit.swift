@@ -75,6 +75,9 @@ public struct DraftEdit: Equatable, Sendable {
         case byWords
         /// No draft yet: he says what it should be about; Life writes it.
         case toWrite
+        /// He answers a card option that needs words (`option` = option id), or free words to an agent's question
+        /// (`option == nil`, `label = "Something else"`). Never follows a new `cardVersion`.
+        case answeringCard(option: String?, label: String)
     }
 
     public init(
@@ -88,6 +91,9 @@ public struct DraftEdit: Equatable, Sendable {
     }
 
     public var isByHand: Bool { if case .byHand = kind { true } else { false } }
+    public var isAnsweringCard: Bool { if case .answeringCard = kind { true } else { false } }
+    public var answerOption: String? { if case .answeringCard(let option, _) = kind { option } else { nil } }
+    public var answerLabel: String? { if case .answeringCard(_, let label) = kind { label } else { nil } }
     /// How many messages the draft he rewrites has.
     public var bubbles: Int { if case .byHand(let original) = kind { original.count } else { 1 } }
 }

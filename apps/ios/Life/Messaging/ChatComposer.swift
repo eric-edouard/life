@@ -177,6 +177,7 @@ struct ChatComposer: View {
             // What to change stays his while the draft he sees moves.
             case .byWords: shown?.canRevise == true
             case .toWrite: true
+            case .answeringCard: false
             }
         if stands {
             var edit = submission.edit

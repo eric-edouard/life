@@ -264,6 +264,61 @@
       "later": null,
       "ref": "dec_000000000095",
       "state": "needs_you"
+    },
+    {
+      "at": "2026-11-18T10:01:00.000Z",
+      "requestForOwner": {
+        "agent": null,
+        "asker": "planner",
+        "at": "2026-11-18T10:01:00.000Z",
+        "cardVersion": "0000000000000001",
+        "clips": [],
+        "context": "Ask whether the rear wheel is ready for pickup before Friday.",
+        "deadline": null,
+        "draft": null,
+        "group": "agent question",
+        "isPlan": false,
+        "isWaitingOnOwner": true,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "wait",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": [],
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "called",
+            "label": "I called",
+            "outgoing": false,
+            "takes": "note"
+          },
+          {
+            "id": "no_answer",
+            "label": "No answer",
+            "outgoing": false,
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "pushId": "push-dec_000000000096",
+        "question": "Call Atelier Vélo about the rear wheel?",
+        "recommended": "called",
+        "ref": "dec_000000000096",
+        "replaces": null,
+        "title": "Call the bike shop"
+      },
+      "isOpen": true,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000096",
+      "state": "needs_you"
     }
   ]
 }

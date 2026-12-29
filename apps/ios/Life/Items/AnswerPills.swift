@@ -51,6 +51,8 @@ struct AnswerPills: View {
     var summaryEffect: String?
     /// Evidence-backed recommendation id; cream only when non-nil and not in `disabled` (SHARED-RULES §3).
     var recommended: String?
+    /// An option currently open in the composer (e.g. "I called" or "Something else"): stays lit until sent or cancelled.
+    var active: String? = nil
     /// The answer that sends a draft: its words, then the send arrow.
     var sends: String?
     var hasLater = true
@@ -119,9 +121,10 @@ struct AnswerPills: View {
 
     private func pillWithCaption(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
         let isDisabled = disabled.contains(answer.id)
+        let effectiveKind: PillStyle.Kind = answer.id == active ? .filled : kind
         let caption = captionContent(for: answer, isDisabled: isDisabled)
         return VStack(spacing: Metrics.Spacing.xs) {
-            pill(answer, kind, isPrimarySlot: isPrimarySlot)
+            pill(answer, effectiveKind, isPrimarySlot: isPrimarySlot)
             if let caption {
                 caption
                     .font(.threadCaption)

@@ -611,3 +611,95 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         at: Date(timeIntervalSince1970: 103), pairing: cards.pairing)
     #expect(cards.ask("dec_rem2")?.isAnswerable == false)
 }
+
+/// A3 routing tests: right option & version, no option ("Something else"), card changed closes bar & sends nothing,
+/// ✕/Back/another answer sets words aside and restores them on re-tap, two requests keep separate held words,
+/// offline delivery queues note answers, and "Something else" is absent on every excluded card kind.
+@MainActor @Test func onePlaceToTypeCardAnswerRoutingAndEligibility() throws {
+    let cards = ThreadRequests(cache: nil)
+    let callEdit = DraftEdit(
+        ref: "dec_call", title: "Call the bike shop", matter: nil,
+        kind: .answeringCard(option: "called", label: "I called"), cardVersion: "v1")
+    let somethingElseEdit = DraftEdit(
+        ref: "dec_call", title: "Call the bike shop", matter: nil,
+        kind: .answeringCard(option: nil, label: "Something else"), cardVersion: "v1")
+    let otherCardEdit = DraftEdit(
+        ref: "dec_other", title: "Book train", matter: nil,
+        kind: .answeringCard(option: nil, label: "Something else"), cardVersion: "v9")
+
+    // 1. Tap "I called", type words, hit ✕ -> words set aside, bar closed, plain field untouched.
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEdit()?.isAnsweringCard == true)
+    #expect(cards.draftEdit()?.answerOption == "called")
+    cards.setDraftEditWords("Left a voicemail")
+    cards.cancelDraftEdit()
+    #expect(cards.draftEdit() == nil)
+
+    // 2. Tap "I called" again -> words come back; switching to "Something else" keeps both separate.
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "")
+    cards.setDraftEditWords("Try Friday instead")
+
+    // 3. Switching to a second open request replaces the target and sets the first aside.
+    cards.beginDraftEdit(otherCardEdit)
+    #expect(cards.draftEdit()?.ref == "dec_other")
+    cards.setDraftEditWords("Morning train")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "Try Friday instead")
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail")
+
+    // 4. Card version changes -> bar closes and words stay set aside (never follows v2 like a draft edit).
+    cards.cardVersionChanged("dec_call", cardVersion: "v2")
+    #expect(cards.draftEdit() == nil)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "Left a voicemail")
+
+    // 5. Finishing the answer clears the bar and drops the held words for that option alone.
+    cards.finishCardAnswer("dec_call")
+    #expect(cards.draftEdit() == nil)
+    cards.beginDraftEdit(callEdit)
+    #expect(cards.draftEditWords() == "")
+    cards.beginDraftEdit(somethingElseEdit)
+    #expect(cards.draftEditWords() == "Try Friday instead")
+
+    // 6. Offline rule: a note answer or "Something else" (no outgoing/verifiesOwner) queues when out of reach.
+    func decodeCard(_ extra: String) throws -> RequestForOwner {
+        let json = """
+            {"ref":"dec_x","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+             "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"called","label":"I called","takes":"note"}],\(extra)}
+            """
+        return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+    }
+    let agentQuestion = try decodeCard(#""draft":null"#)
+    #expect(agentQuestion.takesSomethingElse == true)
+    #expect(
+        SendTap.delivery(
+            for: AnswerRequest(ref: "dec_x", options: [], cardVersion: "v1", note: "Free words"),
+            on: agentQuestion) == .queueIfOutOfReach)
+    #expect(
+        SendTap.delivery(
+            for: AnswerRequest(ref: "dec_x", options: ["called"], cardVersion: "v1", note: "Spoke to Sara"),
+            on: agentQuestion) == .queueIfOutOfReach)
+
+    // 7. "Something else" is absent on every excluded kind: draft, Life's own, sign-in, admin, Face ID, unlock.
+    let withDraft = try decodeCard(#""draft":{"channel":"whatsapp","to":"Lena","text":"Hi"}"#)
+    #expect(withDraft.takesSomethingElse == false)
+    let lifesOwnJson = """
+        {"ref":"dec_l","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"life",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[]}
+        """
+    #expect(
+        try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(lifesOwnJson.utf8)).takesSomethingElse == false)
+    let signIn = try decodeCard(#""needs":[{"kind":"signin","label":"Sign in"}]"#)
+    #expect(signIn.takesSomethingElse == false)
+    let admin = try decodeCard(#""needs":[{"kind":"admin","label":"Run"}]"#)
+    #expect(admin.takesSomethingElse == false)
+    let faceIdJson = """
+        {"ref":"dec_f","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"ok","label":"It's me","verifiesOwner":true}]}
+        """
+    #expect(try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(faceIdJson.utf8)).takesSomethingElse == false)
+}

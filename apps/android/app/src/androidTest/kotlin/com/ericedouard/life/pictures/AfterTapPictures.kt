@@ -205,6 +205,51 @@ class AfterTapPictures : Pictures() {
         }
     }
 
+    @Test fun onePlaceToTypeCardAtRest() {
+        picture(
+            "one-place-card-at-rest", "One place to type",
+            "An agent question at rest: Something else button, no text field inside the card.",
+            Light, Dark,
+            life = { MadeUpLife(mapOf("read_life_conversation" to plainThread())) },
+        ) {
+            see("Confirm Friday 14:30")
+            see("Something else")
+        }
+    }
+
+    @Test fun onePlaceToTypeAgentQuestionBar() {
+        picture(
+            "one-place-agent-question-bar", "One place to type",
+            "Tapping Something else opens the bar above the composer with What should Life know?.",
+            Light, Dark,
+            life = { MadeUpLife(mapOf("read_life_conversation" to plainThread())) },
+        ) {
+            tap("Something else")
+            see("What should Life know?")
+        }
+    }
+
+    @Test fun onePlaceToTypeCallCardBar() {
+        val callCard = MadeUpDay.card(
+            "dec_after_tap_call", "10:01", "Call the bike shop",
+            "Call Atelier Vélo about the rear wheel?",
+            "Ask whether the rear wheel is ready for pickup before Friday.",
+            options = Json.parseToJsonElement(
+                """[{"id":"called","label":"I called","takes":"note"},{"id":"no_answer","label":"No answer"}]""",
+            ).jsonArray.map { it.jsonObject },
+            recommended = "called",
+        )
+        picture(
+            "one-place-call-card-bar", "One place to type",
+            "Tapping I called opens the composer bar naming I called and Call the bike shop.",
+            Light, Dark,
+            life = { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(callCard)))) },
+        ) {
+            tap("I called")
+            see("What should Life know?")
+        }
+    }
+
     private fun closedItem(item: JsonObject, extra: Map<String, kotlinx.serialization.json.JsonElement>): JsonObject {
         val inner = JsonObject(item.getValue("requestForOwner").jsonObject + extra)
         return JsonObject(
