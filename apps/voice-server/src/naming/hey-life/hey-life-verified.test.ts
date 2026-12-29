@@ -1413,10 +1413,10 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
       );
       releaseEmbed();
       expect(speech.ranges.length).toBe(rangesBefore + 1);
-      expect(aborted).toMatchObject({ error: "identity_unavailable" });
-      expect("message" in aborted ? aborted.message : "").toContain(
-        "AbortError"
-      );
+      expect(aborted).toMatchObject({
+        error: "identity_unavailable",
+        message: "Speech service request aborted",
+      });
     } finally {
       await speech.server.stop(true);
     }
