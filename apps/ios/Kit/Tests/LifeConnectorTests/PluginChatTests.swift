@@ -31,6 +31,10 @@ struct PluginChatTests {
         #expect(chat.switches.knowsSituation)
         chat.switches.knowsSituation = false
         #expect(!chat.switches.knowsSituation)
+        #expect(chat.switches.isApart)
+        chat.switches.continueConversation = true
+        #expect(!chat.switches.isApart)
+        chat.switches.continueConversation = false
         let id = UUID()
         let action = PluginChat.Action.send(id: id, text: "Hello", model: "example-large", switches: chat.switches)
         let data = try #require(try action.body())

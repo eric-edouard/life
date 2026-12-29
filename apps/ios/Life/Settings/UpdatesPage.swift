@@ -50,7 +50,8 @@ struct UpdatesPage: View {
     }
 
     private var phoneStoreInstruction: String {
-        switch distributionChannel {
+        if let instruction = DestinationCopy.updateInstruction { return instruction }
+        return switch distributionChannel {
         case .testFlight:
             "Choose Life in TestFlight, then tap Update. Open Life again when it finishes."
         case .appStore:

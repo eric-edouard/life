@@ -46,6 +46,7 @@
       "isRevisable": true,
       "isPayment": false,
       "isRecipientGuessed": false,
+      "failedSend": null,
       "handEditedAt": null,
       "matter": "mat_000000000001",
       "multiSelect": false,

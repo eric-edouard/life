@@ -133,6 +133,10 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     let remainder = try read(ChatPage.DraftCard.self, "read_messaging_chat_page_remainder")
     #expect(remainder.options.map(\.id) == ["send", "later"] && remainder.remainderOf == "dec_00000000000a")
     #expect(remainder.draft?.mentions == nil)
+    // Its last Send did not go: the page still says so after the app starts again.
+    let failed = try read(ChatPage.DraftCard.self, "read_messaging_chat_page_failed_send")
+    #expect(failed.failedSend?.line == "Not sent: WhatsApp isn't connected right now")
+    #expect(failed.failedSend?.canRetry == true && failed.notSent == nil && remainder.failedSend == nil)
 }
 
 @Test internal func aChatPageDraftDecodesResolvedMentionsAndSplitsTextRuns() throws {

@@ -6,7 +6,7 @@ import Observation
 
 /// The setup's whole state: his answers, each flow's lines, what this Mac and the helper say, and the step he is on. The
 /// views draw it and nothing else; every action here is one helper command, one settings write or one window.
-@MainActor @Observable
+@preconcurrency @MainActor @Observable
 public final class Setup {
     /// Where his place is kept, so macOS's "Quit & Reopen" after Full Disk Access comes back to the same step; cleared when
     /// setup ends (`finish`).
@@ -364,6 +364,7 @@ public final class Setup {
     /// What setup does outside its own state: the helper, his browser, the window, his defaults.
     public let host: SetupHost
 
+    @preconcurrency
     public init(
         supervisor: Supervisor, step: SetupStep? = nil, host: SetupHost,
         gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil,
@@ -1090,7 +1091,10 @@ public final class Setup {
         case .ai:
             return supervisor.info?.started == true && ai == nil
                 && (aiIntegration?.state == .working || isDeliberatelyDeferredAI)
-        case .far: return !isFarEligible
+        case .far:
+            // A saved History page can reopen before the first integration refresh completes.
+            if current == .far { return isDeliberatelyDeferredAI || aiIntegration?.howFarBack?.picked != nil }
+            return !isFarEligible
         case .backup: return hasBackup && backupKey == nil
         case .address, .power, .agents, .move, .voice: return true
         case .computer, .langs, .sources, .messaging, .pair: return false

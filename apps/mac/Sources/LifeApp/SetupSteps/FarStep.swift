@@ -15,7 +15,7 @@ struct FarStep: View {
     private func submit() { Task { await setup.submitFar() } }
 
     private var authorizationNote: String? {
-        guard setup.hasReadableConnectedInput, setup.aiIntegration?.howFarBack?.choices.isEmpty == false else {
+        guard setup.isFarEligible, setup.aiIntegration?.howFarBack?.choices.isEmpty == false else {
             return nil
         }
         return
@@ -28,7 +28,9 @@ struct FarStep: View {
             footerNote: authorizationNote, act: { submit() }
         ) {
             Part(at: 0) { Question("How far back should Life read?") }
-            if !setup.hasReadableConnectedInput {
+            if !setup.isMemoryAIReady {
+                Part(at: 1) { loadingFallback }
+            } else if !setup.hasReadableConnectedInput {
                 Part(at: 1) {
                     Lead("No sources connected yet. Life starts from today, and you can add sources any time.")
                 }

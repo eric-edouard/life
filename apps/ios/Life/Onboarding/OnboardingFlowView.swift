@@ -60,6 +60,7 @@ struct OnboardingFlowView: View {
         // Its pairing was taken away at the computer: setup starts from the code again (`resume` sees to its own).
         .onChange(of: life.isPaired) { _, isPaired in
             guard !isPaired, !isResuming else { return }
+            onboarding.isAgain = false
             flow.transition(to: .pair, direction: -1) {
                 (visited, showsIntro, isFromDay) = ([], false, false)
                 life.pairOffer = nil
@@ -90,7 +91,7 @@ struct OnboardingFlowView: View {
                             .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(GlanceCopy.back)
+                    .accessibilityLabel(canClose ? "Close" : GlanceCopy.back)
                     .transition(Motion.fade)
                 }
                 Spacer(minLength: 0)
@@ -111,9 +112,12 @@ struct OnboardingFlowView: View {
     }
 
     private var canGoBack: Bool {
-        guard case .page = flow.stage, !isUpdatingPendant else { return false }
-        return isFromDay || visited.count > 1
+        guard case .page = flow.stage else { return canClose }
+        return !isUpdatingPendant && (isFromDay || visited.count > 1)
     }
+
+    /// Opened again from Settings, its first screen closes it, as on Android.
+    private var canClose: Bool { onboarding.isAgain && showsIntro }
 
     /// Pages with their own "Not now" button hide the duplicate top-right Later chip, and an active update has none.
     private func canLeave(_ page: SetupPage, _ walk: SetupWalk) -> Bool {
@@ -236,6 +240,10 @@ struct OnboardingFlowView: View {
     }
 
     private func goBack() {
+        guard !canClose else {
+            onboarding.isAgain = false
+            return
+        }
         guard !isFromDay else {
             backToDay(-1)
             return

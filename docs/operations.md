@@ -190,7 +190,7 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 - **Backup:** once the night is done, or from 09:00 (`afterNightDue`, its tries in `LIFE_STATE_DIR/memory/backup.json`).
 - **Bridges:** restarted once a day by the same rule (`healBridges`, its tries in `LIFE_STATE_DIR/memory/bridges.json`),
   before the source alert: a restart heals a hung bridge and makes each check its login anew, so a dead session shows
-  red and the alert emails it.
+  red and the alert emails it. Missing from launchd altogether, they are started again within seconds (`watch.bridges`).
 - **Offline** (his model provider unreachable, `isModelProviderReachable`: travelling, a VPN down): a tick runs nothing and logs
   `offline`; a run that fails while offline spends no try and sends no mail (three in a row show the background-tasks card red, which is mailed).
 - Everything looks back 7 days.

@@ -828,7 +828,10 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let draft: RequestForOwner.Draft?
         public let matter: String?
         public let multiSelect: Bool
+        /// Why an earlier card's run stopped, on the card that holds its rest.
         public let notSent: String?
+        /// His last Send of this very card that did not go (`RequestForOwner.notSent`).
+        public let failedSend: RequestForOwner.NotSent?
         public let options: [RequestForOwner.Option]
         public let remainderOf: String?
         /// When he last wrote its words himself; nil when never.
@@ -865,7 +868,8 @@ public struct ChatPage: Decodable, Sendable, Equatable {
 
         private enum CodingKeys: String, CodingKey {
             case requestForOwner, cardVersion, at, title, question, context, deadline, draft, matter, multiSelect,
-                notSent, options, remainderOf, handEditedAt, bubblesByOwner, laterUntil, askAgainAt, edits, revision,
+                notSent, failedSend, options, remainderOf, handEditedAt, bubblesByOwner, laterUntil, askAgainAt, edits,
+                revision,
                 isRevisable, isRecipientGuessed, isPayment, annotations
         }
 
@@ -883,6 +887,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             matter = try c.decodeIfPresent(String.self, forKey: .matter)
             multiSelect = try c.decodeIfPresent(Bool.self, forKey: .multiSelect) ?? false
             notSent = try c.decodeIfPresent(String.self, forKey: .notSent)
+            failedSend = Self.tolerant { try c.decodeIfPresent(RequestForOwner.NotSent.self, forKey: .failedSend) }
             options = try c.decodeIfPresent([RequestForOwner.Option].self, forKey: .options) ?? []
             remainderOf = try c.decodeIfPresent(String.self, forKey: .remainderOf)
             handEditedAt = try c.decodeIfPresent(String.self, forKey: .handEditedAt)
@@ -910,8 +915,9 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             handEditedAt: String? = nil, askAgainAt: Date? = nil, edits: [String] = [],
             revision: RequestForOwner.Revision? = nil,
             isRevisable: Bool = false, isRecipientGuessed: Bool = false, isPayment: Bool = false,
-            annotations: [PluginAnnotation] = []
+            annotations: [PluginAnnotation] = [], failedSend: RequestForOwner.NotSent? = nil
         ) {
+            self.failedSend = failedSend
             (self.requestForOwner, self.cardVersion, self.draft, self.options, self.matter, self.title) = (
                 requestForOwner, cardVersion, draft, options, matter, title
             )

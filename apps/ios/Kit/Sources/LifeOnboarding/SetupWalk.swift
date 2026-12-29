@@ -111,6 +111,9 @@ public struct SetupWalk: Equatable, Sendable {
         return shown.filter(\.isSetupBegun) + shown.filter { !$0.isSetupBegun }
     }
 
+    /// This phone's setup still to do, those left for later included: what Settings offers to open again.
+    public var phoneLeft: [SetupPage] { SetupPage.phonePages.filter { standing($0) == .open } }
+
     /// The phone pages shown on the top progress track: only non-absent phone pages.
     public var phoneDayPages: [SetupPage] { SetupPage.phonePages.filter { standing($0) != .absent } }
 
@@ -131,7 +134,7 @@ public struct SetupWalk: Equatable, Sendable {
     private func onPhone(_ id: String) -> Standing {
         switch phone[id] {
         case true: .lit
-        case false: .open
+        case false: step(id)?.state == .skipped ? .skipped : .open
         case nil: .absent
         }
     }

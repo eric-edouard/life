@@ -332,6 +332,7 @@ import SwiftUI
             /// signal's per network, served by every later `read_chat_list` (`kept(in:)`).
             var notify: [String: String?] = [:]
             var signals: [String: [String: Bool]] = [:]
+            var pluginEnabled: [String: Bool] = [:]
         }
         static let state = Mutex<Held?>(nil)
         private static let notFound = 404
@@ -700,6 +701,13 @@ import SwiftUI
                 if let refusal = steps.reversed().compactMap({ $0.refuses?[tool] }).first { return (refusal, true) }
                 return (Self.text(kept), false)
             }
+            if tool == "change_setting", let pluginChanges = Self.pluginEnabledChanges(arguments) {
+                if let refusal = steps.reversed().compactMap({ $0.refuses?[tool] }).first { return (refusal, true) }
+                Self.state.withLock { now in
+                    for (id, value) in pluginChanges { now?.pluginEnabled[id] = value }
+                }
+                return (Self.text(["ok": true]), false)
+            }
             let messaging = tool == "change_setting" ? Self.signalChanges(arguments) : nil
             let scopes =
                 tool == "change_local_chat_state" && arguments.keys.contains("notify") ? Self.scopes(arguments) : nil
@@ -729,6 +737,48 @@ import SwiftUI
         private static func scopes(_ arguments: [String: Any]) -> [String] {
             if let scope = (arguments["source"] ?? arguments["person"]) as? String { return [scope] }
             return (arguments["chats"] as? [[String: Any]] ?? []).compactMap { $0["chat"] as? String }
+        }
+
+        /// A `change_setting`'s `plugin.<id>._enabled` changes; nil when it names none.
+        private static func pluginEnabledChanges(_ arguments: [String: Any]) -> [String: Bool]? {
+            let changes = (arguments["changes"] as? [[String: Any]] ?? []).compactMap {
+                change -> (String, Bool)? in
+                guard let key = change["key"] as? String,
+                    key.hasPrefix("plugin."), key.hasSuffix("._enabled"),
+                    let value = change["value"] as? Bool
+                else { return nil }
+                let id = String(key.dropFirst("plugin.".count).dropLast("._enabled".count))
+                return id.isEmpty ? nil : (id, value)
+            }
+            return changes.isEmpty ? nil : Dictionary(changes) { $1 }
+        }
+
+        /// Overlays `pluginEnabled` writes onto `read_settings` (`plugins` and `settings`).
+        private static func keptPlugins(in read: String) -> String {
+            let overrides = state.withLock { $0?.pluginEnabled ?? [:] }
+            guard !overrides.isEmpty, var view = object(read) else { return read }
+            if var plugins = view["plugins"] as? [[String: Any]] {
+                for i in plugins.indices {
+                    guard let id = plugins[i]["id"] as? String, let isOn = overrides[id] else { continue }
+                    plugins[i]["isEnabled"] = isOn
+                    if isOn { plugins[i].removeValue(forKey: "needsApproval") }
+                }
+                view["plugins"] = plugins
+            }
+            if var settings = view["settings"] as? [[String: Any]] {
+                for i in settings.indices {
+                    guard let key = settings[i]["key"] as? String,
+                        key.hasPrefix("plugin."), key.hasSuffix("._enabled")
+                    else { continue }
+                    let id = String(key.dropFirst("plugin.".count).dropLast("._enabled".count))
+                    guard let isOn = overrides[id] else { continue }
+                    settings[i]["value"] = isOn
+                    settings[i]["now"] = isOn ? "On" : "Off"
+                    settings[i]["isChanged"] = isOn
+                }
+                view["settings"] = settings
+            }
+            return text(view)
         }
 
         /// A `change_setting`'s `messaging.<signal>` changes, by signal then source; nil when it names none.
@@ -1049,6 +1099,7 @@ import SwiftUI
                     ]
                     read = Self.text(view)
                 }
+                if tool == "read_settings" { read = Self.keptPlugins(in: read) }
                 if tool == "read_agent_work" { read = Self.relativeTimes(read) }
                 if tool == "read_life_conversation" { read = Self.withLastAskKey(read, in: held.dir) }
                 if tool == "read_messaging_chat_page" { read = E2EReplay.newest(arguments["limit"] as? Int, of: read) }

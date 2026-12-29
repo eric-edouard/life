@@ -8,10 +8,13 @@ import {
 import { join } from "node:path";
 
 import { SECOND } from "../../core/clock";
+import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { HOME, LOGS } from "../../core/platform";
+import { LIFE_STATE_DIR, TEST } from "../../core/paths";
+import { HOME, isAppState, LOGS } from "../../core/platform";
 import { exec, execOk, untilAnswers } from "../../core/proc";
+import { notDone } from "../../core/refused";
 
 // A program the Mac keeps running on its own, outside Life.app, as one launchd job (the bridges and their homeserver
 // together, `host/bridges/bridges.ts`; each of voice's processes, `host/processes/voice.ts`): started at login, started again 10 s after it stops, its output in
@@ -20,6 +23,43 @@ import { exec, execOk, untilAnswers } from "../../core/proc";
 const AGENTS = join(HOME, "Library", "LaunchAgents");
 const labelOf = (job: string) => `com.ericedouard.life.${job}`;
 export const launchdDomain = () => `gui/${process.getuid?.()}`;
+/**
+ * Whether this process may start, stop or replace this Mac's real jobs: Life.app's helper, or a command he points at the
+ * app's own state (`LIFE_STATE_DIR`). Never a test, nor a checkout on its own state: launchd has one set of jobs, his.
+ */
+export const mayChangeJobsOf = ({
+  isHelper = IS_COMPILED_HELPER,
+  isTest = TEST,
+  isLiveState = isAppState(LIFE_STATE_DIR),
+} = {}): boolean => isHelper || (!isTest && isLiveState);
+
+/** Refuses, before anything is written or stopped, a process that may not change the real jobs (`mayChangeJobsOf`). */
+export const refuseJobChange = (mayChange = mayChangeJobsOf()): void => {
+  if (!mayChange) {
+    throw notDone(
+      "this would change the Life running on this Mac. Do it in Life.app, or set LIFE_STATE_DIR to the app's state."
+    );
+  }
+};
+
+/** `act` on the real jobs, only where `refuseJobChange` lets it: 29 Dec 2026, a test stopped the live bridges. */
+export const onLiveJobs =
+  <A extends unknown[]>(
+    act: (...args: A) => Promise<void>,
+    mayChange = mayChangeJobsOf
+  ) =>
+  async (...args: A): Promise<void> => {
+    refuseJobChange(mayChange());
+    await act(...args);
+  };
+
+/** launchctl as the raw calls below run it by default: a test names its own, or reaches nothing. */
+const real = <A extends unknown[], T>(run: (...args: A) => Promise<T>) =>
+  TEST
+    ? (): Promise<T> =>
+        Promise.reject(new Error("a test never runs the real launchctl"))
+    : run;
+
 /** The jobs he waits on: without a process type launchd throttles their processor and disk under any busy app. */
 const INTERACTIVE = new Set(["voice-server", "voice-identity"]);
 const xml = (s: string) =>
@@ -97,7 +137,9 @@ const CALL = { timeout: 20 * SECOND };
 export const bootstrapJob = async (
   label: string,
   path: string,
-  run: (cmd: string[], o?: { timeout?: number }) => Promise<string> = execOk
+  run: (cmd: string[], o?: { timeout?: number }) => Promise<string> = real(
+    execOk
+  )
 ) => {
   const domain = launchdDomain();
   await run(["launchctl", "enable", `${domain}/${label}`], CALL);
@@ -120,17 +162,25 @@ export const stopRunning = async (job: string) => {
   rmSync(plistOf(job, "", []).path, { force: true });
 };
 
+/** Whether launchd itself says job `target` isn't there: a call that timed out or never ran proves nothing. */
+const isGone = async (target: string, run: typeof exec): Promise<boolean> => {
+  const seen = await run(["launchctl", "print", target], CALL);
+  return seen.code > 0 && !seen.timedOut && seen.killed === null;
+};
+
+/** Whether job `job` is surely not loaded. */
+export const isUnloaded = (job: string, run: typeof exec = exec) =>
+  isGone(`${launchdDomain()}/${labelOf(job)}`, run);
+
 /** Stops the launchd job labelled `label` and waits until it is gone, so a bootstrap after it can succeed. */
-export const stopJob = async (label: string, run: typeof exec = exec) => {
+export const stopJob = async (label: string, run: typeof exec = real(exec)) => {
   const target = `${launchdDomain()}/${label}`;
   await run(["launchctl", "bootout", target], CALL);
   // bootout returns before the job is gone, and a bootstrap then fails (6 Nov 2026: every bridge down): wait for it.
-  await untilAnswers(async () => {
-    const seen = await run(["launchctl", "print", target], CALL);
-    // Only launchctl's own "not found" proves it gone: a call that timed out or never ran proves nothing.
-    const isGone = seen.code > 0 && !seen.timedOut && seen.killed === null;
-    return isGone || undefined;
-  }, `${label} stopping`);
+  await untilAnswers(
+    async () => (await isGone(target, run)) || undefined,
+    `${label} stopping`
+  );
 };
 
 /**
@@ -140,7 +190,10 @@ export const stopJob = async (label: string, run: typeof exec = exec) => {
 export const reloadJob = async (
   label: string,
   path: string,
-  run: { exec: typeof exec; execOk: typeof execOk } = { exec, execOk }
+  run: { exec: typeof exec; execOk: typeof execOk } = {
+    exec: real(exec),
+    execOk: real(execOk),
+  }
 ) => {
   await stopJob(label, run.exec).catch((error: unknown) => {
     log("run.error", { ...errorOf(error), step: "launchd.stop" });
@@ -151,11 +204,14 @@ export const reloadJob = async (
 export const MAC_JOBS = {
   isKeptAs,
   isLoaded,
-  keepRunning,
+  isUnloaded,
+  keepRunning: onLiveJobs(keepRunning),
   launchdDomain,
   logOf,
+  mayChangeJobsOf,
   plistOf,
   readJobState,
-  reloadJob,
-  stopRunning,
+  refuseJobChange,
+  reloadJob: onLiveJobs(reloadJob),
+  stopRunning: onLiveJobs(stopRunning),
 };

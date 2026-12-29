@@ -14,6 +14,17 @@ export function shortMatterTitleOf(title: string | undefined): string {
     : line;
 }
 
+/** The matter an agent works on and how many others it holds ("Fix the sink +2"); empty for none. Pure. */
+export function heldMattersOf(
+  matterTitle: string | undefined,
+  otherMatters: number
+): string {
+  const matter = shortMatterTitleOf(matterTitle);
+  return matter !== "" && otherMatters > 0
+    ? `${matter} +${otherMatters}`
+    : matter;
+}
+
 /** `label` with the day worker `a` was created, where the owner was then ("· since 28 Dec"); a standing role has no day. */
 export const withSinceOf = (
   label: string,
@@ -29,11 +40,9 @@ export function agentNameOf(
   matterTitle: string | undefined,
   otherMatters = 0
 ): string {
-  const matter = shortMatterTitleOf(matterTitle);
+  const matter = heldMattersOf(matterTitle, otherMatters);
   const isNamed = Boolean(a.name) || a.role !== null;
-  return isNamed || matter === ""
-    ? agentDisplayTitleOf(a)
-    : `${matter}${otherMatters > 0 ? ` +${otherMatters}` : ""}`;
+  return isNamed || matter === "" ? agentDisplayTitleOf(a) : matter;
 }
 
 /** A registered agent as the owner's lists name it, built at each read and never stored: `agentNameOf`, a worker's ending with its day (`withSinceOf`). */

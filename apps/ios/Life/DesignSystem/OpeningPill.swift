@@ -3,9 +3,10 @@ import SwiftUI
 
 extension View {
     /// The one glass a header pill is drawn on, Life's (`MainSessionPill`) and a side chat's (`PluginChatPage`): closed it
-    /// hugs its row between the round buttons, open it grows in place from its top centre. `roomWidth` is the page's.
-    func openingPillGlass(isExpanded: Bool, roomWidth: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: isExpanded ? 28 : Metrics.tapTarget / 2, style: .continuous)
+    /// hugs its row between the round buttons, open it grows in place from its top centre. `roomWidth` is the page's,
+    /// `barButton` the height of the round buttons.
+    func openingPillGlass(isExpanded: Bool, roomWidth: CGFloat, barButton: CGFloat = Metrics.tapTarget) -> some View {
+        let shape = RoundedRectangle(cornerRadius: isExpanded ? 28 : barButton / 2, style: .continuous)
         let available = roomWidth > 0 ? roomWidth - Metrics.Spacing.l * 2 : 320
         let expandedWidth = min(max(available, 220), 340)
         return frame(width: isExpanded ? expandedWidth : nil)

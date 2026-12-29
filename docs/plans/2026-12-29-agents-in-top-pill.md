@@ -38,7 +38,7 @@ The owner finds the agents' pill over the composer distracting. It moves into th
    the thread in front takes it (10 s while one runs, else 30 s). Agent ticks must not redraw `RootView`, the pill's host or the thread:
    only the pill reads `ReadStore<AgentWorkNow>`.
 10. Pages pushed on the Life tab show no agents: the top pill lives on the thread alone, as today.
-11. **Android** keeps its place in the top bar and its panel under it; the same two rows and the same list, from the same rules.
+11. **Android** keeps its place in the top bar, and the pill itself opens there, over the bar; the same two rows and the same list, from the same rules.
 
 ### After the plan review (b582131ee7, reshape; all blockers taken)
 

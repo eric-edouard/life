@@ -1,5 +1,6 @@
 import Foundation
 import LifeTransport
+import LifeUI
 import LifeWire
 import MacLink
 import UIKit
@@ -14,6 +15,7 @@ extension LifeStore {
     func runAsAdmin(_ card: RequestForOwner, typed: String?, computer: String, for life: PairedLife) async throws
         -> MacPassword.Approval
     {
+        guard PhoneServices.canUnlockComputer else { throw MCPError.refused(PhoneCopy.runFromPhone) }
         guard life.generation == parties.generation.current, let link = pairedComputer else { throw MCPError.notPaired }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "admin-run") { awake.end() }

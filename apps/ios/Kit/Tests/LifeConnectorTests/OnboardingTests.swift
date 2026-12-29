@@ -113,6 +113,18 @@ private func freshDefaults() -> UserDefaults {
     #expect(!record.showsFlow)
 }
 
+/// Regression case: ios-setup-reopen-no-replay. Opened again from Settings, setup starts over and never comes back by
+/// itself, closed half way or not.
+@Test func reopenedSetupStartsOverAndNeverReplays() {
+    var record = Onboarding()
+    record.begin(on: "key-a")
+    record.page = SetupPage.place.rawValue
+    record.laterPages = [SetupPage.health.rawValue]
+    record.reopen()
+    #expect(!record.showsFlow)
+    #expect(record.page == nil && record.laterPages == nil && record.computer == "key-a")
+}
+
 @Test func pendantPickMapsIndexWithoutStrings() {
     #expect(PhoneAccess.pendantPick(0) == .omi)
     #expect(PhoneAccess.pendantPick(1) == .limitless)

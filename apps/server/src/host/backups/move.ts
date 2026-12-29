@@ -20,6 +20,7 @@ import { LOCK as MEMORY_LOCK } from "../../memory/store/memory-lock";
 import { SOURCES } from "../../memory/units/sources";
 import {
   HOMESERVER_YAML,
+  inBridgeTurn,
   restartBridges,
   stopBridges,
 } from "../bridges/bridges";
@@ -580,7 +581,7 @@ export async function restartHostWritersBestEffort(
         await (deps.voiceStart ? deps.voiceStart() : voiceStart(voicePaths));
       }
       if (existsSync(HOMESERVER_YAML)) {
-        await restartBridges();
+        await inBridgeTurn(() => restartBridges());
       }
     }
   } catch (error) {
@@ -640,6 +641,10 @@ function backfillPhotoFingerprintsBestEffort(deps: MoveDeps): void {
 export async function prepareMove(
   deps: MoveDeps = {}
 ): Promise<PrepareMoveResult> {
+  if (!(TEST || deps.stopHelpers || deps.stopVoice)) {
+    // It stops the real jobs: refused before the phone is told or the gate is written.
+    hostPlatform.launchd.refuseJobChange();
+  }
   const machineDir = deps.machineDir ?? MACHINE_DIR;
   const hostId = readOrCreateHostId(machineDir);
   const platform = deps.platform ?? currentLeasePlatform();

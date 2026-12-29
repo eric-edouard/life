@@ -11,6 +11,7 @@ import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS, networkNamed } from "../../sources/shared/networks";
 import { forgetSignIn } from "../health/networks-to-sign-in";
+import { hostPlatform } from "../platform/host-platform";
 import { carriedAppKeys, carriedKeysFor, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import type { BridgeStage } from "./bridges";
@@ -948,6 +949,10 @@ export async function removeMessagingNetwork(
   deps: RemoveNetworkDeps = {}
 ): Promise<RemoveNetworkResult> {
   const n = networkNamed(name);
+  if (!deps.removeBridge) {
+    // Before he is logged out of anything: its removal would be refused only after.
+    hostPlatform.launchd.refuseJobChange();
+  }
   let logoutWarning: string | undefined;
   await (deps.inTurn ?? inBridgeTurn)(async (): Promise<void> => {
     try {
