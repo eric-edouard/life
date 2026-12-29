@@ -25,7 +25,9 @@ import XCTest
         ).firstMatch
         appears(words, "the instruction as it stands")
         let before = words.value as? String ?? ""
-        land("settings", in: words, is: before + " " + Self.long)
+        // The page behind the sheet has its own field and microphone.
+        let key = app.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier == ''")).firstMatch
+        land("settings", in: words, by: key, is: before + " " + Self.long)
     }
 
     private static let long = (1...30).map { "Sentence \($0) goes on a little." }.joined(separator: " ")
@@ -35,12 +37,12 @@ import XCTest
         launch("Steer", extraArguments: ["-e2eKeepAnimations", "YES"])
         appears(field, "composer")
         for round in 1...rounds {
-            land("\(round)", in: field, is: Array(repeating: final, count: round).joined(separator: " "))
+            land("\(round)", in: field, by: dictate, is: Array(repeating: final, count: round).joined(separator: " "))
         }
     }
 
-    private func land(_ name: String, in field: XCUIElement, is whole: String) {
-        tapAtRest(dictate)
+    private func land(_ name: String, in field: XCUIElement, by key: XCUIElement, is whole: String) {
+        tapAtRest(key)
         let stop = app.buttons["Stop dictating"]
         appears(stop, "stop key")
         Thread.sleep(forTimeInterval: 0.6)
