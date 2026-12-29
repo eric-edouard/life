@@ -168,6 +168,17 @@ data class LatestTurns(
         val waitingSinceMillis: Long? get() = waitingSince?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
     }
 
+    /** Drops live writing/queued progress when the computer is out of reach, keeping already-heard passages. */
+    fun withoutProgress(): LatestTurns = copy(
+        passages = passages.map { p ->
+            when (p.voices) {
+                Listening.Waiting, Listening.Identifying -> p.copy(voices = Listening.Unknown)
+                else -> p
+            }
+        },
+        wordless = Wordless(),
+    )
+
     companion object {
         private val json = Json {
             ignoreUnknownKeys = true

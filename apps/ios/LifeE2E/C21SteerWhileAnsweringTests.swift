@@ -9,7 +9,7 @@ import XCTest
         field.tap()
         // Keys typed before the keyboard is up are lost.
         appears(app.keyboards.firstMatch, "the keyboard")
-        field.typeText("Plan my week")
+        write("Plan my week")
         app.buttons["Send"].tap()
         let stop = app.buttons["Stop"]
         appears(stop, "Stop, while Life answers")
@@ -18,29 +18,58 @@ import XCTest
             text("Plan my week").isHittable && text("Plan my week").frame.maxY <= self.field.frame.minY
         }
         appears(text("Checking your schedule"), "the activity while waiting for words")
+        let said = text("Here is a first look at your week.")
+        appears(said, "Life's first words")
         field.tap()
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
-        field.typeText("Skip Friday")
+        write("Skip Friday")
         vanishes(stop, "Stop, once he wrote")
         app.buttons["Send"].tap()
         poll("his words reached Life while it answered") { asks().count == 2 }
         XCTAssertEqual(asks(), ["Plan my week", "Skip Friday"])
-        // The reply follows both questions, even when the steer settles first.
-        let order = calls().compactMap { call -> String? in
-            call["note"] as? String == "paced answer ended" ? "ended" : call["words"] as? String
+        // Regression case `messages-keep-their-order`: what Life had said stays above his message, its answer comes under it.
+        let (first, second) = (text("Plan my week"), text("Skip Friday"))
+        poll("his message comes after what Life had said") {
+            first.exists && said.exists && second.exists && said.frame.minY >= first.frame.maxY
+                && second.frame.minY >= said.frame.maxY
         }
-        XCTAssertEqual(Array(order.prefix(2)), ["Plan my week", "Skip Friday"])
-        poll("the shared answer is below the follow-up") {
-            let question = self.text("Skip Friday")
-            let answer = self.text("Here is a first")
-            return question.exists && answer.exists && answer.frame.minY >= question.frame.maxY
+        keep("his-message-after-lifes-words")
+        let gap = said.frame.minY - first.frame.maxY
+        let room = second.frame.minY - said.frame.maxY
+        let answer = text("Friday is free now.")
+        appears(answer, "the answer to his second message")
+        XCTAssertGreaterThanOrEqual(answer.frame.minY, second.frame.maxY)
+        XCTAssertLessThanOrEqual(said.frame.maxY, second.frame.minY)
+        XCTAssertEqual(said.frame.minY - first.frame.maxY, gap, accuracy: 1, "Life's words stay where they were")
+        vanishes(stop, "both settled", within: 40)
+        poll("the marks under both answers") { app.buttons.matching(identifier: AID.answerCopy).count >= 2 }
+        XCTAssertEqual(
+            second.frame.minY - said.frame.maxY, room, accuracy: 1, "his message stays as the answer over it settles")
+        XCTAssertGreaterThanOrEqual(answer.frame.minY, second.frame.maxY)
+        XCTAssertLessThanOrEqual(said.frame.maxY, second.frame.minY)
+        keep("both-in-order")
+    }
+
+    /// Types `words` until the field holds them: a busy simulator drops keys.
+    private func write(_ words: String) {
+        for _ in 0..<4 {
+            field.typeText(words)
+            let held = field.value as? String ?? ""
+            if held == words { return }
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count + 8))
         }
-        vanishes(stop, "the shared answer settled")
-        XCTAssertGreaterThanOrEqual(text("Here is a first").frame.minY, text("Skip Friday").frame.maxY)
+        XCTFail("The simulator never typed: \(words)")
     }
 
     private func asks() -> [String] {
         calls().filter { $0["tool"] as? String == "ask_life" }.compactMap { $0["words"] as? String }
+    }
+
+    private func keep(_ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 }
 

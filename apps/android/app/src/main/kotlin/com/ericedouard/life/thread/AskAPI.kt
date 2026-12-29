@@ -214,7 +214,7 @@ suspend fun LifeAPI.stopHandedWork(entry: Int, kind: String): HandedStopResult {
 sealed interface MainSessionLine {
     /** Where his ask stands before anything thinks: Life has it, or it waits behind his last ask. */
     data class Status(val isQueued: Boolean) : MainSessionLine
-    data class Thinking(val entry: Int? = null, val replyEntry: Int? = null) : MainSessionLine
+    data class Thinking(val entry: Int? = null) : MainSessionLine
     data class Compacting(val active: Boolean) : MainSessionLine
     data class Step(val verb: String, val what: String) : MainSessionLine
     data class Words(val text: String) : MainSessionLine
@@ -237,7 +237,7 @@ sealed interface MainSessionLine {
                     "queued" -> Status(isQueued = true)
                     else -> null
                 }
-                "thinking" -> Thinking(field("entry")?.toIntOrNull(), field("replyEntry")?.toIntOrNull())
+                "thinking" -> Thinking(field("entry")?.toIntOrNull())
                 "compacting" -> (o["active"] as? JsonPrimitive)?.booleanOrNull?.let(::Compacting)
                 "step" -> Step(field("verb").orEmpty(), field("what").orEmpty())
                 "words" -> field("text")?.let(::Words)
@@ -267,6 +267,7 @@ sealed interface MainSessionAct {
     data class RequestForOwner(val ref: String) : MainSessionAct
     data object Fix : MainSessionAct
     data object Setting : MainSessionAct
+    data object LiveVoice : MainSessionAct
 
     companion object {
         fun parse(obj: kotlinx.serialization.json.JsonObject): MainSessionAct? {
@@ -281,6 +282,7 @@ sealed interface MainSessionAct {
                 "requestForOwner" -> str("requestForOwner")?.let(::RequestForOwner)
                 "fix" -> Fix
                 "setting" -> Setting
+                "liveVoice" -> LiveVoice
                 else -> null
             }
         }

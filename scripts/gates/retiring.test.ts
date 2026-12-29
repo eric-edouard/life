@@ -106,6 +106,8 @@ const NOT_COMPAT: Record<string, string> = {
   compatibilityAdvisory:
     "T3's provider field (`ServerProvider.compatibilityAdvisory`), read for its update rule",
   compatibleWith: "SwiftUI's font API",
+  oldDeviceUnavailable:
+    "AVAudioSession.RouteChangeReason.oldDeviceUnavailable, Apple's AVFAudio API",
   oldGuessesIn: "people guesses older than a cutoff: age, not a legacy path",
   oldHashes: "a deletion's before-hashes in its preview digest",
   oldId: "an imported recording's id from its source app",

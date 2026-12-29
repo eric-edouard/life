@@ -272,7 +272,7 @@ fun isDraftUnsure(
 ): Boolean {
     if (unsureSends[draft.requestForOwner]?.cardVersion == draft.cardVersion) return true
     if (unsureSends[actionRef]?.cardVersion == draft.cardVersion) return true
-    return DraftDelivery.of(action) == DraftDelivery.MayHaveGone
+    return DraftDelivery.of(action) is DraftDelivery.MayHaveGone
 }
 
 /** Computes the `DraftBarState` for one chat-page slot (active stand-in, writing, or open draft). */
@@ -290,7 +290,7 @@ fun chatDraftBarState(
     if (slot.active != null) {
         return when (DraftDelivery.of(action)) {
             DraftDelivery.Sent -> DraftBarState.Done
-            DraftDelivery.MayHaveGone -> DraftBarState.MayHaveGone
+            is DraftDelivery.MayHaveGone -> DraftBarState.MayHaveGone
             DraftDelivery.NotSent, is DraftDelivery.Handed, is DraftDelivery.PartlySent -> DraftBarState.Sending
         }
     }

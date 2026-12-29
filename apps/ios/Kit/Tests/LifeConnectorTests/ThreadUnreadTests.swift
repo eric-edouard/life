@@ -119,3 +119,16 @@ private func timeline(_ entries: [ThreadEntry], _ requests: [RequestThreadItem] 
     #expect(state.mode == .reading)
     #expect(!state.anchorsBottomOnSizeChanges)
 }
+
+@Test func tallOwnerBubbleAboveViewportDoesNotMarkVisibleAnswerAsUnreadAbove() {
+    // 10-line bubble (260 pt) ends 68 pt below viewport top (y=1000): turn top is at 1000 - 192 = 808 (above screen),
+    // while Life's answer starts at 1000 + 68 + 28 = 1096 (visible on screen).
+    let top = 1000.0
+    let turnTop = top + 68.0 - 260.0
+    let answerStart = top + 68.0 + 28.0
+    #expect(ThreadUnreadPosition.isAbove(startY: turnTop, top: top, slack: 44))
+    #expect(!ThreadUnreadPosition.isAbove(startY: answerStart, top: top, slack: 44))
+    #expect(ThreadUnreadPosition.isOnScreen(startY: answerStart, top: top, viewportHeight: 600, slack: 44))
+    // Once scrolled down past where Life's answer started, it counts as above the screen.
+    #expect(ThreadUnreadPosition.isAbove(startY: answerStart, top: answerStart + 60, slack: 44))
+}

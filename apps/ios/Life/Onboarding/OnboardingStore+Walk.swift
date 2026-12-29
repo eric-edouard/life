@@ -13,9 +13,14 @@ extension OnboardingStore {
         // The thread asks the interview once setup is over.
         var phone = setupFacts
         phone["interview"] = nil
+        let hasPendantElsewhere =
+            reportedPendant?.place(
+                isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
+            ).isElsewhere == true
         return SetupWalk(
             list: list, integrations: life.integrations.value?.all, phone: phone,
-            hasPendantHere: capture.hasKnownPendant, hasNoPendant: record.hasNoPendant)
+            hasPendantHere: capture.hasKnownPendant, hasPendantElsewhere: hasPendantElsewhere,
+            hasNoPendant: record.hasNoPendant)
     }
 
     /// The computer's list, its apps and iPhone's own answers are in: the walk can tell what is left.

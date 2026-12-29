@@ -14,7 +14,7 @@ For a folder placed by hand, run `bun life plugin enable <id>` to give it the in
 Before installing, read the plugin's `plugin.json` manifest and code:
 
 - Command: what Life starts as a separate process on your computer.
-- Capabilities: which features it adds (sources, tools, actions, events, annotations or payments).
+- Capabilities: which features it adds (sources, tools, actions, events, annotations, payments, chat or live voice). A `live_voice` plugin receives microphone audio, your recent Life messages and those that come meanwhile, contact names and Life's answers during a conversation.
 - Permissions: which memory scopes it asks to read, whether it uses a data folder, which secrets it asks for and which network hosts it declares. Declared network hosts are informational; the OS does not block other hosts.
 
 ## Install and approve
@@ -26,12 +26,12 @@ bun life plugin install <folder>
 bun life plugin status
 ```
 
-1. Installing without `--yes` leaves the plugin disabled in pending approval and sends a 24-hour approval card to your phone. Tap **Allow** to approve it, or pass `--yes` to enable it from the terminal without a phone card.
+1. Installing without `--yes` leaves the plugin disabled in pending approval and sends a 24-hour approval card to your phone. The card lists what the plugin receives, does and connects to. Tap **Add plugin** to approve it, or pass `--yes` to enable it from the terminal without a phone card.
 2. Life starts the approved plugin automatically.
 
 To replace an installed plugin that has the same id, add `--force`.
 
-When a plugin proposes an action, Life sends a card to your phone. Code runs the action once after you tap **Allow**, and does not retry it. An assistant you connected with owner access, such as ChatGPT or Claude, can also approve a plugin or its action card in your name.
+When a plugin proposes an action, Life sends a card to your phone or Mac. Code runs the action once after you tap **Allow** in your Life app, and does not retry it. A connected assistant such as ChatGPT or Claude cannot approve a plugin or its action card.
 
 ## Manage secrets
 
@@ -47,13 +47,13 @@ You can also pass the value as a final argument instead of `--stdin`, though `--
 
 ## Configure in Settings
 
-Once at least one valid plugin is installed, open **Settings**, **Computer**, **Connection and setup**, **Plugins** on iPhone, Mac or Android:
+Once at least one valid plugin is installed, open **Settings**, **Computer**, **Connection and setup**, **Plugins** on iPhone, Mac or Android. The page shows the settings of every installed plugin:
 
-- Turn a plugin on or off with its switch (`plugin.<id>._enabled`). A plugin still waiting on approval cannot be switched on here until you approve its card or run `bun life plugin enable <id> --yes`.
-- Limit chat access in **Allowed chats** (`plugin.<id>._chats`), a comma-separated list of chat refs (leave blank for all non-hidden chats). This restricts `chat` and `messages` memory reads and `message.received` events.
-- Edit any custom fields declared in the plugin's manifest (`settings`).
+- Turn a plugin on or off with its switch (`plugin.<id>._enabled`). A plugin still waiting on approval cannot be switched on here until you approve its card or run `bun life plugin enable <id> --yes`. Only one `live_voice` plugin and one `chat` plugin may be enabled at a time.
+- For plugins that read messages (`chat`/`messages` memory scope or `message.received` event), limit chat access in **Allowed chats** (`plugin.<id>._chats`), a comma-separated list of chat refs (leave blank for all non-hidden chats).
+- Edit any custom fields declared in the plugin's manifest (`settings`). On a `live_voice` plugin, a `voice` field opens the plugin's voice list and plays a spoken sample for each voice.
 
-Plugin settings require a tap in Settings or typed CLI input (`bun life settings set plugin.<id>.<key> <value> --said "..."`). Spoken requests and agents cannot change them.
+Plugin settings require a tap in Settings or typed CLI input (`bun life settings set plugin.<id>.<key> <value> --said "..."`). Spoken requests and agents cannot change them. Turning a plugin on or widening **Allowed chats** requires the Life app or your computer's command line, not a connected assistant.
 
 ## Disable, re-enable or remove
 
@@ -63,7 +63,7 @@ bun life plugin enable <id>        # sends a phone approval card (add --yes to e
 bun life plugin remove <id>        # add --purge-data to also delete its data and settings folder
 ```
 
-You can also disable or re-enable an approved plugin from **Settings**, **Computer**, **Connection and setup**, **Plugins**.
+You can also disable or re-enable an approved plugin from **Settings**, **Computer**, **Connection and setup**, **Plugins** in the Life app on iPhone, Mac or Android (turning a plugin on requires the Life app or the command line, not a connected assistant).
 
 ## When changes take effect
 
@@ -76,7 +76,7 @@ Leave just one payments plugin on to read transactions. If several are on, Life 
 - Reads: Declared memory scopes (up to 64 KiB per read, respecting hidden sources, deletions and **Allowed chats**), plus any local files your computer user can access.
 - Stored: Plugin code lives in `$LIFE_STATE_DIR/plugins/<id>/`; plugin data, settings and annotations live in `$LIFE_STATE_DIR/plugin-data/<id>/`; plugin secrets live in `$LIFE_STATE_DIR/plugin-secrets/<id>.json` and are excluded from backups and exports.
 - Leaves your computer: Life does not fetch plugins, but plugin code can contact any network host.
-- Who approves: You, on the command line, on the approval card, and on each action card (a folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card). A connected assistant with owner access can answer these cards in your name.
+- Who approves: You, on the command line or in your Life app on your phone or Mac (a folder placed directly in `$LIFE_STATE_DIR/plugins/` can run at the next start without a card). A connected assistant cannot approve plugins or plugin action cards.
 - Turn it off: Disable in **Settings**, **Computer**, **Connection and setup**, **Plugins**, or run `bun life plugin disable <id>` or `bun life plugin remove <id> --purge-data`.
 - Limits: Plugins are not sandboxed. Plugins run as your computer user and can read files or contact the network beyond what the manifest declares.
 

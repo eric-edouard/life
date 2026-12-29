@@ -11,6 +11,7 @@ import com.ericedouard.life.evidence.EvidencePage
 import com.ericedouard.life.onboarding.SetupPage
 import com.ericedouard.life.onboarding.SetupRecord
 import com.ericedouard.life.onboarding.SetupWalkCursor
+import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.shell.Page
@@ -41,6 +42,7 @@ class RecordingPrivacyPictures : Pictures() {
 
     @After fun cleanState() {
         store.pendant.recorder = null
+        store.pendant.change { PendantStatus() }
         store.setup.record = SetupRecord(isBegun = true)
         store.setup.cursor = SetupWalkCursor()
     }
@@ -157,8 +159,7 @@ class RecordingPrivacyPictures : Pictures() {
             life = { lifeWithNewVoices(SEVERAL_VOICES) },
         ) {
             see("Speech to text")
-            scrollTo("New voices")
-            see("3 waiting")
+            scrollTo("3 waiting")
         }
     }
 
@@ -175,6 +176,7 @@ class RecordingPrivacyPictures : Pictures() {
 
     @Test fun onboardingRecordingPrivacy() {
         store.pendant.recorder = "C0:00:00:00:00:01"
+        store.pendant.change { it.copy(omi = it.omi.copy(copiedAt = 1L)) }
         picture(
             "onboarding-recording-privacy",
             "Onboarding, Recording privacy",

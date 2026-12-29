@@ -7,18 +7,57 @@ data class EntryToShow(val id: Int, val pagesRead: Int)
 data class Jump(val token: Long, val target: Target) {
     sealed interface Target {
         data object Bottom : Target
-        /** His words just sent, at the top, their answer growing under them. `isAdding`: keep an existing pin (row A258). */
-        data class Pin(val row: String, val isAdding: Boolean = false) : Target
+        /** His words just sent: scroll to the bottom where the answer room places the bubble's end at [ThreadAnswerRoom.SENT_END_INSET_DP], then hold without auto-following growth. */
+        data object Sent : Target
         data class Row(val row: String) : Target
     }
 }
 
-/** Pure rule for `A258`: while adding to an active request, keep the original request row pinned at the top. */
-internal fun pinRowFor(targetRow: String, isAdding: Boolean, existingMode: ThreadScrollState.Mode): String =
-    if (isAdding && existingMode is ThreadScrollState.Mode.Pinned) existingMode.row else targetRow
+/** Pure height rule for answer room: the last owner bubble's bottom edge rests [SENT_END_INSET_DP] below the visible
+ * top while the answer fits, so thinking and streaming always start at the same y. */
+object ThreadAnswerRoom {
+    /** Distance below the visible top where the last owner bubble's bottom edge rests (one-line bubble + top gap). */
+    const val SENT_END_INSET_DP: Float = 68f
+
+    /** How much lower a last bubble with a reply header rests, so its header shows whole too. */
+    const val REPLY_HEADER_ROOM_DP: Float = 56f
+
+    /** Trailing-item form for `LazyColumn`: returns `naturalItemHeight` plus any remaining room needed below the last
+     * owner bubble so its bottom sits [sentEndInset] below the visible top when scrolled to the bottom. */
+    fun itemHeight(
+        naturalItemHeight: Int,
+        belowBubbleInLastItem: Int,
+        belowBubbleBeforeLast: Int,
+        viewportHeight: Int,
+        sentEndInset: Int,
+        bottomEdge: Int = 0,
+    ): Int {
+        if (viewportHeight <= 0) return naturalItemHeight
+        val roomNeeded = viewportHeight - bottomEdge - sentEndInset - belowBubbleBeforeLast - belowBubbleInLastItem
+        return if (roomNeeded > 0) naturalItemHeight + roomNeeded else naturalItemHeight
+    }
+}
+
+/** Where the oldest unread answer starts, against what he sees. */
+internal enum class UnreadStart { Above, OnScreen, Elsewhere }
+
+/** Visibility of an unread row, counting from Life's answer start ([answerOffsetInRow]) when the row holds his bubble. */
+internal fun unreadStartOf(
+    rowOffset: Int,
+    answerOffsetInRow: Int,
+    viewportBottom: Int,
+    slack: Int,
+): UnreadStart {
+    val answerTop = rowOffset + answerOffsetInRow
+    return when {
+        answerTop < -slack -> UnreadStart.Above
+        answerTop < viewportBottom -> UnreadStart.OnScreen
+        else -> UnreadStart.Elsewhere
+    }
+}
 
 /** The one owner of how the thread scrolls (`docs/design/thread-scroll-acceptance.md`, #1 to #9): at the bottom and
- * kept there, pinned on an ask, or left where he reads. */
+ * following size changes, or holding position while reading or while an answer grows. */
 data class ThreadScrollState(
     val mode: Mode = Mode.Bottom,
     val isAtBottom: Boolean = true,
@@ -28,31 +67,27 @@ data class ThreadScrollState(
     sealed interface Mode {
         data object Bottom : Mode
         data object Reading : Mode
-        data class Pinned(val row: String) : Mode
     }
 
     /** Only at the bottom does what grows (the keyboard, an answer) keep the bottom in place. */
     val keepsBottom: Boolean get() = mode == Mode.Bottom
 
-    /** The pinned row while it is still the last turn (or while adding messages to it, row A258). */
-    fun pinned(last: String?, isAdding: Boolean = false): String? =
-        (mode as? Mode.Pinned)?.row?.takeIf { it == last || isAdding }
-
-    /** What is on screen: a fact, which never lets go of a pin. */
-    fun seen(isAtBottom: Boolean) =
-        copy(isAtBottom = isAtBottom, mode = if (isAtBottom && mode == Mode.Reading) Mode.Bottom else mode)
+    /** What is on screen: a fact. When [holdsAnswerRoom] is true (answer still short and growing), returning to the
+     * bottom stays in [Mode.Reading] so streaming growth never auto-follows (#6). */
+    fun seen(isAtBottom: Boolean, holdsAnswerRoom: Boolean = false) =
+        copy(
+            isAtBottom = isAtBottom,
+            mode = if (isAtBottom && mode == Mode.Reading && hasScrolled && !holdsAnswerRoom) Mode.Bottom else mode,
+        )
 
     fun dragged() = copy(hasScrolled = true, mode = if (mode == Mode.Bottom && !isAtBottom) Mode.Reading else mode)
 
-    /** The scroll came to rest: a pin he moved away from lets go only now, never under his finger. */
+    /** The scroll came to rest: a drag away from the bottom stays in [Mode.Reading]. */
     fun rested() = if (hasScrolled && !isAtBottom) copy(mode = Mode.Reading) else this
 
-    fun jumped(to: Jump.Target) = when (to) {
-        Jump.Target.Bottom -> copy(mode = Mode.Bottom)
-        is Jump.Target.Pin -> copy(
-            mode = Mode.Pinned(pinRowFor(to.row, to.isAdding, mode)),
-            hasScrolled = false,
-        )
+    fun jumped(to: Jump.Target, holdsAnswerRoom: Boolean = false) = when (to) {
+        Jump.Target.Bottom -> copy(mode = if (holdsAnswerRoom) Mode.Reading else Mode.Bottom)
+        Jump.Target.Sent -> copy(mode = Mode.Reading, hasScrolled = false)
         is Jump.Target.Row -> copy(mode = Mode.Reading)
     }
 }

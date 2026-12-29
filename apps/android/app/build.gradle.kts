@@ -50,6 +50,7 @@ android {
     sourceSets.getByName("androidTest").assets.directories.add("../../../fixtures/wire/life")
     testOptions {
         animationsDisabled = true
+        unitTests.isIncludeAndroidResources = true
         managedDevices.localDevices.create("pixel") {
             device = "Pixel 9"
             apiLevel = 36
@@ -109,9 +110,16 @@ dependencies {
     // Nordic's, for the Omi's firmware update alone: MCUmgr over Bluetooth, no network of its own.
     implementation(libs.mcumgr.ble)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.onnxruntime.jvm)
     // The tests run the real link: iroh's desktop library is in its jar, its loader here.
     testRuntimeOnly(libs.jna)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.uiautomator)

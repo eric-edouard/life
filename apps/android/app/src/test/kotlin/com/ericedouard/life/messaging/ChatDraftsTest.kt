@@ -229,9 +229,9 @@ class ChatDraftsTest {
         )
         val req = AnswerRequest("dec_once", listOf("send"), cardVersion = "v1")
         val firstDoor = answers.answerDraftCard(req, isSend = true, isReachable = { true }) as ChatAnswerEnd.Answered
-        assertEquals(com.ericedouard.life.answers.DraftDelivery.MayHaveGone, com.ericedouard.life.answers.DraftDelivery.of(firstDoor.state))
+        assertEquals(com.ericedouard.life.answers.DraftDelivery.MayHaveGone(0), com.ericedouard.life.answers.DraftDelivery.of(firstDoor.state))
         val secondDoor = answers.answerDraftCard(req, isSend = true, isReachable = { true }) as ChatAnswerEnd.Answered
-        assertEquals(com.ericedouard.life.answers.DraftDelivery.MayHaveGone, com.ericedouard.life.answers.DraftDelivery.of(secondDoor.state))
+        assertEquals(com.ericedouard.life.answers.DraftDelivery.MayHaveGone(0), com.ericedouard.life.answers.DraftDelivery.of(secondDoor.state))
         assertEquals("second draft send after may_have_gone must never call Life again", 1, connectorCalls)
 
         // Production Answers door: a multipart draft stopped with a remainder must also refuse a repeat Send on the original version.

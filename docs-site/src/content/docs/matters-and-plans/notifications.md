@@ -10,7 +10,12 @@ code:
   - apps/server/src/host/health/broken-setup.ts
   - apps/server/src/host/outputs/report-mail.ts
   - apps/push-relay/push.ts
+  - apps/server/src/host/messaging/message-notify.ts
+  - apps/server/src/host/messaging/message-notify-decision.ts
+  - apps/server/src/host/messaging/chat-notification-read.ts
   - apps/ios/Life/Settings/Areas/InterruptionsPage.swift
+  - apps/ios/Life/Settings/Areas/MessageNotificationsPage.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/networks/MessageNotificationsPage.kt
   - apps/ios/NotificationService/NotificationService.swift
 ---
 
@@ -27,6 +32,15 @@ Choose a level in **Settings**, **Interruptions**:
 | **Life decides** | Default. Urgent items push first; others wait for a good moment |
 
 A notification for a request can carry buttons that answer it without opening Life. For widgets and Live Activities, see [Siri, widgets and Live Activities](../ask-life/siri-widgets-and-live-activities.md).
+
+## Incoming message notifications
+
+Life can notify you directly about new messages and reactions from your connected messaging networks on iPhone, Mac and Android.
+
+- Turn notifications on per messaging app in **Settings**, **Interruptions**, **Message notifications**.
+- Choose a default for **Group chats**: **All**, **Quiet** (no sound) or **Off** (silent unless turned on for a specific group).
+- Life skips hidden, archived, filtered and muted chats, and respects standing quiet and interrupt instructions without calling an AI model. Follow-up messages in the same chat within 3 seconds coalesce into one notification.
+- Notifications carry only an opaque chat ID through Apple or Google; your phone fetches the sender, message text and recent messages over the encrypted link, and lets you reply, mark as read or mute from the notification. Reading, muting or archiving the chat clears the notification on your other devices.
 
 ## Timing, holds and wording
 

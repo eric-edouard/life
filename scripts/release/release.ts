@@ -10,6 +10,7 @@ import {
   timedStep,
   withScratchDir,
 } from "../shared/script-cli";
+import { createMacDmg } from "./create-mac-dmg";
 import { sparklePublicKey } from "./sparkle-signature";
 
 // Build a release a friend can open: Life.app signed with the owner's Developer ID under the hardened runtime,
@@ -179,17 +180,7 @@ await timedStep("dmg create, sign and notarize", async () => {
   await run(["ditto", "--norsrc", app, join(stage, "Life.app")]);
   await symlink("/Applications", join(stage, "Applications"));
   await rm(dmg, { force: true });
-  await run([
-    "hdiutil",
-    "create",
-    "-volname",
-    "Life",
-    "-srcfolder",
-    stage,
-    "-format",
-    "ULMO",
-    dmg,
-  ]);
+  await createMacDmg(stage, dmg);
   await run(["codesign", "--sign", identity, "--timestamp", dmg]);
   await notarize(dmg, dmg);
 });

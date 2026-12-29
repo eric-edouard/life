@@ -82,7 +82,7 @@ test("a new session launches a thread at his model and effort, and maps the run 
       state: "in_progress",
       title: "mcp__agent_service__create_matter",
     },
-    { kind: "words", text: "Jean Dupont." },
+    { kind: "words", message: "i3", text: "Jean Dupont." },
   ]);
   await rt.stop("life-main-id_1");
   expectOneDispatch(f, "provider-session.detach", {

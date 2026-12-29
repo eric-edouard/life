@@ -11,6 +11,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
     case automation
     case aiUsage
     case preferences
+    case plugins
     case privacy
     case security
     case allSettings
@@ -28,6 +29,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .automation: "Automation"
         case .aiUsage: "AI usage"
         case .preferences: "Preferences"
+        case .plugins: "Plugins"
         case .privacy: "Privacy"
         case .security: "Security"
         case .allSettings: "All settings"
@@ -45,7 +47,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .aiUsage: .aiUsage
         case .privacy: .privacy
         case .security: .security
-        case .overview, .preferences, .allSettings, .developer: nil
+        case .overview, .preferences, .plugins, .allSettings, .developer: nil
         }
     }
 
@@ -60,6 +62,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
         case .automation: .area(.automation)
         case .aiUsage: .area(.aiUsage)
         case .preferences: .preferences
+        case .plugins: .plugins
         case .privacy: .area(.privacy)
         case .security: .area(.security)
         case .allSettings: .all
@@ -69,11 +72,14 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
 
     /// Rows shown in the Mac Settings column, grouped into visual sections.
     /// Pendant is omitted because the Mac has no pendant settings (every pendant route renders `PhoneOnlyPage`).
-    public static func macSections(showsDeveloper: Bool) -> [[SettingsColumnRow]] {
-        [
+    public static func macSections(showsDeveloper: Bool, showsPlugins: Bool = false) -> [[SettingsColumnRow]] {
+        var mainAreas: [SettingsColumnRow] = [.interruptions, .automation, .aiUsage, .preferences]
+        if showsPlugins { mainAreas.append(.plugins) }
+        mainAreas.append(contentsOf: [.privacy, .security])
+        return [
             [.overview],
             [.phone, .computer],
-            [.interruptions, .automation, .aiUsage, .preferences, .privacy, .security],
+            mainAreas,
             showsDeveloper ? [.allSettings, .developer] : [.allSettings],
         ]
     }
@@ -119,6 +125,8 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
             .automation
         case .preferences, .preference, .learnedSkill:
             .preferences
+        case .plugins, .plugin, .pluginVoice:
+            .plugins
         case .vault:
             .security
         case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails,

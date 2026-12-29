@@ -18,6 +18,7 @@ import {
   saveArtifactDraft,
   updateArtifactPreferences,
 } from "../../host/artifacts/artifact-store";
+import { ACTS_ON_HIS_WORDS } from "../../host/http/tools/shared-write";
 import { folded, locate } from "../../memory/units/quote-check";
 import {
   ArtifactDraftInput,
@@ -282,6 +283,7 @@ export function artifactToolsOf(
           "Returns `url` and `isReachable`. True: the link answered from outside with this revision. False: it is published but did not answer; say so, and never call it live. The link works while this computer is awake and online.",
         ].join(" "),
       ],
+      turnRules: ACTS_ON_HIS_WORDS,
     }),
     registeredAgentTool({
       access: "write",
@@ -301,6 +303,7 @@ export function artifactToolsOf(
         "Take a public web page offline: its link stops working at once. The draft stays.",
         "The owner's request is needed, as for `publish_web_page` (`said` or `ask`). `read_web_pages` lists the public pages. Publishing it again later makes a new link.",
       ],
+      turnRules: ACTS_ON_HIS_WORDS,
     }),
     registeredAgentTool({
       access: "write",

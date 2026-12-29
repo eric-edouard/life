@@ -26,8 +26,9 @@ It runs in two lanes, so an iPhone build never holds the Mac: `tick` is the comp
   `scripts/release/mac-feed.ts`, one step of each computer tick. It asks `release.yml` for production's newest promoted
   version (`mac_only`: signed, notarized, published nowhere), checks the build against the installed app and puts it with
   CI's own signed feed entry on the tailnet server of the install page (`/mac/`). Life then offers it like any update.
-  One overtaken before its build is skipped, and a newer public release takes its place. A version that fails
-  three times, to build or to pass a check, starts a repair builder and is tried again every 6 hours. An update tapped on the phone runs under recovery, one accepted at the Mac
+  One overtaken before its build is skipped, and a newer public release takes its place. A build GitHub
+  had no Mac for runs again and never counts as a failure. A version that fails three times, to build or to pass a
+  check, starts a repair builder and is tried again every 6 hours. An update tapped on the phone runs under recovery, one accepted at the Mac
   does not ("Updates from a paired iPhone" below). GitHub keeps the build for a day, where anyone signed in can download it.
   Set up once: `ota/mac/appcast.xml` in Life's voice folder, then
   `defaults write app.life.mac SUFeedURL <install page's origin>/mac/appcast.xml`. `defaults delete app.life.mac
@@ -384,7 +385,8 @@ The phone can approve an update on both platforms, and it then runs under recove
 
 A helper Mac (a second Mac that only collects for the host) runs the same `Life.app` and follows its host by itself.
 
-- The host names the version of the Mac app in the public feed (a promoted `x.y.z` carries the one of the day it was built), and whether its update checks are on, in its answer to each heartbeat. The helper installs exactly that version, never a newer one, from that release's own `appcast.xml`: keep that file on every published release.
+- The host names the version it runs, and whether its update checks are on, in its answer to each heartbeat. The helper installs exactly that version, never a newer one, from that release's own `appcast.xml`: keep that file on every published release.
+- A host that takes promoted versions needs its helpers on the same feed: run the `defaults write app.life.mac SUFeedURL` line above on each helper too, then open Life again there. The helper reads `/mac/appcast-<version>.xml`. While it can't reach the tailnet the phone may read "Needs a click there"; it tries again every 15 minutes. The host never sends an address.
 - It acts only on an answer under 15 minutes old from its own pairing, asked again right before it installs. Sparkle still verifies the signature and refuses older versions.
 - The collector keeps running through the swap. Life restarts it when it opens again.
 - The phone shows "Needs a click there" when macOS would ask for a password, the build has no updater, or three tries failed.

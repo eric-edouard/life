@@ -41,11 +41,25 @@ final class CaptureStore {
         didSet {
             let isNow = if case .recording = shown.recording { true } else { false }
             if isRecording != isNow { isRecording = isNow }
+            let connectedNow: Bool =
+                switch shown.connection {
+                case .ready, .resting: true
+                default: false
+                }
+            if isConnectedHere != connectedNow {
+                isConnectedHere = connectedNow
+                // Record a disconnect only while a pendant is still known here (forgetting sets hasKnownPendant = false first).
+                if connectedNow || hasKnownPendant { onLocalConnectionChange?(connectedNow) }
+            }
         }
     }
     /// Whether the Pendant is recording, on its own: `shown` changes about once a second while it records, and
     /// `RootView` reading it there redrew the whole app each time.
     private(set) var isRecording = false
+    /// Called on each transition into or out of local connection so the last-connected-here instant is kept fresh.
+    @ObservationIgnored var onLocalConnectionChange: ((Bool) -> Void)?
+    /// Whether a pendant is connected here (including an Omi resting between syncs).
+    private(set) var isConnectedHere = false
     private(set) var availability = Availability.starting
     /// When `status.connection` last changed, so a long scan or reconnect can be told from a short one.
     private(set) var connectionSince = Date.now

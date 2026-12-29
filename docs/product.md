@@ -316,8 +316,24 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   reply, an empty main-thread field shows the provider's predicted follow-up with a `"Space to use"` pill (one line
   unfocused, up to 4 lines stacked); typing a leading space fills the input with it. While Life answers, an
   empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
-  bubble. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
+  bubble. Words sent from the page of a request, a matter or a person go to the thread, their bubble headed by what they
+  are about (its title and state), which opens that page. One he deleted or hid is not named. What Life had said when a
+  follow-up came stays above it, and what it says next comes under it, including on reload; the one activity line is under
+  his newest message still open. New words fade in from left to right, and that line comes in after them the same way. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
+- When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
+  empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
+  dictating, editing a draft, or outside Life's thread). Starting a conversation shows a live voice bar with the words
+  as they are said, audio level, mute, and end; typed words go into the conversation, and files go as an ordinary
+  message. It is one conversation with the Life chat: a question carries the screen in front of him, what lands in the
+  chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
+  answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
+  notification tap). Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
+  page (switch, voice picker with samples for `live_voice` plugins, and custom fields). The picker holds every voice of the provider:
+  the language first ("Any language" for those that speak them all), then women or men, pitch and place, each row titled
+  by how the voice sounds. A plugin's approval card shows its own tile, "Add Gemini Live?", its one line and what it
+  receives, does and reaches in plain rows; in the chat it is one row, "New plugin". With no `live_voice` plugin
+  enabled, none of the voice UI or tool appears.
 - While any of Life's workers runs a turn (never the main session's own), a glass pill floats just above the Life tab's
   field (on the thread and the pages pushed on it), with one progress ring per turn (three at most): its task list's
   steps done, else the time since it started over its own estimate (never past 90 %), else a turning arc; still when no
@@ -336,10 +352,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   before Life opens. A draft he is editing keeps its page, and the share waits.
 - A draft's pencil and sparkle use that same field (below, "A draft is one card"). Writing in one holds its matter while
   open and hands it back if cancelled unchanged.
-- An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
-  "Confirming…", then a calm "✓ Sent" or "✓ Done"), the others fade, and the screen goes back on its own after a
-  second; the row then stays settled in place. A failure shows Life's reason, never goes away on its own, and a send
-  that may have gone can't be sent again.
+- An ask's answers sit right under its draft or card (with 24 pt between a plain request's description and its first
+  answer). The tapped button keeps its exact size, place and colour, its label fading to a centred spinner ("Still
+  working" after 5 s with no news, "On your computer" for a computer step), then turns calm sage with a tick (just the
+  tick on a small Send); the other answers fade out and keep their room, nothing else moves, and the screen goes back on
+  its own after a second. Each bubble of a multi-message draft turns solid only when that message is confirmed sent, and
+  confirmed bubbles stay solid however the send ends. A failure returns the buttons with Life's reason on one line under
+  them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026).
 - Voices to name open on their list: each waiting voice with Life's question and its reason, or where and when it was
@@ -412,6 +431,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   until a try clears it or the computer reads open. Every outcome and its words:
   `plan/2026-12-23-unlock-options.md`, section 9.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
+- See the [onboarding grid](onboarding.md) for the order, platform differences, skipped paths and gaps.
 - **Computer setup** keeps the same choices on Mac and Windows. Welcome shows platform readiness. Mac offers
   Full Disk Access before identity. Both show name and optional email, with phone under a disclosure. **Set up later**
   on the AI picker creates the local folder without signing in. The optional `aiDeferred` setting blocks provider
@@ -530,7 +550,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   While Life writes or changes one the row is Stop; one that didn't go
   says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
   waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the
-  card. His edit anywhere is the draft everywhere, and takes back the
+  card. On the card page its matter is "Part of <matter> ↗" directly under the title; under the draft are only its buttons and what came of
+  them, and nothing there moves from Send until the page goes back. His edit anywhere is the draft everywhere, and takes back the
   notification that showed the old words.
 - When he opens the app, Life may say one thing first, once in his day. His day begins when he comes back after a rest
   (3 hours without opening Life or asking it anything, and never before 4:00 where he is), so a look at 3 in the morning
@@ -631,7 +652,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
 - Tell now: when waiting for him to open Life would cost him something he can still act on, Life writes one short
-  message in the chat and it buzzes like an answer, up to half an hour late. Under Only what I ask, his `quiet`, a
+  message in the chat and it buzzes like an answer, up to half an hour late, also when his agents work only when asked.
+  Under Only what I ask, his `quiet`, a
   sensitive subject or a muted chat it waits in the chat instead; in a busy moment it waits, but not past 3 hours before the chance
   closes. Once per thing, until its deadline or steps change. It never takes the place of the day's first message.
 - An agent's card is open at once; when it buzzes follows his choice (`minInterruptImpact`) and what its asker
@@ -657,6 +679,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   thread, whatever cards are open, even when its agent never got to start on the ask, and again only for a new ask, or if it fails after he acted or after it had worked; its cards and its result still come. A card whose result his thread already gave him never buzzes. An agent he starts
   through Ask Life is one he asked, by a tapped answer ("Yes, tell me when it's live") too: its result comes back to him as a plain message in his thread, with its notification.
   A Start tapped on a card owes no news.
+
+  While Life is answering him, nothing else of Life's lands in the thread: a result, a notice or an agent's new card shows,
+  with its notification, once that answer is done, 10 minutes at most. His reminders, and what would close within 10
+  minutes, still come at once.
 
   Life's own pushes follow Only what I ask too: the card about an import it paused and a paired app's card wait quietly
   in Life (his "interrupt" still lets them through), and "Added to your calendar" and "Life update ready" are not sent.
@@ -788,4 +814,4 @@ Settings → AI usage shows how much is left of each AI in use as a bar, a mark 
 
 ## Plugin chat
 
-The model menu shows the enabled plugin’s name under **Change model**. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes it.
+The model menu shows the enabled plugin’s name under **Change model**. Models appear by readable name with quiet build detail and variant choices rather than raw ids. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies, dictate, and attach up to 10 files (pictures on models that accept them, UTF-8 text files and readable PDFs, up to 10 MB each and 40 MB together, within 120,000 characters total). While a reply is under way before its words start, the thread shows the same step line as Ask Life. Try again on a failed message with files reuses its stored text and attachments without uploading them again. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes purging the thread, sessions and attached files.

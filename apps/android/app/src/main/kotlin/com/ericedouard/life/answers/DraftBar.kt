@@ -38,7 +38,8 @@ sealed interface DraftBarState {
     companion object {
         /** `tapped`: the option he tapped (null: none yet); `send`: the card's outgoing option; `action`: its answer. */
         fun of(
-            action: ActionState, tapped: String?, send: String?, isRedrafting: Boolean, laterUntil: Instant? = null, isAnswerable: Boolean = true,
+            action: ActionState, tapped: String?, send: String?, isRedrafting: Boolean, laterUntil: Instant? = null,
+            isAnswerable: Boolean = true,
         ): DraftBarState {
             if (tapped == null) return when {
                 laterUntil != null -> Later(laterUntil)
@@ -48,7 +49,11 @@ sealed interface DraftBarState {
             val isSend = tapped == send
             val delivery = DraftDelivery.of(action)
             return when (action) {
-                ActionState.Idle, is ActionState.Running -> if (isSend) Sending else Busy(tapped)
+                ActionState.Idle, is ActionState.Running -> when {
+                    isSend && delivery == DraftDelivery.Sent -> Done
+                    isSend -> Sending
+                    else -> Busy(tapped)
+                }
                 is ActionState.Succeeded -> when {
                     isSend -> if (delivery == DraftDelivery.Sent) Done else MayHaveGone
                     tapped == AnswerRequest.LATER -> Later(laterUntil)
@@ -56,7 +61,7 @@ sealed interface DraftBarState {
                 }
                 is ActionState.Failed -> when {
                     isSend && delivery == DraftDelivery.Sent -> Done
-                    isSend && delivery == DraftDelivery.MayHaveGone -> MayHaveGone
+                    isSend && delivery is DraftDelivery.MayHaveGone -> MayHaveGone
                     // Someone wrote first: the card says who (`blockedBy`), with every answer.
                     isSend && action.failure.wrote != null && action.failure.stopped == null -> Open()
                     else -> if (isSend) NotSent(action.failure.reason) else Open(action.failure.reason)

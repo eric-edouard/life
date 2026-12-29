@@ -42,7 +42,7 @@
         }
 
         internal struct AnswerExtra: Sendable {
-            internal let progressDetails: [[String: String]]
+            internal let progressDetails: [Data]
             internal let pace: Double?
         }
 
@@ -101,9 +101,15 @@
             }
             let rawAnswers: [[String: Any]] = root["answers"] as? [[String: Any]] ?? []
             let answers: [AnswerExtra] = rawAnswers.map { entry in
-                AnswerExtra(
-                    progressDetails: entry["progressDetails"] as? [[String: String]] ?? [],
-                    pace: entry["pace"] as? Double)
+                let details: [[String: Any]] = entry["progressDetails"] as? [[String: Any]] ?? []
+                let encoded: [Data] = details.compactMap { item in
+                    do {
+                        return try JSONSerialization.data(withJSONObject: item)
+                    } catch {
+                        return nil
+                    }
+                }
+                return AnswerExtra(progressDetails: encoded, pace: entry["pace"] as? Double)
             }
             store.withLock { $0 = Store(steps: steps, submits: submits, answers: answers) }
         }
@@ -170,8 +176,15 @@
                 return held.answers[index]
             }
             if let extra, !extra.progressDetails.isEmpty {
-                let plan: [String] = Array(Set(extra.progressDetails.compactMap { $0["step"] })).sorted()
-                let lines: [Any] = [["plan": plan, "limitSeconds": answerLimitSeconds]] + extra.progressDetails
+                let decoded: [[String: Any]] = extra.progressDetails.compactMap { item in
+                    do {
+                        return try JSONSerialization.jsonObject(with: item) as? [String: Any]
+                    } catch {
+                        return nil
+                    }
+                }
+                let plan: [String] = Array(Set(decoded.compactMap { $0["step"] as? String })).sorted()
+                let lines: [Any] = [["plan": plan, "limitSeconds": answerLimitSeconds]] + decoded
                 return AnswerProgress(lines: lines, pace: extra.pace)
             }
             let lines: [Any] =

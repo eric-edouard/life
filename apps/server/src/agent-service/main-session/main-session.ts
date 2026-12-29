@@ -73,6 +73,7 @@ import {
   endFullSession,
   updateAgentProfile,
 } from "../store/agent-session-writes";
+import { isAssistantEntry } from "../store/forwarded-ask-reads";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import { oweThreadPush } from "../store/thread-push-queue";
 import {
@@ -86,7 +87,11 @@ import {
 } from "../store/thread-writes";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
-import { carriedOf, sessionForAsk } from "./main-session-fresh";
+import {
+  carriedOf,
+  missedExchangesOf,
+  sessionForAsk,
+} from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask, SteeredTurnEntry } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
@@ -108,7 +113,8 @@ import {
   STOPPED,
   settleMainSessionAnswer,
 } from "./main-turn-end";
-import { hearStoredSteer, storedAnswerOf } from "./stored-ask-answers";
+import { messageAnswers } from "./message-answers";
+import { storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
   cancelWakeEntry,
@@ -121,6 +127,7 @@ import {
   recordWakeDismissedEntry,
   wakeEntryOf,
 } from "./thread-entries";
+import { startThreadPushRetries } from "./thread-pushes";
 
 export { storedAnswerOf } from "./stored-ask-answers";
 
@@ -151,7 +158,11 @@ interface ActiveAsk {
   phase: AskPhase;
   startedAt: number;
   /** Gives its running turn his next ask's words (`Runtime.steer`): the answer of its own they may get, when the runtime took them. */
-  steer?: (next: Ask, entry: number) => Promise<FollowUp | undefined>;
+  steer?: (
+    next: Ask,
+    entry: number,
+    say: (l: MainSessionLine) => void
+  ) => Promise<FollowUp | undefined>;
 }
 
 interface Heard extends ActiveAsk {
@@ -243,10 +254,10 @@ async function steerIntoTurn(
       opening === undefined && running.ended !== undefined
         ? running.steer
         : undefined;
-    const taken = await steer?.(ask, entry);
+    const taken = await steer?.(ask, entry, say);
     if (taken !== undefined && running.ended !== undefined) {
       asked();
-      say({ entry, kind: "thinking", replyEntry: running.entry });
+      say({ entry, kind: "thinking" });
       handle.phase = "running";
       const sharedTurn = running;
       handle.cancelRun = async () => {
@@ -258,14 +269,13 @@ async function steerIntoTurn(
       if (handle.abort.signal.aborted) {
         await handle.cancelRun();
       }
-      // An answer of its own ends it at once; else it ends with the turn it went into.
-      return await Promise.race([
+      // Its own answer, given before the turn ends or with it; a turn that ends without one ends it the same.
+      const end = await Promise.race([
         taken.answered.promise,
-        running.ended.then((ran) => {
-          handle.failureCategory = sharedTurn.failureCategory;
-          return steeredEnd(entry, ran, taken);
-        }),
+        running.ended.then((ran) => endOfMessage(entry, ran, taken, NOTHING)),
       ]);
+      handle.failureCategory = sharedTurn.failureCategory;
+      return end;
     }
     if (!(opening || isWaiting)) {
       isWaiting = true;
@@ -325,49 +335,46 @@ async function answer(
 /** What he sees on words that may never have reached the model: only he sends them again. */
 const UNSURE = "Life may not have got this. Send it again if it still matters.";
 
-/** How an ask steered into a running turn ends with that turn (`ran`): its words answered in the root's shared reply (empty answer so `replyEntry` groups both bubbles together), or the same failure. */
-const steeredEnd = (
+const NOTHING = { refs: [], text: "" };
+
+/**
+ * How his message `entry` ends with a turn whose end is told on another of his messages (`ran`): with what Life had said
+ * on it (`left`), else with no words of its own beside that one's answer, or the same failure.
+ */
+const endOfMessage = (
   entry: number,
   ran: MainSessionAnswer,
-  { isUnsure }: FollowUp
+  { isUnsure }: Pick<FollowUp, "isUnsure">,
+  left: { refs: string[]; text: string }
 ): MainSessionAnswer => {
-  if (ran.kind === "reply" && isUnsure) {
-    return errorAnswerOf(entry, UNSURE);
+  if (left.text) {
+    return { acts: [], entry, kind: "reply", ...left };
   }
-  return ran.kind === "reply"
-    ? {
-        acts: [],
-        entry,
-        kind: "reply",
-        refs: [],
-        text: "",
-      }
-    : errorAnswerOf(
-        entry,
-        ran.what,
-        ran.code === "blocked"
-          ? "blocked"
-          : ran.code === "interrupted"
-            ? "interrupted"
-            : null,
-        ran.action
-      );
+  if (ran.kind === "error") {
+    return errorAnswerOf(
+      entry,
+      ran.what,
+      ran.code === "blocked" || ran.code === "interrupted" ? ran.code : null,
+      ran.action
+    );
+  }
+  return isUnsure
+    ? errorAnswerOf(entry, UNSURE)
+    : { acts: [], entry, kind: "reply", replyEntry: ran.entry, ...NOTHING };
 };
 
-/** Stores that end on entry `entry`, in the turn's own settlement; one answered on its own before (`answerFollowUp`) keeps that answer. */
-const endFollowUp = (
+/** Stores that end on `end.entry`, in the turn's own settlement; one answered on its own before (`answerFollowUp`) keeps that answer. */
+const storeEnd = (
   db: AgentService["db"],
   entry: number,
-  ran: MainSessionAnswer,
-  followUp: FollowUp,
+  end: MainSessionAnswer,
   storedError?: string
 ): void => {
   if (!isEntryOpen(db, entry)) {
     return;
   }
-  const end = steeredEnd(entry, ran, followUp);
   if (end.kind === "reply") {
-    // Answered in the root's reply, which tells him itself.
+    // The turn's last answer tells him.
     answerEntry(db, entry, end);
     return;
   }
@@ -412,9 +419,16 @@ export const sayOnAsk = (
 };
 
 /** His words of ask `ask` on entry `entry`, as its turn counts them (`hisWordsIn`). */
-const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
+const wordsOf = (
+  db: AgentService["db"],
+  ask: Ask,
+  entry: number
+): TurnState["words"][number] => ({
   ask: askScopeOfAsk(ask.key, entry),
-  isSpoken: ask.spoken !== undefined,
+  isFromConnectedAssistant:
+    ask.fromConnectedAssistant === true || isAssistantEntry(db, entry),
+  isLive: ask.input === "live",
+  isSpoken: ask.spoken !== undefined || ask.input === "live",
   isPress: ask.press !== undefined,
   isTap:
     (ask.press !== undefined && ask.words === "") ||
@@ -432,7 +446,7 @@ const wordsOf = (ask: Ask, entry: number): TurnState["words"][number] => ({
 const openTurnEntriesOf = (
   db: AgentService["db"],
   state: TurnState,
-  excludeEntry: number
+  excludeEntry?: number
 ): SteeredTurnEntry[] => {
   const gone = deletionsNow().refs;
   const isVisibleOpen = (id: number) =>
@@ -474,12 +488,14 @@ const steerOf =
     turn: number,
     restateOpenItems: () => void
   ) =>
-  async (next: Ask, nextEntry: number) => {
+  async (next: Ask, nextEntry: number, say: (l: MainSessionLine) => void) => {
     linkThreadEntryTurn(db, nextEntry, turn);
-    const words = wordsOf(next, nextEntry);
+    const words = wordsOf(db, next, nextEntry);
     state.words.push(words);
     const followUp: FollowUp = {
       answered: Promise.withResolvers<MainSessionAnswer>(),
+      catalog: next.catalog,
+      say,
       isUnsure: false,
       isSpoken: words.isSpoken,
       isUndecided: true,
@@ -517,16 +533,12 @@ const steerOf =
       followUp.isUnsure = true;
     }
     if (settled) {
+      const end = endOfMessage(nextEntry, settled.answer, followUp, NOTHING);
       runAgentServiceTransaction(db, () => {
         linkThreadEntryTurn(db, nextEntry, turn);
-        endFollowUp(
-          db,
-          nextEntry,
-          settled.answer,
-          followUp,
-          settled.storedError
-        );
+        storeEnd(db, nextEntry, end, settled.storedError);
       });
+      followUp.answered.resolve(end);
     }
     return followUp;
   };
@@ -669,20 +681,27 @@ async function runMainAsk(
       ask.fromNotification !== true,
     isTap: ask.tap === true || (ask.press !== undefined && ask.words === ""),
     say,
-    words: [wordsOf(ask, entry)],
+    words: [wordsOf(agentService.db, ask, entry)],
   };
   let claimedTurn: number | undefined;
   /** His Stop, or a fence, reached the running turn. */
   const stopped = Promise.withResolvers<void>();
   let turnTraceId: string | undefined;
   const started = performance.now();
-  const heard = hearAnswer(
-    agentService,
+  const answers = messageAnswers(
     entry,
-    ask.catalog,
-    say,
-    (emoji) => lifeReacts(agentService, entry, emoji, say),
-    () => turnTraceId
+    () => openTurnEntriesOf(db, state).map((e) => e.entry),
+    (on) => {
+      const from = state.followUps.get(on) ?? { catalog: ask.catalog, say };
+      return hearAnswer(
+        agentService,
+        on,
+        from.catalog,
+        from.say,
+        (emoji) => lifeReacts(agentService, on, emoji, from.say),
+        () => turnTraceId
+      );
+    }
   );
   const turnState: { answer?: MainSessionAnswer; isDispatched: boolean } = {
     isDispatched: false,
@@ -717,11 +736,12 @@ async function runMainAsk(
             ranModel?.includes(":") === true
               ? ranModel.slice(0, ranModel.indexOf(":"))
               : a.runtime;
+          const last = answers.last(end.ok);
           const settled = await settleMainSessionAnswer(
             end,
-            heard,
+            last.heard,
             state,
-            entry,
+            last.entry,
             isOwnFailure && !turnState.isDispatched,
             handle.abort.signal.aborted,
             ranInstanceId
@@ -734,7 +754,30 @@ async function runMainAsk(
             turnTraceId,
             settled.answer.kind === "reply"
           );
-          turnState.answer = settled.answer;
+          const ends = new Map<number, MainSessionAnswer>([
+            [last.entry, settled.answer],
+          ]);
+          for (const [on, followUp] of [
+            [entry, { isUnsure: false }] as const,
+            ...state.followUps,
+          ]) {
+            if (!ends.has(on)) {
+              ends.set(
+                on,
+                endOfMessage(
+                  on,
+                  settled.answer,
+                  followUp,
+                  await answers.leftOn(on)
+                )
+              );
+            }
+          }
+          const opening = ends.get(entry) ?? settled.answer;
+          turnState.answer =
+            opening.kind === "reply"
+              ? { ...opening, acts: state.acts }
+              : opening;
           handle.failureCategory = settled.failure;
           const kind =
             settled.answer.kind === "reply"
@@ -753,22 +796,26 @@ async function runMainAsk(
             ) {
               endFullSession(txDb, a.id, fullSession, clock().toISOString());
             }
-            owePushIfAway(txDb, entry, kind);
+            let isTold = owePushIfAway(txDb, last.entry, kind);
             state.settled = settled;
-            for (const [id, followUp] of state.followUps) {
+            for (const [on, own] of ends) {
+              const followUp = state.followUps.get(on);
               // Still on its way: it leaves the turn, whose end would answer it (`endUnansweredEntriesOfTurn`).
               // Refused, it goes to the next turn; taken, it ends itself (`steerOf`).
-              if (followUp.isUndecided) {
-                unlinkThreadEntryTurn(txDb, id);
-              } else {
-                endFollowUp(
-                  txDb,
-                  id,
-                  settled.answer,
-                  followUp,
-                  settled.storedError
-                );
+              if (followUp?.isUndecided === true) {
+                unlinkThreadEntryTurn(txDb, on);
+                continue;
               }
+              if (on !== last.entry) {
+                // One answered on its own was told then.
+                const isOpen = isEntryOpen(txDb, on);
+                storeEnd(txDb, on, own, settled.storedError);
+                // He left this one, and is there for the one that holds the answer: one push still tells him.
+                if (isOpen && own.kind === "reply" && !isTold) {
+                  isTold = owePushIfAway(txDb, on, "thread.answered");
+                }
+              }
+              followUp?.answered.resolve(own);
             }
           };
         },
@@ -823,14 +870,26 @@ async function runMainAsk(
         );
         // Any new main-session ask supersedes the previous turn's ephemeral prompt suggestion.
         rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+        const carried = isFresh
+          ? carriedOf(db, entry, message.interruptedEntries)
+          : move !== null
+            ? missedExchangesOf(
+                db,
+                a.id,
+                a.runtime,
+                session,
+                entry,
+                message.interruptedEntries
+              )
+            : "";
         const run = await answerNow(
           db,
           runtime,
           agent,
           session,
-          `${moved}${isFresh ? carriedOf(db, entry, message.interruptedEntries) : ""}${digest.text}${message.text}`,
+          `${moved}${carried}${digest.text}${message.text}`,
           (u) => {
-            heard.hear(u);
+            answers.hear(u);
             // A step ended: what the runtime refused before may go in now (`steerIntoTurn`).
             if (
               u.kind === "working" &&
@@ -849,11 +908,11 @@ async function runMainAsk(
               latest &&
               latest.deleted_at === null &&
               latest.answered_at !== null &&
-              (latest.id === entry || latest.turn_id === turn)
+              latest.turn_id === turn
             ) {
               writePrivate(
                 AGENT_SERVICE_PROMPT_SUGGESTION,
-                JSON.stringify({ entry, text: suggestionText })
+                JSON.stringify({ entry: latest.id, text: suggestionText })
               );
             }
           }
@@ -1184,7 +1243,6 @@ export function askLife(
     ) {
       endEntryWith(agentService.db, stored.entry, stored.what, true);
     }
-    hearStoredSteer(agentService.db, key, stored, hear);
     return Promise.resolve(stored);
   }
   const hearers = new Set([hear]);
@@ -1270,6 +1328,8 @@ export function askLife(
           byKey.delete(key);
         }
         void postLiveActivities(agentService.db);
+        // What waited for this turn (`entriesHeldByMainTurn`) goes now, not a tick later.
+        startThreadPushRetries(agentService.db);
         return answered;
       });
     if (key !== undefined) {
@@ -1308,9 +1368,6 @@ export function askLife(
           : storedAnswerOf(agentService.db, key, ask);
       if (recheckedStored?.kind !== undefined) {
         clearScreening();
-        for (const h of hearers) {
-          hearStoredSteer(agentService.db, key, recheckedStored, h);
-        }
         return recheckedStored;
       }
       const recheckedWake =

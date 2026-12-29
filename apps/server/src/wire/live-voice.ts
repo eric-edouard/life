@@ -1,0 +1,157 @@
+import { z } from "zod";
+
+import { IntegrationAppearanceSchema } from "./integration";
+import { MainSessionScreen } from "./main-session-wire";
+
+// Wire contracts for live voice conversations (`GET /live-voice*`, `POST /live-voice/*`)
+// and the plugin summary in `read_settings`. Pure schemas and bounds only.
+
+export const LIVE_VOICE_MIN_SPEED = 0.7;
+export const LIVE_VOICE_MAX_SPEED = 1.5;
+export const LIVE_VOICE_MAX_PCM_BYTES = 64 * 1024;
+/** Base64 length upper bound for `LIVE_VOICE_MAX_PCM_BYTES` decoded bytes. */
+export const LIVE_VOICE_MAX_PCM_BASE64_CHARS =
+  Math.ceil(LIVE_VOICE_MAX_PCM_BYTES / 3) * 4;
+
+export const LIVE_VOICE_END_REASONS = [
+  "owner",
+  "goodbye",
+  "quiet",
+  "replaced",
+  "off",
+  "provider",
+  "failed",
+] as const;
+
+export const LiveVoiceEndReason = z.enum(LIVE_VOICE_END_REASONS);
+export type LiveVoiceEndReason = z.infer<typeof LiveVoiceEndReason>;
+
+/** `GET /live-voice` (200 when a `live_voice` plugin is enabled; 204 otherwise). */
+export const LiveVoiceInfo = z.strictObject({
+  appearance: IntegrationAppearanceSchema.optional(),
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(120),
+});
+export type LiveVoiceInfo = z.infer<typeof LiveVoiceInfo>;
+
+/** One newline-delimited JSON event streamed by `GET /live-voice/conversation`. */
+export const LiveVoiceEvent = z.discriminatedUnion("kind", [
+  z.strictObject({
+    conversation: z.string().min(1).max(64),
+    kind: z.literal("ready"),
+    speed: z.number().min(LIVE_VOICE_MIN_SPEED).max(LIVE_VOICE_MAX_SPEED),
+  }),
+  z.strictObject({
+    kind: z.literal("alive"),
+  }),
+  z.strictObject({
+    kind: z.literal("heard"),
+    text: z.string().max(8000),
+  }),
+  z.strictObject({
+    kind: z.literal("said"),
+    text: z.string().max(8000),
+  }),
+  z.strictObject({
+    kind: z.literal("sound"),
+    pcm: z.string().min(1).max(LIVE_VOICE_MAX_PCM_BASE64_CHARS),
+  }),
+  z.strictObject({
+    kind: z.literal("interrupted"),
+  }),
+  z.strictObject({
+    ask: z.number().int().min(1),
+    kind: z.literal("asked"),
+    words: z.string().min(1).max(8000),
+  }),
+  z.strictObject({
+    ask: z.number().int().min(1),
+    kind: z.literal("step"),
+    text: z.string().min(1).max(400),
+  }),
+  z.strictObject({
+    ask: z.number().int().min(1),
+    kind: z.literal("answered"),
+  }),
+  z.strictObject({
+    kind: z.literal("ended"),
+    message: z.string().min(1).max(1000).optional(),
+    reason: LiveVoiceEndReason,
+  }),
+]);
+export type LiveVoiceEvent = z.infer<typeof LiveVoiceEvent>;
+
+/** `POST /live-voice/input` body: numbered PCM chunk, typed text, or empty mute heartbeat. */
+export const LiveVoiceInputRequest = z.strictObject({
+  conversation: z.string().min(1).max(64),
+  n: z.number().int().min(1),
+  pcm: z.string().min(1).max(LIVE_VOICE_MAX_PCM_BASE64_CHARS).optional(),
+  text: z.string().trim().min(1).max(8000).optional(),
+});
+export type LiveVoiceInputRequest = z.infer<typeof LiveVoiceInputRequest>;
+
+/** `POST /live-voice/input` 200 response (409 once the conversation has ended). */
+export const LiveVoiceInputResponse = z.strictObject({
+  taken: z.enum(["taken", "repeated"]),
+});
+export type LiveVoiceInputResponse = z.infer<typeof LiveVoiceInputResponse>;
+
+/** `POST /live-voice/screen` body (returns 204, 409 once the conversation has ended): what is on his screen now, for his next spoken question. Never given to the plugin. */
+export const LiveVoiceScreenRequest = z.strictObject({
+  conversation: z.string().min(1).max(64),
+  screen: MainSessionScreen,
+});
+export type LiveVoiceScreenRequest = z.infer<typeof LiveVoiceScreenRequest>;
+
+/** The gateway's word to the agent service (`LIVE_VOICE_EXCHANGE_PATH`): what he said to a voice and what it answered without asking Life. */
+export const LiveVoiceExchange = z.strictObject({
+  heard: z.string().trim().min(1).max(8000),
+  /** `live:<conversation>:said:<n>`, once each. */
+  key: z.string().regex(/^live:[\w-]{1,64}:said:\d{1,6}$/),
+  said: z.string().trim().min(1).max(8000),
+});
+export type LiveVoiceExchange = z.infer<typeof LiveVoiceExchange>;
+
+/** `POST /live-voice/end` body (returns 204). */
+export const LiveVoiceEndRequest = z.strictObject({
+  conversation: z.string().min(1).max(64),
+});
+export type LiveVoiceEndRequest = z.infer<typeof LiveVoiceEndRequest>;
+
+/** One voice offered by the active `live_voice` plugin. */
+export const LiveVoiceVoice = z.strictObject({
+  /** How old it sounds. */
+  age: z.number().int().min(1).max(120).optional(),
+  detail: z.string().max(200).optional(),
+  gender: z.enum(["female", "male", "neutral"]).optional(),
+  id: z.string().min(1).max(120),
+  /** The language it is made for (BCP 47, `fr-CA`); none: it speaks any. */
+  language: z
+    .string()
+    .regex(/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i)
+    .max(35)
+    .optional(),
+  /** What titles its row: its own name, or how it sounds. */
+  name: z.string().min(1).max(120),
+  pitch: z.enum(["low", "medium", "high"]).optional(),
+  /** Where its accent is from ("Montreal"). */
+  place: z.string().min(1).max(60).optional(),
+});
+export type LiveVoiceVoice = z.infer<typeof LiveVoiceVoice>;
+
+/** `GET /live-voice/voices` response. */
+export const LiveVoiceVoicesResponse = z.strictObject({
+  voices: z.array(LiveVoiceVoice).max(5000),
+});
+export type LiveVoiceVoicesResponse = z.infer<typeof LiveVoiceVoicesResponse>;
+
+/** Plugin summary in `read_settings.plugins`. */
+export const SettingsPlugin = z.strictObject({
+  appearance: IntegrationAppearanceSchema.optional(),
+  description: z.string().min(1).max(300).optional(),
+  id: z.string().min(1).max(64),
+  isEnabled: z.boolean(),
+  isPendingApproval: z.boolean(),
+  name: z.string().min(1).max(120),
+});
+export type SettingsPlugin = z.infer<typeof SettingsPlugin>;

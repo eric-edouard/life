@@ -36,8 +36,8 @@ class AskingTest {
     private val ThreadModel.phases get() = entries.map { it.phase }
     private val keys get() = kit.asks.map { it.key }
     private fun then(vararg asks: ThreadKit.Ask.() -> Unit) { kit.script.clear(); kit.script.addAll(asks) }
-    /** The rows as drawn: whose answer stands under each. */
-    private val ThreadModel.drawn get() = timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().map { it.response?.entry }
+    /** The rows as drawn, each with its own words of Life's. */
+    private val ThreadModel.drawn get() = timeline.lines.filterIsInstance<ThreadTimeline.Line.Turn>().map { it.entry.answer }
 
     @Test fun anAskIsOnDiskBeforeItLeavesAndKeepsItsKeyThroughADrop() = kit.run { thread ->
         var onDisk = false
@@ -257,26 +257,28 @@ class AskingTest {
         assertEquals(1, keys.toSet().size)
     }
 
-    @Test fun aSteeredAnswerStandsUnderBothQuestions() = kit.run { thread ->
+    /** Regression case `messages-keep-their-order`. */
+    @Test fun whatLifeSaidStaysAboveTheMessageSentAfterIt() = kit.run { thread ->
         val (accept, finish) = CountDownLatch(1) to CountDownLatch(1)
         then(
-            { line("""{"kind":"thinking","entry":4}"""); line("""{"kind":"step","verb":"Checking","what":"open matters"}"""); finish.hold(); reply(4, "Done.") },
-            { line("""{"kind":"status","state":"queued"}"""); accept.hold(); line("""{"kind":"thinking","entry":5,"replyEntry":4}"""); reply(5, "") },
+            { line("""{"kind":"thinking","entry":4}"""); line("""{"kind":"words","text":"Two are open."}"""); line("""{"kind":"step","verb":"Checking","what":"open matters"}"""); finish.hold(); reply(4, "Two are open.") },
+            { line("""{"kind":"status","state":"queued"}"""); accept.hold(); line("""{"kind":"thinking","entry":5}"""); finish.hold(); reply(5, "Done.") },
         )
         val root = thread.ask("Review the list")!!
         until("its step") { thread.live[root]?.step != null }
         kit.clock = at(1)
         val steer = thread.ask("Only the open ones")!!
         until("it waits its turn") { thread.live[steer]?.stage == LiveAnswer.Stage.Queued }
-        assertEquals(root, thread.working?.id)
+        // The one working line is under his newest message from the start: nothing moves once Life takes it.
+        assertEquals(steer, thread.working?.id)
         accept.countDown()
-        until("it joined") { thread.entries.last().phase == Phase.Answered }
-        assertEquals(root, thread.working?.id)
-        assertEquals(listOf(null, 4), thread.drawn)
+        until("Life took it") { thread.live[steer]?.stage == LiveAnswer.Stage.Thinking }
+        assertEquals(steer, thread.working?.id)
         finish.countDown()
         until("the answer") { thread.live.isEmpty() }
         assertEquals(listOf(root, steer), thread.entries.map { it.id })
-        assertEquals(1, thread.answersLanded)
+        assertEquals(listOf("Two are open.", "Done."), thread.drawn)
+        assertEquals(2, thread.answersLanded)
     }
 
     /** A follow-up answered while the earlier ask still runs keeps its own answer (`quick-question-during-long-work`). */
@@ -284,7 +286,7 @@ class AskingTest {
         val finish = CountDownLatch(1)
         then(
             { line("""{"kind":"thinking","entry":4}"""); line("""{"kind":"step","verb":"Comparing","what":"offers"}"""); finish.hold(); reply(4, "Done.") },
-            { line("""{"kind":"thinking","entry":5,"replyEntry":4}"""); reply(5, "At 9:40.") },
+            { line("""{"kind":"thinking","entry":5}"""); reply(5, "At 9:40.") },
         )
         val work = thread.ask("Compare the two offers")!!
         until("its step") { thread.live[work]?.step != null }
@@ -292,7 +294,7 @@ class AskingTest {
         thread.ask("When is my flight?")
         until("the quick answer") { thread.entries.last().phase == Phase.Answered }
         assertEquals(work, thread.working?.id)
-        assertEquals(listOf(4, 5), thread.drawn)
+        assertEquals(listOf(null, "At 9:40."), thread.drawn)
         finish.countDown()
         until("the long one") { thread.live.isEmpty() }
         assertEquals(listOf("Done.", "At 9:40."), thread.entries.map { it.answer })

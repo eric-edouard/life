@@ -60,6 +60,8 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         public let answer: Answer?
         public let rate: Rate?
         public let sent: Sent?
+        /// When a multi-message send stopped partway: how many went, out of how many, and the short reason.
+        public let stopped: AnswerResult.Stopped?
         public let undo: Undo?
         public let withdrawn: Withdrawn?
         /// What his answer's `adds` option made, kept on the closed card so a reopened page still says it.
@@ -127,6 +129,17 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         asked = isOpen ? nil : try? c.decodeIfPresent(RequestForOwner.self, forKey: .requestForOwner)
     }
 
+    /// How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); nil
+    /// while it is open.
+    public var replyLine: String? {
+        guard let closed else { return nil }
+        if closed.sent != nil { return "Sent" }
+        if closed.withdrawn != nil || state == .outdated { return "No longer needed" }
+        guard let answer = closed.answer, asked?.doneSeen?.state != .seen else { return "Done" }
+        let isDiscarded = closed.options?.contains { $0.discards == true && answer.options.contains($0.id) } == true
+        return isDiscarded ? "Discarded" : "Answered"
+    }
+
     /// The words of the ask: the card's title, open or closed.
     public var title: String { requestForOwner?.title ?? closed?.title ?? "" }
     public var question: String { requestForOwner?.question ?? closed?.question ?? "" }
@@ -148,19 +161,65 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
                 title: title, ask: nil, question: question, context: requestForOwner?.context,
                 options: requestForOwner?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
-                rate: nil, sent: sent, undo: nil, withdrawn: nil, added: nil, ran: nil)
+                rate: nil, sent: sent, stopped: nil, undo: nil, withdrawn: nil, added: nil, ran: nil)
         return ask
     }
-    /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
-    public static func latestRef(from ref: String, ask: (String) -> Self?) -> String {
+
+    /// Synthesizes the closed parent and open local remainder card between a partial stop and the host's refresh.
+    public func stopped(
+        _ stopped: AnswerResult.Stopped, request: AnswerRequest, words: [String], at: Date
+    ) -> (closedParent: Self, remainder: Self)? {
+        guard let remRef = stopped.remainder, let card = requestForOwner else { return nil }
+        let sentCount = min(max(stopped.sent, 0), words.count)
+        let unsent = Array(words.dropFirst(sentCount))
+        guard !unsent.isEmpty else { return nil }
+        let askedWithEdits = card.withEditedDraft(words)
+        let closedParent = Self(
+            ref: ref, at: self.at, state: .settled, later: nil, requestForOwner: nil, rawPushId: nil,
+            closed: Closed(
+                title: title, ask: nil, question: question, context: card.context, options: card.options,
+                answer: .init(at: at, note: request.note, options: request.options),
+                rate: nil, sent: nil, stopped: stopped, undo: nil, withdrawn: nil, added: nil, ran: nil),
+            asked: askedWithEdits)
+        let remCard = askedWithEdits.asRemainder(
+            ref: remRef, cardVersion: stopped.remainderCardVersion ?? card.cardVersion, unsent: unsent)
+        let remainder = Self(
+            ref: remRef, at: at, state: .needsYou, later: nil, requestForOwner: remCard, rawPushId: nil,
+            closed: nil, asked: nil)
+        return (closedParent, remainder)
+    }
+
+    private init(
+        ref: String, at: Date?, state: ThreadRequestState, later: Date?, requestForOwner: RequestForOwner?,
+        rawPushId: String?, closed: Closed?, asked: RequestForOwner?
+    ) {
+        (self.ref, self.at, self.state, self.later, self.requestForOwner, self.rawPushId, self.closed, self.asked) = (
+            ref, at, state, later, requestForOwner, rawPushId, closed, asked
+        )
+    }
+
+    /// The newest card standing in for `ref`: each `replacedBy` or `remainderOf` child, followed while `ask` knows it.
+    public static func latestRef(
+        from ref: String, ask: (String) -> Self?, remainderChild: (String) -> String? = { _ in nil }
+    ) -> String {
         var (current, seen) = (ref, Set([ref]))
         while let item = ask(current),
-            let next = item.closed?.withdrawn?.replacedBy ?? item.requestForOwner?.replacedBy,
+            let next = item.closed?.withdrawn?.replacedBy ?? item.requestForOwner?.replacedBy
+                ?? remainderChild(current),
             seen.insert(next).inserted, ask(next) != nil
         {
             current = next
         }
         return current
+    }
+
+    /// Each stopped card's ref to the first of `cards` that holds what was left unsent.
+    public static func remainderByParent(_ cards: some Sequence<Self>) -> [String: String] {
+        Dictionary(
+            cards.compactMap { card in
+                (card.requestForOwner ?? card.asked)?.remainderOf.map { ($0, card.ref) }
+            }
+        ) { first, _ in first }
     }
 
     /// What his Undo does, when it has one.
@@ -184,6 +243,48 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     public func rowLongPressLaterEffect(isQueued: Bool, now: Date) -> String? {
         guard isAnswerable, !isQueued, let ownerRequest = requestForOwner, !ownerRequest.isAboutWho else { return nil }
         return ownerRequest.laterEffect(now: now)
+    }
+}
+
+/// Confirmed bubbles and stop reason gathered by walking a remainder card's `remainderOf` ancestors.
+public struct RemainderChain: Equatable, Sendable {
+    public let sentBubbles: [String]
+    public let why: String?
+
+    public init(sentBubbles: [String], why: String?) {
+        (self.sentBubbles, self.why) = (sentBubbles, why)
+    }
+
+    /// Walks `remainderOf` backward from `item` (cycle- and missing-link-guarded). Returns nil when `item` is not a
+    /// remainder or has no closed ancestor in `ask`.
+    public static func of(_ item: RequestThreadItem, ask: (String) -> RequestThreadItem?) -> Self? {
+        guard let firstParent = (item.requestForOwner ?? item.asked)?.remainderOf else { return nil }
+        var seen: Set<String> = [item.ref]
+        var cursor: String? = firstParent
+        var segments: [[String]] = []
+        var immediateWhy: String?
+        while let ref = cursor, seen.insert(ref).inserted, let parent = ask(ref) {
+            let words = (parent.asked ?? parent.requestForOwner)?.draft?.bubbleWords ?? []
+            if let stopped = parent.closed?.stopped {
+                if immediateWhy == nil { immediateWhy = stopped.why }
+                let taken = min(max(stopped.sent, 0), words.count)
+                if taken > 0 { segments.append(Array(words.prefix(taken))) }
+            }
+            cursor = (parent.asked ?? parent.requestForOwner)?.remainderOf
+        }
+        let prior = segments.reversed().flatMap(\.self)
+        guard !prior.isEmpty || immediateWhy != nil else { return nil }
+        return Self(sentBubbles: prior, why: immediateWhy)
+    }
+
+    /// `"2 of 4 sent. Lena wrote since."` for the remaining unsent bubbles.
+    public func stopLine(remaining: Int) -> String? {
+        guard !sentBubbles.isEmpty else { return nil }
+        let total = sentBubbles.count + remaining
+        let cleanWhy = why?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !cleanWhy.isEmpty else { return "\(sentBubbles.count) of \(total) sent." }
+        let end = cleanWhy.last.map { ".!?".contains($0) } == true ? cleanWhy : "\(cleanWhy)."
+        return "\(sentBubbles.count) of \(total) sent. \(end)"
     }
 }
 
@@ -232,6 +333,46 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    /// What his words were about, over them in his bubble (glossary, "reply header"): Life's own words for it, with
+    /// what opens it. None for a plain ask, or once he deleted or hid it.
+    public struct About: Codable, Sendable, Equatable {
+        public enum Kind: String, UnknownTolerant, Codable, Sendable {
+            case mail, matter, message, person, request, unknown
+
+            /// Life's line for it while nothing came of it yet, drawn until Life's record says how it stands.
+            var line: String {
+                switch self {
+                case .mail: "Draft mail"
+                case .message: "Draft message"
+                case .matter: "Matter"
+                case .person: "Person"
+                case .request, .unknown: "Request"
+                }
+            }
+        }
+        public let kind: Kind
+        public let line: String
+        public let ref: String
+        public let title: String
+
+        /// `line`: how it stands (`RequestThreadItem.replyLine`), when something came of it.
+        public init(_ kind: Kind, ref: String, title: String, line: String? = nil) {
+            (self.kind, self.line, self.ref, self.title) = (kind, line ?? kind.line, ref, title)
+        }
+
+        /// His words as they go to Life, which has no bubble to read the title from.
+        public func told(_ words: String) -> String {
+            words.isEmpty ? "About \(title)" : "About \(title): \(words)"
+        }
+
+        /// His own words, without the title the header shows.
+        public func own(_ words: String) -> String {
+            if words == told("") { return "" }
+            let prefix = "About \(title): "
+            return words.hasPrefix(prefix) ? String(words.dropFirst(prefix.count)) : words
+        }
+    }
+
     /// Structured metadata for an answer Life gave a peer's Life directly (`peer-tools.ts`).
     public struct PeerDirect: Codable, Sendable, Equatable {
         public let peerId: String
@@ -244,6 +385,15 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
             self.peerName = peerName
             self.asked = asked
             self.replied = replied
+        }
+    }
+
+    /// Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`).
+    public struct VoiceExchange: Codable, Sendable, Equatable {
+        public let heard: String
+
+        public init(heard: String) {
+            self.heard = heard
         }
     }
 
@@ -492,10 +642,15 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var reminder: Reminder?
     /// Those an answer set, changed, stopped or lists.
     public var reminders: [Reminder]?
+    public var about: About?
     /// Structured metadata for a direct peer answer (`peer_direct`).
     public var peerDirect: PeerDirect?
+    /// Structured metadata for an exchange the live voice answered without asking Life (`voice_exchange`).
+    public var voiceExchange: VoiceExchange?
     /// Structured metadata for a computer update announcement (`host_update:<target>`).
     public var hostUpdate: HostUpdateNotice?
+    /// True when tapping this answer's notification (while fresh) should start a live voice conversation.
+    public var startsLiveVoice: Bool?
 }
 
 /// Main session snapshot carried on the first page of `read_life_conversation` (`main-session-status.ts`).
@@ -611,6 +766,8 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     /// The broken setup he switched off himself, by ref: a line that ends this way was not fixed.
     public let setupTurnedOff: Set<String>?
     private let byRef: [String: RequestThreadItem]
+    /// Each stopped card's ref to the card holding what was left unsent. Built once: every row asks for it as it draws.
+    private let remainderByParent: [String: String]
 
     private enum CodingKeys: String, CodingKey {
         case items, earlier, nextEntries, version, matchedEntryId, deleted, mainSession, promptSuggestion,
@@ -644,10 +801,12 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         }
         (self.cards, self.entries) = (cards, entries)
         byRef = Dictionary(cards.map { ($0.ref, $0) }) { first, _ in first }
+        remainderByParent = RequestThreadItem.remainderByParent(cards)
     }
 
     public var parties: [Party] { cards.flatMap { $0.requestForOwner?.parties ?? [] } }
     public func ask(_ ref: String) -> RequestThreadItem? { byRef[ref] }
+    public func remainderChild(of ref: String) -> String? { remainderByParent[ref] }
     /// What waits on him right now, still answerable: the app's badge counts only these, never every open request.
     public var waiting: [RequestThreadItem] {
         cards.filter { $0.isAnswerable && $0.requestForOwner?.isWaitingOnOwner == true }

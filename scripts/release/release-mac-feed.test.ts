@@ -32,4 +32,17 @@ describe("release-main.sh offers promoted versions to the Mac", () => {
     expect(countOf(broken.callsNow(), "Unblock the Mac update feed")).toBe(1);
     expect(held.calls).not.toContain("mac-feed.ts");
   });
+
+  it.concurrent("mac-feed-late-tag: a version GitHub tagged after the push is known at the next tick", async () => {
+    // regression case: mac-feed-late-tag
+    const { read } = await release({
+      diverged: false,
+      macFeed:
+        'echo "OFFERED $(git tag --points-at origin/production) kept $(git tag --points-at "origin/production^{tree}" | xargs)"',
+    });
+    // The tags of a release being cut on this Mac stay as they are.
+    expect(read("release.log")).toContain(
+      "mac offered v1.6.1 kept v1.5.0 v1.7.0"
+    );
+  });
 });

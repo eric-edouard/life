@@ -19,7 +19,7 @@ PLAN = "plan/2026-12-12-life-naming.md"
 CHECKS = {"tools/naming-evidence.json", "tools/life-naming.py", "tools/test_life_naming.py"}
 HISTORY = ("plan/", "docs/plans/", "docs/research/", "docs/handoff/", "openspec/changes/archive/")
 BINARY_EXTENSIONS = {".png", ".webp", ".jpg", ".ogg", ".ttf", ".woff2", ".bin", ".m4a", ".ico", ".jar", ".wav", ".onnx", ".caf"}
-BINARY_PATHS = {"apps/server/src/test-data/restic-empty/config"}
+BINARY_PATHS = {"apps/server/src/test-data/restic-empty/config", "scripts/release/installer.tiff"}
 REGISTRATION = re.compile(r'^\s*name: "([a-z0-9_]+)",', re.M)
 IDENTITY = re.compile(r'\b(?:askLifeRefOf|hisAskRefOf)\(')
 
@@ -699,6 +699,7 @@ def main():
     }
     # Tools added after plan/2026-12-12-life-naming.md (which keeps its frozen 35/37 inventory).
     added_tools = {
+        "start_live_voice",  # 29 Dec 2026: offered only while a live voice plugin is on
         "read_calendar",  # 28 Dec 2026: his registered agents read the calendar Life is given
         "act_on_signed_in_site",
         "answer_follow_up",

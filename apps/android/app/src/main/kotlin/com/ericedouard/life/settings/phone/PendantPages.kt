@@ -44,6 +44,8 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantState
+import com.ericedouard.life.pendant.ReportedPendant
+import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -98,11 +100,13 @@ import com.ericedouard.life.settings.text
 /** Whether the pendant's `"Off"` light option is shown: developer mode on, or already off so it can be turned back on (`#5486`). */
 internal fun shouldShowPendantLightOff(isDeveloper: Boolean, isOff: Boolean): Boolean = isDeveloper || isOff
 
-/** The pendant: how bright its light is, then how Life hears him. Only shown when Paired; otherwise offers pairing. */
+/** The pendant: how bright its light is, then how Life hears him. Shown when Paired or held elsewhere; otherwise offers pairing. */
 @Composable
 internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     val state = pendantState(app)
-    if (state != PendantState.Paired) {
+    val place = pendantPlace(app)
+    val elsewhere = (place as? ReportedPendant.Place.Elsewhere)?.reported
+    if (state != PendantState.Paired && elsewhere == null) {
         Said("Life copies what your pendant recorded to this phone, then to your computer.")
         Pill("Pair a pendant", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
             app.pages.open(PairPendantPage)
@@ -114,6 +118,12 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
             }
         }
         return
+    }
+    if (elsewhere != null) {
+        Said(
+            if (app.setup.record.hasNoPendant) elsewhere.stillLinkedLine(ReportedPendant.Viewer.Android)
+            else elsewhere.linkedLine(ReportedPendant.Viewer.Android),
+        )
     }
     val model = app.store.settingsModel
     WhileInFront { app.voice.readStatus() }
@@ -156,10 +166,14 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
             app.pages.open(SettingsPathPage(SettingsPath.VoiceRecognition))
         }
     }
+    if (elsewhere != null && state != PendantState.Paired && !app.setup.record.hasNoPendant) {
+        Pill("I don’t use one", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+            app.sayNoPendant(true)
+        }
+    }
 }
 
-/** How bright the pendant glows, 0 to 1, and what to say of it. Null when it can't be told: the level isn't known, or this
- * app doesn't send the light to the pendant yet. */
+/** How bright the pendant glows, 0 to 1, and what to say of it. Null when the level isn't known. */
 internal fun pendantLight(light: Setting, isOff: Boolean, shown: JsonElement?): Pair<Float, String?>? {
     if (light.notYet != null) return null
     if (isOff) return 0f to null
@@ -180,7 +194,8 @@ internal fun PendantMoreRows(app: App, view: SettingsView) {
             null -> "Can’t check your voice right now"
         },
     )
-    val alerts = view.listed.filter { it.key in SettingsMap.pendantAlerts }
+    val visible = view.listed(pendantPlace(app))
+    val alerts = visible.filter { it.key in SettingsMap.pendantAlerts }
     if (alerts.isNotEmpty()) {
         SettingsRow("Pendant alerts", lineOf(alerts.associateWith(app.store.settingsModel::shown))) {
             app.pages.open(SettingDetailPage("Pendant alerts", alerts.map { it.key }))
@@ -251,17 +266,18 @@ enum class SpeechPlace {
 @Composable
 internal fun SpeechToTextRows(app: App, view: SettingsView) {
     val state = pendantState(app)
+    val visible = view.listed(pendantPlace(app))
     val isPaired = state == PendantState.Paired
-    view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechChoice(app, view, it) }
+    view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechChoice(app, view, it) }
     SettingsMap.speechToText
         .filter { isPaired || it != "voice.heyLifeTranscriber" }
         .mapNotNull(view::setting)
-        .filter { it in view.listed }
+        .filter { it in visible }
         .forEach { SettingLine(app, view, it) }
-    view.setting(SettingsMap.CUSTOM_WORDS)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+    view.setting(SettingsMap.CUSTOM_WORDS)?.takeIf { it in visible }?.let { SettingLine(app, view, it) }
     if (isPaired) {
         WhileInFront { app.voice.readStatus() }
-        val speakers = view.listed.filter { it.key in SettingsMap.speakerNames }
+        val speakers = visible.filter { it.key in SettingsMap.speakerNames }
         if (speakers.isNotEmpty()) {
             SettingsRow("Speaker names", lineOf(speakers.associateWith(app.store.settingsModel::shown))) {
                 app.pages.open(SettingDetailPage("Speaker names", speakers.map { it.key }))
@@ -483,10 +499,11 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
             app.pages.open(RecordVoicePage(VoiceSampleMode.WakeSeed, activeVoicePairingId))
         }
     }
+    val visible = view.listed(pendantPlace(app))
     if (isPaired) {
-        view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in view.listed }?.let { SettingLine(app, view, it) }
+        view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in visible }?.let { SettingLine(app, view, it) }
     }
-    view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in view.listed }?.let { SpeechRow(app, it) }
+    view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }
 }
 
 /** Each clip to hear, then say whether it is him. What plays (or waits to start) ends with the page, a new tap, or an answer. */

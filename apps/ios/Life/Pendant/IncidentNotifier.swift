@@ -37,6 +37,8 @@ final class IncidentNotifier: NSObject {
     var open: ((NotificationRoute) -> Void)?
     /// Whether this phone has a paired pendant; guards `phoneStorageLow` so it never routes to Pendant without one.
     var hasPendant: () -> Bool = { true }
+    /// Whether another paired phone holds the pendant: local pendant alerts stay silent here.
+    var isPendantElsewhere: () -> Bool = { false }
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
     var cardArrived: (() -> Void)?
     /// A `hostMove.started` push arrived while the app is in front: persist moving state without waiting for a tap.
@@ -199,7 +201,17 @@ final class IncidentNotifier: NSObject {
         defaults.set(try? JSONEncoder().encode(changes), forKey: Self.changesKey)
     }
 
+    private var wasPendantElsewhere = false
+
     func update(_ status: CaptureStatus, phoneFreeBytes: Int64?, pagesWaitingOnOwner: Bool?) {
+        if isPendantElsewhere() {
+            if !wasPendantElsewhere {
+                wasPendantElsewhere = true
+                Task { await clearAllPendantAlerts() }
+            }
+            return
+        }
+        wasPendantElsewhere = false
         let now = Date.now
         let effects = reducer.reduce(
             status, phoneFreeBytes: phoneFreeBytes, settings: Settings.shared.alerts,
@@ -302,8 +314,15 @@ final class IncidentNotifier: NSObject {
         if delivered { center.removeDeliveredNotifications(withIdentifiers: [id]) }
     }
 
+    private func clearAllPendantAlerts() async {
+        for alert in IncidentAlert.allCases where alert != .phoneStorageLow {
+            await Self.remove(alert.rawValue, delivered: true)
+        }
+    }
+
     /// A local receipt only. Never wait for sync or imply that a request was heard.
     internal func receivedPress() {
+        guard !isPendantElsewhere() else { return }
         let content: UNMutableNotificationContent = .init()
         content.title = PhoneCopy.IncidentNotification.pressTitle
         content.body = PhoneCopy.IncidentNotification.pressReceived
@@ -715,7 +734,7 @@ enum HeyLifeCue {
     private static var router = HeyLifeCueRouter()
     private static var soundIDs: [Kind: SystemSoundID] = [:]
     private static var isNotificationSoundAllowed = true
-    /// Live check for quiet ranges or active dictation (`LibraryStore.isQuietOrDictatingNow`).
+    /// Live check for quiet ranges or active dictation (`SyncStore.isDictatingNow` / `LibraryStore.isQuietNow`).
     static var isQuietRange: (() -> Bool)?
 
     static func markPlayed(askID: UUID, kind: Kind) {

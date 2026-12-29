@@ -12,6 +12,13 @@ import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
+import {
+  checkHostTakeover,
+  isOtherHostActive,
+  readActiveHostLease,
+  readOrCreateHostId,
+  writeActiveHostLease,
+} from "../../core/host-lease";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { isOn } from "../../core/outputs";
@@ -19,6 +26,7 @@ import { HOME, MACHINE_DIR, resticBinaryPath } from "../../core/platform";
 import { exec } from "../../core/proc";
 import {
   interpretResticBackup,
+  isLocalRepository,
   isNoResticRepository,
   parseResticSummary,
   parseResticTaggedSnapshotId,
@@ -40,7 +48,7 @@ import { freeSpaceOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import type { Manifest } from "./export";
 import { stage } from "./export";
-import { readOrCreateHostId } from "./move-lease";
+import { currentLeasePlatform } from "./move-lease";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
@@ -185,15 +193,6 @@ function readUnsavedKey(): string {
 /** "I saved it": Life never shows the key again. */
 const saidKeySaved = (): void => rmSync(KEY_UNSAVED, { force: true });
 
-/** A repository restic reads from a path on this computer, not a backend (`s3:`, `b2:`, `rest:`…). Pure. */
-const isLocalRepository = (repository: string): boolean =>
-  repository.startsWith("/") ||
-  repository.startsWith("./") ||
-  repository.startsWith("../") ||
-  /^[A-Za-z]:[\\/]/.test(repository) ||
-  repository.startsWith("\\\\") ||
-  !repository.includes(":");
-
 /**
  * `bun life backup check` (Life.app's setup): whether the backup is ready, never on the setting alone (it survives a
  * restore without its key): its password reads, and its repository opens with it (`restic cat config`), or, for a local
@@ -275,6 +274,10 @@ export function resolveResticBinary(
 }
 
 /** Runs `restic backup` + `restic tag --add complete --json` and returns the summary with the rewritten snapshot ID. */
+/**
+ * Runs `restic backup`, verifies the repository (`restic check --read-data-subset=5%`), and only then qualifies an
+ * exit-0 snapshot with `complete` so a backup whose check fails is never offered for restore.
+ */
 export async function runResticBackupAndTag({
   env,
   kind,
@@ -294,7 +297,7 @@ export async function runResticBackupAndTag({
       parsed: NonNullable<ReturnType<typeof parseResticSummary>>;
       rewrittenId: string;
     }
-  | { error: string; ok: false }
+  | { error: string; ok: false; verifyError?: string }
 > {
   const r = await runExec([resticBin, ...resticBackupArgs(kind, staging)], {
     env,
@@ -309,6 +312,19 @@ export async function runResticBackupAndTag({
           ? outcome.error
           : "restic backup: missing snapshot summary",
       ok: false,
+    };
+  }
+  const checked = await runExec([resticBin, ...RESTIC_CHECK_ARGS], {
+    env,
+    timeout: HOUR,
+  });
+  if (checked.code !== 0) {
+    const verifyError =
+      checked.stderr.trim().slice(-300) || "restic check failed";
+    return {
+      error: `restic check --read-data-subset=5%: ${verifyError}`,
+      ok: false,
+      verifyError,
     };
   }
   const tagged = await runExec(
@@ -333,7 +349,7 @@ export async function runResticBackupAndTag({
   };
 }
 
-/** Runs `restic backup` and qualifies complete (exit-0) snapshots with `complete`; partial exit-3 never qualifies. */
+/** Runs `restic backup`, verifies it, and qualifies verified exit-0 snapshots with `complete`. */
 async function snapshotAndQualify(
   runExec: typeof exec,
   run: (
@@ -341,7 +357,10 @@ async function snapshotAndQualify(
   ) => Promise<{ code: number; stderr: string; stdout: string }>,
   missed: string[],
   { env, staging }: { env: Record<string, string | undefined>; staging: string }
-) {
+): Promise<{
+  summary?: NonNullable<ReturnType<typeof parseResticSummary>>;
+  verifyError?: string;
+}> {
   const r = await runResticBackupAndTag({
     env,
     kind: "life",
@@ -351,15 +370,15 @@ async function snapshotAndQualify(
   });
   if (!r.ok) {
     missed.push(r.error);
-    return undefined;
+    return { verifyError: r.verifyError };
   }
   const snapshotId =
     r.rewrittenId !== r.originalId
       ? r.rewrittenId
       : await findTaggedSnapshotId(r.originalId, run, missed);
   return snapshotId === undefined
-    ? undefined
-    : { ...r.parsed, snapshot_id: snapshotId };
+    ? {}
+    : { summary: { ...r.parsed, snapshot_id: snapshotId } };
 }
 /** Whether `entry` is a restic snapshot JSON record rewritten from `originalId`. */
 const hasOriginalSnapshotId = (
@@ -452,6 +471,14 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
   if (!isOn("backup") || target === undefined || repository === undefined) {
     return Promise.resolve({ state: "off" });
   }
+  const expandedRepo = expand(repository);
+  if (checkHostTakeover({ repository: expandedRepo }).stopped) {
+    return Promise.resolve({
+      at: clock().toISOString(),
+      error: "Another computer took over Life.",
+      state: "failed",
+    });
+  }
   return inBackupTurn(async () => {
     const started = performance.now();
     const staging = deps.staging ?? BACKUP_STAGING;
@@ -460,7 +487,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
     const env = {
       ...process.env,
       ...passwordOf(target),
-      RESTIC_REPOSITORY: expand(repository),
+      RESTIC_REPOSITORY: expandedRepo,
     };
     const missed: string[] = [];
     const run = async (cmd: string[]) => {
@@ -481,17 +508,54 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
       };
     }
     const { leftOut } = staged;
-    const completeSummary = await snapshotAndQualify(runExec, run, missed, {
+    const qualified = await snapshotAndQualify(runExec, run, missed, {
       env,
       staging,
     });
+    const completeSummary = qualified.summary;
+    const hostId = readOrCreateHostId();
+    // Re-read active-host.json BEFORE Sunday `forget --prune` so a slow backup never prunes or clobbers a second computer's takeover.
+    if (completeSummary && isLocalRepository(expandedRepo)) {
+      const currentLease = readActiveHostLease(expandedRepo);
+      if (isOtherHostActive(currentLease, hostId)) {
+        checkHostTakeover({ repository: expandedRepo });
+        return {
+          at: clock().toISOString(),
+          error: "Another computer took over Life.",
+          state: "failed",
+        };
+      }
+    }
     // ponytail: a Sunday the Mac never wakes skips that week's pass; track the last pass if that ever matters.
     if (completeSummary && clock().getDay() === 0) {
       await run(["restic", ...resticForgetArgs("life")]);
     }
-    const verification = completeSummary
-      ? await verifySnapshot(completeSummary.snapshot_id, run)
-      : {};
+    if (completeSummary && isLocalRepository(expandedRepo)) {
+      const currentLease = readActiveHostLease(expandedRepo);
+      if (!isOtherHostActive(currentLease, hostId)) {
+        writeActiveHostLease(expandedRepo, {
+          hostId,
+          lifeSnapshotId: completeSummary.snapshot_id,
+          platform: currentLeasePlatform(),
+          state: "active",
+          updatedAt: clock().toISOString(),
+          version: 1,
+        });
+      }
+    }
+    const verification: Pick<
+      BackupStatus,
+      "verifyError" | "verifiedAt" | "verifiedHostId" | "verifiedSnapshot"
+    > = completeSummary
+      ? {
+          verifiedAt: clock().toISOString(),
+          verifiedHostId: hostId,
+          verifiedSnapshot: completeSummary.snapshot_id,
+          verifyError: undefined,
+        }
+      : qualified.verifyError !== undefined
+        ? { verifyError: qualified.verifyError }
+        : {};
     const status: BackupStatus = {
       ...readJson<BackupStatus>(BACKUP_STATUS),
       ...verification,
@@ -524,28 +588,6 @@ type BackupResult =
   | { state: "off" }
   | { state: "ok" | "failed"; at: string; error?: string; snapshotId?: string };
 
-async function verifySnapshot(
-  snapshot: string,
-  run: (args: string[]) => Promise<{ code: number; stderr: string }>
-): Promise<
-  Pick<
-    BackupStatus,
-    "verifyError" | "verifiedAt" | "verifiedHostId" | "verifiedSnapshot"
-  >
-> {
-  const result = await run(["restic", ...RESTIC_CHECK_ARGS]);
-  return result.code === 0
-    ? {
-        verifiedAt: clock().toISOString(),
-        verifiedHostId: readOrCreateHostId(),
-        verifiedSnapshot: snapshot,
-        verifyError: undefined,
-      }
-    : {
-        verifyError: result.stderr.trim().slice(-300) || "restic check failed",
-      };
-}
-
 const BACKUP_EVERY = 30 * MIN;
 const backupJob = supervisedJob({
   every: BACKUP_EVERY,
@@ -563,6 +605,8 @@ async function backup(
 
 export type { BackupResult };
 
+export { isLocalRepository } from "../../core/restic";
+
 export {
   BACKUP_LOCK,
   BACKUP_STAGING,
@@ -574,7 +618,6 @@ export {
   foldersToOffer,
   isBackupKeyUnsaved,
   isBackupReady,
-  isLocalRepository,
   passwordOf,
   readUnsavedKey,
   saidKeySaved,

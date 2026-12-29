@@ -64,6 +64,8 @@ struct LifeApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if let state = PluginChatPreview.selected {
                 PluginChatDemo(state: state).stores(of: appDelegate)
+            } else if let liveVoiceState = LiveVoiceDemo.selected {
+                LiveVoiceDemo(state: liveVoiceState).stores(of: appDelegate)
             } else if OmiUpdateStates.isSelected {
                 OmiUpdateStates()
             } else if LifeActivityStates.isSelected {
@@ -107,6 +109,12 @@ struct LifeApp: App {
                     appEvent(kept.name, kept.fields, at: kept.at)
                 }
                 await appDelegate.capture.resyncWhileActive()
+            }
+            .task(id: scenePhase == .active ? appDelegate.life.pairedLife : nil) {
+                guard scenePhase == .active else { return }
+                await appDelegate.reportedPendant.refreshOnce(
+                    pairing: appDelegate.life.pairedLife,
+                    isConnectedHere: appDelegate.capture.isConnectedHere)
             }
             .stores(of: appDelegate)
     }
@@ -176,8 +184,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private lazy var sendOutside = SendLiveActivity(host: activity)
     /// Plays recorded audio and marks it quiet for the Pendant.
     lazy var playback = PlaybackStore(library: library, sync: sync)
+    /// Pendant state reported by the paired computer, shared between iPhone and Mac.
+    let reportedPendant = ReportedPendantStore(viewer: PhoneServices.pendantViewer)
     /// The first pairing's questions, in the thread.
-    lazy var onboarding = OnboardingStore(capture: capture, life: life)
+    lazy var onboarding = OnboardingStore(capture: capture, life: life, reportedPendant: reportedPendant)
 
     override init() {
         #if DEBUG
@@ -254,6 +264,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return false }
             return !PairingStamp(life: origin, client: client).isMismatched(self.life.pairedLife)
         }
+        capture.onLocalConnectionChange = { [weak self] _ in
+            guard let self else { return }
+            self.reportedPendant.noteLocalConnection(pairing: self.life.pairedLife)
+        }
+        if capture.isConnectedHere {
+            reportedPendant.noteLocalConnection(pairing: life.pairedLife)
+        }
+        capture.notifier.isPendantElsewhere = { [weak self] in
+            guard let self else { return false }
+            return self.reportedPendant.isHeldElsewhere(
+                pairing: self.life.pairedLife,
+                isConnectedHere: self.capture.isConnectedHere,
+                hasKnownPendant: self.capture.hasKnownPendant
+            )
+        }
         capture.notifier.handleChatAction = { [weak self] actionID, userText, userInfo in
             await self?.life.handleChatNotificationAction(
                 actionID: actionID, userText: userText, userInfo: userInfo)
@@ -279,7 +304,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             return await self.life.answerFromWatch(answer)
         }
         // A dictation a crash left open is closed and queued for the server before any upload reads it.
-        Task { [library] in await DictationCapture.recover(library: library) }
+        // Pending dictation recovery lives in `DictationRecoveryStore`; no quiet-range recovery needed.
     }
 
     private static func libraryAtLaunch() -> LibraryStore? {
@@ -333,25 +358,27 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             capture.heyLifeLiveWords.setEnabled(false)
         }
         if let library {
+            let sync = self.sync
             capture.heyLifeDetector.setIsQuiet(
-                now: { range, now in library.isQuietOrDictatingNow(overlapping: range, at: now) },
-                full: { range, now in
+                now: { range, _ in sync.isDictatingNow || library.isQuietNow(overlapping: range) },
+                full: { range, _ in
+                    if sync.isDictatingNow { return true }
                     do {
-                        return try await library.isQuietOrDictating(overlapping: range, at: now)
+                        return try await library.isQuiet(overlapping: range)
                     } catch {
                         _ = report(error)
                         return true
                     }
                 })
             let quiet = SpokenAskLiveAudio.QuietGuard(
-                isActiveDictation: { library.hasActiveDictation(at: $0) },
+                isActiveDictation: { _ in sync.isDictatingNow },
                 quietRanges: { library.recentQuietRanges(overlapping: $0) })
             capture.heyLifeLiveWords.setQuietGuard(quiet)
             capture.pressAudio.setQuietGuard(quiet)
             HeyLifeCue.isQuietRange = {
                 let now = Date.now
                 let span = CaptureInstant(now)..<CaptureInstant(now.addingTimeInterval(1))
-                return library.isQuietOrDictatingNow(overlapping: span, at: now)
+                return sync.isDictatingNow || library.isQuietNow(overlapping: span)
             }
         }
         Task { await HeyLifeCue.refreshNotificationSoundSetting() }
@@ -433,8 +460,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             appleHealth.start { [sync] in sync.client }
         }
         PhoneServices.registerForPush(application)
-        // The Mac drives the Live Activity by push: register tokens over OAuth so revocation invalidates them.
+        // The Mac drives the Live Activity by push: register tokens over OAuth so revocation invalidates them,
+        // and clear them when Live Activities are turned off in iPhone Settings.
         activity.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
+        activity.clearTokens = { [life] in await life.clearLiveActivityTokens() }
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.
@@ -484,10 +513,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 sleep: { try await Task.sleep(for: .seconds($0)) },
                 log: { appEvent($0, $1) },
                 shown: { thread.heyLife.shown },
-                isDictating: { library?.hasActiveDictation(at: .now) == true },
+                isDictating: { sync.isDictating },
                 isQuiet: { span in
-                    library?.isQuietOrDictatingNow(
-                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound), at: .now)
+                    library?.isQuietNow(
+                        overlapping: CaptureInstant(span.lowerBound)..<CaptureInstant(span.upperBound))
                         == true
                 },
                 listen: { [weak self] isOn in
@@ -535,13 +564,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         source: CaptureStore.deviceID, wakeStart: wakeStart, at: end, isClosed: request != nil)
                 },
                 spokenCancelled: { thread.spokenCancelHeyLife(ask: $0) },
-                dismissHeld: { [weak self] id in
-                    if let ask = thread.heyLife.shown, ask.id == id {
+                dismiss: { [weak self] id, why in
+                    // A false alarm leaves a button pressed during it to the recording, which releases it (`releasesPress`).
+                    if why == "held", let ask = thread.heyLife.shown, ask.id == id {
                         self?.resolveButtons(liveOnly: true) { start in
                             ask.wakes.contains { SpokenAskState.Wake.isSame($0.start, start) } ? false : nil
                         }
                     }
-                    thread.dismissHeldHeyLife(ask: id)
+                    thread.dismissHeyLife(ask: id, why: why)
                 },
                 checking: { thread.checkingHeyLife(ask: $0, $1, $2) },
                 send: { words, ask, speechEnd in
@@ -554,10 +584,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Re-checks phone dictation and quiet ranges on the main actor right before any wake side effect fires, closing
     /// the async handoff window between the background detector and an opening dictation.
     private func isWakeSuppressed(start: Date, end: Date) async -> Bool {
+        if sync.isDictating { return true }
         guard let library else { return false }
         let span = CaptureInstant(min(start, end))..<CaptureInstant(max(start, end))
         do {
-            return try await library.isQuietOrDictating(overlapping: span, at: .now)
+            return try await library.isQuiet(overlapping: span)
         } catch {
             _ = report(error)
             return true
@@ -742,6 +773,7 @@ extension View {
     fileprivate func stores(of app: AppDelegate) -> some View {
         environment(app.capture).environment(\.library, app.library).environment(app.sync).environment(app.life)
             .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
+            .environment(app.reportedPendant)
             .environment(\.facePictures, (app.life.parties.pictures).images)
             .stores(in: app.life)
     }
@@ -759,6 +791,6 @@ extension View {
             .environment(life.integrationsStore).environment(life.agentsStore).environment(life.agentWorkStore)
             .environment(life.peopleStore).environment(life.personStore).environment(life.personReachStore)
             .environment(life.mattersStore).environment(life.projectsStore)
-            .environment(life.linksStore).environment(life.connectedLivesStore)
+            .environment(life.linksStore).environment(life.connectedLivesStore).environment(life.liveVoiceVoices)
     }
 }

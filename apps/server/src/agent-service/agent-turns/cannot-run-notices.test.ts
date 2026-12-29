@@ -210,6 +210,8 @@ test("an agent refused every start is told once after ten minutes, retried each 
   await ticks(s, 90);
   expect(toldIn(s)).toEqual(told);
   isRefused = false;
+  // Backoff after 30+ min is 15 min: advancing 15 min lets the next retry run and clear trouble.
+  advance(15 * MIN);
   await ticks(s, 1);
   await waitOnAna(s, id, 5 * MIN);
   await t.end(id);
@@ -249,6 +251,7 @@ test("a signed-out AI is told once for all its agents, and an agent's own model 
     "Your agents on fake can’t run right now. Claude is signed out. Sign in again from AI accounts in Life’s menu on your computer.",
   ]);
   refusal = undefined;
+  advance(15 * MIN);
   await ticks(s, 2);
   for (const id of ids) {
     await waitOnAna(s, id, 5 * MIN);
@@ -309,4 +312,23 @@ test("an agent he stopped is never told of", async () => {
   seeding(s.db).run("update agent set status = 'stopped' where id = ?", [id]);
   await ticks(s, 30);
   expect(toldIn(s)).toEqual([]);
+});
+
+test("refused agent starts back off immediately from the first refusal (15 s -> 1 m -> 5 m -> 15 m)", async () => {
+  const t = setup();
+  const s = t.agentService;
+  await t.waiting(MIN);
+  const tries = refusing(t.fake.runtime, () => ({}));
+  advance(MIN);
+  // First refusal runs once; rapid ticks 2 s later are held during the 15 s backoff window.
+  await wakeDue(s);
+  expect(tries()).toBe(1);
+  advance(2000);
+  await wakeDue(s);
+  await wakeDue(s);
+  expect(tries()).toBe(1);
+  // Past 15 s, one retry runs.
+  advance(15_000);
+  await wakeDue(s);
+  expect(tries()).toBe(2);
 });

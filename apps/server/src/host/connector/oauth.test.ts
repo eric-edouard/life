@@ -7,6 +7,7 @@ import {
   rmSync,
   mkdtempSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Hono } from "hono";
@@ -58,6 +59,7 @@ import {
   exportMoveOAuthHandoff,
   mergeMoveOAuthHandoff,
   isPairedClient,
+  isPairedOwnersApp,
   isPairedToken,
   isPairedPhone,
   readPairedApps,
@@ -536,6 +538,8 @@ const phoneOf = async (access: string) => {
 // What `LifeOAuth.kt` sends: its name, its address and the QR's proof. Its token opens the phone's own routes.
 test("Life for Android, paired by the QR, may read and answer the computer's updates; by a typed code it may not", async () => {
   const back = "http://127.0.0.1/life-app";
+  const dir = mkdtempSync(join(tmpdir(), "oauth-host-update-"));
+  onTestFinished(() => rmSync(dir, { force: true, recursive: true }));
   const app = new Hono<Admitted>()
     .use(async (c: Context<Admitted>, next: Next): Promise<Response | void> => {
       const token = c.req.header("authorization") ?? "";
@@ -546,7 +550,17 @@ test("Life for Android, paired by the QR, may read and answer the computer's upd
       c.set("auth", { ...auth, token });
       return await next();
     })
-    .route("/", hostUpdateRoutes());
+    .route(
+      "/",
+      hostUpdateRoutes({
+        android: () => undefined,
+        dir,
+        enabled: () => true,
+        now: () => clock().getTime(),
+        paired: isPairedOwnersApp,
+        pilot: () => undefined,
+      })
+    );
   const statusOf = async (proof?: string) => {
     const client = await registered("Life for Android", back);
     const code = pair(undefined, undefined, PHONE_PROOF);
@@ -744,7 +758,9 @@ test("revoke-paired-app-ends-its-tokens: his revoke ends an app's tokens and its
   expect(isPhoneRinging()).toBe(true);
   expect(revokePairedApp(phone, "Revoke my old phone", "tap")).toEqual({
     client: phone,
+    forgottenTokens: {},
     name: "Life for iPhone",
+    removed: [phone],
     revoked: true,
   });
   expect(isPhoneRinging()).toBe(false);
@@ -1629,4 +1645,38 @@ test("keep-phone-pairing guard: older sign-in file refuses and stays byte-identi
     writeSecret("oauth", newerFile);
   }
   expect((await rotate(client, rotated.refresh_token)).status).toBe(200);
+});
+
+test("assistant pairing page loads fonts from Life itself, never Google Fonts, with strict CSP", async () => {
+  const client = await registered("Assistant Fonts Check");
+  const query = new URLSearchParams({
+    client_id: client,
+    code_challenge: "v".repeat(43),
+    code_challenge_method: "S256",
+    redirect_uri: CALLBACK,
+    resource: RESOURCE,
+    response_type: "code",
+  });
+  const pageRes = await call(`/auth/oauth2/authorize?${query}`);
+  expect(pageRes.status).toBe(200);
+  const csp = pageRes.headers.get("content-security-policy") ?? "";
+  expect(csp).toContain("style-src 'self'");
+  expect(csp).toContain("font-src 'self'");
+  expect(csp).not.toContain("fonts.googleapis.com");
+  expect(csp).not.toContain("fonts.gstatic.com");
+  const html = await pageRes.text();
+  expect(html).not.toContain("fonts.googleapis.com");
+  expect(html).not.toContain("fonts.gstatic.com");
+
+  const cssRes = await call("/auth/page.css");
+  expect(cssRes.status).toBe(200);
+  const css = await cssRes.text();
+  expect(css).not.toContain("fonts.googleapis.com");
+  expect(css).not.toContain("fonts.gstatic.com");
+  expect(css).toContain('url("/auth/DMSans.ttf")');
+
+  const fontRes = await call("/auth/DMSans.ttf");
+  expect(fontRes.status).toBe(200);
+  expect(fontRes.headers.get("content-type")).toBe("font/ttf");
+  expect((await fontRes.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
 });

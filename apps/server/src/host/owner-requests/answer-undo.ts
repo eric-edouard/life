@@ -3,6 +3,8 @@ import { z } from "zod";
 import { isEventHandedToTurn } from "../../agent-service-reads/agent-reads";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
+import { checkHostTakeover } from "../../core/host-lease";
+import { notDone } from "../../core/refused";
 import { requestAnswerEventIdOf } from "../../events/events";
 import {
   LATER,
@@ -232,6 +234,9 @@ const withdrawAndClose = async (
 };
 
 async function undo(ref: string, remove: typeof removeEventByHisWord) {
+  if (checkHostTakeover().stopped) {
+    throw notDone("Another computer took over Life.");
+  }
   const d = agentQuestionsNow(clock(), {
     includeOwnerComposedMessages: true,
   }).find((x) => x.id === ref);
@@ -260,17 +265,17 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
         ref,
       };
     }
-    throw new Error(`Not done: ${ref} has no answer of his to undo.`);
+    throw notDone(`${ref} has no answer of his to undo.`);
   }
   const refusal = d.send && d.draft && actUndoRefusalOf(d.draft);
   if (refusal) {
     throw new Error(refusal);
   }
   if (!undoOf(d)) {
-    throw new Error(
+    throw notDone(
       d.send
-        ? "Not done: the message went, and its chat doesn't let Life delete it now."
-        : "Not done: what your answer started is under way, or its agent already acted on it."
+        ? "the message went, and its chat doesn't let Life delete it now."
+        : "what your answer started is under way, or its agent already acted on it."
     );
   }
   let unsent: string | undefined;

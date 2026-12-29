@@ -6,6 +6,7 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { PluginId } from "../core/plugin-id";
 import { notDone } from "../core/refused";
 import { isObject } from "../core/settings-schema";
+import type { SettingsPlugin } from "../wire/live-voice";
 import type { PluginSettingField } from "./contract";
 import { listInstalledPlugins, setPluginEnabled } from "./plugin-state";
 import type { InstalledPluginInfo } from "./plugin-state";
@@ -38,6 +39,13 @@ function isValidFieldValue(
   }
   if (field.type === "string") {
     return typeof value === "string";
+  }
+  if (field.type === "voice") {
+    return (
+      typeof value === "string" &&
+      value.trim().length > 0 &&
+      value.length <= 120
+    );
   }
   return typeof value === "string" && (field.choices?.includes(value) ?? false);
 }
@@ -147,7 +155,8 @@ export interface PluginSettingRow {
     | { kind: "number" }
     | { kind: "pills" }
     | { kind: "switch" }
-    | { kind: "text" };
+    | { kind: "text" }
+    | { kind: "voice" };
   default: boolean | number | string | null;
   info: {
     default: string;
@@ -169,7 +178,42 @@ function controlForField(
   if (type === "boolean") return { kind: "switch" };
   if (type === "number") return { kind: "number" };
   if (type === "choice") return { kind: "pills" };
+  if (type === "voice") return { kind: "voice" };
   return { kind: "text" };
+}
+
+function pluginReadsMessages(plugin: InstalledPluginInfo): boolean {
+  const scopes = plugin.permissions?.memoryRead;
+  if (
+    scopes?.includes("messages") === true ||
+    scopes?.includes("chat") === true
+  ) {
+    return true;
+  }
+  return plugin.events?.includes("message.received") === true;
+}
+
+/** Returns `read_settings.plugins` summaries for all valid installed plugins. */
+export function listSettingsPlugins(pluginsDir?: string): SettingsPlugin[] {
+  const result: SettingsPlugin[] = [];
+  for (const plugin of listInstalledPlugins(pluginsDir)) {
+    if (plugin.error !== undefined || plugin.id === undefined) {
+      continue;
+    }
+    result.push({
+      ...(plugin.appearance !== undefined
+        ? { appearance: plugin.appearance }
+        : {}),
+      ...(plugin.description !== undefined
+        ? { description: plugin.description }
+        : {}),
+      id: plugin.id,
+      isEnabled: plugin.enabled,
+      isPendingApproval: plugin.pendingApproval === true,
+      name: plugin.name ?? plugin.id,
+    });
+  }
+  return result;
 }
 
 function enabledCaptionOf(plugin: InstalledPluginInfo): string {
@@ -256,27 +300,29 @@ export function listPluginSettingRows(
       value: plugin.enabled,
     });
 
-    const allowedChats = readPluginAllowedChats(plugin.id, dataRoot);
-    const chatsValue = allowedChats ? allowedChats.join(", ") : null;
-    const chatsLabel = `${pluginLabel}: Allowed chats`;
-    rows.push({
-      caption: CHATS_CAPTION,
-      control: { kind: "text" },
-      default: null,
-      info: {
-        default: "all chats",
-        effect:
-          "Restricts message reads and message.received events to these chats.",
-        title: chatsLabel,
-        what: CHATS_CAPTION,
-      },
-      isChanged: chatsValue !== null,
-      key: `plugin.${plugin.id}._chats`,
-      label: chatsLabel,
-      rules: ["typed"],
-      section: "plugins",
-      value: chatsValue,
-    });
+    if (pluginReadsMessages(plugin)) {
+      const allowedChats = readPluginAllowedChats(plugin.id, dataRoot);
+      const chatsValue = allowedChats ? allowedChats.join(", ") : null;
+      const chatsLabel = `${pluginLabel}: Allowed chats`;
+      rows.push({
+        caption: CHATS_CAPTION,
+        control: { kind: "text" },
+        default: null,
+        info: {
+          default: "all chats",
+          effect:
+            "Restricts message reads and message.received events to these chats.",
+          title: chatsLabel,
+          what: CHATS_CAPTION,
+        },
+        isChanged: chatsValue !== null,
+        key: `plugin.${plugin.id}._chats`,
+        label: chatsLabel,
+        rules: ["typed"],
+        section: "plugins",
+        value: chatsValue,
+      });
+    }
 
     if (!plugin.settings || plugin.settings.length === 0) {
       continue;
@@ -327,7 +373,8 @@ export function preparePluginSettingChange(
   key: string,
   value: unknown,
   pluginsDir?: string,
-  dataRoot = defaultDataRoot()
+  dataRoot = defaultDataRoot(),
+  options?: { isFromConnectedAssistant?: boolean }
 ): PreparedPluginSettingChange {
   const parts = key.split(".");
   if (parts.length !== 3 || parts[0] !== "plugin") {
@@ -361,6 +408,11 @@ export function preparePluginSettingChange(
         `plugin "${pluginId}" is pending approval; approve it via the approval card on your phone or run \`bun life plugin enable ${pluginId} --yes\`.`
       );
     }
+    if (nextEnabled && options?.isFromConnectedAssistant === true) {
+      throw notDone(
+        `plugin "${pluginId}" can only be turned on in the Life app or on your computer's command line.`
+      );
+    }
     const wasEnabled = plugin.enabled;
     return {
       commit: async () => {
@@ -376,8 +428,36 @@ export function preparePluginSettingChange(
   }
 
   if (fieldKey === "_chats") {
+    if (!pluginReadsMessages(plugin)) {
+      throw notDone(`no setting \`${key}\`.`);
+    }
     if (value !== null && typeof value !== "string") {
       throw notDone(`\`plugin.${pluginId}._chats\` expects a string.`);
+    }
+    if (options?.isFromConnectedAssistant === true) {
+      const before = readPluginAllowedChats(pluginId, dataRoot);
+      const after =
+        value === null
+          ? null
+          : (() => {
+              const items = [
+                ...new Set(
+                  value
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter((s) => s.length > 0)
+                ),
+              ];
+              return items.length > 0 ? items : null;
+            })();
+      if (
+        before !== null &&
+        (after === null || after.some((chat) => !before.includes(chat)))
+      ) {
+        throw notDone(
+          `allowed chats for plugin "${pluginId}" can only be widened in the Life app or on your computer's command line.`
+        );
+      }
     }
     const chatsLabel = `${pluginLabel}: Allowed chats`;
     return {

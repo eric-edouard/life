@@ -17,7 +17,7 @@ Settings are grouped into nine areas in the app. Most changes apply right away; 
 
 Open **Settings**, **Computer**, **Computer sleep** to choose when your computer may sleep:
 
-- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep, until it has power or more than 20%. A Mac can also sleep while it is too hot.
+- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep, until it has power or more than 20%. It can also sleep while it reports that it is too hot (on Mac, and on Windows where hardware thermal sensors are exposed).
 - **When no agent works**: keeps the computer awake while an agent is running.
 - **System default**: follows your computer's normal sleep settings.
 
@@ -27,9 +27,10 @@ Shown when a pendant is paired. More controls live under **Voice and alerts**.
 
 | Setting | What it changes |
 | --- | --- |
-| **Light brightness** | How bright the pendant's recording light glows (not used on Android yet) |
+| **Light brightness** | How bright the pendant's recording light glows |
+| **Recording privacy** | What Life keeps of what the pendant hears |
 | **Speech to text** | Transcribes recordings on your computer, in the cloud, or hybrid |
-| **“Hey Life” questions** | Where "Hey Life" clips are transcribed (not used on Android yet) |
+| **“Hey Life” questions** | Where "Hey Life" clips are transcribed |
 | **Transcribe audio** | Turns audio transcription on or off |
 | **Hey Life** | Listens for "Hey Life" spoken requests |
 | **Speaker names** | Turns speaker recognition on or off |
@@ -61,7 +62,7 @@ More controls live under **Connection and setup**.
 | **Sleep now** | Puts the computer to sleep. Only someone at the computer can wake it |
 | **Keep awake while agents work** | Prevents sleep while an agent is running |
 | **Backup** | Sets the cloud folder for nightly encrypted backups |
-| **Updates** | Checks GitHub for Life updates (**Check for Life updates** on Android) |
+| **Updates** | Checks GitHub for Life updates |
 | **Agent program updates** | Auto-updates bundled agent programs |
 | **Remember the screen** | Reads and remembers words from your front window |
 | **Apps left out** | Apps excluded from **Remember the screen** |
@@ -79,9 +80,10 @@ More controls live under **Alerts and wording**.
 | Setting | What it changes |
 | --- | --- |
 | **Interruptions** | Minimum importance needed for Life to notify you |
+| **Message notifications** | Which connected messaging apps notify you directly, and the **Group chats** default (**All**, **Quiet**, **Off**) |
 | **Low battery alert** | Pendant battery percentage that triggers a warning |
 | **Full storage alert** | Pendant storage percentage that triggers a warning |
-| **Upload reminder** | Minutes before reminding you to open Life to upload (not used on Android yet) |
+| **Upload reminder** | Minutes before reminding you to open Life to upload |
 | **Deadline margin** | Hours before a deadline that a card alerts you |
 | **Computer alerts** | Shows how Life tells you when something breaks, and sends the nightly report by email from your own Google account |
 | **Notification wording** | Controls how much detail appears in notifications |
@@ -93,7 +95,7 @@ More controls live under **Agents and apps**.
 | Setting | What it changes |
 | --- | --- |
 | **Automatic work** | Lets agents start work on their own |
-| **Start only when I ask** | Limits agents to tasks you start (**Only when asked** on Android) |
+| **Start only when I ask** | Limits agents to tasks you start |
 | **Draft replies** | Lets Life draft replies to incoming messages |
 | **New to-dos** | Lets a connected assistant add to-dos you say aloud, without asking |
 | **To-do list** | Which to-do app Life reads and writes |

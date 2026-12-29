@@ -93,6 +93,7 @@ function made(more: Partial<ChatSyncDeps> = {}) {
   const deps: ChatSyncDeps = {
     chatsOfFiles: () => [],
     copyNowDir: join(dir, "copy-now"),
+    elapsed: () => 0,
     files: () => new Map(),
     imessageTyping: () => Promise.resolve(undefined),
     index: () => ({ isDone: true }),
@@ -448,29 +449,91 @@ describe("chat sync 7", (): void => {
 });
 
 describe("chat sync 8", (): void => {
-  test("portal-joins-wait-for-proof: no file, no pass or a failure joins nothing; after the pass each invited portal is joined once, an invite no source claims never", async (): Promise<void> => {
-    const m = made();
+  test("portal-joins-auto-proof: fresh install runs one-room join proof automatically, opens gate on pass, joins remaining claimed portals and never unclaimed invites", async (): Promise<void> => {
+    let heals = 0;
+    const m = made({
+      onProofChanged: () => {
+        heals += 1;
+      },
+    });
+    const joined = new Set<string>();
+    // First call on fresh install: joins ONLY the first claimed portal (!line-room), never bot/unclaimed invites.
+    joinInvitedPortals(m.deps, joined);
+    // Concurrent call while proof is in flight does not start a second proof or join other rooms.
+    joinInvitedPortals(m.deps, joined);
+    await Bun.sleep(10);
+    expect(m.joins).toStrictEqual(["!line-room"]);
+    expect(heals).toBe(1);
+    const gate = readPortalJoins(m.deps.portalJoins);
+    expect(gate.proofRooms).toStrictEqual(["!line-room"]);
+    expect(gate.passedAt).not.toBeNull();
+    expect(gate.failedWhy).toBeNull();
+    expect(gate.doublePuppet).toStrictEqual(["linkedin"]);
+    // Next pass sees the open gate and joins the remaining claimed portal once.
+    joinInvitedPortals(m.deps, joined);
+    joinInvitedPortals(m.deps, joined);
+    await Bun.sleep(10);
+    expect(m.joins).toStrictEqual(["!line-room", "!wa-room"]);
+  });
+
+  test("portal-joins-auto-proof-fail: failed one-room proof switches gate off automatically and subsequent passes join nothing", async (): Promise<void> => {
+    let heals = 0;
+    const joins: string[] = [];
+    const m = made({
+      join: (room) => {
+        joins.push(room);
+        return Promise.reject(new Error("made-up bridge rejected join"));
+      },
+      onProofChanged: () => {
+        heals += 1;
+      },
+    });
     const joined = new Set<string>();
     joinInvitedPortals(m.deps, joined);
+    await Bun.sleep(10);
+    expect(joins).toStrictEqual(["!line-room"]);
+    expect(heals).toBe(1);
+    const gate = readPortalJoins(m.deps.portalJoins);
+    expect(gate.passedAt).toBeNull();
+    expect(gate.failedWhy).toBe("made-up bridge rejected join");
+    expect(gate.doublePuppet).toStrictEqual([]);
+    // Subsequent passes stay closed and never retry the proof or join other rooms.
+    joinInvitedPortals(m.deps, joined);
+    await Bun.sleep(10);
+    expect(joins).toStrictEqual(["!line-room"]);
+  });
+
+  test("portal-joins-manual-fail-wins-race-and-heal-error-isolated: concurrent manual --fail is never overwritten by in-flight proof; heal error does not corrupt passed proof", async (): Promise<void> => {
+    let resolveJoin!: () => void;
+    const m = made({
+      join: () =>
+        new Promise<void>((resolve) => {
+          resolveJoin = resolve;
+        }),
+    });
+    const joined = new Set<string>();
+    joinInvitedPortals(m.deps, joined);
+    // Manual --fail lands while join is in flight.
     recordPortalJoinProof(
-      { kind: "proof-room", room: "!p1" },
+      { kind: "fail", why: "owner stopped joins" },
       m.deps.portalJoins
     );
-    joinInvitedPortals(m.deps, joined);
-    recordPortalJoinProof(
-      { kind: "fail", why: "made-up session lost" },
-      m.deps.portalJoins
-    );
-    joinInvitedPortals(m.deps, joined);
-    expect(m.joins).toStrictEqual([]);
-    recordPortalJoinProof(
-      { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
-      m.deps.portalJoins
-    );
-    joinInvitedPortals(m.deps, joined);
-    joinInvitedPortals(m.deps, joined);
-    await Bun.sleep(0);
-    expect(m.joins).toStrictEqual(["!line-room", "!wa-room"]);
+    resolveJoin();
+    await Bun.sleep(10);
+    const gate = readPortalJoins(m.deps.portalJoins);
+    expect(gate.failedWhy).toBe("owner stopped joins");
+    expect(gate.passedAt).toBeNull();
+
+    // Isolated heal error: proof still records pass and clears proofInFlight.
+    const m2 = made({
+      onProofChanged: () => Promise.reject(new Error("heal failed")),
+    });
+    const joined2 = new Set<string>();
+    joinInvitedPortals(m2.deps, joined2);
+    await Bun.sleep(10);
+    const gate2 = readPortalJoins(m2.deps.portalJoins);
+    expect(gate2.passedAt).not.toBeNull();
+    expect(gate2.failedWhy).toBeNull();
   });
 });
 
@@ -481,7 +544,9 @@ describe("chat sync 9", (): void => {
     const answers: ((a: SyncAnswer) => void)[] = [];
     const invited = ["!line-room"];
     const joins: string[] = [];
+    let at = 0;
     const m = made({
+      elapsed: () => (at += 60_000),
       invited: () => invited,
       join: (room) => {
         joins.push(room);
@@ -489,7 +554,10 @@ describe("chat sync 9", (): void => {
           ? Promise.reject(new Error("made-up refusal"))
           : Promise.resolve();
       },
-      sync: () => new Promise<SyncAnswer>((resolve) => answers.push(resolve)),
+      sync: () =>
+        new Promise<SyncAnswer>((resolve) => {
+          answers.push(resolve);
+        }),
     });
     stops.push(startChatSync(m.deps));
     const answer = async (nextBatch: string): Promise<void> => {
@@ -499,7 +567,11 @@ describe("chat sync 9", (): void => {
       answers.shift()?.({ next_batch: nextBatch });
       await Bun.sleep(10);
     };
-    // The invite came before b1: no later answer lists it.
+    // Gate closed by prior failure: invite before b1 is not joined until pass opens the gate.
+    recordPortalJoinProof(
+      { kind: "fail", why: "closed for skip-failed-room setup" },
+      m.deps.portalJoins
+    );
     await answer("b1");
     expect(joins).toStrictEqual([]);
     const passed = recordPortalJoinProof(
@@ -565,6 +637,69 @@ describe("chat sync 10", (): void => {
     invited.push("!not-allowed");
     joinInvitedPortals(deps, joined);
     expect(m.joins).toHaveLength(1000);
+  });
+});
+
+describe("chat sync joins, paced", (): void => {
+  // 1.7.0's first start sent 174 joins at once into a restarting homeserver: all were refused, and none tried again.
+  test("portal-joins-one-at-a-time: rooms waiting for the gate join one by one, never faster than the homeserver takes them", async (): Promise<void> => {
+    const answers: ((a: SyncAnswer) => void)[] = [];
+    const invited = Array.from({ length: 20 }, (_, i) => `!portal-${i}`);
+    let at = 0;
+    const joinedAt: number[] = [];
+    const joins: string[] = [];
+    const m = made({
+      elapsed: () => at,
+      invited: () => invited,
+      join: (room) => {
+        joins.push(room);
+        joinedAt.push(at);
+        return Promise.resolve();
+      },
+      sync: () =>
+        new Promise<SyncAnswer>((resolve) => {
+          answers.push(resolve);
+        }),
+    });
+    const deps = {
+      ...m.deps,
+      sources: () =>
+        m.deps.sources().map((source) => ({
+          ...source,
+          messaging: {
+            ...source.messaging,
+            chatOfRoom: (room: string) => room,
+          },
+        })),
+    };
+    recordPortalJoinProof(
+      { at: "2026-12-09T10:00:00.000Z", kind: "pass" },
+      deps.portalJoins
+    );
+    stops.push(startChatSync(deps));
+    const answer = async (): Promise<void> => {
+      while (answers.length === 0) {
+        await Bun.sleep(1);
+      }
+      answers.shift()?.({ next_batch: "made-up" });
+      await Bun.sleep(1);
+    };
+    // Every second an answer, as in a busy minute.
+    for (let second = 0; second < 60; second += 1) {
+      await answer();
+      at += 1000;
+    }
+    expect(joinedAt).toStrictEqual([0, 12_000, 24_000, 36_000, 48_000]);
+    for (let i = 0; i < 20; i += 1) {
+      at += 30_000;
+      await answer();
+    }
+    expect(joins).toStrictEqual(invited);
+    for (const [i, joined] of joinedAt.entries()) {
+      expect(joined - (joinedAt[i - 1] ?? -12_000)).toBeGreaterThanOrEqual(
+        12_000
+      );
+    }
   });
 });
 

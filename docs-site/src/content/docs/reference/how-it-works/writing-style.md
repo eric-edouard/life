@@ -39,7 +39,7 @@ Builds per-person and per-chat writing style profiles for drafts, and translates
 
 Writing style varies by recipient. Life describes how the owner writes to each person, in short sentences with real examples, and gives this description to the agent that drafts. In a chat in another language, the owner can type in the owner's own language and review the translated message before sending.
 
-The main danger is a loop. If Life learned from the drafts it wrote itself, its own habits would slowly replace the owner's. So text that Life sent is taken out before a model reads the messages. This works for chats. Emails sent from a draft are not recognised yet and can still count.
+The main danger is a loop. If Life learned from the drafts it wrote itself, its own habits would slowly replace the owner's. So messages and emails that Life sent are taken out before a model reads the sample.
 
 For outgoing messages, iPhone detects the chat language on-device and skips words already in that language, while Android uses the chat's language from Life. When the translate toggle is on and the owner taps Send, the computer calls the Ask Life session's AI model with the owner's words, the chat's style and the last 10 messages, and stores nothing. For incoming messages in languages the owner does not read, the computer translates them in the background with the same AI model and the phone displays the translation in the chat.
 
@@ -73,7 +73,7 @@ Outgoing translation review works in both the iPhone and Android apps. It appear
 
    What the owner typed always counts, with one exception. Text that was translated before sending is the translator's language and not the owner's, so it is removed too.
 
-   A draft for an email has no chat to compare with. Today such an email is not removed.
+   A sent email draft is excluded too, matched by its Gmail send ID or by recipient and body.
 
 5. **Style profile generation** (Computer): An AI model describes how each side writes: language, length, greetings, punctuation, emoji and directness.
 

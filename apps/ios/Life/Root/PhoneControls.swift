@@ -19,8 +19,8 @@ struct PhoneControls: ViewModifier {
     @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.pageZoom) private var zoom
     @Environment(CaptureStore.self) private var capture
-    @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
+    private var pendantValues = PendantButtonValues()
 
     @State private var places = BarButtonPlaces()
 
@@ -36,7 +36,7 @@ struct PhoneControls: ViewModifier {
         }
         .toolbar {
             if isShown {
-                if onboarding.pendantState == .paired {
+                if pendantValues.isAvailable {
                     ToolbarItem(placement: pendantPlacement) {
                         measured(PendantButton(scope: scope), PendantButton.zoomID(scope))
                     }

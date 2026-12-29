@@ -30,7 +30,7 @@ class PhoneAndComputerPictures : Pictures() {
         see("Weight")
     }
 
-    @Test fun wording() = at("settings-wording", "Settings, notification wording", "Each kind of notification with its words.", "phone.notificationWording") { see("Android") }
+    @Test fun wording() = at("settings-wording", "Settings, notification wording", "Each kind of notification with its words.", "phone.notificationWording") { see("Answer ready") }
 
     @Test fun computer() = at("settings-computer", "Settings, Computer", "Awake and unlocked, Sleep now, then its settings.", "computer", Light, Dark, LargeText, Wide) { see("Awake and unlocked") }
 

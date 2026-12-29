@@ -107,6 +107,31 @@ private func failed(_ send: String) throws -> ActionFailure? {
     #expect(RequestThreadItem.latestRef(from: "q", ask: lookup) == "q")
 }
 
+/// Regression case `reply-header`: a reply to a closed card says how it ended from his tap on, as Life's record will.
+@Test func aReplyToAClosedCardSaysHowItEnded() throws {
+    func line(_ state: String, _ card: String, isOpen: Bool = false) throws -> String? {
+        try decoded(
+            RequestThreadItem.self,
+            #"{"ref":"a","state":"\#(state)","isOpen":\#(isOpen),"requestForOwner":{\#(card)}}"#
+        ).replyLine
+    }
+    let options = #""options":[{"id":"no","label":"Discard","discards":true},{"id":"yes","label":"Yes"}]"#
+    #expect(try line("needs_you", "", isOpen: true) == nil)
+    #expect(try line("settled", #""answer":{"options":["yes"]},"sent":{"at":"2026-11-18T10:00:00.000Z"}"#) == "Sent")
+    #expect(try line("outdated", "") == "No longer needed")
+    #expect(try line("settled", #""answer":{"options":["no"]},\#(options)"#) == "Discarded")
+    #expect(try line("settled", #""answer":{"options":["yes"]},\#(options)"#) == "Answered")
+    #expect(try line("settled", "") == "Done")
+    // He said he paid, and Life saw it: his answer stands, and it is done.
+    let cards = try JSONSerialization.jsonObject(with: Data(wireText("life/ask_request_parts.json").utf8))
+    var paid = try #require((cards as? [[String: Any]])?.first)
+    paid["answer"] = ["options": ["yes"]]
+    paid["doneSeen"] = ["state": "seen"]
+    let item = try JSONSerialization.data(
+        withJSONObject: ["ref": "a", "state": "settled", "isOpen": false, "requestForOwner": paid] as [String: Any])
+    #expect(try decoded(RequestThreadItem.self, String(decoding: item, as: UTF8.self)).replyLine == "Done")
+}
+
 @Test func hisNewestChangeToADraftComesFirst() throws {
     let cards = try decoded([RequestForOwner].self, wireText("life/ask_request_parts.json"))
     let match: RequestForOwner? = cards.first(where: \.isRedoing)

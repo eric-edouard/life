@@ -80,7 +80,9 @@ export const submittedRequestOf = (
     };
   }),
   plan: d.plan ?? null,
+  ...(d.plugin === undefined ? {} : { plugin: d.plugin }),
   recommended: d.recommended ?? null,
+  ...(d.remainderOf === undefined ? {} : { remainderOf: d.remainderOf }),
   replaces: d.replaces ?? null,
   ...(d.reviewFiles !== undefined && d.reviewFiles.length > 0
     ? { reviewFiles: shownReviewFilesOf(d.reviewFiles) }

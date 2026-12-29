@@ -77,7 +77,7 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     "backup --quiet --tag daily --tag voice --host voice --ignore-inode --ignore-ctime"
   );
   expect(log).toContain("tag --add complete 5f2d0e1c9a");
-  expect(await calls()).toEqual(["cat", "init", "backup", "tag"]);
+  expect(await calls()).toEqual(["cat", "init", "backup", "check", "tag"]);
   expect(existsSync(join(dir, "restic-staging"))).toBe(false);
   expect(restic.status().lastSnapshotAt).not.toBeNull();
   // Taken today: nothing more.
@@ -90,7 +90,7 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   expect(sundayLog).toContain(
     "forget --host voice --tag daily,voice,complete --group-by host,tags"
   );
-  expect(await calls()).toEqual(["cat", "backup", "tag", "forget", "check"]);
+  expect(await calls()).toEqual(["cat", "backup", "check", "tag", "forget"]);
 
   // A failing day: three tries, then none until tomorrow; the last error is shown.
   await writeFile(join(dir, "fail"), "");
@@ -131,7 +131,7 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     staged.ino
   );
   expect(await restic.daily(nextSunday)).toBe(true);
-  expect(await calls()).toEqual(["cat", "backup", "tag", "forget", "check"]);
+  expect(await calls()).toEqual(["cat", "backup", "check", "tag", "forget"]);
   expect(restic.status().lastError).toBeNull();
   expect(existsSync(join(dir, "restic-staging"))).toBe(false);
 
@@ -197,5 +197,43 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
     expect(await calls()).toEqual(["cat", "backup", "unlock"]);
   } finally {
     await rm(join(dir, "hang-backup"), { force: true });
+  }
+
+  // Failed verification check on Sunday must never tag `complete` or run `forget --prune`.
+  await writeFile(join(dir, "fail-check"), "");
+  try {
+    const failedSunday = new Date(2026, 10, 8, 12);
+    expect(await restic.daily(failedSunday)).toBe(false);
+    expect(await calls()).toEqual(["cat", "backup", "check"]);
+    expect(restic.status().lastError).toContain("damaged pack");
+  } finally {
+    await rm(join(dir, "fail-check"), { force: true });
+  }
+
+  // Parked marker or active-host lease owned by another host must refuse before running restic.
+  const prevMachineDir = process.env.LIFE_MACHINE_DIR;
+  const machineDir = join(dir, "machine");
+  await mkdir(machineDir, { recursive: true });
+  process.env.LIFE_MACHINE_DIR = machineDir;
+  try {
+    await writeFile(
+      join(dir, "active-host.json"),
+      JSON.stringify({ hostId: "other-host", state: "active" })
+    );
+    expect(await restic.daily(new Date(2026, 10, 9, 12))).toBe(false);
+    expect(await calls()).toEqual([]);
+    expect(restic.status().lastError).toContain("Another computer took over");
+    await rm(join(dir, "active-host.json"), { force: true });
+
+    await writeFile(join(machineDir, "move-parked.json"), "{}");
+    expect(await restic.daily(new Date(2026, 10, 10, 12))).toBe(false);
+    expect(await calls()).toEqual([]);
+    expect(restic.status().lastError).toContain("Another computer took over");
+  } finally {
+    if (prevMachineDir === undefined) {
+      delete process.env.LIFE_MACHINE_DIR;
+    } else {
+      process.env.LIFE_MACHINE_DIR = prevMachineDir;
+    }
   }
 });

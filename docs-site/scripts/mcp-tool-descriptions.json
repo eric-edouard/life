@@ -61,7 +61,7 @@
   },
   "delete_from_memory": {
     "group": "Search and read",
-    "summary": "Preview and confirm a deletion; originals remain. Only your phone can remove a line you saved directly."
+    "summary": "Preview and confirm a deletion; originals remain. A connected assistant can preview and ask, and you confirm in the Life app on a phone or Mac within 10 minutes. Only your phone can remove a line you saved directly."
   },
   "save_owner_words_to_memory": {
     "group": "Search and read",
@@ -81,7 +81,7 @@
   },
   "answer_request_for_owner": {
     "group": "Matters and to-dos",
-    "summary": "Answer a pending card. A connected assistant can approve ordinary drafts. Messages you typed in Life need your Life app. Unlock needs your phone."
+    "summary": "Answer a pending card. A connected assistant can approve ordinary drafts. Messages you typed in Life, plugin approval cards, plugin action cards and an assistant's deletion cards need your Life app. Unlock needs your phone."
   },
   "submit_request_for_owner": {
     "group": "Matters and to-dos",

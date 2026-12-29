@@ -9,7 +9,7 @@
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -48,11 +48,6 @@ const TRANSCODE_TIMEOUT_MS = 120_000;
 const DURATION_TOLERANCE_SECONDS = 0.5;
 const DURATION_TOLERANCE_RATIO = 0.02;
 
-const FALLBACK_FFMPEG_PATHS = [
-  "/opt/homebrew/bin/ffmpeg",
-  "/usr/local/bin/ffmpeg",
-];
-
 export type OpusTranscoder = (
   input: Uint8Array,
   bitrateKbps: number
@@ -73,7 +68,29 @@ export interface TieringResult {
   transcoded: number;
 }
 
-// Finds `ffmpeg` from config, PATH, or standard Homebrew locations (launchd omits /opt/homebrew/bin).
+const POSIX_FFMPEG_DIRS = [
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+  "/opt/local/bin",
+  "/usr/bin",
+];
+
+function windowsFfmpegDirs(env: Record<string, string | undefined>): string[] {
+  const dirs: string[] = [];
+  if (env.LOCALAPPDATA !== undefined && env.LOCALAPPDATA !== "") {
+    dirs.push(win32.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"));
+  }
+  if (env.USERPROFILE !== undefined && env.USERPROFILE !== "") {
+    dirs.push(win32.join(env.USERPROFILE, "scoop", "shims"));
+  }
+  dirs.push("C:\\ProgramData\\chocolatey\\bin");
+  if (env.ProgramFiles !== undefined && env.ProgramFiles !== "") {
+    dirs.push(win32.join(env.ProgramFiles, "ffmpeg", "bin"));
+  }
+  return dirs;
+}
+
+// Finds `ffmpeg` from config, PATH, bundled tools/bin, or standard macOS/Linux/Windows locations without importing core/proc.
 export function resolveFfmpegBinary(configured?: string): string | null {
   if (configured !== undefined && configured.length > 0) {
     return configured;
@@ -82,7 +99,16 @@ export function resolveFfmpegBinary(configured?: string): string | null {
   if (onPath !== null && onPath.length > 0) {
     return onPath;
   }
-  for (const candidate of FALLBACK_FFMPEG_PATHS) {
+  const isWin = process.platform === "win32";
+  const path = isWin ? win32 : posix;
+  const execDir = path.dirname(process.execPath);
+  const dirs = [
+    path.join(execDir, "tools", "bin"),
+    ...(isWin ? windowsFfmpegDirs(process.env) : POSIX_FFMPEG_DIRS),
+  ];
+  const filename = isWin ? "ffmpeg.exe" : "ffmpeg";
+  for (const dir of dirs) {
+    const candidate = path.join(dir, filename);
     if (existsSync(candidate)) {
       return candidate;
     }

@@ -65,7 +65,10 @@ class PendantStore(private val prefs: SharedPreferences) {
             prefs.edit(commit = true) {
                 putString("confirmedRecorder", value)
                 // What was learned is that Omi's own.
-                if (isAnother) { remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt"); remove("updatesNotInstalled") }
+                if (isAnother) {
+                    remove("omiFacts"); remove("batterySteps"); remove("lastRecordAt"); remove("updatesNotInstalled")
+                    remove("lastLightBrightnessSent")
+                }
             }
             if (isAnother) change {
                 it.copy(
@@ -244,6 +247,16 @@ class PendantStore(private val prefs: SharedPreferences) {
 
     /** His Recording switch, true to record: taken by the link that is up, never kept for a later one. */
     val recordingAsked = Channel<Boolean>(Channel.CONFLATED)
+
+    /** Last LED brightness (0..100) successfully sent to the current pendant; null until sent or after switching pendants. */
+    var lastLightBrightnessSent: Int?
+        get() = if (prefs.contains("lastLightBrightnessSent")) prefs.getInt("lastLightBrightnessSent", 0) else null
+        set(value) = prefs.edit(commit = true) {
+            if (value != null) putInt("lastLightBrightnessSent", value) else remove("lastLightBrightnessSent")
+        }
+
+    /** Live LED brightness updates (0..100) from Settings while a pendant link is up. */
+    val lightAsked = Channel<Int>(Channel.CONFLATED)
 
     /** Changes what is known, keeping what the pendant said of itself. */
     fun change(next: (PendantStatus) -> PendantStatus) {

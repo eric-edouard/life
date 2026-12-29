@@ -44,7 +44,6 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.cardToAnswer
-import com.ericedouard.life.cards.runningLabel
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
@@ -251,7 +250,7 @@ internal fun ComputerScreenCardTitle(title: String, modifier: Modifier = Modifie
 @Composable
 internal fun ComputerScreenDone(card: ComputerScreenCard, modifier: Modifier = Modifier) {
     if (card.launch.doneOptionId == null) return
-    Pill(if (card.isRunning) runningLabel(isSend = false) else card.launch.doneButtonLabel, primary = true, modifier, onClick = card::done)
+    Pill(card.launch.doneButtonLabel, primary = true, modifier, onClick = card::done)
 }
 
 /** Why Done did not go, word for word: it stays until he tries again or looks at the card. */

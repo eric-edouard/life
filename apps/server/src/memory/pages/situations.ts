@@ -155,17 +155,25 @@ export const backingRefsOf = (episodes: Episode[], facts: FactsByEpisode) => {
   ]);
 };
 
-/** What each ref a part may cite was read as, by its digest: the page with its loose facts, each episode with the facts shown of it. */
+const PAGE_LINE = "page-line:";
+
+/** What each ref a part may cite was read as, by digest: the page line by line, its loose facts among them, and each episode whole, with the facts shown of it. */
 export const wordsReadByRefOf = (
   page: { ref: string; text: string },
   episodes: ReturnType<typeof situationInputOf>["episodes"]
-): ReadonlyMap<string, string> =>
-  new Map(
-    [{ id: page.ref, text: page.text }, ...episodes].map((source) => [
-      source.id,
-      `read:${digest("sha256", JSON.stringify(source), 16)}`,
-    ])
-  );
+): ReadonlyMap<string, readonly string[]> =>
+  new Map([
+    [
+      page.ref,
+      [...new Set(page.text.split("\n"))].map(
+        (line) => `${PAGE_LINE}${digest("sha256", line, 16)}`
+      ),
+    ],
+    ...episodes.map((m): [string, string[]] => [
+      m.id,
+      [`read:${digest("sha256", JSON.stringify(m), 16)}`],
+    ]),
+  ]);
 
 /**
  * What a situation's digest holds: its episodes with their facts, the page's digest and, while the `personas` add-on is
@@ -367,10 +375,10 @@ export const mayKeepRefOf = (mayKeep?: string) =>
  * was built earlier this local day (a wrong line lives a day at most), is still shown (no deletion reached it) under the
  * prompt variant and the retention words in force, with no correction of his newer than it. Then each part whose every
  * source reads now as it did then (`wordsReadByRefOf`): one told anew, or a fact of it gone, takes the parts resting on
- * it, and no other.
+ * it, and no other. The page may have gained lines since, as there may be new episodes: the writer judges what they change.
  */
 export function lastPartsOf(
-  read: ReadonlyMap<string, string>,
+  read: ReadonlyMap<string, readonly string[]>,
   {
     corrections,
     mayKeep,
@@ -391,10 +399,14 @@ export function lastPartsOf(
     return [];
   }
   const shown = new Set(last.shown);
-  const readsTheSame = (ref: string) => {
-    const words = read.get(ref);
-    return words !== undefined && shown.has(words);
-  };
+  const pageThen = last.shown.filter((s) => s.startsWith(PAGE_LINE));
+  const pageNow = new Set(read.get(OWNER));
+  const isPageKept =
+    pageThen.length > 0 && pageThen.every((line) => pageNow.has(line));
+  const readsTheSame = (ref: string) =>
+    ref === OWNER
+      ? isPageKept
+      : (read.get(ref)?.every((words) => shown.has(words)) ?? false);
   return shown.has(mayKeepRefOf(mayKeep))
     ? last.parts.filter((p) =>
         [...p.cites, ...lifeRefsOf(p.markdown)].every(readsTheSame)
@@ -525,7 +537,9 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
           ...citable,
           ...backingRefsOf(t.episodes, facts),
           ...theirs.flatMap((f) => [f.unit, f.id]),
-          ...(t.ref === OWNER ? [mayKeepRefOf(mayKeep), ...read.values()] : []),
+          ...(t.ref === OWNER
+            ? [mayKeepRefOf(mayKeep), ...[...read.values()].flat()]
+            : []),
         ];
         // Prior wording is never evidence for a quote, number or citation.
         const last =

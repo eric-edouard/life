@@ -108,7 +108,7 @@ class LifeActionsTest {
         // No try left the phone, so nothing went; one that was cut off among them may have.
         assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
         val cut = run(ScriptedCall({ throw CallError.Unreachable }, { throw CallError.StreamDropped }, { throw CallError.Unreachable }))
-        assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(cut))
+        assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(cut))
     }
 
     /** Life gave no new token: no try left the phone, and a cut one among them still may have gone. */
@@ -118,7 +118,7 @@ class LifeActionsTest {
         assertEquals("No sign-in.", failure(state).reason)
         assertEquals(DraftDelivery.NotSent, DraftDelivery.of(state))
         val cut = run(ScriptedCall({ throw CallError.StreamDropped }, { throw unsent }, { throw unsent }))
-        assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(cut))
+        assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(cut))
     }
 
     /** The refusal is of the repeat: the try that was cut off before it may have run. */
@@ -126,7 +126,7 @@ class LifeActionsTest {
         for (error in listOf(CallError.Refused("Not done: it is no longer open."), CallError.NotPaired)) {
             val state = run(ScriptedCall({ throw CallError.StreamDropped }, { throw error }))
             assertEquals(error.reason, failure(state).reason)
-            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(state))
+            assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(state))
             assertEquals(DraftDelivery.NotSent, DraftDelivery.of(run(ScriptedCall({ throw CallError.Unreachable }, { throw error }))))
         }
     }
@@ -141,7 +141,7 @@ class LifeActionsTest {
             assertEquals(expectedTries, call.keys.size)
             assertTrue(failure(state).canTryAgain)
             val afterDrop = ScriptedCall({ throw CallError.StreamDropped }, *Array(expectedTries) { { throw error } })
-            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(run(afterDrop)))
+            assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(run(afterDrop)))
         }
     }
 
@@ -213,27 +213,30 @@ class LifeActionsTest {
         val state = run(ScriptedCall({ text }))
         val delivery = DraftDelivery.of(state)
         assertEquals(DraftDelivery.PartlySent(1, 3), delivery)
+        assertEquals("1 of 3 sent. Mai Tran wrote since.", failure(state).reason)
         assertTrue(!delivery.isDrafted(0) && delivery.isDrafted(1))
 
         val unsure = text.replace("\"remainder\": \"dec_000000000002\"", "\"remainder\": null")
         assertNotEquals(text, unsure)
         val gone = run(ScriptedCall({ unsure }))
-        assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(gone))
+        assertEquals(DraftDelivery.MayHaveGone(1), DraftDelivery.of(gone))
+        assertTrue(!DraftDelivery.of(gone).isDrafted(0) && DraftDelivery.of(gone).isDrafted(1))
         assertFalse(failure(gone).canTryAgain)
     }
 
-    /** A run's `confirmed` of a bubble before its last is never sent: only the last one's is. */
+    /** A run's `confirmed` of a bubble before its last is never sent: only the last one's is; handed stays dashed. */
     @Test fun aRunIsSentOnlyOnceItsLastBubbleIsConfirmed() {
         val at = Instant.EPOCH
         var state: ActionState = events(ActionState.Running(), ActionEvent.Passed("handed", at))
-        assertEquals(DraftDelivery.Handed(1), DraftDelivery.of(state))
+        assertEquals(DraftDelivery.Handed(1, 0), DraftDelivery.of(state))
+        assertTrue(DraftDelivery.of(state).isDrafted(0))
         state = state.applying(ActionEvent.Passed("confirmed", at.plusSeconds(1), mapOf("part" to "1", "of" to "3")))
         val first = DraftDelivery.of(state)
-        assertEquals(DraftDelivery.Handed(1), first)
+        assertEquals(DraftDelivery.Handed(1, 1), first)
         assertEquals(listOf(false, true, true), (0..2).map(first::isDrafted))
         state = state.applying(ActionEvent.Passed("handed", at.plusSeconds(2)))
-        assertEquals(DraftDelivery.Handed(2), DraftDelivery.of(state))
-        assertTrue(DraftDelivery.of(state).isDrafted(2))
+        assertEquals(DraftDelivery.Handed(2, 1), DraftDelivery.of(state))
+        assertEquals(listOf(false, true, true), (0..2).map(DraftDelivery.of(state)::isDrafted))
         state = state.applying(ActionEvent.Passed("confirmed", at.plusSeconds(3), mapOf("part" to "3", "of" to "3")))
         assertEquals(DraftDelivery.Sent, DraftDelivery.of(state))
     }

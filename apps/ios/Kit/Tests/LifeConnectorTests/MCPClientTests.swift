@@ -639,14 +639,18 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     let askId = try #require(UUID(uuidString: "11111111-2222-4333-8444-555555555555"))
     try await api.setLiveActivityToken(token, askId: nil)
     try await api.setLiveActivityToken(token, askId: askId)
+    try await api.clearLiveActivityTokens()
 
     let calls = seen.withLock { $0 }
-    #expect(calls.count == 2)
+    #expect(calls.count == 3)
     #expect(calls[0].method == "PUT")
     #expect(calls[0].path == "/live-activity-token")
     #expect(calls[0].auth == "Bearer access-1")
     #expect(calls[0].body == ["token": token])
     #expect(calls[1].body == ["askId": askId.uuidString, "token": token])
+    #expect(calls[2].method == "DELETE")
+    #expect(calls[2].path == "/live-activity-token")
+    #expect(calls[2].auth == "Bearer access-1")
 
     // Revoked phone receives 401 on the route and invalid_grant on token refresh -> MCPError.unknownPhone.
     let revokedHost = newHost()
@@ -657,6 +661,9 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     }
     await #expect(throws: MCPError.unknownPhone) {
         try await MCPLifeAPI(client: revokedMcp).setLiveActivityToken(token, askId: nil)
+    }
+    await #expect(throws: MCPError.unknownPhone) {
+        try await MCPLifeAPI(client: revokedMcp).clearLiveActivityTokens()
     }
 }
 

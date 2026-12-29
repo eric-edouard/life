@@ -9,7 +9,9 @@ import com.ericedouard.life.cards.deliveryOf
 import com.ericedouard.life.cards.isUnsure
 import com.ericedouard.life.cards.offered
 import com.ericedouard.life.cards.openLine
+import com.ericedouard.life.cards.quickEdits
 import com.ericedouard.life.connector.MCPClient
+import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -112,7 +114,7 @@ class AnswersTest {
             val answers = answers(call)
             val card = drafted()
             answers.tap(card, "send")!!.join()
-            assertEquals(DraftDelivery.MayHaveGone, DraftDelivery.of(answers.states.value.getValue("dec_1")))
+            assertEquals(DraftDelivery.MayHaveGone(0), DraftDelivery.of(answers.states.value.getValue("dec_1")))
             assertEquals(listOf("wait", "later"), answers.offered(card))
             answers.tap(card, "wait")!!.join()
             assertEquals(listOf("wait", "later"), answers.offered(card))
@@ -407,7 +409,8 @@ class AnswersTest {
         assertEquals("new", call.pairings.last())
     }
 
-    /** The first card showed every message, so nothing more goes from it: the rest goes by its own card's Send. */
+    /** A run that stopped partway closes the root and synthesizes the open remainder card locally; the root itself
+     * offers nothing and the rest goes natively from the remainder card. */
     @Test fun aRunThatStoppedPartwayOffersNothingAndItsRestGoesFromItsOwnCard() = runBlocking {
         val call = says(fixture("answer_request_for_owner_stopped.json"), sent)
         val answers = answers(call)
@@ -415,13 +418,103 @@ class AnswersTest {
         answers.tap(card, "send")!!.join()
         assertEquals(emptyList<String>(), answers.offered(card))
         assertFalse(card.isUnsure(answers.states.value[card.ref], answers.answerGiven(card.ref), answers.unsureSends.value))
-        for (id in listOf("send", "wait")) assertNull(id, answers.tap(card, id))
-        // Other words on it since: a new card to him.
-        assertEquals(listOf("send", "wait", "later"), answers.offered(card.copy(cardVersion = "0000000000000009")))
-        val rest = drafted(fields = """"bubbles":["Two","Three"]""").copy(ref = "dec_000000000002", cardVersion = "0000000000000002")
-        assertEquals(listOf("send", "wait", "later"), answers.offered(rest))
-        answers.tap(rest, "send")!!.join()
+        assertNull("wait", answers.tap(card, "wait"))
+        assertNull("send on root again", answers.tap(card, "send"))
+        // Local remainder card synthesized until the host refresh lands:
+        val pair = answers.localRemainders.value[card.ref]!!
+        assertEquals("dec_000000000002", pair.second.ref)
+        assertEquals("0000000000000002", pair.second.card?.cardVersion)
+        assertEquals(card.ref, pair.second.card?.remainderOf)
+        assertEquals(listOf("Two", "Three"), pair.second.card?.draft?.bubbleWords)
+        // Tapping Send on the remainder card itself sends `dec_000000000002` natively.
+        answers.tap(pair.second.card!!, "send")!!.join()
         assertEquals(listOf("dec_000000000001" to "0000000000000001", "dec_000000000002" to "0000000000000002"), call.requests.map { it.ref to it.cardVersion })
+    }
+
+    /** Remainder-as-card end-to-end rules: second stop chains 2 -> 3 of 4, remainder mayHaveGone blocks Send everywhere,
+     * remainder failure before leaving lets Try again send the remainder (not root), no quick edits on remainder,
+     * older host without `remainderOf`/`stopped` draws remainder alone safely, and cycle guard terminates. */
+    @Test fun remainderChainSecondStopMayHaveGoneNotSentAndCycleGuard() = runBlocking {
+        val stop1 = """{"ref":"dec_1","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"2 of 4 sent. Lena wrote since."},"stopped":{"sent":2,"of":4,"remainder":"dec_rem1","remainderCardVersion":"v_rem1","why":"Lena wrote since"}}"""
+        val stop2 = """{"ref":"dec_rem1","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"1 of 2 sent. Lena wrote again."},"stopped":{"sent":1,"of":2,"remainder":"dec_rem2","remainderCardVersion":"v_rem2","why":"Lena wrote again"}}"""
+        val notSentFail = """{"ref":"dec_rem2","kind":"agent question","send":{"state":"not_sent","canRetry":true,"reason":"Offline"}}"""
+        val call = says(stop1, stop2, notSentFail, sent)
+        val answers = answers(call)
+        val rootCard = drafted(fields = """"bubbles":["One","Two","Three","Four"]""").copy(ref = "dec_1", cardVersion = "v_root", edits = listOf("Shorter"))
+        val rootItem = RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, isOpen = true, card = rootCard)
+
+        val basePage = com.ericedouard.life.thread.ThreadPage(emptyList(), listOf(rootItem))
+
+        // 1. Stop 1 -> local rem1 (2 of 4 sent)
+        answers.tap(rootCard, "send")!!.join()
+        val page1 = basePage.withLocalRemainders(answers.localRemainders.value)
+        assertEquals("dec_rem1", page1.latestRef("dec_1"))
+        val rem1 = page1.card("dec_rem1")!!.card!!
+        assertEquals(listOf("One", "Two"), page1.remainderChain("dec_rem1")?.sentBubbles)
+        assertEquals("2 of 4 sent. Lena wrote since.", page1.remainderChain("dec_rem1")?.stopLine(2))
+        assertEquals(emptyList<String>(), rem1.quickEdits(null, null, emptyMap(), false))
+
+        // 2. Stop 2 on rem1 BEFORE any host read: overlay on the ORIGINAL basePage (only root) -> rem1 is closed,
+        //    only rem2 is open, "3 of 4 sent. Lena wrote again.", no quick edits.
+        answers.tap(rem1, "send")!!.join()
+        val page2 = basePage.withLocalRemainders(answers.localRemainders.value)
+        assertEquals("dec_rem2", page2.latestRef("dec_1"))
+        assertFalse(page2.card("dec_rem1")!!.isAnswerable)
+        assertEquals(listOf("dec_rem2"), page2.cards.filter { it.isAnswerable }.map { it.ref })
+        val rem2 = page2.card("dec_rem2")!!.card!!
+        assertEquals(listOf("One", "Two", "Three"), page2.remainderChain("dec_rem2")?.sentBubbles)
+        assertEquals("3 of 4 sent. Lena wrote again.", page2.remainderChain("dec_rem2")?.stopLine(1))
+        assertEquals(emptyList<String>(), rem2.quickEdits(null, null, emptyMap(), false))
+
+        // 3. Remainder fails BEFORE leaving -> Try again sends rem2 (not root), prior bubbles stay solid
+        answers.tap(rem2, "send")!!.join()
+        assertEquals("Try again", rem2.buttonLabel(rem2.option("send"), answers.states.value["dec_rem2"], answers.answerGiven("dec_rem2")))
+        assertEquals(listOf("One", "Two", "Three"), page2.remainderChain("dec_rem2")?.sentBubbles)
+        answers.tap(rem2, "send")!!.join()
+        assertEquals(
+            listOf("dec_1" to "v_root", "dec_rem1" to "v_rem1", "dec_rem2" to "v_rem2", "dec_rem2" to "v_rem2"),
+            call.requests.map { it.ref to it.cardVersion },
+        )
+        assertTrue(answers.states.value["dec_rem2"] is ActionState.Succeeded)
+
+        // 4. Remainder ends mayHaveGone -> Send is NOT offered and a second tap refuses to leave
+        val mayHaveGone = """{"ref":"dec_mhg","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"No word from WhatsApp."}}"""
+        val mhgAnswers = answers(says(mayHaveGone))
+        val mhgRem = drafted(fields = """"bubbles":["Three","Four"]""").copy(ref = "dec_mhg", cardVersion = "v_mhg", remainderOf = "dec_1")
+        mhgAnswers.tap(mhgRem, "send")!!.join()
+        assertFalse("send" in mhgAnswers.offered(mhgRem))
+        assertNull(mhgAnswers.tap(mhgRem, "send"))
+
+        // 5. Older host (no `remainderOf` / root absent): remainder draws alone safely; cycle guard terminates cleanly
+        val standaloneRem = RequestThreadItem("dec_solo", state = RequestThreadItem.State.NEEDS_YOU, isOpen = true, card = mhgRem.copy(ref = "dec_solo", remainderOf = null))
+        assertNull(RemainderChain.of(standaloneRem) { null })
+        val cycA = RequestThreadItem("a", state = RequestThreadItem.State.SETTLED, isOpen = false, closed = RequestThreadItem.Closed(stopped = AnswerResult.Stopped(1, 2, null, null, "Stop")), asked = rootCard.copy(ref = "a", remainderOf = "b"))
+        val cycB = RequestThreadItem("b", state = RequestThreadItem.State.NEEDS_YOU, isOpen = true, card = rootCard.copy(ref = "b", remainderOf = "a"))
+        val cycMap = mapOf("a" to cycA, "b" to cycB)
+        assertEquals(listOf("One"), RemainderChain.of(cycB) { cycMap[it] }?.sentBubbles)
+
+        // 6. Relaunch from host read alone + Limit 4 thread hiding: closed root hidden only while remainder is drawn;
+        //    if remainder is withdrawn, closed root remains visible (never a Send).
+        val relaunchRoot = RequestThreadItem(
+            "dec_root", at = Instant.ofEpochSecond(10), state = RequestThreadItem.State.SETTLED, isOpen = false,
+            closed = RequestThreadItem.Closed(stopped = AnswerResult.Stopped(2, 4, null, null, "Lena wrote since")),
+            asked = rootCard.copy(ref = "dec_root"),
+        )
+        val relaunchRem = RequestThreadItem(
+            "dec_rem_open", at = Instant.ofEpochSecond(20), state = RequestThreadItem.State.NEEDS_YOU, isOpen = true,
+            card = drafted(fields = """"bubbles":["Three","Four"]""").copy(ref = "dec_rem_open", remainderOf = "dec_root"),
+        )
+        val timelineOpen = com.ericedouard.life.thread.ThreadTimeline.of(emptyList(), emptyMap(), listOf(relaunchRoot, relaunchRem), java.time.ZoneOffset.UTC)
+        assertEquals(listOf("ask-dec_rem_open"), timelineOpen.lines.map { it.key })
+
+        val withdrawnRem = RequestThreadItem(
+            "dec_rem_open", at = Instant.ofEpochSecond(20), state = RequestThreadItem.State.OUTDATED, isOpen = false,
+            closed = RequestThreadItem.Closed(withdrawn = RequestThreadItem.Closed.Withdrawn(why = "Cancelled")),
+            asked = relaunchRem.card,
+        )
+        val timelineWithdrawn = com.ericedouard.life.thread.ThreadTimeline.of(emptyList(), emptyMap(), listOf(relaunchRoot, withdrawnRem), java.time.ZoneOffset.UTC)
+        assertTrue("ask-dec_root" in timelineWithdrawn.lines.map { it.key })
+        assertFalse(relaunchRoot.isAnswerable)
     }
 
     @Test fun aRunThatStoppedWithNoRemainderMayHaveGone() = runBlocking {
@@ -543,5 +636,48 @@ class AnswersTest {
         )
         assertNull(answers.answer(proofMulti.answer(setOf("a", "b"))!!, proofMulti, DRAWN_DRAFT_FIELDS))
         assertEquals(3, call.requests.size)
+    }
+
+    @Test fun cancelledOwnerCheckShowsReasonOnSameVersionHidesOnNextAndButtonWorksAgain() = runBlocking {
+        val call = says(done)
+        var shouldPass = false
+        val answers = answers(call, check = OwnerCheck {
+            if (shouldPass) passed() else OwnerCheck.Outcome.NotPassed("You cancelled. Nothing was sent.")
+        })
+        val confirmV1 = card(itsMe).copy(ref = "dec_confirm", cardVersion = "v1")
+        val confirmV2 = card(itsMe).copy(ref = "dec_confirm", cardVersion = "v2")
+        answers.tap(confirmV1, "confirm", cardNow = { confirmV1 })!!.join()
+        // Nothing left the phone, yet cardAnswer is recorded for v1 so RequestCard shows the failure.
+        assertEquals(0, call.requests.size)
+        assertNotNull(answers.cardAnswer("dec_confirm", "v1"))
+        val failed = answers.states.value["dec_confirm"] as? ActionState.Failed
+        assertEquals("You cancelled. Nothing was sent.", failed?.failure?.reason)
+        // A newer version v2 still hides v1's failure.
+        assertNull(answers.cardAnswer("dec_confirm", confirmV2.cardVersion))
+        // Tapping the same button again once the check passes sends cleanly.
+        shouldPass = true
+        answers.tap(confirmV1, "confirm", cardNow = { confirmV1 })!!.join()
+        assertEquals(1, call.requests.size)
+        assertTrue(answers.states.value["dec_confirm"] is ActionState.Succeeded)
+    }
+
+    @Test fun forgetNeverErasesMayHaveHappenedOrPartlySent() = runBlocking {
+        val mhg = """{"ref":"dec_cal","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"No word."}}"""
+        val stop = """{"ref":"dec_part","kind":"agent question","send":{"state":"may_have_gone","canRetry":false,"reason":"1 of 2 sent."},"stopped":{"sent":1,"of":2,"remainder":"dec_r","remainderCardVersion":"v2","why":"Lena wrote"}}"""
+        val call = says(mhg, stop)
+        val answers = answers(call)
+        val calCard = card("""[{"id":"add","label":"Add to calendar","adds":true}]""").copy(ref = "dec_cal")
+        val draftCard = drafted(fields = """"bubbles":["One","Two"]""").copy(ref = "dec_part", cardVersion = "v1")
+
+        answers.tap(calCard, "add")!!.join()
+        answers.forget("dec_cal")
+        assertTrue((answers.states.value["dec_cal"] as? ActionState.Failed)?.failure?.mayHaveHappened == true)
+        assertNull(answers.tap(calCard, "add"))
+
+        answers.tap(draftCard, "send")!!.join()
+        answers.forget("dec_part")
+        assertNotNull((answers.states.value["dec_part"] as? ActionState.Failed)?.failure?.stopped)
+        assertNull(answers.tap(draftCard, "send"))
+        assertEquals(2, call.requests.size)
     }
 }

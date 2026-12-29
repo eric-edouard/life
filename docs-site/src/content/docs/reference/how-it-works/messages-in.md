@@ -99,7 +99,7 @@ iMessage and Apple Mail are Mac-only. Messages deleted before reaching the compu
 
    The program keeps one request open, which the server answers as soon as something happens. It then touches a small empty file named after the network. The archive sees the change and copies only that network, at most once a second.
 
-   The notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined. Life joins the bridged chats that account is invited to after a one-time join check has passed on the installation; sending into a chat joins that chat.
+   The notice holds no message text. If it fails, nothing is lost, because the regular copy still comes. It covers the chats that Life's local account has joined. On a fresh install, Life runs the one-room join proof itself on the first invited bridged chat: if it succeeds, Life joins the other invited bridged chats; if it fails, portal joins switch off automatically. Sending into a chat joins that chat.
 
    The same program tells the phone which chats changed and who is typing. On a Mac it also watches the iMessage database for changes. It runs on both Mac and Windows.
 

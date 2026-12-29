@@ -196,9 +196,9 @@ private fun Blocks(blocks: List<MarkdownBlock>, look: WordsLook, opensLinks: Boo
     blocks.forEachIndexed { at, block ->
         val top = Modifier.padding(top = if (at == 0) 0.dp else look.between(blocks[at - 1], block))
         when (block) {
-            is MarkdownBlock.Title -> BasicText(
+            is MarkdownBlock.Title -> WrittenText(
                 styled(block.words, look.title(block.level), look.copyStrong(look.title(block.level)), look, opensLinks),
-                top.semantics { heading() }, style = look.title(block.level),
+                top.semantics { heading() }, look.title(block.level), isLive = !opensLinks,
             )
             is MarkdownBlock.Words -> Words(block.words, look, opensLinks, top)
             is MarkdownBlock.Items -> Items(block.items, look, opensLinks, top)
@@ -207,7 +207,7 @@ private fun Blocks(blocks: List<MarkdownBlock>, look: WordsLook, opensLinks: Boo
                 top.fillMaxWidth().background(Brand.current.card, RoundedCornerShape(Brand.control)).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                BasicText(block.code, style = look.code)
+                WrittenText(AnnotatedString(block.code), Modifier, look.code, isLive = !opensLinks)
                 if (opensLinks) DisableSelection {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         CopyButton(block.code, "Copy")
@@ -222,7 +222,7 @@ private fun Blocks(blocks: List<MarkdownBlock>, look: WordsLook, opensLinks: Boo
 
 @Composable
 private fun Words(words: List<Inline>, look: WordsLook, opensLinks: Boolean, modifier: Modifier = Modifier) =
-    BasicText(styled(words, look, opensLinks), modifier, style = look.body)
+    WrittenText(styled(words, look, opensLinks), modifier, look.body, isLive = !opensLinks)
 
 /** One column for every marker, so the words after `9.` and `10.` line up. */
 @Composable

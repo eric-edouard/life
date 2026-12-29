@@ -30,10 +30,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
@@ -69,7 +78,6 @@ import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
-import com.ericedouard.life.ui.QuietLinkRow
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
@@ -90,8 +98,9 @@ class CardPage(
     override fun toString(): String = "CardPage(ref=$ref)"
 
     @Composable override fun Content(app: App) {
-        val page = app.thread.page
-        val activeRef = page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref
+        val localRemainders by app.store.answers.localRemainders.collectAsStateWithLifecycle()
+        val page = app.thread.page?.withLocalRemainders(localRemainders)
+        val activeRef = page?.latestRef(ref) ?: ref
         val ask = page?.card(activeRef) ?: app.matters.askOnAMatter(activeRef) ?: app.matters.askOnAMatter(ref)
         val gone by app.discards.gone.collectAsStateWithLifecycle()
         val answersOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
@@ -99,7 +108,7 @@ class CardPage(
         val isOutOfReach = app.thread.outOfReachSince != null || answersOutOfReach
         val isDiscarded = ask?.isDiscarded(gone) == true
         val failureReason = app.thread.problem.takeIf { page == null && !isOutOfReach }
-        val phase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
+        val rawPhase = cardLoadPhase(ask, isOutOfReach, isDiscarded, hasLoadedThread = page != null, failureReason = failureReason)
         // On cold start from a push notification or unloaded ref, hand off straight to VoicesPage or ComputerScreenPage once the card loads.
         var checkedDirectLaunch by remember(activeRef) { mutableStateOf(false) }
         LaunchedEffect(allowDirectComputerLaunch, ask, isOutOfReach) {
@@ -119,6 +128,11 @@ class CardPage(
                 app.pages.open(ComputerScreenPage(launch))
             }
         }
+        val cardAnswers by app.store.answers.cardAnswers.collectAsStateWithLifecycle()
+        val cardAnswer = cardAnswers[activeRef]?.takeIf {
+            ask?.card?.cardVersion == null || it.rootVersion == null || it.rootVersion == ask.card.cardVersion
+        }
+        val runGiven = cardAnswer?.request ?: app.store.answers.answerGiven(activeRef, ask?.card?.cardVersion)
         // Held at page level so a thread refresh settling the card (and Answers.saw clearing state/given) never cancels auto-return.
         var submittedLocally by remember(activeRef) { mutableStateOf(false) }
         var lastSubmittedCard by remember(activeRef) { mutableStateOf<RequestForOwner?>(null) }
@@ -130,11 +144,17 @@ class CardPage(
         val autoReturnTick = pageAutoReturnTick(
             submittedLocally = submittedLocally,
             state = states[activeRef],
-            given = app.store.answers.answerGiven(activeRef),
+            given = runGiven,
             card = ask?.card ?: ask?.asked ?: lastSubmittedCard,
             latchedTick = confirmedTick,
         )
         if (confirmedTick == null && autoReturnTick != null) confirmedTick = autoReturnTick
+        // Keep the Ask page in place during the running action and the 1 s confirmed settle so it never flips to "Already handled".
+        val phase = if (rawPhase == CardLoadPhase.AlreadyHandled && ask != null && (confirmedTick != null || states[activeRef]?.isRunning == true)) {
+            CardLoadPhase.Ask(ask.ref)
+        } else {
+            rawPhase
+        }
         LaunchedEffect(activeRef) {
             // As his answer moves on, never for where it already stood when he opened the card.
             app.store.answers.states
@@ -174,14 +194,42 @@ class CardPage(
         )
     }) { padding ->
             ScrollingColumn(padding) {
+                val matterLine: (@Composable () -> Unit)? = ask?.matterRef?.let { matter ->
+                    {
+                        MatterPartLine(matter.name) {
+                            app.pages.open(MatterPage(matter.id, matter.name.trim().ifEmpty { "Matter" }))
+                        }
+                    }
+                }
                 when (phase) {
                     CardLoadPhase.Loading -> QuietNote("Reading…")
-                    CardLoadPhase.DraftDiscarded -> QuietNote("Draft discarded")
+                    CardLoadPhase.DraftDiscarded -> if (matterLine != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuietNote("Draft discarded")
+                            matterLine()
+                        }
+                    } else {
+                        QuietNote("Draft discarded")
+                    }
                     CardLoadPhase.AlreadyHandled -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (autoReturnTick != null) {
-                            QuietNote(autoReturnTick)
+                            if (matterLine != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    QuietNote(autoReturnTick)
+                                    matterLine()
+                                }
+                            } else {
+                                QuietNote(autoReturnTick)
+                            }
                         } else {
-                            QuietNote("Already handled")
+                            if (matterLine != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    QuietNote("Already handled")
+                                    matterLine()
+                                }
+                            } else {
+                                QuietNote("Already handled")
+                            }
                             ask?.let {
                                 val summary = closedLine(it, states[activeRef], app.store.answers.answerGiven(activeRef), hisClock())
                                 QuietNote(summary.words)
@@ -246,6 +294,7 @@ class CardPage(
                                 submittedLocally = true
                             },
                             contextContent = { context -> AnswerParts(app, AnswerPart.of(context), say = null) },
+                            remainderChain = page?.remainderChain(shown.ref),
                             visualContent = { visual -> AnswerParts(app, listOf(AnswerPart.Block(visual)), say = null) },
                             api = app.store::api,
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
@@ -262,6 +311,7 @@ class CardPage(
                                 if (id != null) LaunchedEffect(id) { app.chats.pictures.want(listOf(id)) }
                                 id?.let(app.chats.pictures::get)
                             },
+                            matterLine = matterLine,
                         )
                         if (shouldRenderUndoSection(shown)) {
                             UndoSection(
@@ -272,13 +322,6 @@ class CardPage(
                         }
                     }
                 }
-                if (phase is CardLoadPhase.Ask || phase == CardLoadPhase.AlreadyHandled || phase == CardLoadPhase.DraftDiscarded) {
-                    ask?.matterRef?.let { matter ->
-                        QuietLinkRow(matter.name, Modifier.padding(top = 12.dp)) {
-                            app.pages.open(MatterPage(matter.id, matter.name))
-                        }
-                    }
-                }
             }
         }
     }
@@ -286,7 +329,7 @@ class CardPage(
 
 /** Resolves an answerable card with thread precedence so a closed card on `thread.page` never falls back to a stale `matterChecks` copy. */
 internal fun App.cardToAnswerWithMatter(ref: String, fallbackRef: String = ref): RequestForOwner? {
-    val threadItem = thread.page?.card(ref)
+    val threadItem = thread.shownPage?.card(ref)
     if (threadItem != null) return threadItem.takeIf { it.isAnswerable }?.card
     return (matters.askOnAMatter(ref) ?: matters.askOnAMatter(fallbackRef))?.takeIf { it.isAnswerable }?.card
 }
@@ -294,9 +337,9 @@ internal fun App.cardToAnswerWithMatter(ref: String, fallbackRef: String = ref):
 /** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks,
  * to [DraftLandingPage] for an open plain chat draft with a known chat, else the card. */
 internal fun App.cardPage(ref: String): Page {
-    val page = thread.page
+    val page = thread.shownPage
     val answers = store.answers
-    val ask = page?.card(RequestThreadItem.latestRef(ref, page::card))
+    val ask = page?.card(page.latestRef(ref))
         ?: matters.askOnAMatter(ref)
         ?: return CardPage(ref, allowDirectComputerLaunch = true)
     // Individual voice cards always route into the direct-to-deck VoicesPage (matching iOS `RootView.swift:1090-1091`).
@@ -313,7 +356,29 @@ internal fun App.cardPage(ref: String): Page {
     return CardPage(ref)
 }
 
-private const val CARD_AUTO_RETURN_MILLIS = 1_200L
+private const val CARD_AUTO_RETURN_MILLIS = 1_000L
+
+/** "Part of <matter> ↗" directly under a request's title (or notice when no title is shown). */
+@Composable
+internal fun MatterPartLine(name: String, onOpen: () -> Unit) {
+    val brand = Brand.current
+    val displayName = name.trim().ifEmpty { "a matter" }
+    val isAccessibilitySize = LocalDensity.current.fontScale >= 1.3f
+    val text = buildAnnotatedString {
+        withStyle(SpanStyle(color = brand.muted)) { append("Part of ") }
+        withStyle(SpanStyle(color = brand.ai)) { append(displayName); append("\u00A0\u202F↗") }
+    }
+    BasicText(
+        text = text,
+        style = TextStyle(fontFamily = Brand.sans, fontSize = 15.sp, lineHeight = 20.sp),
+        maxLines = if (isAccessibilitySize) Int.MAX_VALUE else 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onOpen)
+            .semantics { contentDescription = "Part of $displayName" },
+    )
+}
 
 /** A card in a list: its title, what it asks or what became of it. A tap opens it whole; optional long-press menu offers Later / Copy title. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -334,12 +399,39 @@ fun CardRow(
     val states by answers.states.collectAsStateWithLifecycle()
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val queued by answers.queued.collectAsStateWithLifecycle()
-    val title = ask.title ?: ask.question ?: ask.ref
+    val plugin = ask.pluginCard
+    val title = plugin?.name ?: ask.title ?: ask.question ?: ask.ref
     val isQueued = queued.any { it.request.ref == ask.ref }
     val isSettled = !isQueued && !isDiscarded && ask.state == RequestThreadItem.State.SETTLED
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
     val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null || onHide != null
     Box {
+        if (plugin != null) {
+            val statusLine = when {
+                isDiscarded -> CardLine("Draft discarded")
+                isQueued -> CardLine("Goes when your computer is back.")
+                !ask.isAnswerable -> closedLine(ask, states[ask.ref], answers.answerGiven(ask.ref), hisClock())
+                else -> openLine(states[ask.ref], answers.answerGiven(ask.ref), ask.card, unsure, hisClock())
+            }
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
+                    .combinedClickable(
+                        onClickLabel = verb?.label ?: "Open",
+                        onClick = onClick,
+                        onLongClick = if (hasMenu) ({ menuOpen = true }) else null,
+                    )
+                    .padding(14.dp),
+            ) {
+                PluginCardRowContent(
+                    ask = ask,
+                    plugin = plugin,
+                    statusLine = statusLine,
+                    isSettled = isSettled,
+                    verb = verb,
+                    isSoloOpen = isSoloOpen,
+                )
+            }
+        } else {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
                 .combinedClickable(
@@ -381,6 +473,7 @@ fun CardRow(
             if (verb != null && ask.isAnswerable) {
                 ThreadRequestVerbPill(verb = verb, isPrimary = isSoloOpen)
             }
+        }
         }
         if (hasMenu) {
             CardRowMenu(

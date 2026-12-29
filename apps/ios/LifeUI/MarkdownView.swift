@@ -34,6 +34,7 @@ public struct MarkdownView: View {
         )
     }
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.designCatalog) private var catalog
 
     private static let blockCache: NSCache<NSString, CachedBlocks> = {
@@ -183,7 +184,8 @@ public struct MarkdownView: View {
     }
 
     private struct LiveChunk {
-        let id: String
+        /// Its place: the block being written keeps its view, and its words' fade, once the next one starts.
+        let id: Int
         let runs: [RenderedRun]
         let topGap: CGFloat
     }
@@ -193,6 +195,15 @@ public struct MarkdownView: View {
         let (settled, active) = ContextMarkdown.splitStreamingBlocks(source)
         var chunks: [LiveChunk] = []
         var previousBlock: ContextBlock?
+        var previousRun: RenderedRun?
+        // The finished answer draws text beside text as one passage: its line spacing stands between them there too, so
+        // nothing moves once it is written.
+        func gap(before block: ContextBlock, _ run: RenderedRun?) -> CGFloat {
+            guard let previousBlock else { return 0 }
+            let apart = gapBetween(previousBlock, and: block)
+            guard case .words? = previousRun, case .words? = run else { return apart }
+            return apart + lineSpacing
+        }
 
         for (index, chunk) in settled.enumerated() {
             let key = chunk as NSString
@@ -202,17 +213,19 @@ public struct MarkdownView: View {
                 Self.blockCache.setObject(CachedBlocks(parsed), forKey: key)
             }
             guard let resolved = cachedRuns(for: chunk), !resolved.blocks.isEmpty else { continue }
-            let topGap = previousBlock.map { gapBetween($0, and: resolved.blocks[0]) } ?? 0
-            chunks.append(LiveChunk(id: "settled-\(index)", runs: resolved.runs, topGap: topGap))
+            let topGap = gap(before: resolved.blocks[0], resolved.runs.first)
+            chunks.append(LiveChunk(id: index, runs: resolved.runs, topGap: topGap))
             previousBlock = resolved.blocks.last
+            previousRun = resolved.runs.last ?? previousRun
         }
 
         if !active.isEmpty {
             let activeBlocks = await Self.parseStreaming(active)
             guard !Task.isCancelled else { return [] }
             if !activeBlocks.isEmpty {
-                let topGap = previousBlock.map { gapBetween($0, and: activeBlocks[0]) } ?? 0
-                chunks.append(LiveChunk(id: "active-tail", runs: runs(activeBlocks), topGap: topGap))
+                let written = runs(activeBlocks)
+                let topGap = gap(before: activeBlocks[0], written.first)
+                chunks.append(LiveChunk(id: settled.count, runs: written, topGap: topGap))
             }
         }
 
@@ -228,10 +241,10 @@ public struct MarkdownView: View {
         ForEach(Array(items.enumerated()), id: \.offset) { _, run in
             switch run {
             case .words(let words, let gap):
-                SelectableText(text: words).padding(.top, gap)
+                SelectableText(text: words, revealsNewWords: isWriting).padding(.top, gap)
             case .code(let code, let gap):
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    SelectableText(text: code)
+                    SelectableText(text: code, revealsNewWords: isWriting)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !isLive {
                         HStack {
@@ -250,19 +263,23 @@ public struct MarkdownView: View {
         }
     }
 
+    /// Drawn block by block as it is written, and until its last words are in.
+    private var isWriting: Bool { isLive || !liveRenderedChunks.isEmpty }
+
     public var body: some View {
         // Cache hits resolve synchronously so recycled LazyVStack rows keep their final height on frame 1;
         // cache misses keep the previous visible runs while parsing off the main actor.
         let currentRuns = cachedRuns ?? renderedRuns
         let liveSource = throttledLiveText.isEmpty ? text : throttledLiveText
-        let showsLiveChunks = isLive || (currentRuns.isEmpty && !liveRenderedChunks.isEmpty)
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            if showsLiveChunks {
+            if isWriting {
                 if liveRenderedChunks.isEmpty, !liveSource.isEmpty {
+                    // Its room alone: the words come in with their fade a moment later.
                     Text(verbatim: liveSource)
                         .font(bodyStep)
                         .foregroundStyle(tone)
                         .lineSpacing(lineSpacing)
+                        .opacity(reduceMotion ? 1 : 0)
                 }
                 ForEach(liveRenderedChunks, id: \.id) { chunk in
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -307,7 +324,14 @@ public struct MarkdownView: View {
             guard !isLive else { return }
             let source = text
             let key = source as NSString
-            if renderedSource == source, Self.blockCache.object(forKey: key) != nil { return }
+            // Its last words come with its end: they fade in like the others before it is drawn as a whole.
+            if !liveRenderedChunks.isEmpty, !reduceMotion {
+                do { try await fadeInLastWords(of: source) } catch { return }
+            }
+            if renderedSource == source, Self.blockCache.object(forKey: key) != nil {
+                liveRenderedChunks = []
+                return
+            }
             let blocks: [ContextBlock]
             if let cached = Self.blockCache.object(forKey: key) {
                 blocks = cached.blocks
@@ -332,6 +356,14 @@ public struct MarkdownView: View {
             liveRenderedChunks = []
             throttledLiveText = ""
         }
+    }
+
+    /// Returns once they are in; throws when the answer changes meanwhile.
+    private func fadeInLastWords(of source: String) async throws {
+        let chunks = await buildLiveChunks(for: source)
+        try Task.checkCancellation()
+        liveRenderedChunks = chunks
+        try await Task.sleep(for: .seconds(RevealInk.duration))
     }
 
     @concurrent nonisolated private static func parse(_ text: String) async -> [ContextBlock] {
@@ -427,7 +459,7 @@ public struct MarkdownView: View {
         // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence; where it came
         // from under it, opening the message when Life links it.
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            SelectableText(text: words)
+            SelectableText(text: words, revealsNewWords: isWriting)
                 .padding(.leading, Metrics.Spacing.content)
                 .overlay(alignment: .leading) {
                     Capsule().fill(Palette.muted).frame(width: Metrics.Spacing.optical).accessibilityHidden(true)

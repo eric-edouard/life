@@ -372,9 +372,9 @@
     "rules": ["disable"],
     "info": {
       "title": "Auto-add to-dos",
-      "what": "Lets Life add to-dos you mention aloud directly to your to-do list without asking first.",
-      "effect": "When on, saying you need to buy milk adds it automatically. When off, Life asks on a card first.",
-      "default": "Off, so nothing appears on your to-do list without your tap."
+      "what": "Lets a connected assistant (such as ChatGPT or Claude) add to-dos you mention aloud directly to your to-do list without asking first.",
+      "effect": "When on, a connected assistant can add a spoken to-do directly (up to 20 a day, and off again if you undo one). Life itself does not add them on its own.",
+      "default": "Off, so nothing appears on your to-do list without your tap or explicit ask."
     },
     "default": false
   },
@@ -484,7 +484,7 @@
     "info": {
       "title": "Siri",
       "what": "Ask Life something, have it do something, tell it something or see a person by talking to Siri.",
-      "effect": "Siri hears what you ask and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. It works only on your unlocked iPhone, and Life acts on it as if you asked in the app; a message in your name still waits for your Send on a card. To find a person, Siri gets the names of up to 100 people you're close to. For the one you ask to see, it also gets how close you are, your last exchange and their picture. Anything you tell Life is shown to you first and needs your yes.",
+      "effect": "Siri hears what you ask and speaks Life's answer, so both pass through Apple's software and may reach its private cloud. It works only on your unlocked iPhone, and Life acts on it as if you asked in the app; if you explicitly ask to send a message to someone Life knows for sure, Life can send it right away unless you set Always ask before sending. To find a person, Siri gets the names of up to 100 people you're close to. For the one you ask to see, it also gets how close you are, your last exchange and their picture. Anything you tell Life is shown to you first and needs your yes.",
       "default": "On. Turned off, Siri gets nothing from Life."
     },
     "rules": ["leaves"]

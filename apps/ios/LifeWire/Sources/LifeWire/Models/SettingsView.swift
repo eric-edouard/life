@@ -100,6 +100,8 @@ public enum SettingControl: Decodable, Hashable, Sendable {
     case multi(options: [String])
     /// A value with parts, shown on its own page.
     case page
+    /// A live voice plugin's voice picker (opens a list of voices with samples).
+    case voice
     case unknown
 
     private enum Keys: String, CodingKey { case kind, min, max, options }
@@ -121,6 +123,7 @@ public enum SettingControl: Decodable, Hashable, Sendable {
         case "list": self = .list
         case "multi": self = .multi(options: try c.decode([String].self, forKey: .options))
         case "page": self = .page
+        case "voice": self = .voice
         default: self = .unknown
         }
     }
@@ -389,7 +392,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     /// Its value on the root's line, or nil when it has no short form there.
     var short: String? {
         switch control {
-        case .pills, .switch, .stepper, .number: words(value)
+        case .pills, .switch, .stepper, .number, .voice: words(value)
         case .list, .multi: value.items.isEmpty ? nil : unit?.words("\(value.items.count)")
         case .text, .date, .page, .unknown: nil
         }
@@ -591,8 +594,30 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let title: String
     }
 
+    public struct PluginSummary: Decodable, Hashable, Sendable, Identifiable {
+        public let id: String
+        public let name: String
+        public let description: String?
+        public let appearance: IntegrationAppearance?
+        public let isEnabled: Bool
+        public let isPendingApproval: Bool
+
+        public init(
+            id: String, name: String, description: String? = nil, appearance: IntegrationAppearance? = nil,
+            isEnabled: Bool, isPendingApproval: Bool = false
+        ) {
+            self.id = id
+            self.name = name
+            self.description = description
+            self.appearance = appearance
+            self.isEnabled = isEnabled
+            self.isPendingApproval = isPendingApproval
+        }
+    }
+
     public let sections: [Section]
     public let settings: [Setting]
+    public let plugins: [PluginSummary]
     public let macSteps: [MacStep]
     public let macStepWords: MacStepWords?
     /// Nil from a narrowed read.
@@ -935,7 +960,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
             pairedApps, connectorAddress, profile, hostComputer, hostPower, hostScreen, hostUnlock, automation,
             yesterday, setupSteps, agentScopes, myConversationsNeeds, openPairingExpiresAt, lockedPairingExpiresAt,
             usedPairingExpiresAt,
-            hiddenInLife, nightlyReport
+            hiddenInLife, nightlyReport, plugins
     }
 
     public init(from decoder: any Decoder) throws {
@@ -951,6 +976,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         hiddenInLife = try c.decodeIfPresent(HiddenInLife.self, forKey: .hiddenInLife)
         nightlyReport = try c.decodeIfPresent(NightlyReport.self, forKey: .nightlyReport)
         sections = try c.decode([Section].self, forKey: .sections)
+        plugins = try c.decodeIfPresent([PluginSummary].self, forKey: .plugins) ?? []
         macSteps = try c.decodeIfPresent([MacStep].self, forKey: .macSteps) ?? []
         setupSteps = try c.decodeIfPresent([ListedSetupStep].self, forKey: .setupSteps)
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
@@ -974,6 +1000,10 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     public func settings(in section: String) -> [Setting] { settings.filter { $0.section == section } }
     public func setting(_ key: String) -> Setting? { settings.first { $0.key == key } }
+    public func pluginSettings(for pluginID: String) -> [Setting] {
+        let prefix = "plugin.\(pluginID)."
+        return settings.filter { $0.key.hasPrefix(prefix) }
+    }
 
     /// A step on the computer, by its id.
     public func macStep(_ id: String) -> MacStep? { macSteps.first { $0.id == id } }

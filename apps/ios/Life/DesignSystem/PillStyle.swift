@@ -13,8 +13,10 @@ struct PillStyle: ButtonStyle {
 
     let kind: Kind
     var size: Size = .large
-    /// The action is running: its own fill, a spinner then the label, and no taps.
+    /// The action is running: keeps its exact size, place and colour, with a centred spinner (and optional status text).
     var isBusy = false
+    /// Optional status shown beside the centred spinner ("Still working" after 5 s, or "On your computer").
+    var busyStatus: String?
     var isCompactWidth = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFadedAsBlock) private var isFadedAsBlock
@@ -24,37 +26,48 @@ struct PillStyle: ButtonStyle {
         let isFilled = kind != .quiet
         // In light a faded black pill is white words on mid grey: it takes the light grey fill and keeps them legible.
         let isOff = isFilled && !isEnabled && !isBusy && !isFadedAsBlock && scheme == .light
-        // A screen's answer at work is dimmed around a centred spinner; its words keep the size, and VoiceOver.
-        let isCentred = isBusy && size == .large
-        HStack(spacing: Metrics.Spacing.s) {
-            if isBusy && !isCentred { Spinner() }
-            configuration.label.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                // A long label stops at 3 lines, so the answer bar stays bounded (compact pills hold one).
-                .accessibleLineLimit(size == .compact || size == .tile ? 1 : 3)
-                // Not 0: VoiceOver skips what is fully clear, and the button would lose its name.
-                .opacity(isCentred ? 0.001 : 1)
-        }
-        .overlay { if isCentred { Spinner() } }
-        .font(size == .tile ? .heading : .bodyStrong)
-        .foregroundStyle(isOff ? Palette.muted : isFilled ? Palette.on : Palette.fg)
-        // A compact pill sits beside others in a row: it keeps less to its sides.
-        .padding(
-            .horizontal, size == .tile ? Metrics.Spacing.s : size == .compact ? Metrics.Spacing.m : Metrics.Spacing.l
-        )
-        .padding(.vertical, Metrics.Spacing.s)
-        .frame(maxWidth: isCompactWidth ? nil : .infinity, minHeight: size.rawValue)
-        .background(isFilled && !isOff ? (kind == .done ? Palette.ok : Palette.fg) : Palette.tint, in: shape)
-        .scaleEffect(configuration.isPressed && !isBusy ? 0.97 : 1)
-        .motion(Motion.pillPress, value: configuration.isPressed)
-        .motion(Motion.standard, value: kind)
-        .motion(Motion.standard, value: isBusy)
-        .opacity(
-            isCentred
-                ? Metrics.Opacity.dim
-                : isBusy || isOff ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : isFadedAsBlock ? 1 : 0.4
-        )
-        .contentShape(shape)
-        .allowsHitTesting(!isBusy)
+        let ink: Color = isOff ? Palette.muted : isFilled ? Palette.on : Palette.fg
+        configuration.label.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            // A long label stops at 3 lines, so the answer bar stays bounded (compact pills hold one).
+            .accessibleLineLimit(size == .compact || size == .tile ? 1 : 3)
+            // Not 0: VoiceOver skips what is fully clear, and the button would lose its name.
+            .opacity(isBusy ? 0.001 : 1)
+            .font(size == .tile ? .heading : .bodyStrong)
+            .foregroundStyle(ink)
+            // A compact pill sits beside others in a row: it keeps less to its sides.
+            .padding(
+                .horizontal,
+                size == .tile ? Metrics.Spacing.s : size == .compact ? Metrics.Spacing.m : Metrics.Spacing.l
+            )
+            .padding(.vertical, Metrics.Spacing.s)
+            .frame(maxWidth: isCompactWidth ? nil : .infinity, minHeight: size.rawValue)
+            .overlay {
+                if isBusy {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Spinner(size: size == .compact ? .small : .regular)
+                        if let busyStatus, !busyStatus.isEmpty {
+                            Text(busyStatus)
+                                .font(size == .tile ? .heading : .bodyStrong)
+                                .accessibleLineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                    .foregroundStyle(ink)
+                    .padding(.horizontal, Metrics.Spacing.m)
+                    .transition(.opacity)
+                }
+            }
+            .background(isFilled && !isOff ? (kind == .done ? Palette.ok : Palette.fg) : Palette.tint, in: shape)
+            .scaleEffect(configuration.isPressed && !isBusy ? 0.97 : 1)
+            .motion(Motion.pillPress, value: configuration.isPressed)
+            .motion(Motion.standard, value: kind)
+            .motion(Motion.standard, value: isBusy)
+            .motion(Motion.standard, value: busyStatus)
+            .opacity(
+                isBusy || isOff ? 1 : isEnabled ? (configuration.isPressed ? 0.85 : 1) : isFadedAsBlock ? 1 : 0.4
+            )
+            .contentShape(shape)
+            .allowsHitTesting(!isBusy)
     }
 
     /// A tile is a rounded square's corners, every other size a capsule.
@@ -66,8 +79,9 @@ struct PillStyle: ButtonStyle {
 
 extension ButtonStyle where Self == PillStyle {
     static func pill(
-        _ kind: PillStyle.Kind, size: PillStyle.Size = .large, isBusy: Bool = false, isCompactWidth: Bool = false
+        _ kind: PillStyle.Kind, size: PillStyle.Size = .large, isBusy: Bool = false, busyStatus: String? = nil,
+        isCompactWidth: Bool = false
     ) -> PillStyle {
-        PillStyle(kind: kind, size: size, isBusy: isBusy, isCompactWidth: isCompactWidth)
+        PillStyle(kind: kind, size: size, isBusy: isBusy, busyStatus: busyStatus, isCompactWidth: isCompactWidth)
     }
 }

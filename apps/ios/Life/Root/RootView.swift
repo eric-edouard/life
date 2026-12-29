@@ -23,6 +23,9 @@ struct RootView: View {
     }
 
     private struct OverlayContext {
+        var kind = ThreadWireEntry.About.Kind.request
+        /// How a closed card stands (`RequestThreadItem.replyLine`).
+        var line: String?
         let ref: String
         let title: String
         let matter: String?
@@ -137,7 +140,7 @@ struct RootView: View {
         switch page {
         case .settings, .settingsPage, .settingInfo, .settingDetail, .settingsWaiting, .setupStep, .reachComputer,
             .aiSheet, .ownWords, .savedWords, .privacySheet, .phoneSheet, .settingsAsk, .computerSleepNow,
-            .computerUnlock, .finishAtComputer, .gallery:
+            .computerUnlock, .finishAtComputer, .gallery, .voiceLanguages:
             "settings"
         case .computerBackup: "backup"
         case .computerScreen: "computer_screen"
@@ -269,6 +272,9 @@ struct RootView: View {
         .onChange(of: isLifeComposerVisible) { _, visible in
             if !visible { dictationRun.suspend(clearProblem: false) }
         }
+        .onChange(of: fieldOwner) { old, new in
+            handleComposerOwnerChange(from: old, to: new)
+        }
         .onChange(of: showsDedicatedOnboarding) { _, shown in
             if shown { dictationRun.suspend(clearProblem: true) }
         }
@@ -344,7 +350,7 @@ struct RootView: View {
             await thread.opened(
                 field: ComposerRest(
                     text: text, isFocused: isAsking,
-                    isDictating: library?.hasActiveDictation(at: .now) == true || thread.heyLifeBubble != nil,
+                    isDictating: sync.isDictating || thread.heyLifeBubble != nil,
                     hasAttachments: !attachments.isEmpty))
         }
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
@@ -372,6 +378,12 @@ struct RootView: View {
         // A draft for the chat he is looking at lands on it: no banner says so again.
         .onAppear {
             life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
+            thread.onLiveVoiceAct = { [life, library, sync] in
+                guard UIApplication.shared.applicationState == .active else { return }
+                life.startLiveVoice(greets: true, library: library) { from, to in
+                    await sync.perform(.playbackQuiet(from: from, to: to))
+                }
+            }
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
                 if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
@@ -436,6 +448,10 @@ struct RootView: View {
             thread.isOnMainThread = onThread
         }
         // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
+        .task(id: visibility.isOnScreen && life.isPaired) {
+            guard visibility.isOnScreen, life.isPaired else { return }
+            await life.refreshLiveVoice()
+        }
         .task(id: visibility.isOnScreen && life.isPaired) {
             guard visibility.isOnScreen, life.isPaired else { return }
             await life.followThread()
@@ -705,6 +721,8 @@ struct RootView: View {
                     isAccessibility ? shortAsk : "Ask Life about this…"
                 }
             return OverlayContext(
+                kind: (ownerRequest ?? ask?.asked)?.draft.map { $0.isMail ? .mail : .message } ?? .request,
+                line: ask?.replyLine,
                 ref: ref,
                 title: title,
                 matter: ownerRequest?.conversationMatter,
@@ -720,6 +738,7 @@ struct RootView: View {
                     isAccessibility ? shortAsk : "Ask or tell Life about this"
                 }
             return OverlayContext(
+                kind: .matter,
                 ref: presentation.matterId,
                 title: title,
                 matter: presentation.matterId,
@@ -729,6 +748,7 @@ struct RootView: View {
             guard person[presentation.ref].value != nil else { return nil }
             let title = presentation.name ?? parties.byRef[presentation.ref]?.name ?? "this person"
             return OverlayContext(
+                kind: .person,
                 ref: presentation.ref,
                 title: title,
                 matter: nil,
@@ -761,6 +781,10 @@ struct RootView: View {
             if hasComposer { askField }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
+        .environment(
+            \.isTopLayer,
+            page.map { door.isTopLayer($0.id, in: $0.tab) } ?? door.isRootVisible(.life)
+        )
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
     }
@@ -878,6 +902,8 @@ struct RootView: View {
                     cancelMessageTarget: {
                         Motion.animate { thread.replyTarget = nil }
                     },
+                    liveVoice: threadLiveVoice(isNaming: isNaming, isEditingDraft: isEditingDraft),
+                    liveVoiceSession: fieldOwner == .thread ? life.liveVoiceSession : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
                         send(label)
@@ -1057,6 +1083,27 @@ struct RootView: View {
     private func dismissKeyboard() {
         isAsking = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// Single owner for Life's shared composer state across push, pop, replace and loading-to-resolved transitions.
+    /// Lives on `RootView` (never gated on `isTopLayer` inside an individual `AskField`) so opening or closing a
+    /// pushed page always clears draft text, attachments/uploads and active or writing dictation exactly once.
+    private func handleComposerOwnerChange(from old: ComposerOwner, to new: ComposerOwner) {
+        if old.disarmsPendingSend(into: new) {
+            dictationRun.dictation.disarmSend()
+        }
+        guard !old.continuesComposer(into: new) else { return }
+        let hadState =
+            activeDraftEdit != nil || !text.isEmpty || !attachments.isEmpty
+            || dictationRun.dictation.phase != .rest
+        if activeDraftEdit == nil, !text.isEmpty { text = "" }
+        if !attachments.isEmpty {
+            attachments.forEach { life.uploads.remove($0.upload) }
+            attachments = []
+        }
+        if hadState {
+            dictationRun.suspend(clearProblem: true)
+        }
     }
 
     /// Back to the thread on Life, nothing open over it.
@@ -1265,7 +1312,8 @@ struct RootView: View {
         let sent =
             if let about {
                 thread.tell(
-                    about: about.ref, titled: about.title, matter: about.matter, words, files: files, input: input)
+                    about: .init(about.kind, ref: about.ref, title: about.title, line: about.line),
+                    matter: about.matter, words, files: files, input: input)
             } else {
                 thread.ask(words, files: files, screen: sentFrom, input: input)
             }
@@ -1448,8 +1496,28 @@ struct RootView: View {
         }
     }
 
+    private func threadLiveVoice(isNaming: Bool, isEditingDraft: Bool) -> ComposerLiveVoice? {
+        guard fieldOwner == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else { return nil }
+        return ComposerLiveVoice(
+            isAvailable: true,
+            isActive: life.liveVoiceSession.isOpen,
+            start: { startLiveVoice(greets: false) }
+        )
+    }
+
+    private func startLiveVoice(greets: Bool) {
+        life.startLiveVoice(greets: greets, library: library) { from, to in
+            await sync.perform(.playbackQuiet(from: from, to: to))
+        }
+    }
+
     private func readForTap(pushId: String? = nil, entryId: Int? = nil) {
-        Task { await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current) }
+        Task {
+            let startsLiveVoice = await life.readForTap(pushId: pushId, entryId: entryId, calendar: Calendar.current)
+            if startsLiveVoice, UIApplication.shared.applicationState == .active {
+                startLiveVoice(greets: true)
+            }
+        }
     }
 
     private func cardPushed() {

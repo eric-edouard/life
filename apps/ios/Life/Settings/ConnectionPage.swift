@@ -121,7 +121,6 @@ struct ConnectionPage: View {
     private static func name(_ intent: OwnerIntent) -> String {
         switch intent {
         case .playbackQuiet: "A played-out stretch"
-        case .dictationQuiet: "A dictated stretch"
         }
     }
 

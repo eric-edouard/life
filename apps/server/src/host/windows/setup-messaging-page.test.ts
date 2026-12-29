@@ -303,7 +303,7 @@ inChrome(
     await detail("telegram").waitFor({ state: "detached" });
     // Older WhatsApp import expands export instructions before file picker.
     await page.getByRole("button", { name: "Import chat" }).click();
-    await page.getByRole("button", { name: "Choose .txt file" }).waitFor();
+    await page.getByRole("button", { name: "Choose export file" }).waitFor();
     expect(await page.locator("#whatsapp").innerText()).toContain(
       "Export a chat without media in WhatsApp"
     );

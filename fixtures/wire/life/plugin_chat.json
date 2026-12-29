@@ -1,0 +1,65 @@
+{
+  "name": "Side chat",
+  "model": {
+    "id": "acme/example-70b-preview:nitro",
+    "name": "Example 70B",
+    "detail": "Preview",
+    "variant": "Fastest",
+    "family": "acme/example-70b-preview",
+    "takesPictures": true
+  },
+  "switches": {
+    "accessToLife": false,
+    "continueConversation": false,
+    "knowsSituation": false
+  },
+  "deletion": null,
+  "models": [
+    {
+      "id": "acme/example-70b-preview:nitro",
+      "name": "Example 70B",
+      "detail": "Preview",
+      "variant": "Fastest",
+      "family": "acme/example-70b-preview",
+      "takesPictures": true
+    },
+    {
+      "id": "acme/example-70b-preview:floor",
+      "name": "Example 70B",
+      "detail": "Preview",
+      "variant": "Cheapest",
+      "family": "acme/example-70b-preview",
+      "takesPictures": false
+    }
+  ],
+  "messages": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "by": "owner",
+      "text": "Look at this",
+      "files": [
+        {
+          "id": "att-1",
+          "name": "photo.png",
+          "type": "image/png",
+          "size": 12
+        }
+      ],
+      "at": "2026-11-18T10:00:00.000Z",
+      "ended": "done"
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "by": "model",
+      "text": "Looks good.",
+      "at": "2026-11-18T10:00:01.000Z",
+      "ended": "done"
+    }
+  ],
+  "isReplying": true,
+  "step": {
+    "verb": "Checking",
+    "what": "your list"
+  },
+  "unavailable": null
+}

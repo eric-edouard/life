@@ -16,7 +16,12 @@
 # computer tick also runs the iPhone crash watch (crash_watch).
 # Each computer tick first offers the Mac production's newest promoted version through Life's own updater (mac_feed).
 # A third lane, `tick tests`, releases nothing: it keeps main's Linux tests running and repaired (watch_tests).
+# Loading the shell keys spends 1Password requests, and the account has 1,000 a day for everything. A tick starts without
+# them: load_keys brings them in for the steps that need one, a mail or a relay deploy.
+KEYS_WERE_LOADED=$AGENT_KEYS_LOADED; AGENT_KEYS_LOADED=1
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; unset GITHUB_TOKEN GH_TOKEN
+[[ -n $KEYS_WERE_LOADED ]] || unset AGENT_KEYS_LOADED
+load_keys() { [[ -n $AGENT_KEYS_LOADED ]] || source ~/.zshrc >/dev/null 2>&1; unset GITHUB_TOKEN GH_TOKEN }
 source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
@@ -62,6 +67,7 @@ child() (
   "$@"
 )
 mail() { [[ -s $ST/mail-to ]] && (
+  load_keys
   typeset +x -m '*' >/dev/null
   export HOME PATH
   export RESEND_API_KEY=$RESEND_PERSONAL_API_KEY
@@ -318,6 +324,9 @@ mac_feed() {
   local out rc=0 HEAD
   [[ -s $ST/hold || -s "$PARKED" ]] && return 0
   cd $REPO && timeout -k 5 60 git fetch -q origin 2>/dev/null || return 0
+  # GitHub makes a version's tag after the push, and a plain fetch of this repo leaves tags out. Never forced or pruned:
+  # a release being cut here holds its own tag. One refused tag still lets the others in.
+  timeout -k 5 60 git fetch -q --no-prune origin 'refs/tags/v*:refs/tags/v*' 2>/dev/null
   HEAD=$(git rev-parse origin/production) || return 0
   # Shorter than the phone lane waits for this lock.
   out=$(child feed timeout -k 30 8m bun scripts/release/mac-feed.ts $HEAD 2>&1 | mask) || rc=$?
@@ -588,6 +597,7 @@ relay_healthy() {
 release_relay() {
   local app=life-push folder=apps/push-relay previous
   [[ $t == web ]] && { app=hostedbyme; folder=apps/web-relay; }
+  load_keys
   previous=$(child "$t" sh tools/relay-rollback.sh "$folder" --snapshot) || { fail $t "no verified recovery image" "Nothing deployed." stopped; return; }
   local deploy_rc=0
   out=$(child "$t" timeout -k 30 1200 fly deploy "$folder" -a "$app" --remote-only --image-label "$HEAD" 2>&1 | mask) || deploy_rc=$?

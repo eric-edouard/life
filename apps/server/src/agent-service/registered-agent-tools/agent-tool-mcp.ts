@@ -14,7 +14,7 @@ import type {
   AgentToolRole,
   SharedWrite,
 } from "../../host/http/tools/shared-write";
-import { inputAt } from "../../host/http/tools/shared-write";
+import { ACTS_ON_HIS_WORDS, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readSpokenEvidence } from "../main-session/spoken-evidence";
@@ -250,7 +250,9 @@ export function registeredAgentToolServer(
         hasReads && page
           ? [`${roleLine}${line}`, page]
           : `${roleLine}${wholeTextOf(line, page)}`,
-      turnRules: w.turnRules,
+      // The main session's newest words are its own turn's; a worker's may wait unread.
+      turnRules:
+        w.turnRules ?? (role === "worker" ? ACTS_ON_HIS_WORDS : undefined),
     });
   };
   for (const t of registeredAgentToolsOf(agentService, id)) {

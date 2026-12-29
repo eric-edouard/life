@@ -63,6 +63,8 @@ data class SettingsView(
     val nightlyReport: NightlyReport? = null,
     /** What his computer lacks for `voice.keptVoices` `my_conversations`; null when absent or unread. */
     val myConversationsNeeds: MyConversationsNeeds? = null,
+    /** Installed plugins returned by `read_settings.plugins`. */
+    val plugins: List<SettingsPlugin> = emptyList(),
     /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
     val readAt: Instant? = null,
 ) {
@@ -99,6 +101,11 @@ data class SettingsView(
     }
 
     fun setting(key: String): Setting? = settings.firstOrNull { it.key == key }
+    fun plugin(id: String): SettingsPlugin? = plugins.firstOrNull { it.id == id }
+    fun pluginSettings(pluginId: String): List<Setting> {
+        val prefix = "plugin.$pluginId."
+        return settings.filter { it.key.startsWith(prefix) }
+    }
     fun openRouterPause(use: String): OpenRouterPause? = openRouterPauses.firstOrNull { it.use == use }
     fun openRouterPauses(use: String): List<OpenRouterPause> = openRouterPauses.filter { it.use == use }
 
@@ -146,12 +153,12 @@ data class SettingsView(
     /** The steps the computer should know and doesn't; the phone answers for its own. */
     val unreadSteps: List<ListedSetupStep>? get() = setupSteps?.filter { it.state == ListedSetupStep.State.Unknown && it.landing != null && it.id !in ListedSetupStep.phones }
 
-    /** The settings this phone lists: a pendant's only with one, and none of `NOT_LISTED`. */
-    val listed: List<Setting>
-        get() {
-            val hasPendant = setting(PhoneSettings.NO_PENDANT)?.value?.isOn != true
-            return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
-        }
+    /** The settings this phone lists: a pendant's only when held here or elsewhere (or not opted out), and none of `NOT_LISTED`. */
+    fun listed(place: com.ericedouard.life.pendant.ReportedPendant.Place): List<Setting> {
+        val hasNoPendant = setting(PhoneSettings.NO_PENDANT)?.value?.isOn == true
+        val hasPendant = !com.ericedouard.life.pendant.ReportedPendant.isEffectiveNoPendant(hasNoPendant, place)
+        return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
+    }
 
     /** What `step` is now, in a word; null when that isn't known. */
     fun word(step: MacStep): String? = when (step.status) {
@@ -205,12 +212,13 @@ data class SettingsView(
             val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
             val nightlyReport = part("nightlyReport")?.let { reading { LifeAPI.json.decodeFromJsonElement<NightlyReport>(it) } }
             val myConversationsNeeds = part("myConversationsNeeds")?.text?.let(MyConversationsNeeds::of)
+            val plugins = rows("plugins").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<SettingsPlugin>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
                 hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
-                nightlyReport, myConversationsNeeds,
+                nightlyReport, myConversationsNeeds, plugins,
             )
         }
 
@@ -331,6 +339,16 @@ internal object OpenRouterRetentionSerializer : KSerializer<OpenRouterRetention>
             view?.setupSteps.orEmpty().filter { it.skipPlace == place && it.isLeft(phone) }
     }
 }
+
+/** One installed plugin from `read_settings.plugins`. */
+@Serializable data class SettingsPlugin(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val appearance: IntegrationAppearance? = null,
+    val isEnabled: Boolean = false,
+    val isPendingApproval: Boolean = false,
+)
 
 /** A sign-in, key or permission only his computer takes. */
 @Serializable data class MacStep(

@@ -573,6 +573,7 @@ export async function runT3Turn(
       {
         stillAllowed: agent.pluginChat?.stillAllowed,
         agentFolder: agent.folder,
+        attachments: agent.pluginChat?.attachments,
         messageId,
         modelSelection,
         ref,

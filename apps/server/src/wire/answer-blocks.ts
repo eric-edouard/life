@@ -55,6 +55,8 @@ const SETTINGS_BLOCK_KEYS = [
   ...PHONE_PAGES,
   ...SETTING_DEFINITIONS.filter((d) => d.isUnlisted !== true).map((d) => d.key),
 ] as const;
+/** An installed plugin's setting (`listPluginSettingRows`); the apps draw nothing for a plugin no longer there. */
+const PLUGIN_SETTING_KEY = /^plugin\.[^.\s]+\.[^.\s]+$/;
 
 /** What one of several questions is called, on its answered line and in his reply (`<name>: <answer>`). */
 const QuestionName = z
@@ -346,7 +348,15 @@ export const BLOCKS = {
   settings: {
     body: z
       .object({
-        keys: z.array(z.enum(SETTINGS_BLOCK_KEYS)).max(20).optional(),
+        keys: z
+          .array(
+            z.union([
+              z.enum(SETTINGS_BLOCK_KEYS),
+              z.string().regex(PLUGIN_SETTING_KEY),
+            ])
+          )
+          .max(20)
+          .optional(),
       })
       .strict(),
     example: { keys: ["phone.appearance", "connection"] },

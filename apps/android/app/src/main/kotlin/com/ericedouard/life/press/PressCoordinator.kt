@@ -5,6 +5,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.spokenask.SpokenAskLiveAudio
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.AskResult
+import com.ericedouard.life.thread.MainSessionAct
 import com.ericedouard.life.thread.WireEntry
 import com.ericedouard.life.thread.withPressAnswer
 import com.ericedouard.life.thread.askLife
@@ -31,6 +32,7 @@ internal class PressCoordinator(
     private val receipt: () -> Unit,
     private val hurry: () -> Unit,
     private val clearReceipt: () -> Unit = {},
+    private val onLiveVoiceAct: () -> Unit = {},
     private val pendingMs: Long = 180_000,
 ) {
     val pending = MutableStateFlow<List<Press>>(emptyList())
@@ -39,6 +41,9 @@ internal class PressCoordinator(
     private val shared = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     internal fun trackReply(id: String, result: AskResult) {
+        if (result is AskResult.Reply && result.acts.any { it is MainSessionAct.LiveVoice }) {
+            scope.launch(Dispatchers.Main.immediate) { onLiveVoiceAct() }
+        }
         if (result is AskResult.Reply && result.text.isEmpty() && result.replyEntry != null &&
             pending.value.any { it.id == id }
         ) shared[id] = result.replyEntry

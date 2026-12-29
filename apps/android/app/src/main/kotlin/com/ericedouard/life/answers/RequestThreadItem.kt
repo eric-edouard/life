@@ -44,6 +44,8 @@ data class RequestThreadItem(
         /** "How am I doing?": present when Life asked, `mark` once he said. */
         val rate: Rate? = null,
         val sent: Sent? = null,
+        /** When a multi-message send stopped partway: how many went, out of how many, and the short reason. */
+        val stopped: AnswerResult.Stopped? = null,
         val undo: Undo? = null,
         val withdrawn: Withdrawn? = null,
         /** What his answer's `adds` option made. */
@@ -52,6 +54,7 @@ data class RequestThreadItem(
         val ran: Ran? = null,
         val matter: RequestForOwner.MatterRef? = null,
         val onMatters: List<RequestForOwner.MatterRef> = emptyList(),
+        val plugin: RequestForOwner.PluginCard? = null,
     ) {
         @Serializable data class Answer(val at: WireInstant? = null, val note: String? = null, val options: List<String> = emptyList())
         @Serializable data class Rate(val mark: RatingMark? = null)
@@ -73,10 +76,21 @@ data class RequestThreadItem(
         }
     }
 
+    /** How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); null while it is open. */
+    val replyLine: String? get() = when {
+        closed == null -> null
+        closed.sent != null -> "Sent"
+        closed.withdrawn != null || state == State.OUTDATED -> "No longer needed"
+        closed.answer == null || asked?.doneSeen?.state == RequestForOwner.DoneSeen.State.SEEN -> "Done"
+        closed.options.any { it.discards && it.id in closed.answer.options } -> "Discarded"
+        else -> "Answered"
+    }
+
     val title: String? get() = card?.title ?: closed?.title
     val question: String? get() = card?.question ?: closed?.question
     val context: String? get() = card?.context ?: closed?.context
     val draft: Draft? get() = (card ?: asked)?.draft
+    val pluginCard: RequestForOwner.PluginCard? get() = card?.plugin ?: asked?.plugin ?: closed?.plugin
 
     /** The matter this request belongs to, in any state (open, queued, settled, outdated, or draft). */
     val matterRef: RequestForOwner.MatterRef?
@@ -94,6 +108,59 @@ data class RequestThreadItem(
     /** What his Undo does, when it has one. */
     val undoLine: String? get() = closed?.undo?.let { it.line.orEmpty() }
 
+    /** Synthesizes the closed parent and open local remainder card between a partial stop and the host's refresh. */
+    fun stopped(
+        stopped: AnswerResult.Stopped,
+        request: AnswerRequest,
+        words: List<String>,
+        at: Instant,
+    ): Pair<RequestThreadItem, RequestThreadItem>? {
+        val remRef = stopped.remainder ?: return null
+        val openCard = card ?: return null
+        val sentCount = stopped.sent.coerceIn(0, words.size)
+        val unsent = words.drop(sentCount)
+        if (unsent.isEmpty()) return null
+        val draftWithWords = openCard.draft?.let { d ->
+            d.copy(text = unsent.singleOrNull(), bubbles = unsent.takeIf { it.size > 1 })
+        }
+        val askedDraft = openCard.draft?.let { d ->
+            d.copy(text = words.singleOrNull(), bubbles = words.takeIf { it.size > 1 })
+        }
+        val askedWithEdits = openCard.copy(draft = askedDraft)
+        val closedParent = RequestThreadItem(
+            ref = ref,
+            at = this.at,
+            state = State.SETTLED,
+            isOpen = false,
+            card = null,
+            closed = Closed(
+                title = title,
+                question = question,
+                context = openCard.context,
+                options = openCard.options,
+                answer = Closed.Answer(at = at, note = request.note, options = request.options),
+                stopped = stopped,
+                matter = openCard.matter,
+                onMatters = openCard.onMatters,
+            ),
+            asked = askedWithEdits,
+        )
+        val remCard = askedWithEdits.copy(
+            ref = remRef,
+            cardVersion = stopped.remainderCardVersion ?: openCard.cardVersion,
+            remainderOf = ref,
+            draft = draftWithWords,
+        )
+        val remainder = RequestThreadItem(
+            ref = remRef,
+            at = at,
+            state = State.NEEDS_YOU,
+            isOpen = true,
+            card = remCard,
+        )
+        return closedParent to remainder
+    }
+
     companion object {
         /** Null only for an ask with no ref. A missing `isOpen` reads as open, so an ask is never dropped. */
         fun of(o: JsonObject): RequestThreadItem? {
@@ -109,15 +176,59 @@ data class RequestThreadItem(
             )
         }
 
-        /** The newest card standing in for `ref`: each one that replaced it, followed while `ask` knows it. */
-        fun latestRef(ref: String, ask: (String) -> RequestThreadItem?): String {
+        /** The newest card standing in for `ref`: each `replacedBy` or `remainderOf` child, followed while `ask` knows it. */
+        fun latestRef(
+            ref: String,
+            ask: (String) -> RequestThreadItem?,
+            remainderChild: (String) -> String? = { null },
+        ): String {
             val seen = mutableSetOf(ref)
             var current = ref
             while (true) {
-                val next = ask(current)?.closed?.withdrawn?.replacedBy ?: return current
+                val item = ask(current) ?: return current
+                val next = item.closed?.withdrawn?.replacedBy ?: item.card?.replacedBy ?: remainderChild(current) ?: return current
                 if (!seen.add(next) || ask(next) == null) return current
                 current = next
             }
+        }
+    }
+}
+
+/** Confirmed bubbles and stop reason gathered by walking a remainder card's `remainderOf` ancestors. */
+data class RemainderChain(val sentBubbles: List<String>, val why: String?) {
+    /** `"2 of 4 sent. Lena wrote since."` for the remaining unsent bubbles. */
+    fun stopLine(remaining: Int): String? {
+        if (sentBubbles.isEmpty()) return null
+        val total = sentBubbles.size + remaining
+        val cleanWhy = why?.trim().orEmpty()
+        if (cleanWhy.isEmpty()) return "${sentBubbles.size} of $total sent."
+        val end = if (cleanWhy.last() in ".!?") cleanWhy else "$cleanWhy."
+        return "${sentBubbles.size} of $total sent. $end"
+    }
+
+    companion object {
+        /** Walks `remainderOf` backward from `item` (cycle- and missing-link-guarded). Returns null when `item` is not
+         * a remainder or has no closed ancestor in `ask`. */
+        fun of(item: RequestThreadItem, ask: (String) -> RequestThreadItem?): RemainderChain? {
+            val firstParent = (item.card ?: item.asked)?.remainderOf ?: return null
+            val seen = mutableSetOf(item.ref)
+            var cursor: String? = firstParent
+            val segments = mutableListOf<List<String>>()
+            var immediateWhy: String? = null
+            while (cursor != null && seen.add(cursor)) {
+                val parent = ask(cursor) ?: break
+                val words = (parent.asked ?: parent.card)?.draft?.bubbleWords.orEmpty()
+                val stopped = parent.closed?.stopped
+                if (stopped != null) {
+                    if (immediateWhy == null) immediateWhy = stopped.why
+                    val taken = stopped.sent.coerceIn(0, words.size)
+                    if (taken > 0) segments += words.take(taken)
+                }
+                cursor = (parent.asked ?: parent.card)?.remainderOf
+            }
+            val prior = segments.asReversed().flatten()
+            if (prior.isEmpty() && immediateWhy == null) return null
+            return RemainderChain(prior, immediateWhy)
         }
     }
 }

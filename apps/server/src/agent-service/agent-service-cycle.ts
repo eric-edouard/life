@@ -3,10 +3,10 @@ import { basename } from "node:path";
 import { sweepAskFiles } from "../agent-service-reads/ask-files";
 import { clock, SECOND } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
+import { checkHostTakeover } from "../core/host-lease";
 import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { requestedWorkSince } from "../core/settings";
 import { measureLaps, recordSpan } from "../core/trace";
 import { TICK_STEP } from "../host/health/crash-card";
 import { INSTRUCTIONS } from "../memory/matters/instructions";
@@ -142,7 +142,6 @@ interface TickInputs {
  */
 interface TickPhase {
   readonly after: readonly string[];
-  readonly isAutomatic?: true;
   readonly isGuard?: true;
   readonly isPoll?: true;
   readonly name: string;
@@ -215,13 +214,7 @@ export async function runPhases(
   agentService: AgentService,
   inputs: TickInputs
 ) {
-  const due = phases.filter(
-    (p) =>
-      !(
-        (p.isPoll && !inputs.isPollDue) ||
-        (p.isAutomatic && requestedWorkSince() !== undefined)
-      )
-  );
+  const due = phases.filter((p) => !p.isPoll || inputs.isPollDue);
   for (const { name, run, isGuard } of due) {
     const timed = timePhase();
     const laps = measureLaps(LAP_MS);
@@ -325,7 +318,8 @@ export const TICK_PHASES: readonly TickPhase[] = [
     run: (agentService) => sweepAskFiles(agentService.db),
   },
   // After his asks are in: what he just asked about needs no telling.
-  { after: ["reminders"], isAutomatic: true, name: "tell_now", run: tellNow },
+  // Under requests-only too: it is Life's word to him, no agent's work, and his interruption level rules it.
+  { after: ["reminders"], name: "tell_now", run: tellNow },
   {
     after: ["stand_up", "thread_deletions"],
     name: "host_updated",
@@ -442,18 +436,18 @@ export function tick(agentService: AgentService, isPollDue = true) {
 
 const INTAKE = TICK_PHASES.filter((p) => p.name === "spoken_asks");
 
-/** His asks taken in alone, while a tick runs (`tickOnWrites`); off while the agent service is paused. */
+/** His asks taken in alone, while a tick runs (`tickOnWrites`); off while the agent service is paused or taken over. */
 export const intakeIfOn = (agentService: AgentService) =>
-  isOn("agentService")
+  isOn("agentService") && !checkHostTakeover().stopped
     ? runPhases(INTAKE, agentService, {
         isPollDue: false,
         people: readPeopleOnce(),
       })
     : Promise.resolve();
 
-/** The live helper respects pause; replay and isolated ticks still run their explicit work. */
+/** The live helper respects pause and host takeover; replay and isolated ticks still run their explicit work. */
 export function tickIfOn(agentService: AgentService, isPollDue = true) {
-  return isOn("agentService")
+  return isOn("agentService") && !checkHostTakeover().stopped
     ? tick(agentService, isPollDue)
     : Promise.resolve();
 }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.Answers
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AskedQuestion
 import com.ericedouard.life.blocks.LifeBlock
@@ -59,6 +60,7 @@ class ThreadModel(
     private val onSettingChanged: suspend (pairingId: String) -> Boolean = { true },
     private val showsHiddenInLife: () -> Boolean = { false },
     private val hiddenEpoch: () -> Long = { 0L },
+    private val onLiveVoiceAct: () -> Unit = {},
     private val read: suspend (String, ThreadPage) -> Unit = { _, _ -> },
 ) {
     private val appliedSettings = AppliedSettingTracker(records)
@@ -66,6 +68,8 @@ class ThreadModel(
     /** The newest page read: its entries and its cards. */
     var page by mutableStateOf<ThreadPage?>(null)
         private set
+    /** The newest page read, overlaid with any local remainders synthesized between a partial stop and the next read. */
+    val shownPage: ThreadPage? get() = page?.withLocalRemainders(answers.localRemainders.value)
     /** The refs of the thread's rows on screen, top to bottom, read when he asks; none while it is not drawn (`ThreadScreen`). */
     var rowsInView: () -> List<String> = { emptyList() }
     /** The thread as it stands before him, sent with what he says or taps in it. */
@@ -137,7 +141,9 @@ class ThreadModel(
             base.copy(ownerReaction = ownerReactionFor(it.id, base.ownerReaction))
         }
     }
-    val timeline: ThreadTimeline by derivedStateOf { ThreadTimeline.of(entries, lateReplies, page?.cards.orEmpty(), ZoneId.systemDefault()) }
+    val timeline: ThreadTimeline by derivedStateOf { ThreadTimeline.of(entries, lateReplies, shownPage?.cards.orEmpty(), ZoneId.systemDefault()) }
+    fun timelineWith(local: Map<String, Pair<RequestThreadItem, RequestThreadItem>>): ThreadTimeline =
+        ThreadTimeline.of(entries, lateReplies, page?.withLocalRemainders(local)?.cards.orEmpty(), ZoneId.systemDefault())
 
     val isWorking: Boolean by derivedStateOf { entries.any { it.phase == Phase.Sending } }
     private var isLiveCompacting by mutableStateOf(false)
@@ -146,10 +152,10 @@ class ThreadModel(
     val canStop: Boolean get() = asks.any { it.phase == Phase.Sending && !it.isStopping } || runningKey != null
     private val runningKey: String? get() = history.entries.lastOrNull { !it.isSettled }?.askKey
 
-    /** The one row that says Life is at work: follow-ups sent meanwhile join it until Life says otherwise. */
+    /** The one message whose line says Life is at work: his newest still open. Words Life already said stay with the message they followed. */
     val working: ThreadEntry?
-        get() = entries.firstOrNull {
-            it.phase == Phase.Sending && it.replyEntry == null &&
+        get() = entries.lastOrNull {
+            it.phase == Phase.Sending &&
                 (it.id in streams || it.progress != null || (it.entry != null && it.at.isRecent()))
         }
 
@@ -162,7 +168,7 @@ class ThreadModel(
     private var suggestion by mutableStateOf<PromptSuggestion?>(null)
     val offeredSuggestion: String?
         get() = suggestion?.takeIf { offered ->
-            entries.lastOrNull()?.let { it.phase == Phase.Answered && (it.replyEntry ?: it.entry) == offered.entry } == true && !isWorking
+            entries.lastOrNull()?.let { it.phase == Phase.Answered && it.entry == offered.entry } == true && !isWorking
         }?.text
 
     /** The answer his next words reply to, until he sends or drops it. */
@@ -427,7 +433,7 @@ class ThreadModel(
         if (newestKnown != null) read.filter {
             it.id !in known && it.at >= newestKnown && it.follows == null && (it.spoken != null || it.wakeStart != null) &&
                 !it.words.isNullOrBlank() && it.askKey !in keys
-        }.maxByOrNull { it.at }?.let { go(Jump.Target.Pin(rowOf(it.id))) }
+        }.maxByOrNull { it.at }?.let { go(Jump.Target.Sent) }
 
         // Authoritative receipts stored on Life's records win over local ones; cache by askKey so refreshes keep them.
         val nextReceipts = receipts.toMutableMap()
@@ -467,6 +473,7 @@ class ThreadModel(
             }
         }
         save()
+        drainNextQueuedAskIfIdle()
     }
 
     /** Stops one under-way handed work row by entry and kind (`ask_life` `stop` + `handed`). Returns null on success, or an error line. */
@@ -597,11 +604,82 @@ class ThreadModel(
 
     // Asking
 
+    /** Follow-up messages queued behind an active turn, persisted in `PhoneSide`. */
+    val queuedAsks: List<QueuedAsk> get() = phone?.queuedAsks.orEmpty()
+
+    /** True while an ask is actively running or waiting offline ahead of queued follow-ups. */
+    private val hasBlockingAsk: Boolean get() = isWorking || asks.any { it.isUnsettled }
+
+    /** Queues a follow-up behind an active turn; sends immediately if Life is idle. */
+    fun queueAsk(
+        words: String,
+        from: AskedFrom = AskedFrom(tab = THREAD_TAB),
+        matter: String? = null,
+        files: List<ThreadFile> = emptyList(),
+    ): String? {
+        current() ?: return null
+        val said = words.trim()
+        if (said.isEmpty() && files.isEmpty()) return null
+        if (!hasBlockingAsk) {
+            return ask(words, from = from, matter = matter, files = files)
+        }
+        val normalizedFrom = if (from == AskedFrom(tab = THREAD_TAB)) threadInView() else screenContextFor(from.open, from.tab, from.title, from.visible)
+        val isPlainThreadAsk = normalizedFrom?.open == null && normalizedFrom?.title == null
+        val reply = replyingTo?.takeIf { isPlainThreadAsk } ?: answeringQuestion?.entry?.takeIf { isPlainThreadAsk }
+        val finalWords = if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) {
+            "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said")
+        } else said
+        val finalScreen = if (reply?.entry == null) normalizedFrom ?: AskedFrom(tab = THREAD_TAB)
+        else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty())
+        val item = QueuedAsk(words = finalWords, files = files, from = finalScreen, matter = matter)
+        change { it.copy(queuedAsks = it.queuedAsks + item) }
+        if (isPlainThreadAsk) {
+            replyingTo = null
+            answeringQuestion = null
+        }
+        save()
+        return item.id
+    }
+
+    fun cancelQueuedAsk(id: String) {
+        if (queuedAsks.none { it.id == id }) return
+        change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == id }) }
+        save()
+    }
+
+    fun takeQueuedAskForEdit(id: String): QueuedAsk? {
+        val item = queuedAsks.firstOrNull { it.id == id } ?: return null
+        change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == id }) }
+        save()
+        return item
+    }
+
+    fun sendQueuedAskNow(id: String) {
+        val item = queuedAsks.firstOrNull { it.id == id } ?: return
+        submitQueued(item)
+    }
+
+    fun drainNextQueuedAskIfIdle() {
+        if (hasBlockingAsk) return
+        val next = queuedAsks.firstOrNull() ?: return
+        submitQueued(next)
+    }
+
+    private fun submitQueued(item: QueuedAsk) {
+        if (item.words.isBlank() && item.files.isEmpty()) {
+            change { it.copy(queuedAsks = it.queuedAsks.filterNot { q -> q.id == item.id }) }
+            save()
+            return
+        }
+        // Leave item queued if current() is null (disconnected/unpaired) so it is never silently lost.
+        begin(item.words, item.from, item.key, matter = item.matter, files = item.files, removeQueuedId = item.id)
+    }
+
     /** His words to Life, the files he sent up with them, or files alone. About a thing open on screen (`from.title`), they say so,
      * as on the iPhone; from the thread itself, what it shows him now. Null: nothing to send. */
     fun ask(
         words: String, from: AskedFrom = AskedFrom(tab = THREAD_TAB), matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
-        key: String = AskKey.written(),
+        key: String = AskKey.written(), about: WireEntry.About? = null,
     ): String? {
         // First: another pairing drops what he was replying to.
         current() ?: return null
@@ -613,7 +691,7 @@ class ThreadModel(
         val row = begin(
             if (normalizedFrom?.open != null && normalizedFrom.title != null && matter == null) "About ${normalizedFrom.title}" + (if (said.isEmpty()) "" else ": $said") else said,
             if (reply?.entry == null) normalizedFrom else Composer.replying(normalizedFrom ?: AskedFrom(), reply.entry, reply.words, reply.answer.orEmpty()),
-            key, matter, continues, files,
+            key, matter, continues, files, about = about,
         ) ?: return null
         if (isPlainThreadAsk) {
             replyingTo = null
@@ -816,16 +894,23 @@ class ThreadModel(
 
     private fun begin(
         words: String, screen: AskedFrom?, key: String, matter: String? = null, continues: Int? = null, files: List<ThreadFile> = emptyList(),
+        removeQueuedId: String? = null, about: WireEntry.About? = null,
     ): String? {
         val api = current() ?: return null
+        val context = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) }
         val entry = ThreadEntry(
             id = UUID.randomUUID().toString(), at = now().truncatedTo(ChronoUnit.MILLIS), phase = Phase.Sending, timeZone = ZoneId.systemDefault().id,
             words = words, files = files, key = key, matter = matter, continues = continues,
-            screen = screen?.let { screenContextFor(it.open, it.tab, it.title, it.visible) },
+            screen = context, about = about ?: WireEntry.About.of(context) { page?.card(it) },
             answersQuestionsOf = AskKey.parseQuestion(key)?.entry,
         )
         suggestion = null
-        change { it.copy(asks = it.asks + entry) }
+        change { side ->
+            side.copy(
+                asks = side.asks + entry,
+                queuedAsks = if (removeQueuedId == null) side.queuedAsks else side.queuedAsks.filterNot { it.id == removeQueuedId },
+            )
+        }
         send(api, entry.id)
         return entry.id
     }
@@ -837,7 +922,12 @@ class ThreadModel(
         if (asks.none { it.id == row }) {
             val entry = failed.entry ?: return
             change { it.copy(retiredEntries = it.retiredEntries + entry) }
-            ask(failed.words, matter = failed.matter, files = failed.files, key = keyAgain(failed))
+            val about = failed.about
+            ask(
+                about?.own(failed.words) ?: failed.words,
+                from = about?.let { AskedFrom(open = it.ref, tab = THREAD_TAB, title = it.title) } ?: AskedFrom(tab = THREAD_TAB),
+                matter = failed.matter, files = failed.files, key = keyAgain(failed), about = about,
+            )
             return
         }
         // A question's key may be another phone's answer, which stays.
@@ -867,10 +957,9 @@ class ThreadModel(
     private fun send(api: LifeAPI, row: String) {
         // He answered the thread as it stands: nothing in it is left to catch up on.
         ThreadUnread.lifeLastSpokeAt(timeline.lines)?.let(::hasRead)
-        // Words before it still wait for Life: it goes after them and keeps the active request pinned (row A258).
+        // Words before it still wait for Life: it goes after them.
         val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
-        val isAdding = isBehind || asks.any { it.id != row && it.phase == Phase.Sending && it.id in flying }
-        go(Jump.Target.Pin(row, isAdding = isAdding))
+        go(Jump.Target.Sent)
         if (isBehind) update(row) { it.copy(phase = if (it.mayHaveGone) Phase.Sending else Phase.Waiting) }
         if (asks.any { it.id == row && it.phase == Phase.Sending }) streams.getOrPut(row) { LiveAnswer() }
         save()
@@ -934,6 +1023,7 @@ class ThreadModel(
             }
             for (ask in asks) if (ask.phase == Phase.Waiting && held.add(ask.key)) asksHeld++
             save()
+            drainNextQueuedAskIfIdle()
         }
     }
 
@@ -969,7 +1059,7 @@ class ThreadModel(
                         if (isInFront) sendWaiting(api)
                     }
                     taken()
-                    if (line is MainSessionLine.Thinking && line.entry != null) update(row) { it.copy(entry = line.entry, replyEntry = line.replyEntry) }
+                    if (line is MainSessionLine.Thinking && line.entry != null) update(row) { it.copy(entry = line.entry) }
                     if (line is MainSessionLine.Compacting) isLiveCompacting = line.active
                     position++
                     // Each try hears every line again: only the ones after the last drawn are new.
@@ -1032,11 +1122,11 @@ class ThreadModel(
                 val receipt = MemoryReceipt.of(result.acts)
                 val askKey = asks.firstOrNull { it.id == row }?.key
                 if (receipt != null && askKey != null) receipts = receipts + (askKey to receipt)
-                // Answered on its own it keeps its answer; with none, it shares the earlier ask's.
+                // One with no words of its own was answered on another message of his.
                 update(row) {
                     it.copy(
                         phase = Phase.Answered, entry = result.entry, answer = result.text, answeredAt = now(), mayHaveGone = false,
-                        replyEntry = if (result.text.isEmpty()) it.replyEntry else null,
+                        replyEntry = if (result.text.isEmpty()) result.replyEntry else null,
                         memoryReceipt = receipt ?: it.memoryReceipt,
                         lifeReaction = result.reaction ?: it.lifeReaction,
                     )
@@ -1046,6 +1136,7 @@ class ThreadModel(
                 // Life has the changes it carried; one noted meanwhile goes with his next words.
                 change { it.copy(changes = it.changes - sent.toSet()) }
                 if (parsed.second && askKey != null) applySettingOnce(api, askKey)
+                if (isInFront && result.acts.any { it is MainSessionAct.LiveVoice }) onLiveVoiceAct()
                 scope.launch { refresh() }
             }
             is AskResult.Error if result.code != AskCode.SERVICE_UNREACHABLE -> end(row, wasStopped, isQuiet = result.code == AskCode.WAKE_DISMISSED) {
@@ -1108,7 +1199,7 @@ class ThreadModel(
     }
 
     private fun began(answer: LiveAnswer, row: String) {
-        if (answer.hasBegun || asks.none { it.id == row && it.replyEntry == null }) return
+        if (answer.hasBegun || asks.none { it.id == row }) return
         answer.hasBegun = true
         answersBegun++
     }
