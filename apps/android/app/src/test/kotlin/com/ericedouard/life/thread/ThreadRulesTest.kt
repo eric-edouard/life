@@ -115,6 +115,36 @@ class ThreadRulesTest {
         // Once middle rows + last row fill the screen, room is 0.
         tracker.recordRowHeight(4, 350)
         assertEquals(80, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast(2, 5), v, p, edge))
+        // Queued asks after `lines` share the contiguous row space: owner at lines[1], trailing card/notice at lines[2],
+        // queued ask 0 at row 3, queued ask 1 at row 4 (holds room). Bubble end stays at P (no extra height).
+        val queuedTracker = AnswerRoomTracker().apply {
+            ownerBubbleHeightPx = 48
+            recordRowHeight(1, 128) // 80 px below bubble in owner turn
+            recordRowHeight(2, 90)  // trailing card/notice line
+            recordRowHeight(3, 110) // queued ask 0 (including top gap)
+        }
+        val queued1Natural = 110
+        val queued1Final = ThreadAnswerRoom.itemHeight(
+            queued1Natural,
+            queued1Natural,
+            queuedTracker.belowBubbleBeforeLast(1, 4),
+            v,
+            p,
+            edge,
+        )
+        // Total height below owner bubble = 80 + 90 + 110 + queued1Final = v - edge - p = 520.
+        assertEquals(520, 80 + 90 + 110 + queued1Final)
+        assertEquals(240, queued1Final)
+        // Once queued asks are cancelled, lastRowIndex falls back to lines[2] without reading stale queued heights.
+        val afterCancelFinal = ThreadAnswerRoom.itemHeight(
+            90,
+            90,
+            queuedTracker.belowBubbleBeforeLast(1, 2),
+            v,
+            p,
+            edge,
+        )
+        assertEquals(520, 80 + afterCancelFinal)
     }
 
     @Test fun tallOwnerBubbleDoesNotMarkVisibleAnswerAsUnreadAbove() {

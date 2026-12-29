@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -199,6 +198,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     }
     if (lines.isEmpty() && queuedAsks.isEmpty()) return NothingYet(app, padding, isLoadingEntry = entryLoadState == EntryLoadState.Loading)
     val currentVisibleLines by rememberUpdatedState(lines)
+    val currentQueuedCount by rememberUpdatedState(queuedAsks.size)
 
     val design = LocalDesign.current
     val focus = LocalFocusManager.current
@@ -289,7 +289,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             val currentHasPeopleRow = openPeopleRefs(currentCards).size >= 2 ||
                 openVoiceRefs(model.page?.cards.orEmpty(), liveQueuedRefs).isNotEmpty()
             val index = when (val to = jump.target) {
-                Jump.Target.Bottom, Jump.Target.Sent -> threadBottomIndex(currentLines.size, currentHasPeopleRow)
+                Jump.Target.Bottom, Jump.Target.Sent -> threadBottomIndex(currentLines.size, currentHasPeopleRow, currentQueuedCount)
                 is Jump.Target.Row -> currentLines.indexOfLast { it.key == to.row }.let { if (it < 0) -1 else threadListIndex(it, currentHasPeopleRow) }
             }
             if (index < threadHeaderOffset(currentHasPeopleRow)) return@collectLatest
@@ -425,6 +425,20 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 space = requestSpace,
             )
         }
+        val lastRowIndex = lines.size + queuedAsks.size - 1
+        fun rowRoomModifier(rowIndex: Int): Modifier = when {
+            lastOwnerIndex < 0 -> Modifier
+            rowIndex == lastRowIndex -> Modifier.answerRoom(
+                ownerIndex = lastOwnerIndex,
+                lastIndex = rowIndex,
+                tracker = answerRoom,
+                viewportHeight = { room.intValue - viewportBarsPx },
+                sentEndInset = { sentEndInsetPx },
+                bottomEdge = edgePx,
+            )
+            rowIndex in lastOwnerIndex..<lastRowIndex -> Modifier.reportHeight { h -> answerRoom.recordRowHeight(rowIndex, h) }
+            else -> Modifier
+        }
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
@@ -451,26 +465,10 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
             itemsIndexed(lines, key = { _, line -> line.key }, contentType = { _, line -> line is Line.Turn }) { index, line ->
                 val below = lines.getOrNull(index + 1)
-                val holdsAnswerRoom = lastOwnerIndex >= 0 && index == lines.lastIndex
-                val tracksTrailingRow = lastOwnerIndex in 0..<lines.lastIndex && index in lastOwnerIndex..<lines.lastIndex
                 Column(
                     Modifier.widthIn(max = READING_WIDTH - gutter * 2).fillMaxWidth()
                         .animateItem()
-                        .reportHeight(if (tracksTrailingRow) { h -> answerRoom.recordRowHeight(index, h) } else null)
-                        .then(
-                            if (holdsAnswerRoom) {
-                                Modifier.answerRoom(
-                                    ownerIndex = lastOwnerIndex,
-                                    lastIndex = index,
-                                    tracker = answerRoom,
-                                    viewportHeight = { room.intValue - viewportBarsPx },
-                                    sentEndInset = { sentEndInsetPx },
-                                    bottomEdge = edgePx,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        .then(rowRoomModifier(index)),
                 ) {
                     when (line) {
                         is Line.Turn -> {
@@ -570,7 +568,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                     }
                 }
             }
-            items(queuedAsks, key = { "queued:${it.id}" }) { queuedAsk ->
+            itemsIndexed(queuedAsks, key = { _, it -> "queued:${it.id}" }) { queuedIndex, queuedAsk ->
+                val rowIndex = lines.size + queuedIndex
                 QueuedAskRow(
                     queued = queuedAsk,
                     sendNow = { model.sendQueuedAskNow(queuedAsk.id) },
@@ -583,8 +582,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                     modifier = Modifier
                         .widthIn(max = READING_WIDTH - gutter * 2)
                         .fillMaxWidth()
-                        .padding(top = turnGap)
-                        .animateItem(),
+                        .animateItem()
+                        .then(rowRoomModifier(rowIndex))
+                        .padding(top = turnGap),
                 )
             }
         }
