@@ -139,8 +139,15 @@ public struct Driver: Sendable {
         if let capture {
             let evicted = defaults.object(forKey: Self.evictedKey) as? Date ?? .distantPast
             if Date.now.timeIntervalSince(evicted) > 86_400 {
-                if (try? await capture.worker.evictPlayback()) != nil {
+                // A failed pass waits for tomorrow too: tried again at every run, it kept the phone hot for three days
+                // (29 Dec 2026). Only a cancelled one is still due.
+                do {
+                    try await capture.worker.evictPlayback()
                     defaults.set(Date.now, forKey: Self.evictedKey)
+                } catch is CancellationError {
+                } catch {
+                    defaults.set(Date.now, forKey: Self.evictedKey)
+                    event("playback.evict_failed", ["error": "\(error)"])
                 }
                 done("evict")
             }
