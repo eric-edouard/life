@@ -231,6 +231,62 @@ fun RequestCard(
             onDone()
         }
     }
+    val pluginCard = card?.plugin
+    if (pluginCard != null) {
+        Column(
+            Modifier.holdsHeight(isHeld).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (!ask.isAnswerable && doneTick == null) {
+                Line(closedLine(ask, state, given, clock))
+                return@Column
+            }
+            if (queued.any { it.request.ref == ask.ref }) {
+                if (ask.ref in saving) return@Column Line(CardLine("Saving…"))
+                Line(CardLine("Goes when your computer is back. If anything changed by then, Life shows you again before closing."))
+                Pill("Cancel", primary = false) { answers.cancelQueued(ask.ref) }
+                return@Column
+            }
+            val offered = card.offered(state, given, unsure, isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
+            val isAnyBusy = (state?.isRunning == true || (isRelaunchBusy && !isOutOfReach)) && activeTappedId != null
+            val isAnyConfirmed = doneTick != null && activeTappedId != null
+            val isSaidOnButton = isHeld && state?.isRunning == true && offered.any { it.id == activeTappedId }
+            val failureLine = openLine(state, given, card, unsure, clock)?.takeUnless { doneTick != null || isSaidOnButton }
+            PluginCardFullContent(
+                card = card,
+                plugin = pluginCard,
+                options = offered,
+                primaryOption = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs)?.takeIf { it in offered },
+                isAnyBusy = isAnyBusy,
+                activeTappedId = activeTappedId,
+                busyStatusFor = { option ->
+                    if (isAnyBusy && activeTappedId == option.id && isStillWorking) "Still working" else null
+                },
+                confirmedLabelFor = { option ->
+                    if (!isAnyConfirmed || activeTappedId != option.id) null
+                    else when (option.id) {
+                        "allow" -> "Added"
+                        "deny" -> "Not added"
+                        else -> option.doneLabel
+                    }
+                },
+                isHiddenOption = { optionId -> (isAnyBusy || isAnyConfirmed) && activeTappedId != optionId },
+                labelFor = { option -> card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true) },
+                failureLine = failureLine,
+                onTap = { option ->
+                    tappedId = option.id
+                    card.answer(option)?.let {
+                        if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) {
+                            onSubmitted?.invoke()
+                        } else {
+                            tappedId = null
+                        }
+                    }
+                },
+            )
+        }
+        return
+    }
     Column(
         Modifier.holdsHeight(isHeld).then(containerModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -807,7 +863,7 @@ private fun OptionWithEffect(
 }
 
 @Composable
-private fun OptionButton(
+internal fun OptionButton(
     label: String, isPrimary: Boolean, isBusy: Boolean, busyStatus: String? = null, confirmedLabel: String? = null,
     isHidden: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {

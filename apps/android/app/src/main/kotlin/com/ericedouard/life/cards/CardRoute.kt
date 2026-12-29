@@ -348,12 +348,39 @@ fun CardRow(
     val states by answers.states.collectAsStateWithLifecycle()
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val queued by answers.queued.collectAsStateWithLifecycle()
-    val title = ask.title ?: ask.question ?: ask.ref
+    val plugin = ask.pluginCard
+    val title = plugin?.name ?: ask.title ?: ask.question ?: ask.ref
     val isQueued = queued.any { it.request.ref == ask.ref }
     val isSettled = !isQueued && !isDiscarded && ask.state == RequestThreadItem.State.SETTLED
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
     val hasMenu = (laterEffect != null && onLater != null) || onCopyTitle != null || onHide != null
     Box {
+        if (plugin != null) {
+            val statusLine = when {
+                isDiscarded -> CardLine("Draft discarded")
+                isQueued -> CardLine("Goes when your computer is back.")
+                !ask.isAnswerable -> closedLine(ask, states[ask.ref], answers.answerGiven(ask.ref), hisClock())
+                else -> openLine(states[ask.ref], answers.answerGiven(ask.ref), ask.card, unsure, hisClock())
+            }
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
+                    .combinedClickable(
+                        onClickLabel = verb?.label ?: "Open",
+                        onClick = onClick,
+                        onLongClick = if (hasMenu) ({ menuOpen = true }) else null,
+                    )
+                    .padding(14.dp),
+            ) {
+                PluginCardRowContent(
+                    ask = ask,
+                    plugin = plugin,
+                    statusLine = statusLine,
+                    isSettled = isSettled,
+                    verb = verb,
+                    isSoloOpen = isSoloOpen,
+                )
+            }
+        } else {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
                 .combinedClickable(
@@ -395,6 +422,7 @@ fun CardRow(
             if (verb != null && ask.isAnswerable) {
                 ThreadRequestVerbPill(verb = verb, isPrimary = isSoloOpen)
             }
+        }
         }
         if (hasMenu) {
             CardRowMenu(
