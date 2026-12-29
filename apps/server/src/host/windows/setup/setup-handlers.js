@@ -810,6 +810,7 @@ export function createSetupHandlers(rawCtx) {
       return;
     }
     if (data.movePick !== undefined) {
+      S.drawn = "";
       S.moveFolder = data.movePick;
       S.moveError = "";
       S.moveErrorCode = "";
@@ -932,13 +933,13 @@ export function createSetupHandlers(rawCtx) {
     if (moveFolderInput instanceof HTMLInputElement) {
       const originalFolder = moveFolderInput.value.trim();
       moveFolderInput.oninput = () => {
-        if (moveFolderInput.value.trim() !== originalFolder) {
-          if (S.moveErrorCode === "active_elsewhere") {
-            S.moveErrorCode = "";
-            S.moveError = "";
-          }
-          body.querySelector("[data-move-active-elsewhere]")?.remove();
+        const changed = moveFolderInput.value.trim() !== originalFolder;
+        if (changed && S.moveErrorCode === "active_elsewhere") {
+          S.moveErrorCode = "";
+          S.moveError = "";
         }
+        const warning = body.querySelector("[data-move-active-elsewhere]");
+        if (warning instanceof HTMLElement) warning.hidden = changed;
         S.moveFolder = moveFolderInput.value;
         const btn = body.querySelector("[data-move-restore]");
         if (btn instanceof HTMLButtonElement) {

@@ -174,21 +174,21 @@ struct MoveStep: View {
             } else {
                 Part(at: 5) {
                     VStack(spacing: Brand.Spacing.s) {
-                        Chip(words: setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac") {
-                            Task { await setup.resumeMove() }
+                        let resume = setup.moveBusy == .resuming ? "Resuming…" : "Resume on this Mac"
+                        let retry = "Move Life back here"
+                        Chip(words: here ? retry : resume) {
+                            if here { setup.openMove(mode: .arrive) } else { Task { await setup.resumeMove() } }
                         }
-                        .disabled(setup.moveBusy != nil)
                         HStack(spacing: Brand.Spacing.s) {
                             QuietChip(words: "Connect to your main Mac") {
                                 setup.openMove(mode: .helper)
                             }
-                            .disabled(setup.moveBusy != nil)
-                            QuietChip(words: "Move Life back here") {
-                                setup.openMove(mode: .arrive)
+                            QuietChip(words: here ? resume : retry) {
+                                if here { Task { await setup.resumeMove() } } else { setup.openMove(mode: .arrive) }
                             }
-                            .disabled(setup.moveBusy != nil)
                         }
                     }
+                    .disabled(setup.moveBusy != nil)
                 }
             }
             if let error = setup.moveError {
