@@ -81,19 +81,23 @@ struct DayFinale: View {
         .task(id: presence.isShown) { if presence.isShown { await play() } }
     }
 
+    private func leaveDay() {
+        if onboarding.isAgain { finish() } else { community = true }
+    }
+
     /// Every line has its room from the start, so nothing jumps once the day has played.
     private var foot: some View {
         let isSettingUp = !isPlaying && page.isPhonePage && !isOn(page)
         return VStack(spacing: Metrics.Spacing.xs) {
             if off.isEmpty {
-                DayButton(title: "Continue") { community = true }
+                DayButton(title: onboarding.isAgain ? "Open Life" : "Continue", act: leaveDay)
             } else {
                 DayButton(title: isSettingUp ? "Set this up" : "See what’s off") {
                     if isSettingUp { setUp(page) } else if let next = off.first { page = next }
                 }
                 .modifier(Kept(isShown: !isPlaying))
                 // Always here: a tap that comes late still opens Life.
-                DayQuiet(title: "Continue") { community = true }
+                DayQuiet(title: onboarding.isAgain ? "Open Life" : "Continue", act: leaveDay)
             }
             if walk.hasUnresolvedHostVoiceOrPendant {
                 offlineVoiceRetry.modifier(Kept(isShown: !isPlaying))
@@ -191,7 +195,7 @@ private struct CommunityInvitation: View {
         DayPage(
             title: "Help make Life better for everyone",
             lead:
-                "Life is open source. When lots of phones get stuck pairing, shared reports help us find where to fix it."
+                "Life is open source. If pairing keeps failing, your reports can show us which step needs a fix."
         ) {
             CommunitySun(count: (choices ?? [:]).merging(edits) { _, new in new }.values.filter { $0 }.count)
         } middle: {
@@ -202,7 +206,10 @@ private struct CommunityInvitation: View {
                     Text(
                         "Life’s developer gets reports through PostHog EU. They include platform, build and a random ID per switch. PostHog sees your IP address. No messages or recordings."
                     )
-                    Text("Earlier versions switched these on automatically. Review anytime in Settings → Privacy.")
+                    if choices.values.contains(true) {
+                        Text("Earlier versions switched these on automatically.")
+                    }
+                    Text("Change anytime in Settings → Privacy.")
                 } else if checking {
                     Text("Checking your choices…")
                 } else {

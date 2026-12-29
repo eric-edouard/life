@@ -171,6 +171,7 @@ fun DayFinale(
     api: () -> LifeAPI?,
     walk: SetupWalk,
     hasPlayed: Boolean,
+    isAgain: Boolean,
     onPlayed: () -> Unit,
     onRetry: () -> Unit,
     onSetUp: (SetupPage) -> Unit,
@@ -179,6 +180,7 @@ fun DayFinale(
 ) {
     val brand = Brand.current
     var community by rememberSaveable { mutableStateOf(false) }
+    val leaveDay = { if (isAgain) onFinish() else community = true }
     if (community) {
         CommunityInvitation(api, onFinish)
         return
@@ -327,7 +329,7 @@ fun DayFinale(
                 Pill("Check again", primary = false, onClick = onRetry)
             }
             if (off.isEmpty()) {
-                Pill("Continue", primary = true, Modifier.fillMaxWidth(), onClick = { community = true })
+                Pill(if (isAgain) "Open Life" else "Continue", primary = true, Modifier.fillMaxWidth(), onClick = leaveDay)
             } else {
                 val isSettingUp = !isPlaying && selected.isPhonePage && !isOn
                 val primaryLabel = if (isSettingUp) "Set this up" else "See what’s off"
@@ -338,7 +340,7 @@ fun DayFinale(
                         else off.firstOrNull()?.let { selected = it }
                     }
                 }
-                Pill("Continue", primary = false, Modifier.fillMaxWidth(), onClick = { community = true })
+                Pill(if (isAgain) "Open Life" else "Continue", primary = false, Modifier.fillMaxWidth(), onClick = leaveDay)
             }
         }
     }
@@ -364,7 +366,7 @@ private fun CommunityInvitation(api: () -> LifeAPI?, finish: () -> Unit) {
     }
     DayPage(
         heading = "Help make Life better for everyone",
-        lead = "Life is open source. When lots of phones get stuck pairing, shared reports help us find where to fix it.",
+        lead = "Life is open source. If pairing keeps failing, your reports can show us which step needs a fix.",
         picture = { CommunitySun((choices.orEmpty() + edits).values.count { it }) },
         middle = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -381,7 +383,8 @@ private fun CommunityInvitation(api: () -> LifeAPI?, finish: () -> Unit) {
                         edit("reporting.diagnostics", it)
                     }
                     BasicText("Life’s developer gets reports through PostHog EU. They include platform, build and a random ID per switch. PostHog sees your IP address. No messages or recordings.", style = small(brand.muted))
-                    BasicText("Earlier versions switched these on automatically. Review anytime in Settings → Privacy.", style = small(brand.muted))
+                    if (true in held.values) BasicText("Earlier versions switched these on automatically.", style = small(brand.muted))
+                    BasicText("Change anytime in Settings → Privacy.", style = small(brand.muted))
                 } else if (checking) {
                     BasicText("Checking your choices…", style = small(brand.muted))
                 } else {

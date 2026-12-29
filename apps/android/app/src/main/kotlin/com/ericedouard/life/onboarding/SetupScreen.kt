@@ -380,6 +380,7 @@ fun SetupScreen(app: App) {
                                     api = app.store::api,
                                     walk = walk,
                                     hasPlayed = setup.hasPlayedDay,
+                                    isAgain = setup.record.isAgain,
                                     onRetry = { scope.launch { reread() } },
                                     onPlayed = { setup.hasPlayedDay = true },
                                     onSetUp = { page ->
