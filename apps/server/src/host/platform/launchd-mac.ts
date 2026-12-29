@@ -125,11 +125,12 @@ export const stopJob = async (label: string, run: typeof exec = exec) => {
   const target = `${launchdDomain()}/${label}`;
   await run(["launchctl", "bootout", target], CALL);
   // bootout returns before the job is gone, and a bootstrap then fails (6 Nov 2026: every bridge down): wait for it.
-  await untilAnswers(
-    async () =>
-      (await run(["launchctl", "print", target], CALL)).code !== 0 || undefined,
-    `${label} stopping`
-  );
+  await untilAnswers(async () => {
+    const seen = await run(["launchctl", "print", target], CALL);
+    // Only launchctl's own "not found" proves it gone: a call that timed out or never ran proves nothing.
+    const isGone = seen.code > 0 && !seen.timedOut && seen.killed === null;
+    return isGone || undefined;
+  }, `${label} stopping`);
 };
 
 /**

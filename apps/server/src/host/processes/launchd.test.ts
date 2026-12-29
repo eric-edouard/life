@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { plistOf, reloadJob } from "../platform/launchd-mac";
+import { plistOf, reloadJob, stopJob } from "../platform/launchd-mac";
 
 test("launchd-plist-preserves-schedule-and-identities", (): void => {
   const persistent = plistOf(
@@ -76,4 +76,21 @@ test("launchd-reload-slow-removal: a job whose removal fails is still started", 
     },
   });
   expect(calls).toEqual(["bootout", "enable", "bootstrap"]);
+});
+
+test("launchd-stop-unknown: a look at launchd that times out or never ran is no proof the job is gone", async () => {
+  const quiet = { killed: null, stderr: "", stdout: "", timedOut: false };
+  const looks = [
+    { ...quiet, code: 143, killed: "SIGTERM" as const, timedOut: true },
+    { ...quiet, code: -1 },
+    { ...quiet, code: 113 },
+  ];
+  await stopJob("com.example.job", (cmd) =>
+    Promise.resolve(
+      cmd[1] === "print"
+        ? (looks.shift() ?? { ...quiet, code: 0 })
+        : { ...quiet, code: 0 }
+    )
+  );
+  expect(looks).toEqual([]);
 });

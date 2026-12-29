@@ -24,6 +24,7 @@ import {
   readHostVersion,
   readPendingScreenBatch,
   readScreenSpool,
+  writeHelperFollow,
   writeHelperUpdateState,
   writeHostVersion,
   writeSatelliteConfig,
@@ -335,8 +336,8 @@ const helperMac = () => {
             },
           },
           now: new Date(at),
+          readTarget: () => target,
           root,
-          target,
         });
       }
     },
@@ -445,6 +446,83 @@ test("helper-app-old-pairing: what Life said to an earlier host hides nothing", 
   await mac.awake(1, "1.7.0", () => mac.say("available", "c1"));
   expect(mac.opened).toBe(2);
   expect(readHelperFollow(root)?.opens).toBe(1);
+});
+
+const PAUSED = Symbol("paused");
+
+test("helper-app-changed-meanwhile: a pause, a report or a new host during the look for Life opens nothing", async () => {
+  const look = async (
+    meanwhile: () => void,
+    after: string | typeof PAUSED = "1.7.0"
+  ) => {
+    pair("c1");
+    rmSync(join(root, "update-state.json"), { force: true });
+    writeHelperFollow(
+      {
+        clientId: "c1",
+        isStuck: false,
+        lookedAt: minutesAgo(1),
+        opens: 0,
+        since: minutesAgo(31),
+        target: "1.7.0",
+      },
+      root
+    );
+    let target: string | undefined = "1.7.0";
+    let opened = 0;
+    await lookAfterLifeApp({
+      app: {
+        isRunning: () => {
+          meanwhile();
+          target = after === PAUSED ? undefined : after;
+          return Promise.resolve(false);
+        },
+        open: () => {
+          opened += 1;
+          return Promise.resolve();
+        },
+      },
+      now: NOW,
+      readTarget: () => target,
+      root,
+    });
+    return opened;
+  };
+  const nothing = () => {};
+  const spoke = () =>
+    writeHelperUpdateState(
+      {
+        at: NOW.toISOString(),
+        clientId: "c1",
+        state: "updating",
+        target: "1.7.0",
+      },
+      root
+    );
+  expect(await look(nothing)).toBe(1);
+  expect(await look(spoke)).toBe(0);
+  expect(await look(() => pair("c2"))).toBe(0);
+  expect(await look(() => purgeSatelliteAuthAndSpool(root))).toBe(0);
+  expect(await look(nothing, "1.8.0")).toBe(0);
+  expect(await look(nothing, PAUSED)).toBe(0);
+});
+
+test("helper-app-unknown: when it can't tell whether Life runs, it opens nothing and asks for a click", async () => {
+  let opened = 0;
+  const app = {
+    isRunning: () => Promise.reject(new Error("pgrep ended with 3")),
+    open: () => {
+      opened += 1;
+      return Promise.resolve();
+    },
+  };
+  const readTarget = () => "1.7.0";
+  for (let minute = 0; minute <= 31; minute += 1) {
+    const now = new Date(NOW.getTime() + minute * MINUTES);
+    await lookAfterLifeApp({ app, now, readTarget, root });
+  }
+  expect(opened).toBe(0);
+  expect(readHelperFollow(root)?.isStuck).toBe(true);
 });
 
 test("the collector looks after Life while an update is due, and not while paused", async () => {

@@ -1,5 +1,6 @@
 import { MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { exec, execOk } from "../../core/proc";
 import {
   type HelperFollow,
@@ -99,18 +100,29 @@ export function stepHelperFollow({
   };
 }
 
-/** Looks once whether Life follows its host to `target`, and opens it when it should have but is not running. */
+/** Looks once whether Life follows its host, and opens it when it should have but is not running. */
 export async function lookAfterLifeApp({
   app,
   now,
+  readTarget,
   root = SATELLITE_ROOT,
-  target,
 }: {
   app: LifeApp;
   now: Date;
+  /** The version Life may install now; none while paused, disconnected or up to date. */
+  readTarget: () => string | undefined;
   root?: string;
-  target: string | undefined;
 }): Promise<void> {
+  if (readTarget() === undefined) {
+    return;
+  }
+  const isRunning = await app.isRunning().catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "satellite.lifeApp" });
+    // Unknown is never opened, and still reported once it is overdue.
+    return true;
+  });
+  // All read after that wait: he may have paused or disconnected, or Life spoken, meanwhile.
+  const target = readTarget();
   const clientId = readSatelliteToken(root)?.clientId;
   if (target === undefined || clientId === undefined) {
     return;
@@ -118,7 +130,7 @@ export async function lookAfterLifeApp({
   const said = readHelperUpdateState(root);
   const { next, shouldOpen } = stepHelperFollow({
     clientId,
-    isRunning: await app.isRunning(),
+    isRunning,
     now,
     prior: readHelperFollow(root),
     saidAt:

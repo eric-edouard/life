@@ -1492,17 +1492,16 @@ export async function runSatelliteLoop(
         });
       }
       const loopCfg = readSatelliteConfig(root);
-      if (
-        t >= nextLifeAppAt &&
-        loopCfg !== undefined &&
-        loopCfg.paused !== true
-      ) {
+      if (t >= nextLifeAppAt) {
         nextLifeAppAt = t + LIFE_APP_EVERY_MS;
         await lookAfterLifeApp({
           app: opts.app ?? LIFE_APP,
           now: nowOf(),
+          readTarget: () =>
+            readSatelliteConfig(root)?.paused === true
+              ? undefined
+              : satelliteUpdateTo({ now: nowOf, root }),
           root,
-          target: satelliteUpdateTo({ now: nowOf, root }),
         }).catch((error: unknown) => {
           log("run.error", { ...errorOf(error), step: "satellite.lifeApp" });
         });
