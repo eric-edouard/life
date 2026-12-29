@@ -386,8 +386,7 @@ async function sendInTurn(
       (e: unknown) => {
         if (
           !startedState.value &&
-          e instanceof Refused &&
-          e.kind === "card_moved"
+          (!(e instanceof Refused) || e.kind === "card_moved")
         ) {
           throw e;
         }

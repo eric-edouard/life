@@ -35,7 +35,7 @@
   ],
   "connection": ["answers", "connector", "pairing", "settings", "thread", "ui"],
   "connector": ["maclink"],
-  "dictation": ["connector", "ui", "voice"],
+  "dictation": ["connector", "ui"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "shell", "toasts", "ui"],
   "health": ["onboarding", "settings", "ui"],
