@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 
 import { writeJson } from "../../core/files";
+import { settings, setSettings } from "../../core/settings";
 import { LOCK, locked } from "../store/memory-lock";
 import { OUT } from "../store/memory-paths";
 import { localTime } from "../time/zone-store";
@@ -18,13 +19,30 @@ import {
   arrivalsGate,
   decide,
   headroomEveryFiveMinutes,
+  mayAskEngine,
   nextNight,
+  readHeadroom,
   quotaLine,
   readState,
   recordState,
   reserved,
   scheduleAt,
 } from "./schedule";
+
+test("a missing provider cannot take the hourly reserve exception", async () => {
+  const saved = settings();
+  try {
+    setSettings({ engine: "missing-plugin" });
+    const read = headroomEveryFiveMinutes();
+    expect(await read()).toBe("over");
+    expect(await mayAskEngine("missing-plugin")).toBe(false);
+    expect(await arrivalsGate(readHeadroom)()).toBe(false);
+    setSettings({ engine: "openrouter" });
+    expect(await read()).toBe("spare");
+  } finally {
+    setSettings({ engine: saved.engine ?? null });
+  }
+});
 
 const day = "2026-10-15";
 const tick = (h: number, m = 0, d = 15) =>

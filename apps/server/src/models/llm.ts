@@ -168,6 +168,9 @@ const providerFor = (engine: string): Provider | undefined =>
     ? (PROVIDERS as Record<string, Provider>)[engine]
     : undefined;
 
+export const hasModelProvider = (engine = readEngine()) =>
+  providerFor(engine) !== undefined;
+
 const requireProvider = (engine: Engine): Provider => {
   const p = providerFor(engine);
   if (!p) {
@@ -381,13 +384,16 @@ export function callCharsOf(llm: Llm) {
  * Whether Life is online: `engine`'s provider (his main engine's, unless said) answers at all (any HTTP status) within
  * 5 s. Offline (travelling, a VPN down) nothing Life schedules can work. The request carries no key and no text.
  */
-export const isModelProviderReachable = (engine = llmFor("main").engine) =>
-  settings().aiDeferred
+export const isModelProviderReachable = (engine?: Engine) =>
+  settings().aiDeferred || (engine === undefined && !hasModelProvider())
     ? Promise.resolve(false)
-    : fetch(`https://${requireProvider(engine).host}`, {
-        method: "HEAD",
-        signal: AbortSignal.timeout(5000),
-      }).then(
+    : fetch(
+        `https://${requireProvider(engine ?? llmFor("main").engine).host}`,
+        {
+          method: "HEAD",
+          signal: AbortSignal.timeout(5000),
+        }
+      ).then(
         () => true,
         () => false
       );
@@ -450,7 +456,7 @@ export const engineKeys = () =>
  */
 export const hasQuota = (engine?: Engine) =>
   !settings().aiDeferred &&
-  providerFor(engine ?? readEngine()) !== undefined &&
+  hasModelProvider(engine) &&
   requireProvider(llmFor("main", engine).engine).quota !== undefined;
 
 /**

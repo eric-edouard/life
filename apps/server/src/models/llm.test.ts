@@ -25,6 +25,7 @@ import {
   callCharsOf,
   engineKeys,
   hasQuota,
+  isModelProviderReachable,
   llmFor,
   llmOverride,
   llmSpec,
@@ -58,6 +59,7 @@ test("the engine is the one chosen; a Life set up before the choice keeps claude
 
 test("a missing saved engine stops before a host is contacted", async () => {
   const unknown = "missing-plugin";
+  const prior = settings().engine;
   const saved = {
     ...settings(),
     engine: unknown,
@@ -68,6 +70,8 @@ test("a missing saved engine stops before a host is contacted", async () => {
     new Error("offline")
   );
   try {
+    setSettings({ engine: unknown });
+    expect(await isModelProviderReachable()).toBe(false);
     for (const id of [
       readEngine(saved),
       readPortraitEngine(saved),
@@ -81,6 +85,7 @@ test("a missing saved engine stops before a host is contacted", async () => {
     });
     expect(offline).not.toHaveBeenCalled();
   } finally {
+    setSettings({ engine: prior ?? null });
     offline.mockRestore();
   }
 });
