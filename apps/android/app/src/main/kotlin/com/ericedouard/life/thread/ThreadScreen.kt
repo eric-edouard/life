@@ -135,14 +135,14 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         val visible = baseLines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
         val waiting = pending.map { it.id }.toSet()
         val lines = if (waiting.isEmpty()) baseLines else baseLines.map { line ->
-            if (line is Line.Turn && line.response?.pressId in waiting) line.copy(isPendingPress = true) else line
+            if (line is Line.Turn && line.entry.pressId in waiting) line.copy(isPendingPress = true) else line
         }
         lines + pending.filterNot { it.id in visible }.map { press ->
             val entry = ThreadEntry(
                 id = "press-${press.id}", at = java.time.Instant.ofEpochMilli(press.at),
                 phase = ThreadEntry.Phase.Sending, pressId = press.id,
             )
-            Line.Turn(entry, origin = null, response = entry, day = null, isPendingPress = true)
+            Line.Turn(entry, origin = null, day = null, isPendingPress = true)
         }
     }
     val entryLoadState = threadEntryLoadState(app.entryToShow, allLines, model.pagesRead)
@@ -800,7 +800,7 @@ private fun Stale(why: String, modifier: Modifier, tryAgain: () -> Unit) =
 private fun gapBetween(above: Line, line: Line, model: ThreadModel) = remember(line, above) {
     derivedStateOf {
         val isAlone = above is Line.Turn && line is Line.Turn && line.day == null && line.hasQuestion &&
-            !above.showsLife(above.response?.let { model.live[it.id] }, above.response != null && model.working?.id == above.response.id)
+            !above.showsLife(model.live[above.entry.id], model.working?.id == above.entry.id)
         if (isAlone) 12.dp else null
     }
 }.value ?: LocalDesign.current[DesignBasic.TurnGap].dp

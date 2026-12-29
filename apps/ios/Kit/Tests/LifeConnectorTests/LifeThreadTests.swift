@@ -313,7 +313,9 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     #expect(thread.answersBegun == 1)
     try await ask([], reply(5, "Whole."))
     #expect(thread.answersBegun == 2)
-    try await ask([#"{"kind":"thinking","entry":6,"replyEntry":5}"#, words], reply(6, ""))
+    try await ask(
+        [#"{"kind":"thinking","entry":6}"#], #"{"kind":"reply","entry":6,"replyEntry":5,"text":"","refs":[],"acts":[]}"#
+    )
     #expect(thread.answersBegun == 2 && thread.asksFailed == 0)
     try await ask([step], #"{"kind":"error","what":"Try again."}"#)
     #expect(thread.answersBegun == 2 && thread.asksFailed == 1)

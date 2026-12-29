@@ -20,7 +20,7 @@ bun life plugin install examples/plugins/gemini-live
 
 Configured under **Settings > Plugins > Gemini Live**:
 
-- **Voice**: prebuilt Gemini voice (`aoede` by default). Opening the list fetches voices from Google and plays a short spoken sample for each voice.
+- **Voice**: prebuilt Gemini voice (`aoede` by default). Opening the list fetches every prebuilt voice from Google (about 2,150). The 30 named voices speak any language; the others are made for one language, and are listed by how Google describes their sound. Tapping a voice plays a short sample, in its own language.
 - **Language**: `Automatic` or one of 19 languages and accents.
 - **Speed**: `Slower` (0.85x), `Normal` (1x), `Faster` (1.15x), or `Fastest` (1.3x). Applied on the phone or Mac during playback.
 - **Soft ticks**: enabled by default. Plays a quiet short tone every 2.6 seconds while Life is working on an answer and nobody is speaking.

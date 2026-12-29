@@ -1449,7 +1449,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expectOutcome(c, "Life replied with 👍.");
   });
 
-  test("a wake steered into a running turn groups with the shared reply instead of writing filler text", async () => {
+  test("a wake steered into a running turn holds the answer that follows it", async () => {
     using c = chain();
     spoken();
     await c.run();
@@ -1458,7 +1458,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.run();
     await c.finish();
     expect(c.s.fake.steered).toHaveLength(1);
-    expectOutcome(c, "");
+    expectOutcome(c, "Watered.");
   });
 
   test("a wake-marked ask skips the duplicate server thread.heard push and delivers the answer directly", async () => {

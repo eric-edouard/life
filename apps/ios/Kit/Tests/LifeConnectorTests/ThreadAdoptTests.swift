@@ -129,66 +129,66 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     #expect(Set(life.askedKeys.withLock { $0 }).count == 1)
 }
 
-/// Regression case steered-reply-order. Look at exactly the response entries ThreadView renders.
+/// Regression case `messages-keep-their-order`: the entries as `ThreadView` draws them, each with its own words of Life's.
 @MainActor private func responses(_ thread: LifeThread) -> [ThreadEntry] {
     thread.timeline(calendar: .current).lines.compactMap { line in
-        if case let .turn(turn, _, _, _) = line { return turn.response }
+        if case let .turn(turn, _, _, _) = line { return turn.entry }
         return nil
     }
 }
 
-@MainActor @Test func steeredReplyFollowsBothQuestionsEvenIfTheSteerFinishesFirst() async throws {
+@MainActor @Test func whatLifeSaidStaysAboveTheMessageSentAfterIt() async throws {
     let life = FakeLife()
     let thread = LifeThread(api: life)
     let (stream, hold) = AsyncStream<Void>.makeStream()
     defer { hold.finish() }
     life.asked = { progress in
         progress(Data(#"{"kind":"thinking","entry":4}"#.utf8))
+        progress(Data(#"{"kind":"words","text":"Two are open."}"#.utf8))
         progress(Data(#"{"kind":"step","verb":"Checking","what":"open matters"}"#.utf8))
         for await _ in stream { break }
-        return reply
+        return #"{"kind":"reply","entry":4,"text":"Two are open.","refs":[],"acts":[]}"#
     }
     let root = try #require(thread.ask("Review the list", screen: MainSessionScreen()))
     try await until { thread.live[root]?.step != nil }
     let (waiting, accept) = AsyncStream<Void>.makeStream()
-    defer { accept.finish() }
+    let (answering, answer) = AsyncStream<Void>.makeStream()
+    defer {
+        accept.finish()
+        answer.finish()
+    }
     life.asked = { progress in
         progress(Data(#"{"kind":"status","state":"queued"}"#.utf8))
         for await _ in waiting { break }
-        progress(Data(#"{"kind":"thinking","entry":5,"replyEntry":4}"#.utf8))
-        return #"{"kind":"reply","entry":5,"text":"","refs":[],"acts":[]}"#
+        progress(Data(#"{"kind":"thinking","entry":5}"#.utf8))
+        for await _ in answering { break }
+        return #"{"kind":"reply","entry":5,"text":"Done.","refs":[],"acts":[]}"#
     }
     let tail = try #require(thread.ask("Only the open ones", screen: MainSessionScreen()))
     try await until { thread.live[tail]?.stage == .queued }
-    #expect(thread.activityID == root)
-    #expect(responses(thread).map(\.id) == [root, tail])
+    // The one working line is under his newest message from the start: nothing moves once Life takes it.
+    #expect(thread.activityID == tail)
+    #expect(thread.live[root]?.isShown == true && thread.live[tail]?.isShown == false)
     accept.finish()
-    try await until { thread.entries.last?.phase == .answered }
-    #expect(thread.activityID == root)
-    #expect(thread.timeline(calendar: .current).latest == tail)
-    #expect(responses(thread).map(\.id) == [root])
-    #expect(thread.live[root]?.step?.what == "open matters")
+    try await until { thread.live[tail]?.stage == .thinking }
+    #expect(thread.activityID == tail)
+    #expect(responses(thread).map(\.id) == [root, tail])
+    answer.finish()
     hold.finish()
-    try await until { thread.live[root] == nil }
-    #expect(responses(thread).map(\.answer) == ["Done."])
+    try await until { thread.live.isEmpty }
+    #expect(responses(thread).map(\.answer) == ["Two are open.", "Done."])
     #expect(thread.entries.map(\.id) == [root, tail])
 }
 
-@MainActor @Test func steeredHistoryKeepsIndependentRepliesAndHandlesMissingRoot() throws {
+@MainActor @Test func historyKeepsEachAnswerUnderItsOwnMessage() throws {
     let thread = LifeThread(api: FakeLife())
     let first = try record(4, words: "Check", answer: "Done.")
     var steer = try record(5, words: "Check", answer: "")
     steer.replyEntry = 4
     let next = try record(6, words: "Check", answer: "Another answer.")
     thread.adopt([first, steer, next])
-    #expect(responses(thread).map(\.entry) == [4, 6])
-    let turns = thread.timeline(calendar: .current).lines.compactMap { line -> ThreadTimeline.Turn? in
-        if case let .turn(turn, _, _, _) = line { return turn }
-        return nil
-    }
-    #expect(turns.map { $0.response?.entry } == [nil, 4, 6])
-    thread.adopt([steer, next])
-    #expect(responses(thread).map(\.entry) == [4, 6])
+    #expect(responses(thread).map(\.entry) == [4, 5, 6])
+    #expect(responses(thread).map(\.answer) == ["Done.", "", "Another answer."])
     let raw = #"{"items":[],"deleted":[{"id":4}]}"#
     thread.keep(read: raw, at: Date(), deleted: try ThreadRead.parsed(raw).deleted)
     thread.adopt([steer, next])
@@ -205,10 +205,11 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     let second = try pending(5)
     thread.adopt([try pending(4), second])
     #expect(thread.live.isEmpty)
-    #expect(thread.activityID == thread.entries.first?.id)
-    let next = try #require(thread.entries.last?.id)
-    thread.adopt([try record(4, words: "Look", answer: "First."), second])
-    #expect(thread.activityID == next)
+    // His newest message has the line; answered on its own, the line is the earlier one's again.
+    #expect(thread.activityID == thread.entries.last?.id)
+    let earlier = try #require(thread.entries.first?.id)
+    thread.adopt([try pending(4), try record(5, words: "Look", answer: "Second.")])
+    #expect(thread.activityID == earlier)
     #expect(thread.entries.count == 2)
 }
 
@@ -228,7 +229,7 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     let work = try #require(thread.ask("Compare the two offers", screen: MainSessionScreen()))
     try await until { thread.live[work]?.step != nil }
     life.asked = { progress in
-        progress(Data(#"{"kind":"thinking","entry":5,"replyEntry":4}"#.utf8))
+        progress(Data(#"{"kind":"thinking","entry":5}"#.utf8))
         return #"{"kind":"reply","entry":5,"text":"At 9:40.","refs":[],"acts":[]}"#
     }
     let question = try #require(thread.ask("When is my flight?", screen: MainSessionScreen()))

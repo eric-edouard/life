@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onLongClick
@@ -81,13 +84,16 @@ import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Motion
+import com.ericedouard.life.ui.NewWords
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.ShimmerText
 import com.ericedouard.life.ui.UnderWords
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.comesAfter
 import com.ericedouard.life.ui.copier
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.shimmer
 import com.ericedouard.life.ui.sized
 import com.ericedouard.life.ui.small
@@ -120,22 +126,17 @@ internal fun Turn(
 ) {
     SideEffect(drawn)
     val entry = line.entry
-    val response = line.response
     val suppressesWorking = timeline != null && timelineIndex >= 0 &&
         suppressesWorkingLine(line, timeline, timelineIndex, app.thread)
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
-        val liveReaction = response?.let { app.thread.live[it.id]?.reaction }
+        val liveReaction = app.thread.live[entry.id]?.reaction
         if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction, onQuestionHeight)
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
-        else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
+        else if (line.showsLife(app.thread.live[entry.id], app.thread.working?.id == entry.id)) {
             Answer(
-                response, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking, line.hasPressStep,
+                entry, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking, line.hasPressStep,
                 voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn,
             )
-        }
-        // Its answer stands under a later ask of his; how the ask itself went still shows under it.
-        if (response?.id != entry.id && (entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped)) {
-            Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
         }
     }
 }
@@ -160,14 +161,13 @@ private fun suppressesWorkingLine(
     replyAt: Int,
     thread: ThreadModel,
 ): Boolean {
-    val response = line.response?.takeIf { it.phase == ThreadEntry.Phase.Sending } ?: return false
+    if (line.entry.phase != ThreadEntry.Phase.Sending) return false
     val above = timeline.questionTurnAbove(replyAt) ?: return false
-    val askedEntry = if (above.origin == null) above.response else above.entry
-    val questions = askedEntry?.let(thread::questions).orEmpty()
+    val questions = thread.questions(above.entry)
     if (questions.none { it.state == AskedQuestion.State.Open }) return false
     return questions.any {
         it.state is AskedQuestion.State.Answered &&
-            (it.delivery as? AskedQuestion.Delivery.Working)?.entryId == response.id
+            (it.delivery as? AskedQuestion.Delivery.Working)?.entryId == line.entry.id
     }
 }
 
@@ -274,6 +274,22 @@ private fun LateReply(
     if (!late.answer.isNullOrBlank()) SettledWords(late, app, isNewest, timeline, timelineIndex) else if (late.phase == ThreadEntry.Phase.Failed) Failure(late.failure)
 }
 
+/** The answer whose words still come in: `live`, then for a moment what it ended with, so its last words fade in like the others. */
+@Composable
+private fun beingWritten(live: LiveAnswer?, entry: ThreadEntry): LiveAnswer? {
+    var last by remember(entry.id) { mutableStateOf(live) }
+    if (live != null && last !== live) last = live
+    LaunchedEffect(live == null) {
+        if (live != null) return@LaunchedEffect
+        delay(NewWords.DURATION_MS)
+        last = null
+    }
+    if (live != null || isReducedMotion) return live
+    // Only when the words stand as they will: nothing moves as the settled answer takes their place.
+    val answer = entry.answer.orEmpty().trimEnd()
+    return last?.takeIf { ended -> ended.runs.isNotEmpty() && ended.loadingBlock == null && answer.endsWith(ended.runs.last().trim().takeLast(24)) }
+}
+
 /** What Life does and says for one ask: its words, the step it is at, the work it handed over, or how it ended. */
 @Composable
 private fun Answer(
@@ -293,10 +309,13 @@ private fun Answer(
 ) {
     // Read here: a streamed word draws this answer alone again.
     val live = app.thread.live[entry.id]
+    val written = beingWritten(live, entry)
     SideEffect(drawn)
+    val isWorking = app.thread.working?.id == entry.id || hasPressStep
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        written?.runs?.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
+        if (!isWorking && written?.runs?.isNotEmpty() == true) UnderWordsRoom()
         if (live != null) {
-            live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
             live.loadingBlock?.let { kind ->
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 96.dp)
@@ -308,10 +327,9 @@ private fun Answer(
                 }
             }
             InlineFaceIDRow(live, app.store.answers::confirmInline)
-        } else if (!entry.answer.isNullOrBlank()) {
+        } else if (written == null && !entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest, timeline, timelineIndex)
         }
-        val isWorking = app.thread.working?.id == entry.id || hasPressStep
         val hidesWorking = suppressesWorking && live?.hasStreamedContent != true
         if ((isWorking || live?.isCutOff == true) && !hidesWorking) {
             if (showsCompactingLine(isWorking = isWorking, isCompacting = app.thread.isCompacting, live = live)) {
@@ -319,7 +337,7 @@ private fun Answer(
             } else {
                 ShimmerText(
                     text = entry.pressStep ?: live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: "Thinking…",
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.comesAfter(words = live?.runs?.sumOf { it.length } ?: 0),
                 )
             }
         }
@@ -355,6 +373,12 @@ private fun Answer(
             )
         }
     }
+}
+
+/** Nothing more is written over it: the marks' room is kept until they show, so his next message under it never moves. */
+@Composable
+private fun UnderWordsRoom() = UnderWords(Modifier.padding(top = 4.dp).alpha(0f).clearAndSetSemantics {}) {
+    IconButton({}, enabled = false) {}
 }
 
 @Composable

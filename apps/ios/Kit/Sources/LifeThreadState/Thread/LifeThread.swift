@@ -107,6 +107,10 @@ public enum LivePart: Equatable, Sendable {
     public var isVisualLoading: Bool {
         if case .visualLoading = self { true } else { false }
     }
+    /// A visual, drawn or still loading: it keeps its own actions' room.
+    public var isVisual: Bool {
+        if case .block(.visual) = self { true } else { isVisualLoading }
+    }
 }
 
 /// Streaming progress observed by one row.
@@ -137,8 +141,10 @@ public final class LiveAnswer {
     public var isVisualLoading: Bool { parts.contains(where: \.isVisualLoading) }
     /// True once any prose, visual slot, or block has streamed on screen (suppresses duplicate arrival animations).
     public var hasStreamedContent: Bool { !parts.isEmpty }
-    /// This answer was counted in `answersBegun`.
-    @ObservationIgnored internal var hasBegun = false
+    /// Its first words came (counted in `answersBegun`). It changes once, where `parts` changes with every word.
+    internal var hasBegun = false
+    /// Something of it shows besides the working line. Never reads `parts`, so the thread can ask it as words stream.
+    public var isShown: Bool { hasBegun || connection != nil || faceID != nil }
     /// A Face ID check this answer confirms in place, once Life asked one.
     public var faceID: InlineFaceID?
     public init() {}
@@ -408,9 +414,7 @@ public final class LifeThread {
             !pending.contains(where: { $0.phase == .sending || $0.phase == .waiting }),
             let suggestion = promptSuggestion
         else { return nil }
-        guard let latest = entries.last, latest.phase == .answered else { return nil }
-        let effectiveReplyEntry = latest.replyEntry ?? latest.entry
-        guard effectiveReplyEntry == suggestion.entry else { return nil }
+        guard let latest = entries.last, latest.phase == .answered, latest.entry == suggestion.entry else { return nil }
         return suggestion.text
     }
     /// The entries whose question still waits, as Life's last whole read said.
@@ -1461,11 +1465,12 @@ public final class LifeThread {
             || stoppableWireKey != nil
     }
 
-    /// One working line while follow-ups are in transit (including recent server-originated spoken asks). Only the server can join their answers.
+    /// The one message whose line says Life is at work: his newest still open, spoken ones included. Words Life already
+    /// said stay with the message they followed.
     public var activityID: UUID? {
         let current = now()
-        return entries.first {
-            $0.phase == .sending && $0.replyEntry == nil
+        return entries.last {
+            $0.phase == .sending
                 && (live[$0.id] != nil || $0.progress != nil
                     || ($0.entry != nil && current.timeIntervalSince($0.at) < 600))
         }?.id
@@ -2464,9 +2469,7 @@ public final class LifeThread {
                 guard let line = MainSessionLine(data) else { continue }
                 if case .status(.received) = line { await confirmTapped(id) }
                 // Cold replay can send just the identity and the saved answer, without the original prefix.
-                if case let .thinking(entry?, replyEntry) = line {
-                    update(id) { ($0.entry, $0.replyEntry) = (entry, replyEntry) }
-                }
+                if case .thinking(let entry?) = line { update(id) { $0.entry = entry } }
                 position += 1
                 if answer.connection != nil, position >= answer.lineCount { answer.connection = nil }
                 guard position > answer.lineCount else { continue }
@@ -2517,7 +2520,7 @@ public final class LifeThread {
         var closedTap: ThreadNotification.TappedAnswer?
         switch outcome {
         case let .success(.reply(number, replyEntry, text, refs, reaction, acts)):
-            // A follow-up answered on its own keeps its answer; one answered with the earlier ask shares that one.
+            // One with no words of its own was answered on another message of his.
             if !text.isEmpty || replyEntry != nil { update(id) { $0.replyEntry = text.isEmpty ? replyEntry : nil } }
             if !text.isEmpty { answerBegan(answer, id: id) }
             if pending.first(where: { $0.id == id })?.replyEntry == nil {
@@ -2669,7 +2672,7 @@ public final class LifeThread {
     }
 
     private func answerBegan(_ answer: LiveAnswer, id: UUID) {
-        guard !answer.hasBegun, pending.first(where: { $0.id == id })?.replyEntry == nil else { return }
+        guard !answer.hasBegun else { return }
         answer.hasBegun = true
         answersBegun += 1
     }

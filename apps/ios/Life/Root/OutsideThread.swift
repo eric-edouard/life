@@ -29,6 +29,8 @@ enum OutsideThread {
     case settingInfo(Setting.Info)
     /// Over Settings: one setting, or a few read as one, changed in place.
     case settingDetail(SettingDetail)
+    /// Over a plugin's voices: the languages they speak (`VoiceLanguageSheet`).
+    case voiceLanguages(VoiceLanguages)
     /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; Unlock from iPhone.
     case computerSleepNow(slept: () -> Void)
     case computerBackup, computerUnlock
@@ -171,7 +173,7 @@ extension OutsideThread: TabbedPage {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
             .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerUnlock,
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
-            .voiceNamePicker, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
+            .voiceNamePicker, .voiceLanguages, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
             false
         default: true
         }
@@ -687,6 +689,8 @@ private struct ModalLevel: ViewModifier {
             OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
                 .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
+        case .voiceLanguages(let languages):
+            VoiceLanguageSheet(languages: languages) { door.closeModal(from: level) }
         case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
         case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
         case .computerBackup: BackupSheet { door.closeModal(from: level) }

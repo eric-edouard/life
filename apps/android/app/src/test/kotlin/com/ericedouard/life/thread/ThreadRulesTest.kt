@@ -34,7 +34,7 @@ class ThreadRulesTest {
         assertEquals(listOf("row-1", "row-2", "row-3", "row-4", "ask-dec_a"), lines.map { it.key })
     }
 
-    @Test fun aLateReplyStandsWhereItCameAndASharedAnswerUnderTheLastQuestion() {
+    @Test fun aLateReplyStandsWhereItCameAndEachAnswerUnderItsOwnMessage() {
         val late = turn(9, "2026-03-01T12:00:00Z", words = "")
         val timeline = ThreadTimeline.of(
             listOf(
@@ -45,9 +45,8 @@ class ThreadRulesTest {
         )
         val turns = timeline.lines.map { it as Line.Turn }
         assertEquals(listOf(4, 5, 9, 6, 7), turns.map { it.entry.entry })
-        // An answer whose first question is not here stays with its own row.
-        assertEquals(listOf(null, 4, 9, 6, 7), turns.map { it.response?.entry })
-        assertEquals(listOf("research", "reply"), turns[1].response!!.handed.map { it.kind })
+        assertEquals(listOf("a4", "", "a9", "a6", ""), turns.map { it.entry.answer })
+        assertEquals(listOf(listOf("research"), listOf("reply")), turns.take(2).map { turn -> turn.entry.handed.map { it.kind } })
         assertEquals(4, turns[2].origin?.entry)
         assertEquals(listOf(true, true, false, false, true), turns.map { it.hasQuestion })
         assertEquals("row-7", timeline.latest)
@@ -203,7 +202,7 @@ class ThreadRulesTest {
     @Test fun whatStandsUnderHisWords() {
         fun shows(phase: ThreadEntry.Phase, isWorking: Boolean = false, live: LiveAnswer? = null, handed: List<Handed> = emptyList()): Boolean {
             val entry = turn(1, "2026-03-01T10:00:00Z", handed = handed).copy(phase = phase, answer = null)
-            return Line.Turn(entry, null, entry, null).showsLife(live, isWorking)
+            return Line.Turn(entry, null, null).showsLife(live, isWorking)
         }
         assertFalse(shows(ThreadEntry.Phase.Sending))
         assertFalse(shows(ThreadEntry.Phase.Waiting))
@@ -216,7 +215,8 @@ class ThreadRulesTest {
         assertTrue(shows(ThreadEntry.Phase.Answered, handed = listOf(Handed("research", running = true))))
         // It came back as a reply of its own.
         assertFalse(shows(ThreadEntry.Phase.Answered, handed = listOf(Handed("research", activity = "reported"))))
-        assertFalse(Line.Turn(turn(1, "2026-03-01T10:00:00Z"), null, null, null).showsLife(null, false))
+        // Answered on another message of his.
+        assertFalse(Line.Turn(turn(1, "2026-03-01T10:00:00Z", reply = 2), null, null).showsLife(null, false))
     }
 
     @Test fun workHandedOverSaysWhatIsLeft() {

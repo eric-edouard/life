@@ -139,7 +139,7 @@ struct RootView: View {
         switch page {
         case .settings, .settingsPage, .settingInfo, .settingDetail, .settingsWaiting, .setupStep, .reachComputer,
             .aiSheet, .ownWords, .savedWords, .privacySheet, .phoneSheet, .settingsAsk, .computerSleepNow,
-            .computerUnlock, .finishAtComputer, .gallery:
+            .computerUnlock, .finishAtComputer, .gallery, .voiceLanguages:
             "settings"
         case .computerBackup: "backup"
         case .computerScreen: "computer_screen"

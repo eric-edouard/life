@@ -302,7 +302,7 @@ public final class ThreadRequests {
     private var committingDraftSessions: [UUID: String] = [:]
     private var pushedCards = PushedCards()
     /// Keep answered rows settled in place even after Life drops its own requests from the read.
-    private var answeredAsks: [String: RequestThreadItem] = [:]
+    private var answeredAsks: [String: RequestThreadItem] = [:] { didSet { indexLocalRemainders() } }
     /// Only the matter page supplies ending checks and hidden your-move cards absent from the thread.
     private var matterChecks: [String: [RequestThreadItem]] = [:]
     private var isFlushing = false
@@ -405,7 +405,14 @@ public final class ThreadRequests {
     // MARK: Asks
 
     /// Local remainder cards synthesized between a partial stop and the host's refresh (replaced on read).
-    private var localRemainders: [String: RequestThreadItem] = [:]
+    private var localRemainders: [String: RequestThreadItem] = [:] { didSet { indexLocalRemainders() } }
+    /// `ThreadRead.remainderChild` for the few cards only this phone knows, until the host's read has them.
+    private var localRemainderByParent: [String: String] = [:]
+
+    private func indexLocalRemainders() {
+        let index = RequestThreadItem.remainderByParent(Array(answeredAsks.values) + Array(localRemainders.values))
+        if localRemainderByParent != index { localRemainderByParent = index }
+    }
 
     /// Records the closed parent and local open remainder between a partial stop and the host's refresh.
     public func recordStoppedRemainder(
@@ -452,8 +459,9 @@ public final class ThreadRequests {
         return out
     }
 
+    /// A lookup, never a scan: every row, the composer and the withdrawn check ask it on each redraw of the thread.
     private func remainderChild(of ref: String) -> String? {
-        knownCards.first { ($0.requestForOwner ?? $0.asked)?.remainderOf == ref }?.ref
+        read.value?.remainderChild(of: ref) ?? localRemainderByParent[ref]
     }
 
     /// The newest card standing in for `ref` (`replacedBy` or `remainderOf` child), or `ref` itself.

@@ -618,7 +618,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
   });
 }
 
-/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`, or a reminder's: its ring standing now), including its shared `replyEntry` when steered. */
+/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`, or a reminder's: its ring standing now), including the one holding its answer (`replyEntry`). */
 function entryByPushIdOf(db: Database, pushId: string, now: Date) {
   const id =
     recentThreadEntryIds(db).find(
@@ -907,12 +907,12 @@ function promptSuggestionFor(
     (best, e) => (best === undefined || e.id > best.id ? e : best),
     undefined
   );
-  // Offer only when the latest undeleted thread entry is settled (not running/failed) and shares this reply entry.
+  // Offer only when the latest undeleted thread entry is settled (not running/failed) and is the one it was made for.
   return latestEntry !== undefined &&
     latestEntry.answered_at !== null &&
     latestEntry.error === null &&
     latestEntry.progress === null &&
-    (latestEntry.replyEntry ?? latestEntry.id) === storedSuggestion.entry
+    latestEntry.id === storedSuggestion.entry
     ? storedSuggestion
     : undefined;
 }
