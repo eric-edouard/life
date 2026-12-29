@@ -181,6 +181,7 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     val pages = TabbedPages(
         surfaceOf = ::pageSurface,
+        onTopChanged = { draftEdits.closeAnswer() },
         onDwell = { surface, prevSurface, dwellSeconds ->
             store.reportProgress(
                 PhoneReport.screenDwell(

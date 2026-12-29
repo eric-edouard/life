@@ -28,6 +28,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import org.junit.Test
 
 /** The one door his answers leave by: what it refuses, what it keeps, and what it never does twice. */
@@ -709,5 +710,46 @@ class AnswersTest {
         assertNotNull((answers.states.value["dec_part"] as? ActionState.Failed)?.failure?.stopped)
         assertNull(answers.tap(draftCard, "send"))
         assertEquals(2, call.requests.size)
+    }
+
+    /** A3 routing & eligibility: right option & version, "Something else" (options: []), card changed closes bar,
+     * ✕/Back/switching sets words aside and restores them, and "Something else" is absent on excluded card kinds. */
+    @Test fun onePlaceToTypeRoutingAndSomethingElseEligibility() = runBlocking {
+        val store = DraftEditStore()
+        val called = CardAnswer("dec_call", "v1", "called", "I called", "Call the bike shop", null)
+        val other = called.copy(option = null, label = "Something else")
+        store.openAnswer(called)
+        store.field(called.target).setTextAndPlaceCursorAtEnd("Left a voicemail")
+        store.closeAnswer()
+        store.openAnswer(other)
+        assertEquals("", store.field(other.target).text.toString())
+        store.field(other.target).setTextAndPlaceCursorAtEnd("Friday")
+        store.cardVersionChanged(called.ref, "v2")
+        assertNull(store.answer)
+        val revised = other.copy(cardVersion = "v2")
+        store.openAnswer(revised)
+        assertEquals("", store.field(revised.target).text.toString())
+        assertEquals("", store.field(other.copy(ref = "dec_other").target).text.toString())
+        store.openAnswer(other)
+        assertEquals("Friday", store.field(other.target).text.toString())
+        store.closeAnswer(sent = true)
+        assertEquals("", store.field(other.target).text.toString())
+        assertEquals("Left a voicemail", store.field(called.target).text.toString())
+
+        // 5. "Something else" eligibility: true on agent question with no draft; false on excluded kinds.
+        val agentQ = card("""[{"id":"called","label":"I called","takes":"note"}]""")
+        assertTrue(agentQ.takesSomethingElse)
+        assertFalse(drafted().takesSomethingElse)
+        assertFalse(card("""[{"id":"ok","label":"OK"}]""").copy(asker = "life", agent = null).takesSomethingElse)
+        assertFalse(card("""[{"id":"si","label":"Sign in","signsIn":true}]""").takesSomethingElse)
+        assertFalse(card("""[{"id":"ad","label":"Run","runsAdmin":true}]""").takesSomethingElse)
+        assertFalse(card(itsMe).takesSomethingElse)
+
+        // 6. Submitting free words ("Something else") sends options: [] with note and cardVersion.
+        val call = says(done)
+        val answers = answers(call)
+        val freeReq = AnswerRequest(agentQ.ref, emptyList(), agentQ.cardVersion, note = "Next Tuesday works")
+        answers.answer(freeReq, agentQ, DRAWN_DRAFT_FIELDS)!!.join()
+        assertEquals(listOf(freeReq), call.requests)
     }
 }

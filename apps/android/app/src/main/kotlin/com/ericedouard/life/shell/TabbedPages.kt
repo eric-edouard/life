@@ -37,6 +37,7 @@ class TabbedPages(
     private val surfaceOf: (Shown) -> String = ::defaultSurfaceOf,
     private val onDwell: (surface: String, prevSurface: String?, dwellSeconds: Double) -> Unit = { _, _, _ -> },
     private val onPageRemoved: (Page) -> Unit = {},
+    private val onTopChanged: () -> Unit = {},
 ) {
     /** One opening of a page: the same page opened twice is two, and so is one opened after the app was stopped. A tab's root has no page. */
     data class Shown(val id: String, val tab: Tab, val page: Page?)
@@ -53,7 +54,16 @@ class TabbedPages(
     /** The tab a link selected while the app was away: it wins over the clock when he comes back. */
     private var linked: Tab? = null
 
+    private var topId = top.id
+
+    private fun trackTop() {
+        if (top.id == topId) return
+        topId = top.id
+        onTopChanged()
+    }
+
     private fun trackTransition(at: Long = nowMillis()) {
+        trackTop()
         val next = surfaceOf(top)
         if (next == currentSurface) return
         val dwellSeconds = ((at - enteredSurfaceAtMs).coerceAtLeast(0L)) / 1000.0
@@ -166,6 +176,7 @@ class TabbedPages(
         selected = launchTab(selected, away, now, linked)
         awaySince = null
         linked = null
+        trackTop()
         currentSurface = surfaceOf(top)
         enteredSurfaceAtMs = nowMillis()
     }

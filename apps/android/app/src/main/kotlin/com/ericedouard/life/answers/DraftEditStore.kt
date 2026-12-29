@@ -1,8 +1,17 @@
 package com.ericedouard.life.answers
 
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+
+/** The same field owns typing and delayed dictation, even while another option is open. */
+data class CardAnswer(
+    val ref: String, val cardVersion: String?, val option: String?, val label: String, val title: String,
+    val matter: String?, val naming: Boolean = false,
+) {
+    val target = "answer:$ref:${cardVersion?.length}:$cardVersion:${option?.length}:$option"
+}
 
 /** Metadata for a draft hand edit (`DraftEdit`, `DraftEdit.swift`). */
 data class DraftEdit(
@@ -60,6 +69,23 @@ class DraftEditStore(
     private val lease: MatterHoldLease? = null,
     private val pairing: () -> String? = { null },
 ) {
+    var answer by mutableStateOf<CardAnswer?>(null)
+        private set
+    private val fields = mutableMapOf<String, TextFieldState>()
+    fun field(target: String) = fields.getOrPut(target) { TextFieldState() }
+    fun openAnswer(next: CardAnswer) {
+        cancel()
+        answer = next
+    }
+    fun closeAnswer(sent: Boolean = false) {
+        if (sent) answer?.let { fields.remove(it.target) }
+        answer = null
+    }
+    fun cardVersionChanged(ref: String, version: String?) {
+        val open = answer ?: return
+        if (open.ref == ref && (version == null || open.cardVersion != version)) closeAnswer()
+    }
+
     private class Active(
         var edit: DraftEdit,
         val words: MutableList<String>,
@@ -112,6 +138,7 @@ class DraftEditStore(
 
     /** Opens (or resumes) editing `edit`, setting any other active draft's words aside. */
     fun begin(edit: DraftEdit) {
+        closeAnswer()
         val currentRef = activeRef
         if (currentRef != null && currentRef != edit.ref) {
             val previous = sessions[currentRef]
@@ -244,6 +271,8 @@ class DraftEditStore(
 
     /** Discard finished (or card closed permanently): drops saved/in-progress edit words and releases lease. */
     fun forget(ref: String) {
+        if (answer?.ref == ref) closeAnswer()
+        fields.keys.removeAll { it.startsWith("answer:$ref:") }
         finishSession(ref, remove = true)
     }
 
@@ -304,6 +333,8 @@ class DraftEditStore(
 
     /** New pairing or unpair: drop all edits and cancel every lease take/release. */
     fun startOver() {
+        closeAnswer()
+        fields.clear()
         activeRef = null
         sessions.clear()
         lease?.startOver()

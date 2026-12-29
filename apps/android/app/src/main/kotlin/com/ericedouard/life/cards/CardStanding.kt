@@ -113,12 +113,14 @@ fun submitOwnWords(
     words: String,
     card: RequestForOwner,
     isRunning: Boolean,
+    option: String? = null,
     submit: (AnswerRequest) -> Boolean,
 ): Boolean {
     if (isRunning) return false
     val trimmed = words.trim()
     if (trimmed.isEmpty()) return false
-    val request = card.answer(trimmed) ?: return false
+    val request = card.answer(trimmed, option) ?: return false
+    if (option != null && request.options != listOf(option)) return false
     return submit(request)
 }
 
@@ -178,7 +180,7 @@ private fun RequestForOwner.isOneTapHere(
     failedReviewFileIDs: Set<String> = emptySet(),
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
-    (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME) &&
+    (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME || option.takes == Option.Takes.NOTE) &&
         !option.signsIn && !option.runsAdmin && !option.showsComputer && !option.adds &&
         !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) &&

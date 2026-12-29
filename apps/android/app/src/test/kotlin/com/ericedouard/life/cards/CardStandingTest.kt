@@ -165,6 +165,11 @@ class CardStandingTest {
         assertFalse(submitOwnWords("hello", agentCard, isRunning = false) { false })
         assertFalse(submitOwnWords("   ", agentCard, isRunning = false) { true })
         assertTrue(submitOwnWords("hello", agentCard, isRunning = false) { true })
+        assertFalse(submitOwnWords("hello", agentCard, false, "missing") { true })
+        val note = page(cardJson("call", options = """[{"id":"called","label":"Called","takes":"note"}]""")).card("call")!!.card!!
+        assertTrue(submitOwnWords(" hello ", note, false, "called") {
+            it.options == listOf("called") && it.note == "hello" && it.cardVersion == "v1"
+        })
     }
 
     @Test fun completionTickAndAutoReturnNeverFireOnUncertainSend() {

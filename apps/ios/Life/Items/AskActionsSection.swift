@@ -30,8 +30,6 @@ struct AskActionsSection: View {
     let requestForOwner: RequestForOwner?
     let action: ActionState<ActionProof>
     let tapped: String?
-    /// His words for an answer that takes them: until he writes some, that answer waits.
-    let words: String
     /// While his change to the draft is redone, Send waits.
     let isRedoing: Bool
     let isEditingThisDraft: Bool
@@ -68,6 +66,7 @@ struct AskActionsSection: View {
         if let request = life.runs.cardAnswer(on: ask.ref, version: requestForOwner?.cardVersion)?.request {
             if request.options == [AnswerPills.later] { return AnswerPills.later }
             if requestForOwner?.isMultiSelect == true, request.options.count > 1 { return AppPillID.donePicks }
+            if request.options.isEmpty, request.note != nil { return AppPillID.somethingElse }
             if let first = request.options.first { return first }
         }
         return tapped
@@ -365,8 +364,7 @@ struct AskActionsSection: View {
         // action while his computer is out of reach (SHARED-RULES §5).
         let disabled = Set(
             options.filter { option in
-                (option.takes == .note && words.isEmpty)
-                    || option.id == blocked
+                option.id == blocked
                     || (isRedoing && option.outgoing == true)
                     || (isOutOfReach && SendTap.isOutwardAction(option, on: requestForOwner))
                     || requestForOwner.unavailableProofReason(
@@ -377,7 +375,8 @@ struct AskActionsSection: View {
 
         // His tap's pill, when it is one of these (a person picked on the card has none).
         let tappedPill = activeTapped.flatMap { id in
-            id == AnswerPills.later || id == AppPillID.donePicks || options.contains { $0.id == id } ? id : nil
+            id == AnswerPills.later || id == AppPillID.donePicks || id == AppPillID.somethingElse
+                || options.contains { $0.id == id } ? id : nil
         }
         let isComputerStep: Bool =
             requestForOwner.options.first { $0.id == activeTapped }?.role == .showOnComputer
@@ -394,6 +393,12 @@ struct AskActionsSection: View {
             option.id == AppPillID.skip || option.label.caseInsensitiveCompare(UICopy.skip) == .orderedSame
         }
 
+        let hasSomethingElse = !isPluginCard && ask.isAnswerable && requestForOwner.takesSomethingElse
+        let activeComposerOption: String? = {
+            guard let edit = cards.activeCardAnswer(ask.ref), case .answeringCard(let option, _) = edit.kind
+            else { return nil }
+            return option ?? AppPillID.somethingElse
+        }()
         let now = life.now()
         let laterEffect = isConfirmed ? nil : requestForOwner.laterEffect(now: now)
         AnswerPills(
@@ -412,9 +417,11 @@ struct AskActionsSection: View {
                         accessibilityDisabledReason: proofWhy
                     )
                 }
-                + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
+                + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : [])
+                + (hasSomethingElse ? [.init(id: AppPillID.somethingElse, label: "Something else")] : []),
             recommended: signInNetwork != nil && allowRecommendation
                 ? AppPillID.signInHere : hasGuess ? AppPillID.guess : pick,
+            active: activeComposerOption,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
             hasLater: !isPluginCard && !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
@@ -424,7 +431,9 @@ struct AskActionsSection: View {
             busyStatus: busyStatus,
             confirmed: (isConfirmed ? tappedPill : picked).map { id in
                 if id == AnswerPills.later { return (id: id, label: UICopy.later) }
-                if id == AppPillID.donePicks { return (id: id, label: GlanceCopy.done) }
+                if id == AppPillID.donePicks || id == AppPillID.somethingElse {
+                    return (id: id, label: GlanceCopy.done)
+                }
                 if let outcome = requestForOwner.plugin?.outcome(of: id) { return (id: id, label: outcome) }
                 let option = requestForOwner.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
@@ -439,12 +448,24 @@ struct AskActionsSection: View {
             isUnproven: AnswerOutcome.isRunNotDone(closed: ask.closed),
             disabled: disabled,
             identify: { id in
-                id == AppPillID.donePicks || id == AppPillID.signInHere || options.contains { $0.id == id }
+                id == AppPillID.donePicks || id == AppPillID.signInHere || id == AppPillID.somethingElse
+                    || options.contains { $0.id == id }
                     ? AID.askAnswer(ask.ref, id) : nil
             },
             say: { id in
                 if id == AnswerPills.later { return later() }
                 if id == AppPillID.skip { return skip() }
+                let note = requestForOwner.options.first { $0.id == id && $0.takes == .note }
+                if id == AppPillID.somethingElse || note != nil {
+                    cards.beginDraftEdit(
+                        DraftEdit(
+                            ref: requestForOwner.ref, title: look.title(fallback: ask.title),
+                            matter: requestForOwner.matter?.id,
+                            kind: .answeringCard(
+                                option: note?.id, label: note.map { look.label($0) } ?? "Something else"),
+                            cardVersion: requestForOwner.cardVersion))
+                    return
+                }
                 if id == AppPillID.signInHere, let signInNetwork {
                     door?.open(.settings(.reconnectNetwork(signInNetwork)), zoom: .system)
                     return

@@ -182,6 +182,27 @@ class GoldenFlowsE2ETest {
         }
     }
 
+    @Test fun multiSelectSomethingElseAnswersWithoutTicks() {
+        val question = MadeUpDay.card(
+            "dec_paint", "09:55", "Pick colours", "Which colours?", "",
+            options = listOf(MadeUpDay.option("red", "Red"), MadeUpDay.option("blue", "Blue")),
+            recommended = "red",
+            more = buildJsonObject { put("multiSelect", true) },
+        )
+        MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(listOf(question)))).use { life ->
+            launch(life = life)
+            scrollTo("Something else")
+            tap("Something else")
+            write("Green instead")
+            tapIcon("Send")
+            waitUntil("card answer") { life.answers.isNotEmpty() }
+            val answer = life.answers.single()
+            assertTrue("dec_paint" in answer && "Green instead" in answer)
+            assertTrue("\"red\"" !in answer && "\"blue\"" !in answer)
+            waitUntilGone(By.desc("Back to the answers"))
+        }
+    }
+
     /** Golden flow `core-reply`: switch to Messaging, verify incoming chat + DraftCard, tap Send once, assert single send. */
     @Test fun messagingDraftSendsOnce() {
         MadeUpLife(

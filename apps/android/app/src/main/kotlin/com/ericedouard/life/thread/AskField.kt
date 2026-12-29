@@ -78,6 +78,10 @@ import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.livevoice.LiveVoiceBar
 import com.ericedouard.life.livevoice.LiveVoiceStatusBar
+import com.ericedouard.life.answers.Naming
+import com.ericedouard.life.answers.answer
+import com.ericedouard.life.cards.submitOwnWords
+import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LandedWords
@@ -344,6 +348,23 @@ internal fun ComposerField(
     }
 }
 
+/** A transcript for a field behind the visible one can insert words, never send. */
+internal fun Dictation.consumeAside(
+    landed: Dictation.Landed,
+    destination: String,
+    subject: String,
+    draft: (String) -> TextFieldState,
+    answer: (String) -> TextFieldState,
+) {
+    val recorded = landed.recoveryTarget ?: return
+    val field = when {
+        recorded.startsWith("answer:") -> answer(recorded)
+        destination.startsWith("answer:") && recorded == subject.ifEmpty { "thread" } -> draft(subject)
+        else -> return
+    }
+    consumeDictationLanded(this, landed, field, expectedTarget = recorded)
+}
+
 /** Ask Life, the one field under the thread and a card: his words, sent with the button or not at all. `prompt`
  * says what it speaks about, `matter` is the one Life reads them about; `sent` runs once they left the field. Its words are kept while he looks elsewhere; sent
  * while Life answers, they steer it. Each key has a place of its own, so a second tap never lands on another one. */
@@ -355,6 +376,7 @@ fun AskField(
     matter: String? = null,
     isSendBlocked: Boolean = false,
     onOverrideSend: ((String) -> Boolean)? = null,
+    onAnswerSubmitted: (() -> Unit)? = null,
     sent: () -> Unit = {},
 ) {
     val brand = Brand.current
@@ -363,23 +385,35 @@ fun AskField(
     val thread = app.thread
     val isThreads = from.open == null
     val subject = from.open.orEmpty()
-    val draft = app.draft(subject)
     val attached = app.tray.of(subject)
+    fun liveCardFor(ref: String) = (app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref))?.takeIf { it.isAnswerable }?.card
+    fun visibleAnswer() = app.draftEdits.answer?.takeIf { edit ->
+        val onPage = isThreads || from.open == edit.ref || (matter != null && app.matters[matter]?.requestsForOwner?.any {
+            (app.thread.page?.latestRef(it.ref) ?: it.ref) == edit.ref
+        } == true)
+        onPage &&
+            liveCardFor(edit.ref)?.let { it.cardVersion == edit.cardVersion } == true
+    }
+    val pageId = app.pages.top.id
+    val activeEdit = visibleAnswer()
+    val draft = activeEdit?.let { app.draftEdits.field(it.target) } ?: app.draft(subject)
     val words = draft.text
     val liveVoice = app.store.liveVoice
     val liveVoiceState by liveVoice.state.collectAsState()
-    val supportsLiveVoice = isThreads && onOverrideSend == null
+    val supportsLiveVoice = isThreads && onOverrideSend == null && activeEdit == null
     val isLiveVoice = supportsLiveVoice && liveVoiceState.isLive
     val hasLiveVoice = supportsLiveVoice && liveVoiceState.isAvailable
-    val answering = thread.answeringQuestion.takeIf { isThreads }
-    val replying = thread.replyingTo.takeIf { isThreads && answering == null }
-    val offered = if (isThreads && !isLiveVoice && replying == null && answering == null) Composer.offered(thread.offeredSuggestion, words) else null
+    val answering = thread.answeringQuestion.takeIf { isThreads && activeEdit == null }
+    val replying = thread.replyingTo.takeIf { isThreads && answering == null && activeEdit == null }
+    val offered = if (isThreads && !isLiveVoice && replying == null && answering == null && activeEdit == null) Composer.offered(thread.offeredSuggestion, words) else null
     val effectivePrompt = when {
+        activeEdit?.naming == true -> "Type or say their name"
+        activeEdit != null -> "What should Life know?"
         isLiveVoice -> "Type while you talk"
         answering != null -> "Your answer"
         else -> prompt
     }
-    val shownPrompt = if (onOverrideSend == null && isLargeText && answering == null && !isLiveVoice) "Ask Life…" else effectivePrompt
+    val shownPrompt = if (onOverrideSend == null && isLargeText && answering == null && !isLiveVoice && activeEdit == null) "Ask Life…" else effectivePrompt
     LaunchedEffect(liveVoiceState.returnedDraft) {
         val returned = liveVoiceState.returnedDraft ?: return@LaunchedEffect
         if (supportsLiveVoice) {
@@ -418,11 +452,32 @@ fun AskField(
     val dictation = app.dictationHost.dictation
     val dictationState by dictation.state.collectAsState()
 
-    LaunchedEffect(owner, subject) {
-        app.dictationHost.focus(owner, recoveryTarget = subject.ifEmpty { "thread" }, destination = subject.ifEmpty { "thread" })
+    val destination = activeEdit?.target ?: subject.ifEmpty { "thread" }
+    LaunchedEffect(owner, destination) {
+        app.dictationHost.focus(owner, recoveryTarget = destination, destination = destination)
     }
 
     fun sendNow() {
+        if (pageId != app.pages.top.id || visibleAnswer() != activeEdit) return
+        if (activeEdit != null) {
+            val trimmed = draft.text.toString().trim()
+            if (trimmed.isEmpty()) return
+            val card = liveCardFor(activeEdit.ref)?.takeIf { it.cardVersion == activeEdit.cardVersion } ?: return
+            val answers = app.store.answers
+            val running = answers.states.value[card.ref]?.isRunning == true
+            val accepted = if (activeEdit.naming) {
+                val request = card.answer(Naming.Name(trimmed)) ?: return
+                !running && answers.answer(request, card, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(card.ref) }) != null
+            } else submitOwnWords(trimmed, card, running, activeEdit.option) {
+                answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(card.ref) }) != null
+            }
+            if (!accepted) return
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            onAnswerSubmitted?.invoke()
+            app.draftEdits.closeAnswer(sent = true)
+            sent()
+            return
+        }
         val override = onOverrideSend
         if (override != null) {
             if (isSendBlocked) return
@@ -456,6 +511,7 @@ fun AskField(
     }
 
     fun queueNow() {
+        if (pageId != app.pages.top.id || visibleAnswer() != null || activeEdit != null || thread.answeringQuestion != null) return
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         if (thread.queueAsk(draft.text.toString(), from, matter, files = attached.mapNotNull { it.sent }) != null) {
             app.tray.asked(subject)
@@ -468,10 +524,15 @@ fun AskField(
     val fadesWords = !isReducedMotion
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
-        consumeDictationLanded(
-            dictation, landed, draft, expectedTarget = subject.ifEmpty { "thread" },
-            onInserted = { landedWords.land(it, draft.text.toString(), fadesWords) }, onAutoSend = ::sendNow,
-        )
+        val recorded = landed.recoveryTarget
+        if (recorded != null && recorded != destination) {
+            dictation.consumeAside(landed, destination, subject, app::draft, app.draftEdits::field)
+        } else {
+            consumeDictationLanded(
+                dictation, landed, draft, expectedTarget = destination,
+                onInserted = { landedWords.land(it, draft.text.toString(), fadesWords) }, onAutoSend = ::sendNow,
+            )
+        }
     }
 
     val focus = remember { FocusRequester() }
@@ -481,6 +542,9 @@ fun AskField(
         if (!app.wantsField || !isThreads) return@LaunchedEffect
         focus.requestFocus()
         app.wantsField = false
+    }
+    LaunchedEffect(activeEdit?.target) {
+        if (activeEdit != null) runCatching { focus.requestFocus() }
     }
     // He began to write: Life warms up. Sending never waits for it.
     val isWriting = isFocused && words.isNotEmpty()
@@ -494,13 +558,13 @@ fun AskField(
         placeholder = shownPrompt,
         modifier = Modifier.composerInsets(),
         dictation = dictation,
-        dictationDestination = subject.ifEmpty { "thread" },
-        hasFiles = attached.isNotEmpty(),
+        dictationDestination = destination,
+        hasFiles = activeEdit == null && attached.isNotEmpty(),
         allFilesReady = attached.all { it.sent != null },
-        allowsFiles = onOverrideSend == null,
-        canStop = onOverrideSend == null && thread.canStop,
+        allowsFiles = onOverrideSend == null && activeEdit == null,
+        canStop = onOverrideSend == null && activeEdit == null && thread.canStop,
         isSendBlocked = isSendBlocked,
-        allowQueue = isThreads && onOverrideSend == null,
+        allowQueue = isThreads && onOverrideSend == null && activeEdit == null && answering == null,
         hasLiveVoice = hasLiveVoice,
         isLiveVoice = isLiveVoice,
         focusRequester = focus,
@@ -526,8 +590,10 @@ fun AskField(
                     onEnd = { liveVoice.end() },
                 )
             }
-            if (answering != null) {
-                AnsweringBar(answering.quote) { thread.answeringQuestion = null }
+            if (activeEdit != null) {
+                AnsweringBar(activeEdit.title, activeEdit.label) { app.draftEdits.closeAnswer() }
+            } else if (answering != null) {
+                AnsweringBar(quote = answering.quote) { thread.answeringQuestion = null }
             } else if (replying != null) {
                 ReplyBar(replying) { thread.replyingTo = null }
             }
@@ -536,9 +602,9 @@ fun AskField(
             if (supportsLiveVoice) {
                 LiveVoiceStatusBar(liveVoiceState, onDismiss = liveVoice::dismissNotice)
             }
-            AttachmentTray(app.tray, subject)
+            if (activeEdit == null) AttachmentTray(app.tray, subject)
         },
-        attachKey = if (onOverrideSend == null) {
+        attachKey = if (onOverrideSend == null && activeEdit == null) {
             {
                 AttachKey(
                     subject = subject,
@@ -643,11 +709,11 @@ private fun FieldKey(
 
 /** The question his next words answer ("Something else"), with the way back to the options. */
 @Composable
-private fun AnsweringBar(quote: String, drop: () -> Unit) {
+private fun AnsweringBar(quote: String, heading: String = "Your answer", drop: () -> Unit) {
     val brand = Brand.current
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}.padding(vertical = 6.dp)) {
-            BasicText("Your answer", style = small(brand.ink))
+            BasicText(heading, style = small(brand.ink))
             BasicText(
                 quote.replace(BLANKS, " ").trim().ifEmpty { "Life’s question" },
                 style = small(brand.muted),

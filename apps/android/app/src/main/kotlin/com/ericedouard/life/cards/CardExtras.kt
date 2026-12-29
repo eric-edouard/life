@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -26,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.thread.AskField
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardWalk
@@ -154,41 +154,25 @@ fun rowLongPressLaterEffect(
 fun openPeopleRefs(cards: List<RequestThreadItem>): List<String> =
     cards.filter { it.isAnswerable && it.card?.isAboutWho == true && it.card.group != RequestForOwnerGroup.VOICE }.map { it.ref }
 
-/** Searchable who-is-it picker (`PersonPickList.swift`, row A121): Suggested, Everyone (max 60), or new person name. */
+/** Searchable who-is-it picker (`PersonPickList.swift`, row A121): Suggested, Everyone (max 60), or new person name.
+ * The query is typed in the shared composer (`AskField`), never in a card field. */
 @Composable
 internal fun PersonPickList(
     card: RequestForOwner,
     everyone: List<Party>,
+    query: String,
     onLoadPeople: (suspend () -> Unit)?,
     onPick: (Party) -> Unit,
     onCreate: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val brand = Brand.current
-    var query by remember(card.ref) { mutableStateOf("") }
     LaunchedEffect(card.ref) { onLoadPeople?.invoke() }
     val choices = remember(card, everyone, query) { namingPeople(card, everyone, query) }
     val visible = remember(choices) { choices.suggested + choices.others.take(MAX_EVERYONE_SHOWN) }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill("Back", primary = false, onClick = onBack)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(brand.page)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            if (query.isEmpty()) BasicText("Search people or type a new name", style = body(brand.muted))
-            BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                textStyle = body(brand.ink),
-                cursorBrush = SolidColor(brand.ink),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
         choices.newName?.let { name ->
             PersonChoiceRow(
                 name = name,
@@ -404,7 +388,11 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
             if (next != null) walk = next else app.pages.back()
         }
 
-        PageFrame(app, current.counter) { padding ->
+        PageFrame(app, current.counter, field = {
+            if (app.draftEdits.answer?.ref == activeRef) {
+                AskField(app, AskedFrom(open = activeRef))
+            }
+        }) { padding ->
             ScrollingColumn(padding) {
                 if (ask != null && ask.isAnswerable) {
                     ask.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
@@ -430,8 +418,8 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                             app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                         },
                         draftEdits = app.draftEdits,
-                        onCommitEdit = { app.commitDraftEdit() },
-                        dictationHost = app.dictationHost,
+                    onCommitEdit = { app.commitDraftEdit() },
+                    dictationHost = app.dictationHost,
                     )
                 } else {
                     QuietNote("All done here.")

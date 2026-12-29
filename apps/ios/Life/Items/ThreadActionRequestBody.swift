@@ -16,7 +16,6 @@ struct ThreadActionRequestBody: View {
     let requiresExpandGate: Bool
     let isBusy: Bool
     @Binding var rowState: ThreadRequestRowState
-    @Binding var words: String
     @Binding var tapped: String?
     @Binding var isConfirmingUndo: Bool
     @Binding var inProgress: AskInProgressState
@@ -205,20 +204,11 @@ struct ThreadActionRequestBody: View {
         look.body { _ in }
             .disabled(!isInteractive)
 
-        if let wordsOption = look.answers.first(where: { $0.takes == .note }) {
-            Field(prompt: GlanceCopy.yourWords, text: $words, recoveryTarget: "card:\(ask.ref)") {
-                if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id) }
-            }
-            .disabled(!isInteractive)
-            .appears(Motion.fade)
-        }
-
         AskActionsSection(
             ask: ask,
             requestForOwner: card,
             action: action,
             tapped: tapped,
-            words: words,
             isRedoing: false,
             isEditingThisDraft: false,
             drawsAnswers: true,
@@ -263,7 +253,7 @@ struct ThreadActionRequestBody: View {
             return
         }
         let isLater = option.role == .later || option.role == .putOff
-        let note: String? = option.takes == .note ? words : (card.isHandOver(option) ? card.goal : nil)
+        let note: String? = card.isHandOver(option) ? card.goal : nil
         tap(
             AnswerRequest(
                 ref: ask.ref,

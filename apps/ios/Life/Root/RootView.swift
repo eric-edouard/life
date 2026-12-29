@@ -266,6 +266,7 @@ struct RootView: View {
         // Nor over the other tab: a focused Life field never keeps it up over the chat list.
         .onChange(of: door.selectedTab) { old, _ in
             dismissKeyboard()
+            if let edit = cards.draftEdit(), edit.isAnsweringCard { cards.setAsideDraftEdit(edit.ref) }
             if old == .life { thread.closeReopenedQuestions() }
         }
         // Suspend Life's shared microphone whenever the visible destination hides the composer (file, artifact,
@@ -388,7 +389,7 @@ struct RootView: View {
             dictationRun.dictation.liveDestination = { [door, cards, matters, person, life] in
                 guard door.hasLifeComposer else { return nil }
                 if let edit = Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life) {
-                    return "composer:draft:\(edit.ref):\(edit.isByHand ? "\(edit.bubble)" : "change")"
+                    return "composer:draft:\(edit.composerKey)"
                 }
                 return ComposerOwner.current(door: door, cards: cards, matters: matters, people: person)
                     .recoveryTargetKey
@@ -814,14 +815,11 @@ struct RootView: View {
         of page: OutsideThread, fallbackAskPages: [UUID] = [], cards: ThreadRequests, matters: ReadStore<Matter>
     ) -> String? {
         if case .matter(let presentation) = page {
-            // The draft its page draws (`MatterFullScreenView`).
-            return matters[presentation.matterId].value?.requestsForOwner.first {
-                $0.draft != nil && ($0.reviewFiles ?? []).isEmpty
-            }?.ref
+            return cards.composerRef(onMatter: matters[presentation.matterId].value?.requestsForOwner ?? [])
         }
         guard case .ask(let presentation) = page else { return nil }
         return switch presentation.kind {
-        case .ref(let id, _, _), .evidence(let id, _, _): id
+        case .ref(let id, _, _), .evidence(let id, _, _): cards.latestRef(from: id)
         default:
             cards.openedAsk(for: presentation.id)
                 ?? (fallbackAskPages.isEmpty ? nil : cards.openRef(onTop: fallbackAskPages))
@@ -831,13 +829,25 @@ struct RootView: View {
     /// The active draft edit when its Ask or matter page is on top, or when editing a live draft inline on the Life
     /// thread root; an edit under another page never hijacks Life's chat field.
     private var activeDraftEdit: DraftEdit? {
-        Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
+        guard !isFieldHeldByPendant else { return nil }
+        return Self.activeDraftEdit(door: door, cards: cards, matters: matters, life: life)
     }
 
     @MainActor private static func activeDraftEdit(
         door: OutsideThreadDoor, cards: ThreadRequests, matters: ReadStore<Matter>, life: LifeStore
     ) -> DraftEdit? {
         guard let edit = cards.draftEdit() else { return nil }
+        if edit.isAnsweringCard {
+            guard let ask = cards.askOnAMatter(edit.ref), ask.isAnswerable,
+                let card = ask.requestForOwner, card.cardVersion == edit.cardVersion
+            else { return nil }
+            if let top = door.topField {
+                return askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
+                    ? edit : nil
+            }
+            return door.selectedTab == .life && cards.canAnswerCardInThread(edit.ref, cardVersion: edit.cardVersion)
+                ? edit : nil
+        }
         if let top = door.topField {
             return askRef(of: top, fallbackAskPages: door.askPages, cards: cards, matters: matters) == edit.ref
                 ? edit : nil
@@ -871,7 +881,9 @@ struct RootView: View {
             // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
             // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
             let isNaming = activeNamingRef != nil
-            let isEditingDraft = activeDraftEdit != nil
+            let edit = activeDraftEdit
+            let owner = fieldOwner
+            let isEditingDraft = edit != nil
             let fieldText: Binding<String> =
                 if isNaming {
                     Binding(get: { cards.namingWords }, set: { cards.namingWords = $0 })
@@ -882,12 +894,12 @@ struct RootView: View {
                 }
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 if let changedReminder, changedReminder.asks == .change {
-                    ReminderChanges(reminder: changedReminder.reminder) { send($0) }
+                    ReminderChanges(reminder: changedReminder.reminder) { send($0, owner: owner, edit: edit) }
                         .disabled(!text.isEmpty)
                         .appears(Motion.fade)
                 }
                 AskField(
-                    owner: fieldOwner,
+                    owner: owner,
                     text: fieldText,
                     attachments: $attachments, canAttach: !isNaming,
                     canTakeShares: door.isTopLayer(nil, in: .life), startsTalking: startsTalking ? $startsTalking : nil,
@@ -901,8 +913,8 @@ struct RootView: View {
                     spokenPrompt: isNaming ? nil : changedReminder?.spokenPrompt,
                     promptSuggestion: thread.offeredPromptSuggestion,
                     pendant: pendantComposer,
-                    pendantNotice: activeDraftEdit == nil ? pendantNotice : nil,
-                    draftEdit: activeDraftEdit,
+                    pendantNotice: edit == nil ? pendantNotice : nil,
+                    draftEdit: edit,
                     send: isNaming
                         ? { _, _ in
                             isAsking = false
@@ -910,8 +922,9 @@ struct RootView: View {
                                 #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                             let target = life.pairedLife
                             Task { await life.nameTyped(for: target) }
-                        } : { send($0, input: $1) },
-                    onQueue: fieldOwner == .thread && thread.canStop && !isNaming
+                        } : { send($0, owner: owner, edit: edit, input: $1) },
+                    onQueue: fieldOwner == .thread && thread.canStop && !isNaming && !isEditingDraft
+                        && !isAnsweringQuestion
                         ? { queueSend($0, input: $1) } : nil,
                     stop: { Task { await thread.stop() } },
                     cancelDraftEdit: cancelDraftEdit,
@@ -923,7 +936,7 @@ struct RootView: View {
                     liveVoiceSession: fieldOwner == .thread ? life.liveVoiceSession : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
-                        send(label)
+                        send(label, owner: owner, edit: edit)
                     },
                     dictationRun: dictationRun
                 )
@@ -1284,10 +1297,35 @@ struct RootView: View {
         }
     }
 
-    private func send(_ words: String, input: MainSessionRequest.Input? = nil) {
+    private func send(_ words: String, owner: ComposerOwner, edit: DraftEdit?, input: MainSessionRequest.Input? = nil) {
+        guard owner == fieldOwner, edit == activeDraftEdit else { return }
+        // Answering a card option that needs words (or "Something else") in the shared composer: goes directly through
+        // `answerTapped` with the exact card version seen, never to `ask_life` or a person.
+        if let edit, case .answeringCard(let option, _) = edit.kind {
+            let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !life.state(of: .answer(ref: edit.ref)).isRunning else { return }
+            guard let ask = cards.askOnAMatter(edit.ref), ask.isAnswerable,
+                let card = ask.requestForOwner, card.cardVersion == edit.cardVersion
+            else {
+                cards.setAsideDraftEdit(edit.ref)
+                return
+            }
+            let request = AnswerRequest(
+                ref: edit.ref, options: option.map { [$0] } ?? [], note: trimmed, cardVersion: edit.cardVersion)
+            // Dictation can send directly without first updating the field.
+            cards.setDraftEditWords(words)
+            guard let submission = cards.captureDraftEditSubmission() else { return }
+            let target = life.pairedLife
+            Task {
+                await life.answerTapped(request, on: card, for: target) { outcome in
+                    if cards.settleCardAnswer(submission, request: request, as: outcome) { isAsking = false }
+                }
+            }
+            return
+        }
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
-        if activeDraftEdit != nil, let submission = cards.captureDraftEditSubmission() {
+        if edit != nil, let submission = cards.captureDraftEditSubmission() {
             guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
@@ -1357,7 +1395,7 @@ struct RootView: View {
     }
 
     private func queueSend(_ words: String, input: MainSessionRequest.Input? = nil) {
-        guard !isResolvingOverlay else { return }
+        guard fieldOwner == .thread, activeDraftEdit == nil, thread.replyTarget?.question == nil else { return }
         let files = attachments.compactMap(\.sent)
         guard files.count == attachments.count else { return }
         let screen = Onboarding.screen(

@@ -24,7 +24,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -58,7 +57,9 @@ import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardWord
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
+import com.ericedouard.life.answers.CardAnswer
 import com.ericedouard.life.answers.DraftEdit
+import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.answers.DraftEditStore
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.canHandEdit
@@ -86,15 +87,13 @@ import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
 import com.ericedouard.life.answers.needsFoot
-import com.ericedouard.life.answers.ownWordsTitle
 import com.ericedouard.life.answers.phoneSignInNetwork
 import com.ericedouard.life.answers.recipientName
-import com.ericedouard.life.answers.takesOwnWords
+import com.ericedouard.life.answers.takesSomethingElse
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
@@ -120,8 +119,7 @@ import kotlinx.coroutines.delay
 
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
- * answers, the recommended one full width; a sign-in opens its form here. Answers that take more (a person, his words)
- * stay on the iPhone and the Mac. `check` asks Life what became of an answer that may have gone; `cardNow` is
+ * answers, the recommended one full width. Answers that need words open the composer. `check` asks Life what became of an answer that may have gone; `cardNow` is
  * `Answers.answer`'s; `discard` takes a draft away with its Undo.
  */
 @Composable
@@ -146,7 +144,6 @@ fun RequestCard(
     showHeader: Boolean = true,
     framed: Boolean = true,
     showDeadlineLine: Boolean = true,
-    showOwnWordsField: Boolean = true,
     /** Life's record says it went, while this card gives way to its row. */
     isSentOnRecord: Boolean = false,
     matterLine: (@Composable () -> Unit)? = null,
@@ -170,10 +167,14 @@ fun RequestCard(
     val openLink = LocalOpenLink.current
     val now = Instant.now()
     var tappedId by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
-    var ownWords by remember(ask.ref, card?.cardVersion) { mutableStateOf("") }
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
-    var isPickingPerson by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    val active = draftEdits?.answer?.takeIf { it.ref == ask.ref && it.cardVersion == card?.cardVersion }
+    val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
+    val isPickingPerson = active?.naming == true
+    LaunchedEffect(ask.ref, card?.cardVersion, ask.isAnswerable) {
+        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.isAnswerable })
+    }
     var earlierDraftState by remember { mutableStateOf(EarlierDraftState()) }
     val draftWordsKey = (ask.draft ?: card?.draft)?.bubbleWords
     LaunchedEffect(ask.ref, card?.replaces, card?.remainderOf, draftWordsKey) {
@@ -190,9 +191,9 @@ fun RequestCard(
     LaunchedEffect(state) {
         if (state is ActionState.Failed) tappedId = null
     }
-    LaunchedEffect(ownWords, isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit) {
+    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption) {
         onLocalActivityChanged?.invoke(
-            ownWords.isNotEmpty() || isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit,
+            isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit || activeComposerOption != null,
         )
     }
     val pairingId = api()?.pairingId
@@ -212,6 +213,7 @@ fun RequestCard(
     val isRelaunchBusy = ask.state == RequestThreadItem.State.UNDER_WAY && state?.isRunning != true && activeRequest == null && tappedId == null && !isSentOnRecord
     val activeTappedId = when {
         activeRequest != null && card?.multiSelect == true && activeRequest.options.size > 1 -> MULTI_SELECT_DONE_ID
+        activeRequest != null && activeRequest.options.isEmpty() && activeRequest.note != null -> SOMETHING_ELSE_ID
         activeRequest != null -> activeRequest.options.firstOrNull() ?: tappedId
         isRelaunchBusy && !isOutOfReach -> card?.options?.firstOrNull { it.outgoing }?.id ?: tappedId
         else -> tappedId
@@ -466,13 +468,12 @@ fun RequestCard(
         val mainOptions = buttons.main
         // Where he tapped says it, when it is drawn: a line above would push it down.
         val isSaidOnButton = isHeld && state?.isRunning == true &&
-            ((card.multiSelect && activeTappedId == MULTI_SELECT_DONE_ID) || mainOptions.any { it.id == activeTappedId })
-        val isSaidInField = isHeld && state?.isRunning == true && activeTappedId == null && given?.note != null && showOwnWordsField && card.takesOwnWords
+            ((card.multiSelect && activeTappedId == MULTI_SELECT_DONE_ID) || activeTappedId == SOMETHING_ELSE_ID || mainOptions.any { it.id == activeTappedId })
         val block = card.sendBlock(state, given)?.takeIf { state?.isRunning != true && !card.isUnsure(state, given, unsure) }
         val isSaidByBlock = block != null && (state as? ActionState.Failed)?.failure?.wrote != null
         val stopChainLine = remainderChain?.stopLine(card.draft?.bubbleWords?.size ?: 0)?.let { CardLine(it, isProblem = true) }
         val failureLine = (openLine(state, given, card, unsure, clock) ?: stopChainLine)?.takeUnless {
-            doneTick != null || isSaidByBlock || isSaidOnButton || isSaidInField || isSavingEdit || (changing != null && state?.isRunning == true)
+            doneTick != null || isSaidByBlock || isSaidOnButton || isSavingEdit || (changing != null && state?.isRunning == true)
         }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -515,14 +516,20 @@ fun RequestCard(
             Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        fun openComposer(id: String?, label: String, naming: Boolean = false) {
+            tappedId = null
+            draftEdits?.openAnswer(CardAnswer(card.ref, card.cardVersion, id, label, ask.title ?: card.title, card.matter?.id, naming))
+        }
         val tap = { option: Option ->
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
                 when {
                     option.takes == Option.Takes.PERSON_OR_NAME -> {
                         answers.forget(ask.ref)
-                        isPickingPerson = true
+                        openComposer(option.id, "Who is this?", naming = true)
                     }
+                    option.takes == Option.Takes.NOTE ->
+                        openComposer(option.id, option.label)
                     option.id == draft?.discard?.id && !option.verifiesOwner -> {
                         answers.forget(ask.ref)
                         discard(option)
@@ -545,23 +552,24 @@ fun RequestCard(
             PersonPickList(
                 card = card,
                 everyone = everyone,
+                query = active?.let { draftEdits?.field(it.target)?.text?.toString() }.orEmpty(),
                 onLoadPeople = onLoadPeople,
                 onPick = { party ->
-                    isPickingPerson = false
+                    draftEdits?.closeAnswer()
                     card.answer(Naming.Person(party.ref))?.let {
                         if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
                     else tappedId = null
                     }
                 },
                 onCreate = { name ->
-                    isPickingPerson = false
+                    draftEdits?.closeAnswer()
                     card.answer(Naming.Name(name))?.let {
                         if (answers.answer(it, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null) onSubmitted?.invoke()
                     else tappedId = null
                     }
                 },
                 onBack = {
-                    isPickingPerson = false
+                    draftEdits?.closeAnswer()
                     tappedId = null
                 },
             )
@@ -617,6 +625,21 @@ fun RequestCard(
             Modifier.fillMaxWidth().padding(top = if (ask.draft == null) 14.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+        @Composable
+        fun SomethingElse() {
+            if (card.takesSomethingElse) {
+                OptionButton(
+                    label = "Something else",
+                    isPrimary = activeComposerOption == SOMETHING_ELSE_ID,
+                    isBusy = isAnyBusy && activeTappedId == SOMETHING_ELSE_ID,
+                    busyStatus = if (isAnyBusy && activeTappedId == SOMETHING_ELSE_ID && isStillWorking) "Still working" else null,
+                    confirmedLabel = if (isAnyConfirmed && activeTappedId == SOMETHING_ELSE_ID) "Done" else null,
+                    isHidden = isHiddenOption(SOMETHING_ELSE_ID),
+                ) {
+                    openComposer(null, "Something else")
+                }
+            }
+        }
         if (card.multiSelect) {
             val rows = card.multiSelectRows(isOutOfReach, failedReviewFileIDs, activeLoadedReviewIDs)
             var ticked by remember(ask.ref, card.cardVersion) { mutableStateOf(card.initialTicks(rows)) }
@@ -678,7 +701,7 @@ fun RequestCard(
                     else tappedId = null
                 }
             }
-            if (plainNos.isNotEmpty()) {
+            if (plainNos.isNotEmpty() || card.takesSomethingElse) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     plainNos.forEach { option ->
                         OptionWithEffect(
@@ -690,6 +713,7 @@ fun RequestCard(
                             now, clock,
                         ) { tap(option) }
                     }
+                    SomethingElse()
                 }
             }
         } else {
@@ -725,12 +749,12 @@ fun RequestCard(
                 if (isLargeText) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { rest(Modifier.fillMaxWidth()) }
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { rest(Modifier.weight(1f)) }
                 back?.let { BasicText(it, Modifier.alpha(if (isAnyBusy || isAnyConfirmed) 0f else 1f), style = small(brand.muted)) }
-            } else if (isYesNoRow(mainOptions, card.multiSelect)) {
+            } else if (!card.takesSomethingElse && isYesNoRow(mainOptions, card.multiSelect)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     mainOptions.forEach { option ->
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             OptionButton(
-                                label(option), isPrimary = option == recommended,
+                                label(option), isPrimary = if (activeComposerOption != null) activeComposerOption == option.id else option == recommended,
                                 isBusy = isAnyBusy && activeTappedId == option.id,
                                 busyStatus = busyStatusFor(option),
                                 confirmedLabel = confirmedLabelFor(option),
@@ -747,7 +771,7 @@ fun RequestCard(
                 recommended?.let { option ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         OptionButton(
-                            label(option), isPrimary = true,
+                            label(option), isPrimary = activeComposerOption == null || activeComposerOption == option.id,
                             isBusy = isAnyBusy && activeTappedId == option.id,
                             busyStatus = busyStatusFor(option),
                             confirmedLabel = confirmedLabelFor(option),
@@ -768,8 +792,10 @@ fun RequestCard(
                             confirmedLabel = confirmedLabelFor(option),
                             isHidden = isHiddenOption(option.id),
                             now, clock, Modifier.alpha(optionAlpha(option)),
+                            isPrimary = activeComposerOption == option.id,
                         ) { tap(option) }
                     }
+                    SomethingElse()
                 }
             }
         }
@@ -811,33 +837,6 @@ fun RequestCard(
                 }
             }
         }
-        // Own words: never offered on a sign-in card (`card.takesOwnWords` enforces `!isSignIn`).
-        if (showOwnWordsField && card.takesOwnWords) {
-            val isRunning = state?.isRunning == true
-            val canSendWords = !isRunning && ownWords.trim().isNotEmpty()
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = ownWords,
-                    onValueChange = { ownWords = it },
-                    enabled = !isRunning,
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text(card.ownWordsTitle) },
-                    singleLine = false,
-                    maxLines = 4,
-                )
-                Pill("Send", primary = true, Modifier.alpha(if (canSendWords) 1f else 0.4f)) {
-                    if (canSendWords) {
-                        val submitted = submitOwnWords(ownWords, card, isRunning) { req ->
-                            answers.answer(req, card, DRAWN_DRAFT_FIELDS, cardNow, failedReviewFileIDs, activeLoadedReviewIDs) != null
-                        }
-                        if (submitted) {
-                            ownWords = ""
-                            onSubmitted?.invoke()
-                        }
-                    }
-                }
-            }
-        }
         val edits = card.quickEdits(state, given, unsure, isOutOfReach)
         if (edits.isNotEmpty()) {
             Line(CardLine("Ask Life to change it"))
@@ -856,9 +855,9 @@ fun RequestCard(
 @Composable
 private fun OptionWithEffect(
     card: RequestForOwner, option: Option, label: String, isBusy: Boolean, busyStatus: String?, confirmedLabel: String?,
-    isHidden: Boolean, now: Instant, clock: HisClock, modifier: Modifier = Modifier, onClick: () -> Unit,
+    isHidden: Boolean, now: Instant, clock: HisClock, modifier: Modifier = Modifier, isPrimary: Boolean = false, onClick: () -> Unit,
 ) = Column(modifier.alpha(if (isHidden) 0f else 1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    OptionButton(label, isPrimary = false, isBusy = isBusy, busyStatus = busyStatus, confirmedLabel = confirmedLabel, isHidden = isHidden, onClick = onClick)
+    OptionButton(label, isPrimary = isPrimary, isBusy = isBusy, busyStatus = busyStatus, confirmedLabel = confirmedLabel, isHidden = isHidden, onClick = onClick)
     card.effect(option, now, clock)?.let { BasicText(it, Modifier.alpha(if (isBusy || confirmedLabel != null) 0f else 1f), style = small(Brand.current.muted)) }
 }
 
@@ -948,3 +947,4 @@ private fun Line(line: CardLine) {
 /** What Life is asked when his Send was stopped by someone's message. */
 private const val UPDATE_WORDS = "Update it for their new message"
 private const val AUTO_RETURN_MILLIS = 1_000L
+internal const val SOMETHING_ELSE_ID = "life.something-else"

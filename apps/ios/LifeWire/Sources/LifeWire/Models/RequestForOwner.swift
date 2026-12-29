@@ -799,6 +799,17 @@ extension RequestForOwner {
         agent == nil && ["life", "owner"].contains { asker.caseInsensitiveCompare($0) == .orderedSame }
     }
 
+    /// Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
+    /// never on Life's own, sign-in, administrator, or Face ID / unlock cards.
+    public var takesSomethingElse: Bool {
+        group == .agentQuestion
+            && draft == nil
+            && !isLifesOwn
+            && !isSignIn
+            && !isAdminRun
+            && !options.contains { $0.verifiesOwner == true || $0.unlocksHost == true }
+    }
+
     /// Whether he can write its draft's words himself (`answer_request_for_owner` `edit`): any draft with words, its files and
     /// reply kept; never a reaction, which has none.
     public var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }

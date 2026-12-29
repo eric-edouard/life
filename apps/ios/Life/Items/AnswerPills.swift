@@ -51,6 +51,8 @@ struct AnswerPills: View {
     var summaryEffect: String?
     /// Evidence-backed recommendation id; cream only when non-nil and not in `disabled` (SHARED-RULES §3).
     var recommended: String?
+    /// An option currently open in the composer (e.g. "I called" or "Something else"): stays lit until sent or cancelled.
+    var active: String? = nil
     /// The answer that sends a draft: its words, then the send arrow.
     var sends: String?
     var hasLater = true
@@ -114,14 +116,19 @@ struct AnswerPills: View {
                 }
             }
         }
+        // Follow the whole answer row as the field grows. Stacked large text may fit only the tapped answer.
+        .isEditedDraft(active != nil && !size.isAccessibilitySize)
         .allowsHitTesting(busy == nil && confirmed == nil)
     }
 
     private func pillWithCaption(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
         let isDisabled = disabled.contains(answer.id)
+        let effectiveKind: PillStyle.Kind = active != nil ? (answer.id == active ? .filled : .quiet) : kind
+        let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
         let caption = captionContent(for: answer, isDisabled: isDisabled)
         return VStack(spacing: Metrics.Spacing.xs) {
-            pill(answer, kind, isPrimarySlot: isPrimarySlot)
+            pill(answer, effectiveKind, size: pillSize)
+                .isEditedDraft(size.isAccessibilitySize && active == answer.id)
             if let caption {
                 caption
                     .font(.threadCaption)
@@ -158,12 +165,11 @@ struct AnswerPills: View {
         return nil
     }
 
-    private func pill(_ answer: Answer, _ kind: PillStyle.Kind, isPrimarySlot: Bool) -> some View {
+    private func pill(_ answer: Answer, _ kind: PillStyle.Kind, size pillSize: PillStyle.Size) -> some View {
         let isDisabled = disabled.contains(answer.id)
         let isBusy = answer.id == busy
         let isConfirmed = answer.id == confirmed?.id
         let isDimmed = (busy != nil && !isBusy) || (confirmed != nil && !isConfirmed)
-        let pillSize: PillStyle.Size = isPrimarySlot && kind == .filled ? .large : .row
         return answerButton(answer, isBusy: isBusy, isConfirmed: isConfirmed)
             .identified(identify(answer.id))
             .disabled(isDisabled || isDimmed)

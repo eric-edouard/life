@@ -124,6 +124,7 @@ public final class Dictation {
     public var recoveryStore: DictationRecoveryStore?
     /// Destination key, so an explicit discard clears only its own ghosts.
     public var recoveryTarget: String?
+    public private(set) var recordingTarget: String?
     /// Live destination reader for shared composers, checked when arming Send and again when consuming `landed`.
     public var liveDestination: (@MainActor () -> String?)?
     private let refused: @MainActor () -> Bool
@@ -175,6 +176,7 @@ public final class Dictation {
     /// Begin recording if the field is idle and recording is permitted.
     public func start() {
         guard phase == .rest else { return }
+        recordingTarget = recoveryTarget
         run += 1
         let current = run
         if let existing = problem, existing.hasSavedAudio {
@@ -306,8 +308,16 @@ public final class Dictation {
     }
 
     /// Claims `landed` once so shared composers mounted together (root + pushed page) never insert or send twice.
-    public func claimLanded(_ landed: Landed) -> Bool {
-        guard lastConsumedLandedID != landed.id else { return false }
+    public func claimLanded(_ landed: Landed, in destination: String? = nil) -> Bool {
+        guard self.landed?.id == landed.id, lastConsumedLandedID != landed.id else { return false }
+        // Opening an answer can coincide with completion. Without recovery, keep the only copy visible.
+        if destination?.contains(":answer:") == true, recordingTarget?.contains(":answer:") != true {
+            disarmSend()
+            if landed.recoveryID != nil {
+                self.landed = nil
+                return false
+            }
+        }
         lastConsumedLandedID = landed.id
         return true
     }
@@ -413,7 +423,7 @@ public final class Dictation {
     /// The problem line's link.
     public func fix(openSettings: () -> Void) {
         pruneExpiredProblem()
-        if let problemTarget, problemTarget != recoveryTarget {
+        if let problemTarget, problemTarget != recoveryTarget, !problemTarget.contains(":answer:") {
             (problem, activeRecoveryID, problemCreatedAt, self.problemTarget) = (nil, nil, nil, nil)
             return
         }
@@ -422,6 +432,7 @@ public final class Dictation {
             .notWrittenRetry(let audio):
             guard phase == .rest else { return }
             priorSavedProblem = nil
+            recordingTarget = problemTarget
             run += 1
             let current = run
             (problem, phase) = (nil, .writing)
@@ -477,7 +488,7 @@ public final class Dictation {
     func fail(_ problem: Problem) {
         if problem.hasSavedAudio {
             if problemCreatedAt == nil { problemCreatedAt = now() }
-            problemTarget = recoveryTarget
+            problemTarget = recordingTarget?.contains(":answer:") == true ? recordingTarget : recoveryTarget
         } else {
             problemCreatedAt = nil
             problemTarget = nil

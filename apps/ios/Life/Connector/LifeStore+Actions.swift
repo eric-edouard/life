@@ -129,7 +129,10 @@ extension LifeStore {
     /// failure sends nothing and returns false. On an `unlocksHost` one, his unlock itself (`unlockHostOutcome`: opening
     /// the kept password is the Face ID) comes first; a failure shows its reason on the card and sends nothing.
     @discardableResult
-    func answerTapped(_ request: AnswerRequest, on requestForOwner: RequestForOwner?, for target: PairedLife? = nil)
+    func answerTapped(
+        _ request: AnswerRequest, on requestForOwner: RequestForOwner?, for target: PairedLife? = nil,
+        settled: (ActionState<ActionProof>) -> Void = { _ in }
+    )
         async
         -> Bool
     {
@@ -163,13 +166,14 @@ extension LifeStore {
         let isSend =
             requestForOwner?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
         guard isSend else {
-            await answer(request, for: target, delivery: delivery)
+            await answer(request, for: target, delivery: delivery, settled: settled)
             return true
         }
         let ended = sendBegan?()
         var isTold = false
         let outcome = await answer(request, for: target, delivery: delivery) {
             isTold = true
+            settled($0)
             ended?($0)
         }
         // An answer refused before it went settles nothing.

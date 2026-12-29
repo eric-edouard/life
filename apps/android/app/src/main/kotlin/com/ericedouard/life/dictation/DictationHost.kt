@@ -42,6 +42,9 @@ class DictationHost(
         if (existing >= 0) stack.removeAt(existing)
         stack.addLast(Entry(next, recoveryTarget, destination))
         _owner.value = next
+        if (previousTarget != recoveryTarget &&
+            (previousTarget?.startsWith("answer:") == true || recoveryTarget.startsWith("answer:"))
+        ) dictation.disarmSend()
         if (previous != next) {
             when {
                 previous.disarmsPendingSend(next) -> {
