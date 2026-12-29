@@ -316,6 +316,71 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     actions.stop();
   });
 
+  test("parked retry uses only this PC’s configured active backup and respects a cleared folder", async () => {
+    const repository = "C:\\Custom\\restic";
+    const source = {
+      activeHost: {
+        hostId: "computer",
+        platform: "win32",
+        state: "active",
+        updatedAt: "2026-12-29T00:00:00Z",
+      },
+      folder: "C:\\Custom",
+      name: "Custom",
+      repository,
+      hasConfig: true,
+      isActiveHere: true,
+    };
+    const S: Record<string, unknown> = {
+      app: { started: true, moveParked: true },
+      current: "move",
+      settings: { backup: { repository } },
+      moveSources: [source],
+    };
+    expect(movePageHtml(S)).toContain(
+      'class="chip" data-move-open="arrive" data-move-folder="C:\\Custom"'
+    );
+    for (const other of [
+      { repository: "elsewhere" },
+      { isActiveHere: false },
+      { activeHost: null },
+    ]) {
+      expect(
+        movePageHtml({ ...S, moveSources: [{ ...source, ...other }] })
+      ).not.toContain("data-move-folder=");
+    }
+    const asked: string[][] = [];
+    const actions = createMoveActions({
+      S,
+      command: (args) => {
+        asked.push(args);
+        return Promise.resolve({ code: 0, out: JSON.stringify([source]) });
+      },
+      draw: () => undefined,
+      finish: () => undefined,
+      readApp: () => Promise.resolve(),
+      readState: () => Promise.resolve(),
+    });
+    S.moveMode = "arrive";
+    actions.leaveArrive();
+    expect(asked).toEqual([["move", "discover", repository]]);
+    S.moveMode = "arrive";
+    await Promise.resolve();
+    await actions.discover();
+    expect(S.moveFolder).toBe(source.folder);
+    S.moveKey = "synthetic";
+    const foreign = { ...source, isActiveHere: false };
+    for (const blank of ["", "   "]) {
+      S.moveFolder = blank;
+      await actions.discover();
+      expect(S.moveFolder).toBe(blank);
+      const html = movePageHtml({ ...S, moveSources: [foreign] });
+      expect(html).not.toContain('class="opt on"');
+      expect(html).not.toContain("data-move-active-elsewhere");
+      expect(html).toContain("data-move-restore disabled");
+    }
+  });
+
   test("leaveArrive returns to Welcome on fresh PC and Resting on parked PC", () => {
     (globalThis as Record<string, unknown>).sessionStorage = makeStorage();
     const S: Record<string, unknown> = {
