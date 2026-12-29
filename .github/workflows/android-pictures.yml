@@ -3,7 +3,12 @@ run-name: "Android pictures · ${{ github.ref_name }}"
 # Full-screen pictures of the Android app's screens on GitHub's emulator, against a made-up Life: for a person to look at,
 # never a check. Synthetic, secret-free, read-only. The pictures and a line about each (`pictures.jsonl`) are its artifact.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      screens:
+        description: The picture classes to run, such as MatterPictures or MatterPictures,DraftPictures#name. "all" takes five machines for half an hour.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,10 +19,11 @@ concurrency:
 
 jobs:
   pictures:
+    if: inputs.screens != 'NotificationPictures'
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: ${{ fromJSON(inputs.screens == 'all' && '[0, 1, 2, 3]' || '[0]') }}
     name: Take the pictures (shard ${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -42,7 +48,21 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Take the pictures
         working-directory: apps/android
-        run: ./gradlew pixelDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect -Pandroid.testInstrumentationRunnerArguments.notClass=com.ericedouard.life.pictures.NotificationPictures -Pandroid.testInstrumentationRunnerArguments.numShards=4 -Pandroid.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }} --console=plain
+        env:
+          SCREENS: ${{ inputs.screens }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          pictures=com.ericedouard.life.pictures
+          if [ "$SCREENS" = all ]; then
+            chosen=(numShards=4 "shardIndex=$SHARD")
+          elif [[ "$SCREENS" =~ ^[A-Za-z0-9_#]+(,[A-Za-z0-9_#]+)*$ ]]; then
+            chosen=("class=$pictures.${SCREENS//,/,$pictures.}")
+          else
+            echo "::error::screens takes picture class names separated by commas, or all" && exit 1
+          fi
+          ./gradlew pixelDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
+            "-Pandroid.testInstrumentationRunnerArguments.notClass=$pictures.NotificationPictures" \
+            "${chosen[@]/#/-Pandroid.testInstrumentationRunnerArguments.}" --console=plain
       - name: Gather them
         if: always()
         run: |
@@ -58,6 +78,7 @@ jobs:
           if-no-files-found: error
   # Runs alone so its `pm grant POST_NOTIFICATIONS` never leaks into SetupPictures (revoking kills the test process).
   notifications:
+    if: inputs.screens == 'all' || contains(inputs.screens, 'NotificationPictures')
     name: Take the pictures (notifications)
     runs-on: ubuntu-24.04
     timeout-minutes: 20

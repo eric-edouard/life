@@ -85,8 +85,7 @@ Replace "Draft notifications" block with one `Notifications` group:
 
 ## 2. Shared Notification Copy (All Three Apps)
 
-- **Title:** person or group name.
-- **Subtitle:** `WhatsApp`, or `WhatsApp · 3 new messages` when > 1 unread.
+- **Title:** `Nora on WhatsApp`, `Lake House on WhatsApp` (the owner's pick A, 29 Dec 2026: `2026-12-29-notification-faces.md`). No subtitle, no count.
 - **Body:**
   - Text: `See you at 8` (1:1) / `Ben: See you at 8` (group)
   - Photo/Video/GIF: `Photo` or `Photo: At the beach` (group prefixed `Ben: `)
@@ -99,8 +98,8 @@ Replace "Draft notifications" block with one `Notifications` group:
   - Reaction to him: `Reacted ❤️ to “See you at 8”` / `Ben reacted ❤️ to “See you at 8”` (quote clipped at 60 chars)
   - Missed call: `Missed call` or `Missed video call` (group: `Ben: Missed call`)
   - Unavailable: `ChatMessage.Unavailable.line`
-  - Several messages: last 3, oldest first, one per line; earlier 2 clipped at 40 chars so newest stays visible.
-  - Translation ready (single message): original line, then translation on next line.
+  - Several messages: the newest incoming one alone; the expanded view has the rest. An answered call is no news.
+  - Translation ready: original line, then translation on next line.
   - Couldn't read: title `New message`, body `Open Life to read it.` (also relay fixed words).
   - Previews hidden: name + `New message`.
 
