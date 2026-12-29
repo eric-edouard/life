@@ -155,9 +155,8 @@ async function installReleaseStubs(
     "memory_pressure",
     'echo "System-wide memory free percentage: 90%"'
   );
-  await Promise.all(
-    ["gh", "resend", "claude"].map((name) => stub(name, "exit 1"))
-  );
+  await Promise.all(["gh", "claude"].map((name) => stub(name, "exit 1")));
+  await stub("resend", `echo "mail key: $RESEND_API_KEY" >>'${calls}'; exit 1`);
   // Never the real one: it would start a release job here.
   await stub(
     "launchctl",
@@ -316,6 +315,15 @@ export async function release({
     ["due.since", dueSince],
   ]);
   const calls = join(root, "calls");
+  // The owner's shell: its keys come from 1Password, once per process tree, and each load is counted here.
+  await writeFile(
+    join(root, ".zshrc"),
+    `if [ -z "$AGENT_KEYS_LOADED" ]; then
+  echo "keys loaded" >>'${calls}'
+  export FLY_API_TOKEN=fake-fly-token RESEND_PERSONAL_API_KEY=fake-mail-key AGENT_KEYS_LOADED=1
+fi
+`
+  );
   const { launcher, stub } = await installReleaseStubs(root, stubs, calls, {
     agentsLoaded,
     checksFail,
@@ -335,7 +343,6 @@ export async function release({
     ...Object.fromEntries([
       ["LIFE_RELEASE_AGENT", hasRepairAgent ? launcher : ""],
       ["UNRELATED_CANARY", "must-not-reach-release-child"],
-      ["FLY_API_TOKEN", "fake-fly-token"],
       ["USER", "fixture-user"],
       ["LOGNAME", "fixture-user"],
     ]),
