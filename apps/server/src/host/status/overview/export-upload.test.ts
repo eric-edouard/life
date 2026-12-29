@@ -103,7 +103,7 @@ test("too little space refuses an export before a byte of it is kept", async () 
     expect(await exports.preview(upload(), "chatgpt")).toEqual({
       preview: {
         can: "not",
-        refused: "This PC needs 2 GB more space to open this file.",
+        refused: "This computer needs 2 GB more space to open this file.",
       },
     });
   } finally {

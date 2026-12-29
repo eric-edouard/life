@@ -2,17 +2,21 @@ import { MIN, realTime } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { usesLocalSpeech } from "../../core/settings-schema";
 import { readVoiceSecrets } from "../../voice-server/voice-server-call";
+import type { SpeechMode } from "../platform/computer-facts";
 import { hostPlatformFor } from "../platform/host-platform";
 import type { SpeechServiceRecord } from "../platform/speech-install";
 import {
   IDENTITY_URL,
   readSpeechRecord,
   RESTARTS_WITHIN,
+  SPEAKER_BYTES,
 } from "../platform/speech-install";
+import { FREE_GB, FULL_BYTES } from "./speech-install-mac";
 import type { VoiceInputs } from "./voice";
 import {
   canTranscribeOf,
   identityHomeOf,
+  isSpeechModelAllowed,
   isVoiceAnswering,
   readVoiceInputs,
   voicePathsHere,
@@ -26,6 +30,12 @@ import {
 export type VoiceRecognition =
   | { state: "downloading"; line: string; percent?: number }
   | { state: "failed"; reason: string }
+  | {
+      state: "needs_consent";
+      mode: SpeechMode;
+      downloadBytes: number;
+      requiredFreeGb: number;
+    }
   | { state: "off" }
   | { state: "ready" };
 
@@ -81,14 +91,27 @@ export async function voiceRecognitionOf(
     v.recognizes &&
     !v.capable &&
     usesLocalSpeech(v.transcriber);
+  const activeMode = voiceSpeechModeOf(v);
+  const mode = activeMode ?? voiceSpeechModeOf({ ...v, speakers: true });
   const isUsed =
-    isInstallingLocal ||
-    (canTranscribeOf(v) &&
-      voiceSpeechModeOf({ ...v, speakers: true }) !== undefined);
+    isInstallingLocal || (canTranscribeOf(v) && mode !== undefined);
   if (!isUsed) {
     return null;
   }
-  if (!v.speakers) {
+  if (
+    !v.windows &&
+    activeMode !== undefined &&
+    !isSpeechModelAllowed(v, activeMode)
+  ) {
+    return {
+      downloadBytes: activeMode === "full" ? FULL_BYTES : SPEAKER_BYTES,
+      mode: activeMode,
+      requiredFreeGb:
+        activeMode === "full" ? FREE_GB.full : FREE_GB.recognition,
+      state: "needs_consent",
+    };
+  }
+  if (!v.speakers && activeMode !== "full") {
     return { state: "off" };
   }
   // Nothing starts before local speech is installed: a start on record is recognition's, from before he chose it.
