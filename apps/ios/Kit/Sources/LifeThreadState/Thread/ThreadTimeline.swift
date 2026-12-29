@@ -11,8 +11,6 @@ public struct ThreadTimeline {
         public let origin: ThreadEntry?
         /// Draft cards directly following this answer already provide its destination.
         public fileprivate(set) var draftDestinations: Set<String> = []
-        /// Keep the original entry for actions even when its answer follows another bubble.
-        public fileprivate(set) var response: ThreadEntry?
         /// The rings standing one after the other with nothing said between, drawn as one message, a row each: this turn's
         /// own and those before it. Empty for one alone.
         public fileprivate(set) var rings: [ThreadEntry] = []
@@ -20,7 +18,6 @@ public struct ThreadTimeline {
         init(entry: ThreadEntry, origin: ThreadEntry?) {
             self.entry = entry
             self.origin = origin
-            response = entry
         }
 
         /// It answers the questions right above it, whose answered lines stand for his bubble.
@@ -110,27 +107,13 @@ public struct ThreadTimeline {
         }
         var turns = (entries.map { Turn(entry: $0, origin: nil) } + late).enumerated()
             .sorted { ($0.element.entry.at, $0.offset) < ($1.element.entry.at, $1.offset) }.map(\.element)
-        var answerIndex: [Int: Int] = [:]
-        for index in turns.indices where turns[index].origin == nil {
-            let item = turns[index].entry
-            if let number = item.entry { answerIndex[number] = index }
-            guard let number = item.replyEntry, let previous = answerIndex[number], previous < index,
-                var response = turns[previous].response
-            else { continue }
-            if let handed = item.handed, !handed.isEmpty {
-                response.handed = (response.handed ?? []) + handed
-            }
-            turns[previous].response = nil
-            turns[index].response = response
-            answerIndex[number] = index
-        }
         for index in turns.indices.dropFirst() where turns[index].origin == nil && turns[index - 1].origin == nil {
             guard let asked = turns[index].entry.answersQuestionsOf else { continue }
             let above = turns[index - 1]
             turns[index].isAnsweredAbove =
                 above.entry.entry == asked
                 || (above.isAnsweredAbove && above.entry.answersQuestionsOf == asked
-                    && above.response?.phase != .answered)
+                    && (above.entry.phase != .answered || above.entry.replyEntry != nil))
             turns[index].isUnderItsQuestions =
                 above.entry.entry == asked || (above.isUnderItsQuestions && above.entry.answersQuestionsOf == asked)
         }
@@ -139,8 +122,8 @@ public struct ThreadTimeline {
             ? []
             : Set(
                 turns.compactMap { turn -> [String]? in
-                    guard let reply = turn.response, reply.phase == .answered else { return nil }
-                    return reply.refs
+                    guard turn.entry.phase == .answered else { return nil }
+                    return turn.entry.refs
                 }.flatMap(\.self))
         let apartAt = requests.compactMap { ask -> Date? in
             guard let at = ask.at else { return nil }
@@ -172,8 +155,9 @@ public struct ThreadTimeline {
                 var isIndependent = true
                 if let index = precedingTurn,
                     case .turn(var turn, let day, let apart, let gap) = lines[index],
-                    let reply = turn.response, reply.phase == .answered
+                    turn.entry.phase == .answered
                 {
+                    let reply = turn.entry
                     let replaces = ask.requestForOwner?.replaces ?? ask.asked?.replaces
                     let matchesRef = reply.refs.contains(ask.ref)
                     let matchesReplaced = replaces.map(reply.refs.contains) == true
@@ -229,7 +213,7 @@ public struct ThreadTimeline {
         var next = index + 1
         while next < lines.count, lines[next].isUnderItsQuestions {
             if case .turn(let turn, _, _, _) = lines[next],
-                turn.response?.id == workingID || turn.entry.id == workingID
+                turn.entry.id == workingID
             {
                 return true
             }

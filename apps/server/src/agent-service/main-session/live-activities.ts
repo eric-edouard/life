@@ -3,6 +3,7 @@ import { z } from "zod";
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import {
   isHandedWorkRunning,
+  threadEntriesShownOf,
   threadEntryProgressOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR, MIN, SECOND } from "../../core/clock";
@@ -154,15 +155,13 @@ function phaseOf(
   now: Date
 ): LiveActivityUpdate["phase"] {
   const answer = e.answer?.trim();
-  // A steer shares its turn's answer, and its steps: they are its root's.
-  const root =
-    e.turn_id === null || (answer ?? "") !== ""
-      ? undefined
-      : firstThreadEntryOfTurn(db, e.turn_id)?.id;
+  // One that ended with no words of its own shows the answer his other message of the turn got.
+  const holder =
+    answer === "" ? threadEntriesShownOf(db, [e.id])[0]?.reply?.id : undefined;
   const shared =
-    root === undefined || root === e.id
+    holder === undefined || holder === e.id
       ? undefined
-      : liveActivityThreadEntryOf(db, root);
+      : liveActivityThreadEntryOf(db, holder);
   if (answer !== undefined && !(answer === "" && shared)) {
     const firstLine = LIVE_ACTIVITY_LIMITS.wordsOf(firstLineOf(answer));
     return {

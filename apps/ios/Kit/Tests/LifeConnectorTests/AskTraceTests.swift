@@ -167,12 +167,17 @@ func anAskLifesRecordSettlesDuringABackoffIsToldOnce(
 }
 
 /// Words that share the earlier ask's answer come back empty: steered. Answered on their own, they are a reply.
-@MainActor @Test(arguments: [(text: "", outcome: "steered"), (text: "At 9:40.", outcome: "replied")])
-func wordsThatSteerAnotherAskAreToldByTheAnswerTheyGet(_ ask: (text: String, outcome: String)) async throws {
+@MainActor
+@Test(arguments: [
+    (text: "", outcome: "steered", other: #","replyEntry":4"#), (text: "At 9:40.", outcome: "replied", other: ""),
+])
+func wordsThatSteerAnotherAskAreToldByTheAnswerTheyGet(_ ask: (text: String, outcome: String, other: String))
+    async throws
+{
     let (life, told) = (FakeLife(), Told())
     life.asked = { progress in
-        progress(line(#"{"kind":"thinking","entry":5,"replyEntry":4}"#))
-        return #"{"kind":"reply","entry":5,"text":"\#(ask.text)","refs":[],"acts":[]}"#
+        progress(line(#"{"kind":"thinking","entry":5}"#))
+        return #"{"kind":"reply","entry":5\#(ask.other),"text":"\#(ask.text)","refs":[],"acts":[]}"#
     }
     let thread = told.thread(life)
     thread.ask("And Friday", screen: MainSessionScreen())

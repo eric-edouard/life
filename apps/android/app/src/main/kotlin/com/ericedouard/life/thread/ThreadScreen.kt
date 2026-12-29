@@ -137,15 +137,12 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         val visible = baseLines.mapNotNull { (it as? Line.Turn)?.entry?.pressId }.toSet()
         val waitingById = pending.associateBy { it.id }
         val lines = if (waitingById.isEmpty()) baseLines else baseLines.map { line ->
-            val match = (line as? Line.Turn)?.response?.pressId?.let { waitingById[it] }
+            val match = (line as? Line.Turn)?.entry?.pressId?.let { waitingById[it] }
             if (line is Line.Turn && match != null) {
-                val updatedResponse = if (match.isPaused && line.response?.isPendantPaused == false) {
-                    line.response.copy(isPendantPaused = true)
-                } else line.response
-                val updatedEntry = if (match.isPaused && !line.entry.isPendantPaused) {
-                    line.entry.copy(isPendantPaused = true)
-                } else line.entry
-                line.copy(entry = updatedEntry, response = updatedResponse, isPendingPress = !match.timedOut)
+                line.copy(
+                    entry = if (match.isPaused) line.entry.copy(isPendantPaused = true) else line.entry,
+                    isPendingPress = !match.timedOut,
+                )
             } else line
         }
         lines + pending.filterNot { it.id in visible }.map { item ->
@@ -157,7 +154,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 isPendantPaused = item.isPaused,
                 isTimedOutPress = item.timedOut,
             )
-            Line.Turn(entry, origin = null, response = entry, day = null, isPendingPress = !item.timedOut)
+            Line.Turn(entry, origin = null, day = null, isPendingPress = !item.timedOut)
         }
     }
     val entryLoadState = threadEntryLoadState(app.entryToShow, allLines, model.pagesRead)
@@ -828,7 +825,7 @@ private fun Stale(why: String, modifier: Modifier, tryAgain: () -> Unit) =
 private fun gapBetween(above: Line, line: Line, model: ThreadModel) = remember(line, above) {
     derivedStateOf {
         val isAlone = above is Line.Turn && line is Line.Turn && line.day == null && line.hasQuestion &&
-            !above.showsLife(above.response?.let { model.live[it.id] }, above.response != null && model.working?.id == above.response.id)
+            !above.showsLife(model.live[above.entry.id], model.working?.id == above.entry.id)
         if (isAlone) 12.dp else null
     }
 }.value ?: LocalDesign.current[DesignBasic.TurnGap].dp

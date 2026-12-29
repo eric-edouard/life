@@ -319,6 +319,24 @@ test("words that arrive for an unclaimed paused press leave it no longer paused"
   ]);
 });
 
+test("a paused press while Life answers something else says so itself", async () => {
+  const { s, fake, send } = session();
+  const typed = send({ words: "Check the tide" });
+  await waitFor(() => fake.said.length === 1);
+  const ref = fake.said[0]?.ref ?? "";
+  fake.hear(ref, { kind: "words", message: "m1", text: "High at 6." });
+  const paused = send({ key: "phone", press: pausedPress() });
+  await waitFor(() => fake.steered.length === 1);
+  await flush();
+  fake.exit(ref, true);
+  expect(await typed).toMatchObject({ kind: "reply", text: "High at 6." });
+  expect(await paused).toMatchObject({ kind: "reply", text: PENDANT_PAUSED });
+  expect(threadEntriesAskedIn(s.db, "", "9999")).toMatchObject([
+    { answer: "High at 6.", replyEntry: null },
+    { answer: PENDANT_PAUSED, isPendantPaused: 1, replyEntry: null },
+  ]);
+});
+
 test("a silent turn he also typed into still says it has no answer", async () => {
   const { s, fake, send } = session();
   const typed = send({ words: "Check the tide" });

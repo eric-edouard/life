@@ -353,7 +353,7 @@ class PressTest {
 
     @Test fun pressStartsOnLifesWorkingLineThenShowsThePendantQuestionAndAnswer() {
         val wire = WireEntry(1, Instant.EPOCH, pressId = "button", words = "")
-        fun turn(entry: ThreadEntry) = ThreadTimeline.Line.Turn(entry, null, entry, null)
+        fun turn(entry: ThreadEntry) = ThreadTimeline.Line.Turn(entry, null, null)
         val empty = ThreadEntry.of(wire, "1")
         for (entry in listOf(empty.copy(entry = null), empty)) {
             assertFalse(turn(entry).hasQuestion)
@@ -371,7 +371,7 @@ class PressTest {
         assertTrue("press line stays above turn in history", turn(known).hasPressLine)
         assertEquals("Check tomorrow", known.words)
         assertNull(known.pressStep)
-        assertEquals("Free", turn(known).response?.answer)
+        assertEquals("Free", turn(known).entry.answer)
         assertNull(empty.copy(replyEntry = 2).pressStep)
         assertNull(ThreadEntry.of(wire.copy(answer = "Done"), "1").pressStep)
 

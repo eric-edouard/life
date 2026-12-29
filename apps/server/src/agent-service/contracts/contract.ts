@@ -95,7 +95,8 @@ export type Update =
   | { kind: "compacted" }
   /** The run's task list as its agent last wrote it (T3's `todo_list`: Claude's TodoWrite or task tools, Codex's plan). */
   | { kind: "plan"; steps: PlanStep[] }
-  | { kind: "words"; text: string }
+  /** More words; `message` is Life's message they are part of, by the runtime's id. */
+  | { kind: "words"; message?: string; text: string }
   | {
       /** The tool's arguments, as the model gave them (on its start). */
       args?: unknown;
