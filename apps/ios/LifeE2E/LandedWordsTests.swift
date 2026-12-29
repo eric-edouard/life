@@ -12,8 +12,9 @@ import XCTest
 
     private struct Field: View {
         @Bindable var draft: Draft
+        var horizontal = false
         var body: some View {
-            TextField("", text: $draft.text, axis: .vertical).lineLimit(1...8)
+            TextField("", text: $draft.text, axis: horizontal ? .horizontal : .vertical).lineLimit(1...8)
                 .shows(landed: draft.landed, in: draft.text, lines: 8)
                 .frame(width: 320)
         }
@@ -21,19 +22,24 @@ import XCTest
 
     private static let long = (1...60).map { "Sentence \($0) goes on a little." }.joined(separator: " ")
 
-    private func field(in view: UIView) -> UITextView? {
-        (view as? UITextView) ?? view.subviews.lazy.compactMap { self.field(in: $0) }.first
+    private func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
+        (view as? T) ?? view.subviews.lazy.compactMap { self.find(type, in: $0) }.first
     }
 
     private func show(_ text: String) async throws -> (draft: Draft, field: UITextView, window: UIWindow) {
+        try await show(text, as: UITextView.self)
+    }
+
+    private func show<T: UIView>(_ text: String, as type: T.Type) async throws -> (Draft, T, UIWindow) {
         let draft = Draft()
         draft.text = text
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: Field(draft: draft))
+        window.rootViewController = UIHostingController(
+            rootView: Field(draft: draft, horizontal: type == UITextField.self))
         window.makeKeyAndVisible()
         try await settle(window, for: 0.2)
-        return (draft, try XCTUnwrap(field(in: window), "SwiftUI's field is a UITextView"), window)
+        return (draft, try XCTUnwrap(find(type, in: window)), window)
     }
 
     private func land(_ words: String, in draft: Draft) {
@@ -59,6 +65,55 @@ import XCTest
         let place = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: offset))
         let caret = field.caretRect(for: place)
         return steady.contains(CGPoint(x: caret.midX + 3, y: caret.midY), using: .evenOdd)
+    }
+
+    internal func testOneLineFadesOnlyTheDictatedWords() async throws {
+        let (draft, field, window) = try await show("Old", as: UITextField.self)
+        defer { window.isHidden = true }
+        land("new words", in: draft)
+        try await settle(window, for: 0.06)
+        let ink = try XCTUnwrap(field.layer.mask?.sublayers?.compactMap { $0 as? CAGradientLayer }.first)
+        XCTAssertGreaterThan(ink.frame.minX, 10)
+        XCTAssertGreaterThan(ink.frame.width, 30)
+        try await rest(window)
+        XCTAssertNil(field.layer.mask)
+        XCTAssertFalse(field.isFirstResponder)
+    }
+
+    internal func testOneLineKeepsTheEndInSightUntilEditing() async throws {
+        let (draft, field, window) = try await show("", as: UITextField.self)
+        defer { window.isHidden = true }
+        land(Self.long, in: draft)
+        try await settle(window, for: 0.06)
+        let probe = try XCTUnwrap(find(LandedWordsProbe.self, in: window))
+        let line = try XCTUnwrap(find(UITextView.self, in: probe))
+        XCTAssertNotNil(line.layer.mask)
+        try await rest(window)
+        XCTAssertNil(line.layer.mask)
+        XCTAssertLessThan(line.frame.minX, -100)
+        let end = probe.convert(line.caretRect(for: line.endOfDocument), from: line)
+        XCTAssertTrue(probe.bounds.intersects(end), "last word at \(end) within \(probe.bounds)")
+        XCTAssertFalse(field.isFirstResponder)
+        XCTAssertEqual(field.text, Self.long)
+        field.sendActions(for: .editingDidBegin)
+        XCTAssertNil(line.superview)
+        XCTAssertNil(field.layer.mask)
+    }
+
+    internal func testTallFieldWithAHeightCapScrollsWithoutAPage() async throws {
+        let (draft, field, window) = try await show("")
+        defer { window.isHidden = true }
+        draft.text = Self.long
+        try await settle(window, for: 0.2)
+        field.contentOffset = .zero
+        let probe = try XCTUnwrap(find(LandedWordsProbe.self, in: window))
+        let words = LandedWords(Self.long, endingAt: Self.long.endIndex, in: Self.long)
+        probe.take(words, in: Self.long, lines: .max, moves: false)
+        probe.layoutIfNeeded()
+        XCTAssertGreaterThan(field.contentOffset.y, 100)
+        XCTAssertEqual(field.contentOffset.y, field.contentSize.height - field.bounds.height, accuracy: 3)
+        XCTAssertNil(field.layer.mask)
+        probe.end()
     }
 
     internal func testALongDictationEndsOnItsLastWords() async throws {
