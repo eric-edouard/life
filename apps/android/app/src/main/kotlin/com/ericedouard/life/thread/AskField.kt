@@ -111,6 +111,7 @@ fun AskField(
     val subject = from.open.orEmpty()
     val plainDraft = app.draft(subject)
     val attached = app.tray.of(subject)
+    fun liveCardFor(ref: String) = (app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref))?.takeIf { it.isAnswerable }?.card
     val activeEdit = app.draftEdits.activeEdit()?.takeIf { edit ->
         val matchesPage = if (isThreads) {
             app.thread.page?.card(edit.ref)?.isAnswerable == true
@@ -119,7 +120,7 @@ fun AskField(
         }
         if (!matchesPage) return@takeIf false
         if (edit.isAnsweringCard) {
-            val liveCard = app.cardToAnswerWithMatter(edit.ref)
+            val liveCard = liveCardFor(edit.ref)
             liveCard != null && (edit.cardVersion == null || liveCard.cardVersion == edit.cardVersion)
         } else {
             edit.isByHand || edit.kind is DraftEdit.Kind.NamingPerson
@@ -205,7 +206,7 @@ fun AskField(
             when (val kind = activeEdit.kind) {
                 is DraftEdit.Kind.AnsweringCard -> {
                     if (trimmed.isEmpty()) return
-                    val liveCard = app.cardToAnswerWithMatter(activeEdit.ref)
+                    val liveCard = liveCardFor(activeEdit.ref)
                     if (liveCard == null || (activeEdit.cardVersion != null && liveCard.cardVersion != activeEdit.cardVersion)) {
                         app.draftEdits.cancel()
                         return
@@ -218,7 +219,7 @@ fun AskField(
                         note = trimmed,
                     )
                     app.draftEdits.finishCardAnswer(activeEdit.ref)
-                    app.store.answers.answer(req, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { app.cardToAnswerWithMatter(activeEdit.ref) })
+                    app.store.answers.answer(req, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(activeEdit.ref) })
                     sent()
                     return
                 }
@@ -233,11 +234,11 @@ fun AskField(
                 }
                 is DraftEdit.Kind.NamingPerson -> {
                     if (trimmed.isEmpty()) return
-                    val liveCard = app.cardToAnswerWithMatter(activeEdit.ref) ?: return
+                    val liveCard = liveCardFor(activeEdit.ref) ?: return
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     app.draftEdits.cancel()
                     liveCard.answer(Naming.Name(trimmed))?.let { req ->
-                        app.store.answers.answer(req, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { app.cardToAnswerWithMatter(activeEdit.ref) })
+                        app.store.answers.answer(req, liveCard, DRAWN_DRAFT_FIELDS, cardNow = { liveCardFor(activeEdit.ref) })
                     }
                     sent()
                     return

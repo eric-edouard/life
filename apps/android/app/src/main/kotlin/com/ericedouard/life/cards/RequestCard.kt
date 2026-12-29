@@ -475,7 +475,7 @@ fun RequestCard(
                                 cardVersion = card.cardVersion,
                                 kind = DraftEdit.Kind.AnsweringCard(
                                     option = option.id,
-                                    label = label(option),
+                                    label = option.label,
                                     title = ask.title ?: card.title,
                                 ),
                             ),
@@ -722,12 +722,12 @@ fun RequestCard(
                     others.forEach { option ->
                         OptionWithEffect(
                             card, option, label(option),
-                            isPrimary = activeComposerOption == option.id,
                             isBusy = isAnyBusy && activeTappedId == option.id,
                             busyStatus = busyStatusFor(option),
                             confirmedLabel = confirmedLabelFor(option),
                             isHidden = isHiddenOption(option.id),
                             now, clock, Modifier.alpha(optionAlpha(option)),
+                            isPrimary = activeComposerOption == option.id,
                         ) { tap(option) }
                     }
                     if (card.takesSomethingElse) {
