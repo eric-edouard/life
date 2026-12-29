@@ -292,7 +292,7 @@ class GoldenFlowsE2ETest {
         }
     }
 
-    /** Golden flow `core-delegate`: active agent delegation pill renders on the thread and opens Working on with running/subtask/finished rows. */
+    /** Golden flow `core-delegate`: the session pill holds his agents: closed their count, open each one, and a tap opens its matter. */
     @Test fun agentDelegationRendersWorkCard() {
         MadeUpLife(
             mapOf(
@@ -301,10 +301,9 @@ class GoldenFlowsE2ETest {
             ),
         ).use { life ->
             launch(life = life)
-            see("2 agents working")
-            tapIcon("2 agents working")
+            tapSpokenEnd("2 agents working")
 
-            see("Working on")
+            find(By.desc("Change model"), "Change model")
             see("Car for Saturday")
             see("Comparing the last two quotes")
             see("Step 4 of 5")
@@ -312,8 +311,9 @@ class GoldenFlowsE2ETest {
             see("Just finished")
             see("Gym membership")
 
-            tapIcon("Back")
-            see("2 agents working")
+            device.pressBack()
+            tapSpokenEnd("2 agents working")
+            see("Just finished")
         }
     }
 
@@ -379,6 +379,8 @@ class GoldenFlowsE2ETest {
     private fun tap(words: String) = click(By.text(words), words)
 
     private fun tapIcon(name: String) = click(By.desc(name), name)
+
+    private fun tapSpokenEnd(words: String) = click(By.descEndsWith(words), words)
 
     private fun tapRow(words: String) = click(By.textStartsWith(words), words)
 

@@ -326,14 +326,17 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   notification tap). Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
   page (switch, voice picker with samples for `live_voice` plugins, and custom fields). With no `live_voice` plugin
   enabled, none of the voice UI or tool appears.
-- While any of Life's workers runs a turn (never the main session's own), a glass pill floats just above the Life tab's
-  field (on the thread and the pages pushed on it), with one progress ring per turn (three at most): its task list's
-  steps done, else the time since it started over its own estimate (never past 90 %), else a turning arc; still when no
-  call was heard from it for an hour. A small mark of its provider sits inside each ring (Claude, OpenAI, Antigravity
-  for Gemini, as T3 draws them); the page adds the provider and model, quietly, on each row's meta line. The worker can name the subject in its opening text, without a separate call or a progress estimate. A real plan replaces that subject. The pill shows a short step, subject or title (up to 20 characters), otherwise the end of the subject with an ellipsis. For several it shows "N agents working". It
-  rises in and sinks away with the toasts' spring, hides while he types, and opens "Working on" by zooming out of
-  itself: each turn's title (opening its matter), its step and "Step 3 of 5 · 6 min", then "Just finished" for ten
-  minutes; "Nothing running." when empty. The owner's design of 21 Dec 2026.
+- While any of Life's workers runs a turn (never the main session's own), the top pill (the model and effort) grows a
+  second row, smaller and muted, and is exactly as tall as the buttons beside it: up to three small rings, then the one
+  agent's step (else its title), or "N agents working", cut at its end. Nothing about agents stands over the composer. A
+  tap opens the pill into one list: Life (its warmth and how full its context is, and **Change** for its model), then each
+  agent, "Just finished" for ten minutes, then an enabled plugin's chat. An agent's row has its ring (its task list's
+  steps done, else the time since it started over its own estimate, never past 90 %, else a turning arc; still when no call
+  was heard from it for an hour) with its provider's mark inside, its title, its step, "Step 3 of 5 · 6 min" and what runs
+  it. It opens its matter; one without a matter already shows all Life has. Many agents scroll inside the pill, Life
+  staying on top. The worker can name the subject in its opening text, without a separate call or a progress estimate; a
+  real plan replaces it. A tap outside, Back on Android or Escape on a Mac closes it. The pill is on the thread alone, not
+  on the pages pushed over it. The owner's pick of 29 Dec 2026 (B, "One list").
 - Photos and files go with an ask from the field's + (Camera, Current screen, Photos, Files); Current screen attaches
   a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026), shown only while
   Settings › Computer › Connection and setup › Developer's Screen capture in composer is on (off by default, his pick of 19 Dec 2026). Send waits until all are up, and his sent

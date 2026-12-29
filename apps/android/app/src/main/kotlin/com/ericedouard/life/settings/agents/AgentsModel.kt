@@ -32,6 +32,9 @@ class AgentsModel(
         private set
     var workPairingId: String? = null
         private set
+    /** Why the last read of their work failed; `work` may then be old. */
+    var workProblem by mutableStateOf<String?>(null)
+        private set
     /** Why the last read failed; `view` may then be old. */
     var problem by mutableStateOf<String?>(null)
         private set
@@ -63,6 +66,7 @@ class AgentsModel(
             view = null
             work = null
             workPairingId = null
+            workProblem = null
             problem = null
             pending.clear()
             refusals.clear()
@@ -129,14 +133,17 @@ class AgentsModel(
             if (holds(api) && epoch == hiddenEpoch() && includeHidden == showsHiddenInLife()) {
                 workPairingId = api.pairingId
                 work = read
+                workProblem = null
             }
-        } catch (_: LifeError) {
-            // Each then says only whether it is active.
+        } catch (e: LifeError) {
+            // Each agent then says only whether it is active.
+            if (holds(api)) workProblem = e.reason
         }
     }
 
     fun forgetWork() {
         work = null
+        workProblem = null
         workPairingId = null
     }
 

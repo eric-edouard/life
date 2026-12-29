@@ -107,8 +107,6 @@ import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.small
-import com.ericedouard.life.settings.AgentWorkPage
-import com.ericedouard.life.settings.AgentWorkPill
 import com.ericedouard.life.voice.OwnerVoiceCandidateBatcher
 import com.ericedouard.life.voice.OwnerVoiceRecovery
 import com.ericedouard.life.voice.VoicesPage
@@ -403,8 +401,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
-    LaunchedEffect(app.thread.pagesRead) { app.store.agents.refreshWork() }
-    val agentWork = app.store.agents.work
     Box(
         Modifier.fillMaxSize().onSizeChanged {
             room.intValue = it.height
@@ -631,12 +627,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         AnswerNews(model, app.pages.isThreadInFront, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
         val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
         val heyLifeStop by app.store.heyLife.stopState.collectAsStateWithLifecycle()
-        val bottomOverlay = when {
-            heyLifeState?.showsBanner == true -> 1
-            agentWork != null && agentWork.running.isNotEmpty() -> 2
-            else -> 0
-        }
-        // One stack over the field, so the button never covers Life's own pill.
+        // One stack over the field, so the button never covers an ask on its way.
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -646,17 +637,14 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 val target = unread?.first?.takeIf { unreadStart == UnreadStart.Above }
                 model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
             }
-            when (bottomOverlay) {
-                1 -> heyLifeState?.let { active ->
-                    HeyLifeAskRow(
-                        state = active,
-                        stopState = heyLifeStop,
-                        onCancel = { app.store.heyLife.cancelAsk() },
-                        onStop = { askId -> app.store.heyLife.stopAsk(askId) },
-                        modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
-                    )
-                }
-                2 -> agentWork?.let { work -> AgentWorkPill(work, onOpen = { app.pages.open(AgentWorkPage) }) }
+            heyLifeState?.takeIf { it.showsBanner }?.let { active ->
+                HeyLifeAskRow(
+                    state = active,
+                    stopState = heyLifeStop,
+                    onCancel = { app.store.heyLife.cancelAsk() },
+                    onStop = { askId -> app.store.heyLife.stopAsk(askId) },
+                    modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
+                )
             }
         }
     }

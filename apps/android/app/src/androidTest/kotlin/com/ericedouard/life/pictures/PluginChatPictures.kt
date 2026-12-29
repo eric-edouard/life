@@ -16,13 +16,13 @@ class PluginChatPictures : Pictures() {
     @Test fun pillOpen() = picture(
         "plugin-chat-pill",
         "Life chat pill open with Side chat",
-        "Expanded session pill showing Change model and Side chat directly underneath.",
+        "Expanded session pill showing Life, Change and Side chat underneath.",
         Light,
         Dark,
         life = { withPluginChat(emptyState()) },
     ) {
         tapSpoken(MAIN_MODEL)
-        see("Change model")
+        seeSpoken("Change model")
         see(PLUGIN_NAME)
     }
 

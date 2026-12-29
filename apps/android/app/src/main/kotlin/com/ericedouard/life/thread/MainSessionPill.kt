@@ -1,6 +1,7 @@
 package com.ericedouard.life.thread
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,32 +9,51 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ericedouard.life.R
+import com.ericedouard.life.settings.AGENT_DISC
 import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.WorkRing
+import com.ericedouard.life.settings.agents.AgentWork
+import com.ericedouard.life.settings.agents.providerShortLabel
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
+import com.ericedouard.life.ui.Motion
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
 import java.time.Duration
 import java.time.Instant
@@ -41,6 +61,7 @@ import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 /** Pure display projection for the expandable main-session pill (`MainSessionPillPresentation.swift`, #5398 / #5411 / #5462). */
 data class MainSessionPillPresentation(
@@ -56,16 +77,15 @@ data class MainSessionPillPresentation(
 ) {
     data class ContextDisplay(val usedText: String, val totalText: String?, val fraction: Float?) {
         val summary: String get() = if (totalText != null) "$usedText / $totalText" else "$usedText tokens"
+
+        /** How full it is, else what it holds when its limit isn't known. */
+        val share: String get() = fraction?.let { "${(it * 100).roundToInt()}% full" } ?: "$usedText used"
     }
 
     val contextText: String get() = context?.summary ?: "Unknown"
 
-    val detailsHeader: String
-        get() = listOfNotNull(
-            providerName?.trim()?.ifEmpty { null },
-            modelTitle.trim().ifEmpty { null },
-            effort?.trim()?.ifEmpty { null }?.let { "$it effort" },
-        ).joinToString(" · ")
+    /** Life's warmth and how full its context is, on one line. */
+    val standing: String get() = listOfNotNull(cacheText, context?.share).joinToString(" · ")
 
     val talkBackLabel: String
         get() {
@@ -104,10 +124,10 @@ data class MainSessionPillPresentation(
 
             val context = status?.context?.let { ctx ->
                 val usedText = formatTokens(ctx.usedTokens)
-                val maxTokens = ctx.maxTokens
-                if (maxTokens != null && maxTokens > 0) {
-                    val fraction = (ctx.usedTokens.toFloat() / maxTokens.toFloat()).coerceIn(0f, 1f)
-                    ContextDisplay(usedText, formatTokens(maxTokens), fraction)
+                val limit = ctx.autoCompactThreshold?.takeIf { it > 0 } ?: ctx.maxTokens
+                if (limit != null && limit > 0) {
+                    val fraction = (ctx.usedTokens.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
+                    ContextDisplay(usedText, formatTokens(limit), fraction)
                 } else {
                     ContextDisplay(usedText, null, null)
                 }
@@ -214,50 +234,73 @@ data class MainSessionPillPresentation(
     }
 }
 
-/** Compact toolbar pill that stays level with Pendant & Settings while scrolling (#5411). */
+/** Compact toolbar pill, level with Pendant and Settings while scrolling (#5411): the model, and while agents run a second,
+ * quiet row for them (the owner's pick B, "One list", 29 Dec 2026). */
 @Composable
-internal fun MainSessionPill(presentation: MainSessionPillPresentation, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MainSessionPill(presentation: MainSessionPillPresentation, work: AgentWork?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val brand = Brand.current
     val label = if (presentation.isCompacting) "Compacting…" else presentation.modelTitle
+    val working = work?.label
     val dotColor = when {
         presentation.isCompacting -> brand.ai
         !presentation.hasKnownModel -> brand.muted
         else -> brand.ok
     }
-    Row(
+    Column(
         modifier
-            .widthIn(max = 148.dp)
-            .clip(RoundedCornerShape(50))
+            .widthIn(max = if (working == null) 148.dp else 188.dp)
+            .heightIn(min = if (working == null) 32.dp else 44.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(brand.card)
             .clickable(onClick = onClick)
             .clearAndSetSemantics {
-                contentDescription = presentation.talkBackLabel
+                contentDescription = listOfNotNull(presentation.talkBackLabel, working).joinToString(", ")
                 role = Role.Button
             }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion))
+            .padding(horizontal = if (working == null) 10.dp else 14.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(6.dp).background(dotColor, CircleShape))
-        BasicText(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.ink))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).background(dotColor, CircleShape))
+            BasicText(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = small(brand.ink))
+        }
+        if (work != null && working != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.alpha(0.7f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    work.running.take(3).forEach { turn -> key(turn.turn) { WorkRing(turn, diameter = 10.dp, hasMark = false) } }
+                }
+                BasicText(
+                    working, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = small(brand.muted).copy(fontSize = 11.5.sp, lineHeight = 14.sp),
+                )
+            }
+        }
     }
 }
 
-/** Expanded details shown cleanly below the toolbar without clipping inside `TopAppBar` (#5398). */
+/**
+ * The open pill, under the toolbar: Life first (its warmth and how full its context is, and Change), then each agent,
+ * then the plugin's chat. The agents scroll once they would pass the field; Life and the plugin stay in sight.
+ */
 @Composable
 internal fun MainSessionDetails(
     presentation: MainSessionPillPresentation,
     isExpanded: Boolean,
-    onChangeModel: (() -> Unit)? = null,
-    pluginChatName: String? = null,
-    onOpenPluginChat: (() -> Unit)? = null,
+    onClose: () -> Unit,
+    onChangeModel: () -> Unit,
+    pluginChatName: String?,
+    onOpenPluginChat: () -> Unit,
     modifier: Modifier = Modifier,
+    agents: @Composable ColumnScope.() -> Unit,
 ) {
     val brand = Brand.current
     val panelColor = if (isSystemInDarkTheme()) brand.wash.compositeOver(brand.card) else brand.page
     AnimatedVisibility(visible = isExpanded, modifier = modifier) {
         Surface(
             modifier = Modifier
+                .widthIn(max = 420.dp)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = RoundedCornerShape(Brand.panel),
@@ -265,26 +308,21 @@ internal fun MainSessionDetails(
             shadowElevation = 10.dp,
             border = BorderStroke(1.dp, brand.glass),
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                BasicText(presentation.detailsHeader, style = small(brand.ink))
-                BasicText("Context: ${presentation.contextText}", style = small(brand.muted))
-                presentation.context?.fraction?.let { fraction ->
-                    Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(brand.tint)) {
-                        Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(brand.ai))
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                LifeRow(presentation, onClose, onChangeModel)
+                presentation.pendingSwitchText?.let {
+                    BasicText(it, Modifier.padding(start = AGENT_DISC + 12.dp, bottom = 8.dp), style = small(brand.muted).copy(fontSize = 13.sp))
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).animateContentSize(Motion.finiteSpec(Motion.toastSpec(), isReducedMotion)), content = agents)
+                if (!pluginChatName.isNullOrBlank()) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onOpenPluginChat),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Disc { Icon(painterResource(R.drawable.ic_chat), contentDescription = null, Modifier.size(16.dp), tint = brand.ink) }
+                        BasicText(pluginChatName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink))
                     }
-                }
-                BasicText("Cache: ${presentation.cacheText}", style = small(brand.muted))
-                presentation.pendingSwitchText?.let { BasicText(it, style = small(brand.ai)) }
-                if (onChangeModel != null) {
-                    PillActionRow("Change model", onChangeModel)
-                }
-                if (!pluginChatName.isNullOrBlank() && onOpenPluginChat != null) {
-                    PillActionRow(pluginChatName, onOpenPluginChat)
                 }
             }
         }
@@ -292,23 +330,57 @@ internal fun MainSessionDetails(
 }
 
 @Composable
-private fun PillActionRow(label: String, onClick: () -> Unit) {
+private fun LifeRow(presentation: MainSessionPillPresentation, onClose: () -> Unit, onChangeModel: () -> Unit) {
     val brand = Brand.current
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
-            .clip(RoundedCornerShape(50))
-            .background(brand.tint)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
-        )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 52.dp)
+                .clickable(onClickLabel = "Close", role = Role.Button, onClick = onClose)
+                .clearAndSetSemantics {
+                    contentDescription = "${presentation.talkBackLabel}, context ${presentation.contextText}, cache ${presentation.cacheText}"
+                    role = Role.Button
+                    onClick("Close") { onClose(); true }
+                },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Disc { BasicText(providerShortLabel(presentation.driver), style = small(brand.muted).copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold)) }
+            Column {
+                BasicText(
+                    buildAnnotatedString {
+                        append(presentation.modelTitle)
+                        presentation.effort?.let { withStyle(SpanStyle(color = brand.muted, fontWeight = FontWeight.Normal)) { append(" $it") } }
+                    },
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = rowTitle(brand.ink),
+                )
+                BasicText(
+                    if (presentation.isCompacting) "Compacting…" else presentation.standing,
+                    style = small(brand.muted).copy(fontSize = 13.sp),
+                )
+            }
+        }
+        Box(
+            Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp).clip(RoundedCornerShape(50))
+                .clickable(role = Role.Button, onClick = onChangeModel)
+                .clearAndSetSemantics {
+                    contentDescription = "Change model"
+                    role = Role.Button
+                    onClick { onChangeModel(); true }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                "Change",
+                Modifier.background(brand.tint, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
+                maxLines = 1, style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
+            )
+        }
     }
+}
+
+private fun rowTitle(color: Color) = small(color).copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+
+@Composable
+private fun Disc(mark: @Composable () -> Unit) {
+    Box(Modifier.size(AGENT_DISC).background(Brand.current.tint, CircleShape), contentAlignment = Alignment.Center) { mark() }
 }

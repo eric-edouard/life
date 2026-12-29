@@ -308,7 +308,7 @@ extension Motion {
     ]
 }
 
-/// How floating glass comes and goes (a toast from the top, the agents' pill from the bottom): its glass forms and
+/// How floating glass comes and goes (a toast from the top, the way back to the newest message from the bottom): its glass forms and
 /// dissolves by itself, never a faded pane, as it settles the last few points into place from `edge`, or leaves that
 /// way. Give it with `appears` (a cross-fade under Reduce Motion) on `Motion.toast`.
 public struct GlassTravel: Transition {

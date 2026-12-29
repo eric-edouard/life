@@ -97,12 +97,16 @@ class ThreadUxDriftAT0bTest {
             now = now,
         )
         assertNull(blankProvider.providerName)
-        assertEquals("Example Main", blankProvider.detailsHeader)
         assertEquals("Example Main", blankProvider.talkBackLabel)
 
-        val directBlank = blankProvider.copy(providerName = "  ", effort = "")
-        assertEquals("Example Main", directBlank.detailsHeader)
-        assertEquals("Example · Example Main · high effort", blankProvider.copy(providerName = "Example", effort = "high").detailsHeader)
+        fun of(context: MainSessionStatus.ContextUsage?) = MainSessionPillPresentation.of(
+            status = MainSessionStatus(model = "Example Main", context = context, cache = expiring), settings = null, now = now,
+        )
+        assertEquals("Expiring, 3m left · 24% full", of(MainSessionStatus.ContextUsage(48_000, maxTokens = 200_000)).standing)
+        // Full is where Life compacts, as on the iPhone.
+        assertEquals("Expiring, 3m left · 50% full", of(MainSessionStatus.ContextUsage(48_000, maxTokens = 200_000, autoCompactThreshold = 96_000)).standing)
+        assertEquals("Expiring, 3m left · 48k used", of(MainSessionStatus.ContextUsage(48_000)).standing)
+        assertEquals("Expiring, 3m left", of(null).standing)
     }
 
     @Test

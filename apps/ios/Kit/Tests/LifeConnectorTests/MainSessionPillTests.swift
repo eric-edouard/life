@@ -94,9 +94,10 @@ struct MainSessionPillTests {
         #expect(idle.context?.fraction == 0.24)
         #expect(idle.cacheText == "Warm, 10m left")
         #expect(idle.standing == "Warm, 10m left · 24% full")
-        #expect(
-            MainSessionPillPresentation.ContextDisplay(usedText: "48k", totalText: nil, fraction: nil).share
-                == "48k used")
+        let unlimited = MainSessionPillPresentation(
+            status: MainSessionStatus(context: .init(usedTokens: 48_000)), settings: nil, isCompacting: false,
+            isWorking: false, isOutOfReach: false, now: base)
+        #expect(unlimited.context?.share == "48k used")
 
         // Expiring threshold (<= 5m left for 10m TTL)
         let expiring = MainSessionPillPresentation(

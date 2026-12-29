@@ -1,5 +1,6 @@
 package com.ericedouard.life.thread
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +42,7 @@ import com.ericedouard.life.onboarding.Interview
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pluginchat.PluginChatRoute
+import com.ericedouard.life.settings.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
@@ -96,6 +99,7 @@ fun ThreadRoute(app: App) {
     }
     val isInterviewing = app.setup.isInterviewing(app.thread)
     val pendant by app.store.pendant.status.collectAsStateWithLifecycle()
+    val focus = LocalFocusManager.current
     // The interview and the main thread share one field and dismiss it after a send.
     // While the paired computer is moving, replace AskField with a clear paused-move bar and direct scanner entry.
     val field = @Composable {
@@ -106,23 +110,38 @@ fun ThreadRoute(app: App) {
                 onManualCode = { app.openHostMoveScanner(autoScan = false) },
             )
         } else {
-            val focus = LocalFocusManager.current
             AskField(app, AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB)) {
                 focus.clearFocus()
                 app.setup.finishInterview()
             }
         }
     }
-    var isModelExpanded by remember { mutableStateOf(false) }
+    val isPillOpen = app.isSessionPillOpen
     var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(isModelExpanded) {
+    LaunchedEffect(isPillOpen) {
         now = Instant.now()
-        if (isModelExpanded) app.pluginChat.refreshAvailability()
-        while (isModelExpanded) {
+        if (isPillOpen) {
+            focus.clearFocus()
+            app.pluginChat.refreshAvailability()
+        }
+        while (isPillOpen) {
             delay(30_000L)
             now = Instant.now()
         }
     }
+    val agents = app.store.agents
+    // The thread in front follows his agents: at once as it comes forward, as the pill opens and as Life's page changes.
+    LaunchedEffect(app.pages.isThreadInFront, isPillOpen, app.thread.pagesRead) {
+        while (app.pages.isThreadInFront) {
+            agents.refreshWork()
+            delay(if (agents.work?.running.isNullOrEmpty()) 30_000L else 10_000L)
+        }
+    }
+    LaunchedEffect(app.pages.isThreadOnTop, isInterviewing) {
+        if (!app.pages.isThreadOnTop || isInterviewing) app.isSessionPillOpen = false
+    }
+    BackHandler(isPillOpen && app.pages.isThreadOnTop) { app.isSessionPillOpen = false }
+    val hasAgents by remember { derivedStateOf { agents.work?.label != null } }
     val pluginChatName = app.pluginChat.entryName
     val mainSessionPill = remember(app.thread.page?.mainSession, app.store.settingsModel.view, app.thread.isCompacting, app.thread.isWorking, app.thread.outOfReachSince != null, now) {
         MainSessionPillPresentation.of(
@@ -134,14 +153,15 @@ fun ThreadRoute(app: App) {
             now = now,
         )
     }
-    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null || pluginChatName != null)
+    val showModelPill = !isInterviewing && (mainSessionPill.hasKnownModel || mainSessionPill.isCompacting || app.thread.outOfReachSince != null || pluginChatName != null || hasAgents || isPillOpen)
     PageFrame(
         app,
         "Life",
         isRoot = true,
         actionsLeading = {
             if (showModelPill) {
-                MainSessionPill(mainSessionPill, onClick = { isModelExpanded = !isModelExpanded })
+                val work = agents.work.takeIf { app.thread.outOfReachSince == null }
+                MainSessionPill(mainSessionPill, work, onClick = { app.isSessionPillOpen = !isPillOpen })
             }
         },
         field = field,
@@ -174,20 +194,34 @@ fun ThreadRoute(app: App) {
                 }
             }
             if (showModelPill) {
+                if (isPillOpen) {
+                    Box(
+                        Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClickLabel = "Close") {
+                            app.isSessionPillOpen = false
+                        },
+                    )
+                }
                 MainSessionDetails(
                     mainSessionPill,
-                    isExpanded = isModelExpanded,
+                    isExpanded = isPillOpen,
+                    onClose = { app.isSessionPillOpen = false },
                     onChangeModel = {
-                        isModelExpanded = false
+                        app.isSessionPillOpen = false
                         app.openSettings(SettingsOpening(listOf(SettingsPath.Ai(AiPage.Agents))))
                     },
                     pluginChatName = pluginChatName,
                     onOpenPluginChat = {
-                        isModelExpanded = false
+                        app.isSessionPillOpen = false
                         app.pages.open(PluginChatPage)
                     },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()),
-                )
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+                ) {
+                    AgentWorkList(app, isOutOfReach = app.thread.outOfReachSince != null, now = now) { matter ->
+                        app.isSessionPillOpen = false
+                        app.pages.open(matter)
+                    }
+                }
             }
         }
     }

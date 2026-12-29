@@ -4,7 +4,6 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.screenLinkPage
-import com.ericedouard.life.settings.AgentWorkPage
 import com.ericedouard.life.voice.VoicesPage
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStatus
@@ -15,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -93,7 +93,8 @@ class LinkActionTest {
         }
         assertEquals(LinkAction.Open("dec_0123456789ab"), of("life://open?ref=dec_0123456789ab&screen=pendant"))
         assertEquals(PendantPage, screenLinkPage(ScreenLink.Pendant))
-        assertEquals(AgentWorkPage, screenLinkPage(ScreenLink.AgentWork))
+        // The thread's own session pill holds the agents: no page.
+        assertNull(screenLinkPage(ScreenLink.AgentWork))
         assertEquals(VoicesPage(), screenLinkPage(ScreenLink.Voices))
     }
 

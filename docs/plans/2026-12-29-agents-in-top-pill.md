@@ -70,6 +70,6 @@ The owner finds the agents' pill over the composer distracting. It moves into th
 - [x] Plan reviewed · P1
 - [ ] iPhone and Mac · P2
 - [ ] Android · P3
-- [ ] Docs: product, glossary, status-reads, surfaces, scroll acceptance, design catalog, docs site · P4
+- [x] Docs: product, glossary, status-reads, surfaces, scroll acceptance, design catalog, docs site · P4
 - [ ] Visual review and proof · P5
 - [ ] Landed · P6

@@ -134,23 +134,7 @@ fun providerShortLabel(driver: String?): String = when {
     val running: List<Turn> = emptyList(),
     val finished: List<Turn> = emptyList(),
 ) {
-    /** Compact label shown on the pill above the Life tab's field (`AgentWorkNow.pillLabel`). */
-    val pillLabel: String?
-        get() {
-            if (running.size != 1) return label
-            val work = running.first()
-            val limit = 20
-            val subjects = listOfNotNull(work.doing, work.title.ifBlank { null })
-                .map { it.split(Regex("\\s+")).filter(String::isNotEmpty).joinToString(" ") }
-                .filter { it.isNotEmpty() }
-            subjects.firstOrNull { it.length <= limit }?.let { return it }
-            val title = subjects.lastOrNull() ?: return null
-            val tail = title.takeLast(limit - 2)
-            val space = tail.indexOf(' ')
-            return if (space >= 0) "…${tail.substring(space)}" else "…${title.takeLast(limit - 1)}"
-        }
-
-    /** Full description for TalkBack and multi-agent counts. */
+    /** The session pill's second row: how many work, or what the one is on. */
     val label: String?
         get() = when (running.size) {
             0 -> null

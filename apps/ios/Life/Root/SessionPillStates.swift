@@ -35,6 +35,12 @@
             ("Renew the parking permit", "Filling in the form", "m7", "codex", 3),
         ]
 
+        private static var pendingSwitch: MainSessionStatus.SwitchState? {
+            try? JSONDecoder().decode(
+                MainSessionStatus.SwitchState.self,
+                from: Data(#"{"status":"pending","target":"Sonnet 5.6","reason":""}"#.utf8))
+        }
+
         private var work: AgentWorkNow? {
             if words.contains("offline") { return nil }
             let running = Self.agents.prefix(count).enumerated().map { at, agent in
@@ -60,8 +66,7 @@
                 context: isBare ? nil : .init(usedTokens: 48_000, maxTokens: 200_000),
                 cache: isBare
                     ? nil : .init(state: .warm, expiresAt: .now.addingTimeInterval(42 * 60), ttlMs: 3_600_000),
-                pendingSwitch: words.contains("switching")
-                    ? .init(status: .pending, target: "Sonnet 5.6", reason: "") : nil)
+                pendingSwitch: words.contains("switching") ? Self.pendingSwitch : nil)
             return MainSessionPillPresentation(
                 status: status, settings: nil, isCompacting: words.contains("compacting"), isWorking: false,
                 isOutOfReach: words.contains("offline"), now: .now)
