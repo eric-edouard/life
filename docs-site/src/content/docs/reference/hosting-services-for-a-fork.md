@@ -1,6 +1,6 @@
 ---
-title: Run your own Life
-description: Point a fork at your own services, sign the apps and check where they connect.
+title: Hosting services for a fork
+description: Optional instructions for developers replacing the hosted services in a fork.
 code:
   - tools/fork-life.py
   - apps/web-relay/**
@@ -13,7 +13,9 @@ code:
   - scripts/packaging/**
 ---
 
-Run this once in a fresh fork to generate a patch that points Life at your domain, relays and releases. You pay for the domain, hosting and any required developer memberships. A custom domain in the official app still uses Life’s web relay.
+Life already runs on your Mac or Windows PC and stores your memory there. The official apps use hosted services to deliver notifications and provide a public web address. You don’t need to set up a server or register a domain to use these features. Web traffic stays encrypted until it reaches your computer.
+
+Follow this guide only if you maintain a fork and want to operate those services yourself. The patch points a fresh fork at your domain, relays and releases. You pay for hosting, the domain and any required developer memberships.
 
 ## Prepare the patch
 

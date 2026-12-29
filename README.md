@@ -176,7 +176,6 @@ Life is in a private pilot. Choose the computer that will stay on.
 - [Mac](docs/use/install.md#on-your-mac) · Open the disk image and finish setup from the menu bar.
 
 Then [install Life on your iPhone](docs/use/install.md#on-your-iphone) through TestFlight or on Android, and scan the code on your computer.
-To build a fork with your own signing keys, relays and updates, see [Run your own Life](docs-site/src/content/docs/get-started/run-your-own-life.md).
 
 For development, follow the [Mac source build](docs/use/install.md#from-source) or [Windows packaging instructions](docs/releasing.md#windows-builds).
 
@@ -240,3 +239,5 @@ For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [
 ## License
 
 [MIT](LICENSE). Pull requests are welcome: [Contributing](CONTRIBUTING.md) has the commands, [AGENTS.md](AGENTS.md) the rules.
+
+For developers distributing a fork, [Hosting services for a fork](docs-site/src/content/docs/reference/hosting-services-for-a-fork.md) covers replacing the default relays and release channels.
