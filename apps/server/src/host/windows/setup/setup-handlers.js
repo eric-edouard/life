@@ -930,7 +930,15 @@ export function createSetupHandlers(rawCtx) {
   function wireWebInput(body) {
     const moveFolderInput = body.querySelector("[data-move-folder-input]");
     if (moveFolderInput instanceof HTMLInputElement) {
+      const originalFolder = moveFolderInput.value.trim();
       moveFolderInput.oninput = () => {
+        if (moveFolderInput.value.trim() !== originalFolder) {
+          if (S.moveErrorCode === "active_elsewhere") {
+            S.moveErrorCode = "";
+            S.moveError = "";
+          }
+          body.querySelector("[data-move-active-elsewhere]")?.remove();
+        }
         S.moveFolder = moveFolderInput.value;
         const btn = body.querySelector("[data-move-restore]");
         if (btn instanceof HTMLButtonElement) {

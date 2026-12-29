@@ -45,6 +45,7 @@ import {
 } from "./move";
 import {
   checkHostTakeover,
+  hostIdPath,
   isMoveParked,
   isMovePreparing,
   isMoveRestoring,
@@ -271,6 +272,44 @@ describe("discoverMoveSources & locateExportRoot", () => {
     expect(found[0]?.hasConfig).toBe(true);
     expect(found[0]?.activeHost?.state).toBe("parked");
     expect(found[0]?.activeHost?.hostId).toBe("host-mac-mini-1234");
+  });
+
+  test("discovery identifies only a matching active lease without creating or repairing identity", () => {
+    const machineDir = makeTemp("life-machine-");
+    const path = hostIdPath(machineDir);
+    const cloud = makeTemp("life-cloud-");
+    const repo = repositoryPathOf(cloud);
+    mkdirSync(repo, { recursive: true });
+    const discover = () =>
+      discoverMoveSources([cloud], { cloudFolders: () => [], machineDir })[0];
+    const lease = {
+      hostId: "this-computer",
+      platform: "win32",
+      state: "active",
+      updatedAt: "2026-12-25T17:00:00.000Z",
+      version: 1,
+    } as const;
+    writeActiveHostLease(repo, lease);
+    expect(discover()).not.toHaveProperty("isActiveHere");
+    expect(existsSync(path)).toBe(false);
+    for (const id of ["bad", "another-computer"]) {
+      writeFileSync(path, id);
+      expect(discover()).not.toHaveProperty("isActiveHere");
+      expect(readFileSync(path, "utf8")).toBe(id);
+    }
+    writeFileSync(path, `${lease.hostId}\n`);
+    expect(discover()).toMatchObject({ activeHost: lease, isActiveHere: true });
+    rmSync(path);
+    mkdirSync(path);
+    expect(discover()).not.toHaveProperty("isActiveHere");
+    expect(lstatSync(path).isDirectory()).toBe(true);
+    rmSync(path, { recursive: true });
+    const target = join(machineDir, "target");
+    if (WINDOWS) mkdirSync(target);
+    else writeFileSync(target, lease.hostId);
+    symlinkSync(target, path, WINDOWS ? "junction" : "file");
+    expect(discover()).not.toHaveProperty("isActiveHere");
+    expect(lstatSync(path).isSymbolicLink()).toBe(true);
   });
 
   test("locateExportRoot picks shallowest valid manifest and ignores nested project manifests", () => {

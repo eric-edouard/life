@@ -2276,6 +2276,23 @@ func moveProgressStreamingBackAndActiveElsewhereRefresh() async throws {
     )
     await setup.discoverMoveSources(extraFolder: "/tmp/cloud")
     #expect(setup.moveSources.first?.activeHost?.state == "active")
+    #expect(setup.moveSources.first?.isActiveElsewhere == true)
+    setup.moveErrorCode = "active_elsewhere"
+    setup.moveError = "Another computer"
+    replay.replies["move discover /tmp/cloud"] = (
+        0,
+        #"[{"name":"Cloud","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true,"isActiveHere":true,"activeHost":{"hostId":"this-mac","platform":"darwin","state":"active","updatedAt":"2026-12-26T10:01:00Z"}}]"#,
+        ""
+    )
+    await setup.discoverMoveSources(extraFolder: "/tmp/cloud", silent: true)
+    #expect(setup.moveSources.first?.isActiveElsewhere == false)
+    #expect(setup.moveErrorCode == nil)
+    #expect(setup.moveError == nil)
+    setup.moveErrorCode = "active_elsewhere"
+    setup.moveFolder = "/tmp/another"
+    #expect(setup.moveErrorCode == nil)
+    setup.moveFolder = "/tmp/cloud"
+    setup.moveErrorCode = "active_elsewhere"
 
     replay.replies["move discover /tmp/cloud"] = (
         0,

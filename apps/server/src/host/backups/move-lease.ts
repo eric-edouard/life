@@ -25,6 +25,7 @@ export {
   ParkedState,
   parkedStatePath,
   readActiveHostLease,
+  readExistingHostId,
   readOrCreateHostId,
   readParkedState,
   writeActiveHostLease,

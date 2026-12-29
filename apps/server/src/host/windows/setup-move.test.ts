@@ -159,6 +159,11 @@ describe("Windows Move UI controls & real progress (C2)", () => {
     const actions = createMoveActions({
       S,
       command: (args, _input, onLine) => {
+        if (args[1] === "discover")
+          return Promise.resolve({
+            code: 0,
+            out: JSON.stringify(S.moveSources),
+          });
         asked.push(args.slice(0, 2).join(" "));
         if (args[1] === "summary") {
           return Promise.resolve({
@@ -220,6 +225,29 @@ describe("Windows Move UI controls & real progress (C2)", () => {
       shownStep: () => String(S.current),
     });
 
+    const local = {
+      activeHost: {
+        hostId: "this-computer",
+        platform: "win32",
+        state: "active",
+        updatedAt: "2026-12-25T17:00:00Z",
+      },
+      folder: S.moveFolder,
+      hasConfig: true,
+      isActiveHere: true,
+      name: "Cloud",
+      repository: "repo",
+    };
+    S.moveSources = [local];
+    S.moveErrorCode = "active_elsewhere";
+    S.moveError = "Previous warning";
+    await actions.discover(undefined, { silent: true });
+    expect(S.moveErrorCode).toBe("");
+    expect(S.moveError).toBe("");
+    expect(isMoveSourceActiveElsewhere(S)).toBe(false);
+    expect(movePageHtml(S)).toContain("On this PC");
+    expect(movePageHtml(S)).not.toContain("data-move-takeover");
+    expect(movePageHtml(S)).not.toContain("Still running on another computer");
     await actions.restore(false);
     expect(stagesSeen).toEqual([0, 1, 2]);
     expect(S.moveMode).toBe("restored");

@@ -76,6 +76,8 @@ public struct MoveLease: Decodable, Equatable, Sendable {
 public struct MoveSource: Decodable, Equatable, Identifiable, Sendable {
     public var id: String { repository }
     public let activeHost: MoveLease?
+    public let isActiveHere: Bool?
+    public var isActiveElsewhere: Bool { activeHost?.state == "active" && isActiveHere != true }
     public let folder: String
     public let hasConfig: Bool
     public let name: String

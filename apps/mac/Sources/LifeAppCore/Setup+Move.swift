@@ -91,7 +91,7 @@ extension Setup {
             moveFolder = first.folder
         }
         let selected = list.first { $0.folder == moveFolder.trimmed }
-        if moveErrorCode == "active_elsewhere", selected?.activeHost?.state != "active" {
+        if moveErrorCode == "active_elsewhere", selected?.isActiveElsewhere != true {
             moveError = nil
             moveErrorCode = nil
         }

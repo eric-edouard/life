@@ -66,6 +66,7 @@ import {
   isLeaseOwnedElsewhere,
   isOtherHostActive,
   readActiveHostLease,
+  readExistingHostId,
   readOrCreateHostId,
   readParkedState,
   writeActiveHostLease,
@@ -129,6 +130,7 @@ export function readLeaseForClaim(
 
 export interface DiscoveredMoveSource {
   activeHost: ActiveHostLease | null;
+  isActiveHere?: true;
   folder: string;
   hasConfig: boolean;
   name: string;
@@ -257,7 +259,7 @@ export function repositoryPathOf(folderOrRepo: string): string {
 /** Scans cloud folders and optional custom paths for existing Life restic repositories and their non-PII leases. */
 export function discoverMoveSources(
   extraFolders: readonly string[] = [],
-  deps: Pick<MoveDeps, "cloudFolders"> = {}
+  deps: Pick<MoveDeps, "cloudFolders" | "machineDir"> = {}
 ): DiscoveredMoveSource[] {
   const candidates = [
     ...(deps.cloudFolders ?? cloudFoldersOf)().map((cf) => ({
@@ -275,6 +277,7 @@ export function discoverMoveSources(
     }),
   ];
   const seen = new Set<string>();
+  const hostId = readExistingHostId(deps.machineDir);
   const found: DiscoveredMoveSource[] = [];
   for (const c of candidates) {
     if (seen.has(c.repository)) {
@@ -286,6 +289,9 @@ export function discoverMoveSources(
     if (hasConfig || activeHost !== null) {
       found.push({
         activeHost,
+        ...(activeHost?.state === "active" && activeHost.hostId === hostId
+          ? { isActiveHere: true as const }
+          : {}),
         folder: c.folder,
         hasConfig,
         name: c.name,
