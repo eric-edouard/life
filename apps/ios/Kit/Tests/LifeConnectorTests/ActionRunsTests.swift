@@ -335,7 +335,7 @@ private final class Clock: Sendable {
 
     // Read begun BEFORE finish does NOT clear; read begun AFTER finish clears when v2 is open.
     let beforeFinish = clock.now
-    clock.advance(by: 2)
+    clock.pass(2)
     book.reconcileOpenCards([("obs_v", "v2")], readStarted: beforeFinish) { "answer:\($0)" }
     #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
     book.reconcileOpenCards([("obs_v", "v2")], readStarted: clock.now) { "answer:\($0)" }
@@ -347,7 +347,7 @@ private final class Clock: Sendable {
         emit(.failed(ActionFailure(reason: "Lost", retry: .no, mayHaveHappened: true)))
     }
     let readBeforeMayHaveGone = clock.now
-    clock.advance(by: 2)
+    clock.pass(2)
     book.reconcileOpenCards([("obs_v", "v1")], readStarted: clock.now) { "answer:\($0)" }
     #expect(book.cardAnswer(on: "obs_v", version: "v1") != nil)
     #expect(book.cardAnswer(on: "obs_v", version: "v2") == nil)
@@ -366,7 +366,7 @@ private final class Clock: Sendable {
     }
     #expect(book.cardAnswer(on: "obs_later", version: "v1") != nil)
     let readBeforeLater = clock.now
-    clock.advance(by: 2)
+    clock.pass(2)
     book.reconcileOpenCards([("obs_later", "v1")], readStarted: readBeforeLater) { "answer:\($0)" }
     #expect(book.cardAnswer(on: "obs_later", version: "v1") != nil)
     book.reconcileOpenCards([("obs_later", "v1")], readStarted: clock.now) { "answer:\($0)" }
@@ -379,7 +379,7 @@ private final class Clock: Sendable {
         emit(.started)
         emit(.succeeded(.recorded))
     }
-    clock.advance(by: 2)
+    clock.pass(2)
     book.reconcileOpenCards([("obs_undo", "v1")], readStarted: clock.now) { "answer:\($0)" }
     #expect(book.cardAnswer(on: "obs_undo", version: "v1") == nil)
     #expect(book["answer:obs_undo"] == nil)
