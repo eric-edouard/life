@@ -236,16 +236,7 @@ fun RequestCard(
         Modifier.holdsHeight(isHeld).then(containerModifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (showHeader) {
-            if (matterLine != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
-                    matterLine()
-                }
-            } else {
-                BasicText(ask.title ?: ask.question ?: ask.ref, style = heading(brand.ink))
-            }
-        }
+        if (showHeader) RequestCardHeader(ask.title ?: ask.question ?: ask.ref, matterLine)
         ask.question?.takeIf { it != ask.title }?.let { BasicText(it, style = body(brand.ink)) }
         if (showDeadlineLine) card?.deadlineLine(clock)?.let { Line(CardLine(it)) }
         card?.cardWords?.forEach { word ->
@@ -874,6 +865,19 @@ private fun OptionButton(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun RequestCardHeader(title: String, matterLine: (@Composable () -> Unit)?) {
+    val brand = Brand.current
+    if (matterLine != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(title, style = heading(brand.ink))
+            matterLine()
+        }
+    } else {
+        BasicText(title, style = heading(brand.ink))
     }
 }
 

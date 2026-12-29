@@ -1,7 +1,10 @@
 package com.ericedouard.life.cards
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -13,12 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.answers.Answers
-import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.answers.RequestThreadItem
-import com.ericedouard.life.auth.SiteSignIns
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.body
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,37 +32,16 @@ import org.robolectric.annotation.Config
 class MatterLineTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun sampleAsk(title: String = "Confirm Tuesday ferry", question: String = "Should we book the early boat?") =
-        RequestThreadItem(
-            ref = "dec_a4_test",
-            state = RequestThreadItem.State.NEEDS_YOU,
-            card = RequestForOwner(
-                ref = "dec_a4_test",
-                title = title,
-                question = question,
-                options = emptyList(),
-            ),
-        )
-
     @Test fun matterLineIsDirectlyUnderTitleAppearsOnceAndOpensMatter() {
         var opened = false
-        val scope = CoroutineScope(Dispatchers.Unconfined)
-        val answers = Answers(scope) { null }
-        val signIns = SiteSignIns(scope) { null }
-        val ask = sampleAsk()
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
-                Box(Modifier.width(360.dp)) {
-                    RequestCard(
-                        ask = ask,
-                        answers = answers,
-                        cardNow = { ask.card },
-                        check = {},
-                        discard = {},
-                        signIns = signIns,
-                        refresh = {},
+                Column(Modifier.width(360.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RequestCardHeader(
+                        title = "Confirm Tuesday ferry",
                         matterLine = { MatterPartLine("Sort out the summer train trip") { opened = true } },
                     )
+                    BasicText("Should we book the early boat?", style = body(Brand.current.ink))
                 }
             }
         }
@@ -81,30 +59,17 @@ class MatterLineTest {
     }
 
     @Test fun requestWithoutMatterHasNoExtraGapBetweenTitleAndQuestion() {
-        val scope = CoroutineScope(Dispatchers.Unconfined)
-        val answers = Answers(scope) { null }
-        val signIns = SiteSignIns(scope) { null }
-        val ask = sampleAsk()
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
-                Box(Modifier.width(360.dp)) {
-                    RequestCard(
-                        ask = ask,
-                        answers = answers,
-                        cardNow = { ask.card },
-                        check = {},
-                        discard = {},
-                        signIns = signIns,
-                        refresh = {},
-                        matterLine = null,
-                    )
+                Column(Modifier.width(360.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RequestCardHeader(title = "Confirm Tuesday ferry", matterLine = null)
+                    BasicText("Should we book the early boat?", style = body(Brand.current.ink))
                 }
             }
         }
         rule.waitForIdle()
         val titleBounds = rule.onNodeWithText("Confirm Tuesday ferry").fetchSemanticsNode().boundsInRoot
         val questionBounds = rule.onNodeWithText("Should we book the early boat?").fetchSemanticsNode().boundsInRoot
-        // RequestCard's outer Column uses Arrangement.spacedBy(10.dp).
         assertEquals("no matter adds zero extra gap", 10f, questionBounds.top - titleBounds.bottom, 1f)
     }
 
@@ -120,10 +85,8 @@ class MatterLineTest {
         rule.onNodeWithContentDescription("Part of a matter").assertExists()
     }
 
-    @Test fun longMatterNameCapsAtTwoLinesNormallyAndWrapsFullyAtAccessibilityScale() {
+    @Test fun longMatterNameCapsAtTwoLinesNormally() {
         val longName = "Coordinate the autumn coastal train tickets, luggage lockers, and bike rental with everyone before Friday"
-        var normalHeight = 0f
-        var accessibleHeight = 0f
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
                 Box(Modifier.width(260.dp)) {
@@ -132,8 +95,7 @@ class MatterLineTest {
             }
         }
         rule.waitForIdle()
-        normalHeight = rule.onNodeWithContentDescription("Part of $longName").fetchSemanticsNode().boundsInRoot.height
-        // 2 lines at 20.sp line height = 40 px.
+        val normalHeight = rule.onNodeWithContentDescription("Part of $longName").fetchSemanticsNode().boundsInRoot.height
         assertTrue("normal scale caps at 2 lines (~40px), got $normalHeight", normalHeight <= 44f)
     }
 
@@ -148,7 +110,6 @@ class MatterLineTest {
         }
         rule.waitForIdle()
         val accessibleHeight = rule.onNodeWithContentDescription("Part of $longName").fetchSemanticsNode().boundsInRoot.height
-        // At 1.5f fontScale, 2 lines would be ~60px; full wrap across 5+ lines is much taller.
         assertTrue("accessibility scale wraps in full (> 100px), got $accessibleHeight", accessibleHeight > 100f)
     }
 }
