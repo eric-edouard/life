@@ -15,7 +15,7 @@ import java.net.URLEncoder
 internal object WrittenLinks {
     data class Found(val range: IntRange, val url: String)
 
-    private val MAYBE_PHONE = Regex("""(?<![\p{L}\p{N}/.,:+-])(?:\+|\(?\d)[\d() .\u00A0-]{6,20}\d(?![\p{L}\p{N}/:])""")
+    private val MAYBE_PHONE = Regex("""(?<![\p{L}\p{N}/.,:+@-])(?:\+|\(?\d)[\d() .\u00A0-]{6,20}\d(?![\p{L}\p{N}/:])""")
     private val DATE = Regex("""\d{1,2}[-./ ]\d{1,2}[-./ ]\d{2,4}""")
     private val AMERICAN = Regex("""\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}""")
 
@@ -60,8 +60,9 @@ internal object WrittenLinks {
 }
 
 /** These words with their addresses and phone numbers as links, but inside a link or code. Looked for in the whole block:
- * an address may run over two lines or be partly bold. */
-internal fun AnnotatedString.withWrittenLinks(addresses: List<String>, linkColour: Color, openLink: (String) -> Unit): AnnotatedString {
+ * an address may run over two lines or be partly bold. Null: not a message, so nothing is looked for. */
+internal fun AnnotatedString.withWrittenLinks(addresses: List<String>?, linkColour: Color, openLink: (String) -> Unit): AnnotatedString {
+    if (addresses == null) return this
     val found = WrittenLinks.found(text, addresses).filter { (range) ->
         getLinkAnnotations(range.first, range.last + 1).isEmpty() &&
             spanStyles.none { it.item.fontFamily == FontFamily.Monospace && it.start <= range.last && it.end > range.first }

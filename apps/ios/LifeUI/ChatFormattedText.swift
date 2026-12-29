@@ -345,7 +345,7 @@ public struct ChatFormattedText: View, Equatable {
     ) -> AttributedString {
         var out = AttributedString()
         var text = ""
-        /// Links already made, code and Life's own muted words: nothing is looked for in them.
+        /// Links already made, code, mentions and Life's own muted words: nothing is looked for in them.
         var settled: [NSRange] = []
         for run in runs {
             var part = AttributedString(run.text)
@@ -360,7 +360,7 @@ public struct ChatFormattedText: View, Equatable {
             if run.styles.contains(.mention) { part.foregroundColor = mentionColour }
             if run.styles.contains(.muted) { part.foregroundColor = Palette.muted }
             if let url = run.linkURL { mark(&part, as: url, linkColour) }
-            if run.linkURL != nil || run.styles.contains(.inlineCode) || run.styles.contains(.muted) {
+            if run.linkURL != nil || !run.styles.isDisjoint(with: [.inlineCode, .muted, .mention]) {
                 settled.append(NSRange(location: text.utf16.count, length: run.text.utf16.count))
             }
             text += run.text

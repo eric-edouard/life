@@ -689,7 +689,7 @@ internal fun ChatFormattedText(
     mentionColour: Color,
     mentions: List<ChatMessage.Mention> = emptyList(),
     showLinkDestinations: Boolean = false,
-    addresses: List<String> = emptyList(),
+    addresses: List<String>? = null,
     modifier: Modifier = Modifier,
 ) {
     val open by rememberUpdatedState(LocalOpenLink.current)

@@ -3,6 +3,8 @@
 // all three show comes from here: a street word of the language beside a house number. Pure, at read, nothing stored.
 
 const MOST_CHARS = 4000;
+/** A listing runs over many lines; one endless line is made to be slow, and no address stands in it. */
+const ENDLESS_LINE = /[^\n]{1000}/u;
 /** A word as patterns take it: small, Capitalized and ALL CAPS, since patterns tell a name by its capital. */
 const cased = (words: string) =>
   words
@@ -20,11 +22,15 @@ const START = String.raw`(?<![\p{L}\p{M}\p{N}/.,:-])`;
 const DIGIT = "[0-9٠-٩]";
 /** A house number: 12, 12 bis, 4B, 99/1, 10-12; never a time, a price or a decimal. */
 const HOUSE = String.raw`${DIGIT}{1,5}(?:[/-]${DIGIT}{1,5}){0,2}(?:\s?(?:bis|ter|quater)|[a-dA-D])?(?![\p{L}\p{N}€$£฿%:/]|[.,]${DIGIT}|\s?[€$£฿%])`;
-const CAPITAL = String.raw`(?:[dDlL]['’])?\p{Lu}[\p{L}\p{M}'’.–-]*`;
+/** Between two words of one line. */
+const GAP = String.raw`[^\S\n]+`;
+/** An abbreviation keeps its full stop ("St. Germain"); any other word's ends the sentence, and the address. */
+const ABBREVIATED = String.raw`(?:\p{Lu}\p{L}{0,2}|Prof|Gral)\.`;
+const CAPITAL = String.raw`(?:${ABBREVIATED}|(?:[dDlL]['’])?\p{Lu}[\p{L}\p{M}'’–-]{0,40})`;
 const JOINING = String.raw`(?:de|du|des|la|le|les|el|los|las|del|della|dei|di|da|do|dos|das|van|von|der|den|the|of|et|y|e)`;
-/** A street's name: its joining words and one word, then more only while capitalized, so a sentence going on stays out. */
-const NAME = String.raw`(?:${JOINING}\s+){0,3}[\p{L}\p{M}'’.–-]+(?:\s+(?:${JOINING}\s+){0,2}${CAPITAL}){0,5}`;
-const PROPER_NAME = String.raw`(?:${JOINING}\s+){0,3}${CAPITAL}(?:\s+(?:${JOINING}\s+){0,2}${CAPITAL}){0,5}`;
+/** A street's name, on one line: its joining words and one word, then more only while capitalized, so a sentence going on stays out. */
+const NAME = String.raw`(?:${JOINING}${GAP}){0,3}(?:${ABBREVIATED}|[\p{L}\p{M}'’–-]{1,40})(?:${GAP}(?:${JOINING}${GAP}){0,2}${CAPITAL}){0,5}`;
+const PROPER_NAME = String.raw`(?:${JOINING}${GAP}){0,3}${CAPITAL}(?:${GAP}(?:${JOINING}${GAP}){0,2}${CAPITAL}){0,5}`;
 
 /** Street words that are little else: French, Spanish, Catalan, Portuguese, Italian, Romanian, Polish, Czech, Russian, Ukrainian, Greek, Hebrew, Arabic, Indonesian, Vietnamese, Thai in Latin letters. */
 const STREET = cased(
@@ -39,7 +45,12 @@ const NAMED_THEN_NUMBER = String.raw`${cased("via piazza corso largo plaza praç
 /** "Nº", "No.", "nr." or a comma before the number. */
 const BEFORE_NUMBER = String.raw`,?\s*(?:[nN](?:[º°.]|[oOrR][.:]?)?\s*)?`;
 
-const ENGLISH = String.raw`(?:${cased("street road avenue lane boulevard highway crescent")}|St|Rd|Ave|Ln|Blvd|Hwy|Dr|Ct|Pkwy|Drive|Court|Way|Terrace|Parkway|Alley|Square|Place|Close|Soi)`;
+const ENGLISH = String.raw`(?:${cased("street road avenue lane boulevard highway crescent")}|St|Rd|Ave|Ln|Blvd|Hwy|Dr(?!\.?${GAP}\p{Lu})|Ct|Pkwy|Drive|Court|Way|Terrace|Parkway|Alley|Square|Place|Close|Soi)`;
+/** What a number before a capitalized word counts, never a street: "15 Minute Drive", "2 Bed Terrace". */
+const COUNTED = String.raw`(?!(?:AM|PM|Mins?|Minutes?|Hours?|Days?|Weeks?|Months?|Years?|More|In|On|At|Of|Bed|Beds|Bedrooms?|People|Km|Miles?)(?!\p{L}))`;
+/** German words with a street's ending that are none. */
+const NO_STREET =
+  "(?!(?:Park|Sitz|Stell|Spiel|Arbeits|Steh|Liege)platz|(?:Um|Heim|Hin|Rück|Arbeits|Schul)weg)";
 const POSTCODE = String.raw`(?:\d{4,6}(?:-\d{3,4})?|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})(?![\p{L}\p{N}])`;
 const TOWN = String.raw`${CAPITAL}(?:[ -]${CAPITAL}){0,3}`;
 /** What may follow a street: districts and towns after commas, a postcode with its town, also on the next line. */
@@ -47,21 +58,21 @@ const TAIL = String.raw`(?:,[ ]*${TOWN}(?=[ ]*(?:[,\n]|$|${POSTCODE}))){0,4}(?:[
 
 const PATTERNS = [
   // 12 rue de la Paix
-  String.raw`${START}${HOUSE},?\s+(?:(?:${STREET})\s+${NAME}|(?:${MAYBE_STREET})\s+${PROPER_NAME})${TAIL}`,
+  String.raw`${START}${HOUSE},?${GAP}(?:(?:${STREET})${GAP}${NAME}|(?:${MAYBE_STREET})${GAP}${PROPER_NAME})${TAIL}`,
   // Calle Mayor 12, ul. Prosta 5, Via Roma, 12
-  String.raw`${START}(?:(?:${STREET})\s+${NAME}|(?:${NAMED_THEN_NUMBER})\s+${PROPER_NAME})${BEFORE_NUMBER}${HOUSE}${TAIL}`,
+  String.raw`${START}(?:(?:${STREET})${GAP}${NAME}|(?:${NAMED_THEN_NUMBER})${GAP}${PROPER_NAME})${BEFORE_NUMBER}${HOUSE}${TAIL}`,
   // 221B Baker Street, 99/1 Sukhumvit Rd., 99/1 Pattanakan 30 Rd
-  String.raw`${START}${HOUSE},?\s+(?:[NSEW]\.?\s+)?(?:(?:${CAPITAL}|\d{1,3}(?:st|nd|rd|th))\s+){1,4}(?:\d{1,3}\s?(?:[rR]d|[rR]oad)|${ENGLISH})(?![\p{L}\p{M}])\.?(?:\s${DIGIT}{1,3}(?![\p{L}\p{N}:.,%]))?${TAIL}`,
+  String.raw`${START}${HOUSE},?${GAP}(?:[NSEW]\.?${GAP})?${COUNTED}(?:(?:${CAPITAL}|\d{1,3}(?:st|nd|rd|th))${GAP}){1,4}(?:\d{1,3}\s?(?:[rR]d|[rR]oad)|${ENGLISH})(?![\p{L}\p{M}])\.?(?:\s${DIGIT}{1,3}(?![\p{L}\p{N}:.,%]))?${TAIL}`,
   // 99/1 Sukhumvit Soi 11, Soi Ari 4, 99/1 Moo 5
-  String.raw`${START}(?:${HOUSE},?\s+)?(?:${CAPITAL}\s+){0,3}(?:${cased("soi")}|Moo|moo)\s+(?:${CAPITAL}\s+){0,3}${HOUSE}(?:,?\s+${CAPITAL}(?:\s+${CAPITAL}){0,2}\s+(?:Rd|Road|Alley)(?![\p{L}\p{M}])\.?)?${TAIL}`,
+  String.raw`${START}(?:${HOUSE},?${GAP})?(?:${CAPITAL}${GAP}){0,3}(?:${cased("soi")}|Moo|moo)${GAP}(?:${CAPITAL}${GAP}){0,3}${HOUSE}(?:,?${GAP}${CAPITAL}(?:${GAP}${CAPITAL}){0,2}${GAP}(?:Rd|Road|Alley)(?![\p{L}\p{M}])\.?)?${TAIL}`,
   // Lindenstraße 12, Berliner Str. 3, Keizersgracht 10, Storgatan 5
-  String.raw`${START}(?:${CAPITAL}\s+)?(?:\p{Lu}[\p{L}\p{M}-]{1,40}(?:stra(?:ß|ss)e|str\.|platz|allee|gasse|damm|weg|straat|laan|plein|gracht|kade|gatan|vägen|gade|vej|veien|gata|katu)|\p{Lu}[\p{L}\p{M}]+\s+(?:Stra(?:ß|ss)e|Str\.|Allee|Platz|Weg))\s+${HOUSE}${TAIL}`,
+  String.raw`${START}(?:${CAPITAL}${GAP})?(?:${NO_STREET}\p{Lu}[\p{L}\p{M}-]{1,40}(?:stra(?:ß|ss)e|str\.|platz|allee|gasse|damm|weg|straat|laan|plein|gracht|kade|gatan|vägen|gade|vej|veien|gata|katu)|\p{Lu}[\p{L}\p{M}]+${GAP}(?:Stra(?:ß|ss)e|Str\.|Allee|Platz|Weg))${GAP}${HOUSE}${TAIL}`,
   // Atatürk Caddesi No: 12, Kossuth utca 5
-  String.raw`${START}${CAPITAL}(?:\s+${CAPITAL}){0,3}\s+(?:Caddesi|Cad\.|Sokak|Sokağı|Sok\.|utca|tér)${BEFORE_NUMBER}${HOUSE}${TAIL}`,
+  String.raw`${START}${CAPITAL}(?:${GAP}${CAPITAL}){0,3}${GAP}(?:Caddesi|Cad\.|Sokak|Sokağı|Sok\.|utca|tér)${BEFORE_NUMBER}${HOUSE}${TAIL}`,
   // 99/1 ถนนสุขุมวิท, ซอยอารีย์ 4
   String.raw`(?:${START}${HOUSE}\s*)(?:หมู่\s*\d{1,3}\s*)?(?:ซอย|ถนน|ซ\.|ถ\.)\s*[\p{Script=Thai}]{2,40}(?:\s*\d{1,3}(?!\d))?|(?:ซอย|ถนน)\s*[\p{Script=Thai}]{2,40}\s*\d{1,3}(?:/\d{1,3})?(?!\d)`,
   // 東京都渋谷区神南1-2-3, 北京市朝阳区建国路88号, 서울시 강남구 테헤란로 12
-  String.raw`[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]{1,12}[都道府県市区町村][\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]{0,12}\d{1,4}(?:丁目|番地?|号|[-−]\d{1,4}){1,3}(?:\d{1,4}(?:番地?|号)?){0,2}`,
+  String.raw`[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]{1,12}(?:[都道府県区町村]|市(?![场場]))[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]{0,12}\d{1,4}(?:丁目|番地?|号|[-−]\d{1,4}){1,3}(?:\d{1,4}(?:番地?|号)?){0,2}`,
   String.raw`[\p{Script=Han}]{2,16}[路街巷弄道]\s?\d{1,5}\s?[号號]`,
   String.raw`[\p{Script=Hangul}]{1,8}[시구군]\s[\p{Script=Hangul}\d]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?![\d\p{Script=Hangul}])`,
 ].map((p) => new RegExp(p, "gu"));
@@ -72,7 +83,11 @@ const DIGITS = /[0-9٠-٩]/u;
 const TRAILING = /[\s,]+$/u;
 
 export function addressesIn(text: string): string[] {
-  if (text.length > MOST_CHARS || !DIGITS.test(text)) {
+  if (
+    text.length > MOST_CHARS ||
+    !DIGITS.test(text) ||
+    ENDLESS_LINE.test(text)
+  ) {
     return [];
   }
   const plain = text.replaceAll(LINKS, (link) => "\u0000".repeat(link.length));

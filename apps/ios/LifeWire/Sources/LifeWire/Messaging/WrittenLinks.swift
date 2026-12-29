@@ -9,17 +9,26 @@ public enum WrittenLinks {
         public let url: URL
     }
 
-    private static let detector: NSDataDetector? = {
-        let kinds: NSTextCheckingResult.CheckingType = [.link, .address, .phoneNumber]
-        return try? NSDataDetector(types: kinds.rawValue)
-    }()
+    private static func detector(_ kinds: NSTextCheckingResult.CheckingType) -> NSDataDetector? {
+        try? NSDataDetector(types: kinds.rawValue)
+    }
+    private static let links = detector(.link)
+    /// Five times slower: only for words with the digits of a postcode or a phone number.
+    private static let everything = detector([.link, .address, .phoneNumber])
+    private static let leastDigits = 5
 
     /// Every one in `text`, in order and never overlapping; none inside `skipping` (links already made, code).
     public static func found(
         in text: String, addresses: [String] = [], skipping: [Range<String.Index>] = []
     ) -> [Found] {
-        let hasDigit = text.unicodeScalars.contains { $0.properties.numericType == .decimal }
-        guard hasDigit || text.contains(".") || text.contains("://") || text.contains("@") else { return [] }
+        let digits = text.unicodeScalars.count { $0.properties.numericType == .decimal }
+        let detector: NSDataDetector? =
+            if digits >= leastDigits {
+                everything
+            } else if text.contains(".") || text.contains("://") || text.contains("@") {
+                links
+            } else { nil }
+        guard detector != nil || !addresses.isEmpty else { return [] }
         var all: [Found] = []
         for address in addresses where !address.isEmpty {
             guard let url = MapsApp.link(toAddress: address) else { continue }

@@ -39,6 +39,9 @@ addresses and tells phone numbers by the same rule as the iPhone; it has no on-d
 The languages Life hears on his computer (`LOCAL_SPEECH_LANGUAGES`: German, English, Spanish, French, Italian, Portuguese) must each have addresses in
 `message-addresses.test.ts`, so a language added there without them doesn't compile (the owner, 29 Dec 2026: "it would make sense to be unified").
 
+The review (29 Dec): a name stays on one line and ends at a full stop; a mention is never a link; on iPhone and Mac the slower detector runs only on words
+with five digits (0.74 ms against 0.13 ms for links alone).
+
 Measured on 20,018 real messages: 239 hold one. French-looking 98 of 108, Thai in English 92 of 116, German 13 of 13 (Apple's own: 4, 17 and 0).
 
 ## Fixes from the plan review (hold for A0 and A2)
@@ -57,7 +60,7 @@ Also: compute from the shown text after deletions; Unicode letter boundaries; ti
      Arabic, Indonesian, Turkish); number + Name + street word (English); one word ending in a street word + number (German, Dutch, Nordic); Thai, Japanese, Chinese and Korean patterns.
    - Everyday words (place, cours, passage, route, villa, square, via, largo, corso, court, drive) count only when a house number comes first and a capitalized name follows, or when a postcode ends the address.
    - The end of the address takes in what follows on the same line or the next one when it is a postcode with a town, or a district and city after commas.
-   - Links, mail addresses, phone numbers, times and prices are never part of one. Text over 4,000 characters is not looked at.
+   - Links, mail addresses, phone numbers, times and prices are never part of one. Text over 4,000 characters, or with a line of 1,000, is not looked at.
    - Every pattern is linear in the text's length (bounded repeats), and is run on a long hostile text in its test.
 2. **The wire**: a chat message gains `addresses: string[]`, absent when none, in `read_messaging_chat_page`. Computed at read; nothing is stored, nothing leaves the computer.
 3. **The apps** underline each listed text where it stands, the way mentions are marked, in the bubble's link look. They detect nothing themselves.

@@ -5,6 +5,13 @@ import { addressesIn } from "./message-addresses";
 
 // Every address here is made up.
 const WRITTEN: [string, string][] = [
+  ["12 rue de la Paix\nMerci !", "12 rue de la Paix"],
+  ["J'habite 3 rue Bleue\nOk", "3 rue Bleue"],
+  ["12 rue de la Paix. Merci", "12 rue de la Paix"],
+  ["12 rue Bleue.\nOn Se Voit Demain", "12 rue Bleue"],
+  ["Via Roma 12\nCiao", "Via Roma 12"],
+  ["12 Mill Lane\nSee You", "12 Mill Lane"],
+  ["5 rue St. Germain", "5 rue St. Germain"],
   ["je suis au 12 rue de la paix tu viens ?", "12 rue de la paix"],
   [
     "RDV 4 bis, avenue Victor Hugo, 75016 Paris à 20h",
@@ -100,7 +107,7 @@ test.each(LOCAL_SPEECH_LANGUAGES.map(([code]) => code))(
   "message-address-in-a-spoken-language: %p",
   (code) => {
     for (const address of HEARD[code]) {
-      expect(addressesIn(`${address}`)).toEqual([address]);
+      expect(addressesIn(address)).toEqual([address]);
       expect(addressesIn(`ok : ${address}\n👍`)).toEqual([address]);
     }
   }
@@ -127,6 +134,15 @@ test.each([
   "on est 12 dans la rue",
   "rue de la paix",
   "Zimmer 12 im Hotel",
+  "15 Minute Drive",
+  "We need 3 More Days To Close",
+  "See you at 8 In The Square",
+  "2 Bed Terrace",
+  "10 AM Meeting With Dr Smith",
+  "Parkplatz 12",
+  "Sitzplatz 34",
+  "Der Umweg 10 Minuten",
+  "我们市场部有12-15号人",
 ])("message-address-near-miss: %p", (text) => {
   expect(addressesIn(text)).toEqual([]);
 });
@@ -148,7 +164,9 @@ test("a page of hostile messages is read in no time", () => {
     "京都市",
     "1 A B C, ",
     "ซอยก",
-  ].map((bit) => bit.repeat(4000).slice(0, 4000));
+    "’A",
+    "Aa-",
+  ].map((bit) => `${`1 ${bit.repeat(1000)}`.slice(0, 998)}\n`.repeat(4));
   const from = performance.now();
   for (const text of hostile.flatMap((t) =>
     Array.from({ length: 8 }, () => t)
