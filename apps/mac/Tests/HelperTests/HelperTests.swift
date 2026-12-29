@@ -184,7 +184,8 @@ internal struct HelperTests {
         startedStream.task.cancel()
         _ = await startedStream.task.value
         let elapsed: Duration = .now - cancelStart
-        #expect(elapsed < .seconds(5))
+        // Far under the descendant's 60 s sleep, with room for a busy hosted Mac, where 5 s failed 2 runs in 10.
+        #expect(elapsed < .seconds(30), "took \(elapsed)")
 
         let text: String = (try? String(contentsOf: pidFile, encoding: .utf8)) ?? ""
         let childPid: pid_t? = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
