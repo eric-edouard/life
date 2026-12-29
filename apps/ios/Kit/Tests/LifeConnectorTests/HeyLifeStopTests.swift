@@ -2,6 +2,7 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
+import LifeCache
 import Synchronization
 import Testing
 import Wire
