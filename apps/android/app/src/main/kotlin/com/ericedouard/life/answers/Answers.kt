@@ -460,7 +460,7 @@ class Answers(
     ): ActionState {
         given[request.ref] = request
         succeededAt -= request.ref
-        val run = runs.performAnswer(request, request.ref, key, rootKey = rootRef, priorConfirmed = priorConfirmed, succeeded = {
+        val run = runs.performAnswer(request, request.ref, key, rootRef = rootRef, priorConfirmed = priorConfirmed, succeeded = {
             if (runs.pairing == pairingId) succeededAt[request.ref] = readTurn
         }) { emit ->
             actions.answer(request, key, pairingId, isPaired = { pairing() == pairingId }, emit)
