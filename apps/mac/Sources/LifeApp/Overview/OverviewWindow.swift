@@ -267,7 +267,7 @@ final class OverviewWebBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
     func webView(
         _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
         initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping @MainActor ([URL]?) -> Void
+        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
     ) {
         Task {
             let file = await OverviewWindow.choose(
