@@ -20,11 +20,20 @@ private func packets(_ count: Int, marker: UInt8 = 0xFE) -> [Data] {
     Array(repeating: Data([0xF8, 0xFF, marker]), count: count)
 }
 
+private final class DictationFlag: Sendable {
+    private let state: Mutex<Bool>
+    init(_ initial: Bool = false) { state = Mutex(initial) }
+    var isOn: Bool {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+}
+
 private func wakeQuietCheck(
-    for library: LibraryStore, isDictating: Mutex<Bool>
+    for library: LibraryStore, isDictating: DictationFlag
 ) -> @Sendable (Range<CaptureInstant>, Date) async -> Bool {
     { range, _ in
-        if isDictating.withLock({ $0 }) || library.isQuietNow(overlapping: range) { return true }
+        if isDictating.isOn || library.isQuietNow(overlapping: range) { return true }
         do {
             return try await library.isQuiet(overlapping: range)
         } catch {
@@ -33,9 +42,9 @@ private func wakeQuietCheck(
     }
 }
 
-private func liveWordsGuard(for library: LibraryStore, isDictating: Mutex<Bool>) -> HeyLifeLiveWords.QuietGuard {
+private func liveWordsGuard(for library: LibraryStore, isDictating: DictationFlag) -> HeyLifeLiveWords.QuietGuard {
     HeyLifeLiveWords.QuietGuard(
-        isActiveDictation: { _ in isDictating.withLock { $0 } },
+        isActiveDictation: { _ in isDictating.isOn },
         quietRanges: { library.recentQuietRanges(overlapping: $0) })
 }
 
@@ -122,11 +131,11 @@ private final class InFlightVerifyGate: Sendable {
 
 @Test func activeDictationSuppressesWakesWithoutConsumingRefractoryAndReleasesImmediately() async throws {
     let library = try makeLibrary()
-    let isDictating = Mutex(false)
+    let isDictating = DictationFlag(false)
     var gate = HeyLifeWakeGate()
     let isQuiet = wakeQuietCheck(for: library, isDictating: isDictating)
 
-    isDictating.withLock { $0 = true }
+    isDictating.isOn = true
 
     // 1. Overlapping candidate during active dictation is suppressed and leaves refractory untouched.
     let activeDecision = await evaluateWake(
@@ -151,7 +160,7 @@ private final class InFlightVerifyGate: Sendable {
     #expect(gate.lastCandidateMillis == nil)
 
     // 3. Once active dictation ends, a prompt wake fires without writing any quiet range.
-    isDictating.withLock { $0 = false }
+    isDictating.isOn = false
     let genuine = await evaluateWake(
         &gate, score: 0.99, threshold: 0.94,
         deviceTimeMillis: at(104).millis, packetCount: 50,
@@ -168,7 +177,7 @@ private final class InFlightVerifyGate: Sendable {
         ClockSync(firstPageIndex: 30, phoneMillis: base + 30_000, deviceMillisBeforeSet: base + 30_000),
         deviceID: "limitless-pendant")
     try await fixture.store(0..<30)
-    let isDictating = Mutex(false)
+    let isDictating = DictationFlag(false)
     var gate = HeyLifeWakeGate()
     let isQuiet = wakeQuietCheck(for: fixture.library, isDictating: isDictating)
 
@@ -219,7 +228,7 @@ private final class InFlightVerifyGate: Sendable {
 
 @Test func strippingQuietAudioNeverJoinsSeparatePiecesOrTruncatesAutomaticInstruction() async throws {
     let library = try makeLibrary()
-    let isDictating = Mutex(false)
+    let isDictating = DictationFlag(false)
     let live = HeyLifeLiveWords(every: .seconds(60))
     live.setQuietGuard(liveWordsGuard(for: library, isDictating: isDictating))
 
@@ -264,7 +273,7 @@ private final class InFlightVerifyGate: Sendable {
     let gate = InFlightVerifyGate()
     let verifyTask = Task { await live.verifiedWords(ask: inFlightAsk, within: .seconds(5), verify: gate.verify) }
     await gate.waitUntilStarted()
-    isDictating.withLock { $0 = true }
+    isDictating.isOn = true
     gate.finish(with: "Hey Life, late verdict during dictation")
     #expect(await verifyTask.value == nil)
     live.reset()
