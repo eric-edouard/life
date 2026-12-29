@@ -40,9 +40,11 @@ import {
   arrivalIdOf,
   isLocalTime,
   isSameMeeting,
+  isSuppressedByCancellation,
   matchingArrivalsOf,
   meetingTimeOf,
   publishedMeetingOf,
+  readArrivalCancellations,
 } from "./arrival-appointments";
 
 // The appointments step (his request, 8 Nov 2026): one call reads his active facts ahead of him and groups and
@@ -376,6 +378,8 @@ export function checkedAppointments(
       Awaited<ReturnType<typeof readAppointmentCalendar>>,
       "agreedOn" | "published"
     >;
+    /** Appointment ids cancelled in later arrival reads (not overridden by owner Undo): excluded from kept and stays. */
+    cancelled?: ReadonlySet<string>;
     /** Whether an id has calendar event lines: a held id without one gives way to the arrival's of the same start. */
     hasEvent?: (id: string) => boolean;
     held: readonly Appointment[];
@@ -451,13 +455,15 @@ export function checkedAppointments(
     return id;
   };
   // night-never-creates (his answer 4): a reading is one Life holds or found from messages, moved or kept; one that is
-  // neither goes.
+  // neither, or cancelled in later messages, goes.
   const kept = entries.flatMap(({ facts, ...a }, i): Appointment[] => {
     const id =
       ids[i] && ctx.hasEvent?.(ids[i]) !== false
         ? ids[i]
         : (arrivalOf(a, ids[i], missing[i]) ?? ids[i]);
-    return id ? [{ ...a, id, observations: facts, timeGuessed: false }] : [];
+    return id !== undefined && id !== "" && ctx.cancelled?.has(id) !== true
+      ? [{ ...a, id, observations: facts, timeGuessed: false }]
+      : [];
   });
   const keptIds = new Set(kept.map((a) => a.id));
   const cited = new Set(kept.flatMap((a) => a.observations));
@@ -466,6 +472,7 @@ export function checkedAppointments(
     .filter(
       (h) =>
         !keptIds.has(h.id) &&
+        ctx.cancelled?.has(h.id) !== true &&
         h.observations.every((f) => ctx.shown.has(f) && !cited.has(f)) &&
         !isRefused(h.observations, ctx.refused) &&
         h.end.slice(0, 10) >= ctx.today
@@ -543,7 +550,20 @@ export async function appointments() {
     })),
     today: presentToday,
   };
-  const inputs = inputsOf(APPOINTMENTS_PROMPT, input);
+  const initialEvents = readAppointmentEvents();
+  const cancelledIds = [
+    ...readArrivalCancellations(
+      step.now,
+      undefined,
+      undefined,
+      undefined,
+      initialEvents.restored
+    ).keys(),
+  ].toSorted();
+  const inputs = inputsOf(APPOINTMENTS_PROMPT, {
+    ...input,
+    ...(cancelledIds.length > 0 ? { cancelled: cancelledIds } : {}),
+  });
   if (last?.inputs === inputs) {
     return step.end({ appointments: held.length, read: false });
   }
@@ -561,7 +581,16 @@ export async function appointments() {
             ),
           });
           const events = readAppointmentEvents();
+          const cancelledMap = readArrivalCancellations(
+            step.now,
+            undefined,
+            undefined,
+            undefined,
+            events.restored
+          );
+          const cancelled = new Set(cancelledMap.keys());
           const ctx = {
+            cancelled,
             held,
             refused: [...events.refused.values()],
             replacedBy: (f: string) => statusInputs.retired.get(f)?.by,
@@ -579,7 +608,14 @@ export async function appointments() {
             ...ctx,
             arrivals: arrivalsCitedBy(
               ahead,
-              readCalendarArrivals(step.now, events, receipts)
+              readCalendarArrivals(step.now, events, receipts).filter(
+                (a) =>
+                  !isSuppressedByCancellation(
+                    a,
+                    cancelledMap,
+                    events.byAppointment
+                  )
+              )
             ),
             calendar,
             hasEvent: (id) => events.byAppointment.has(id),

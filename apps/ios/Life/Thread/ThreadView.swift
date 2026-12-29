@@ -497,6 +497,16 @@ struct ThreadView: View, Equatable {
             }
         } else if asksInterview(isThreadEmpty: true) {
             interview
+        } else if !isFirstConversationAvailable {
+            VStack(spacing: Metrics.Spacing.m) {
+                Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
+                Text("Set up AI in Settings to ask Life questions.")
+                    .font(.threadCaption).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                QuietChip(title: "Set up AI") { door?.openSettings(.area(.ai), zoom: .system) }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Metrics.Spacing.xl)
+            .appears(Motion.fade)
         } else {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
@@ -509,9 +519,15 @@ struct ThreadView: View, Equatable {
         }
     }
 
+    private var isFirstConversationAvailable: Bool {
+        guard let state = life.settings.value?.setupStep(at: "agents")?.state else { return true }
+        return state == .done || state == .working
+    }
+
     private func asksInterview(isThreadEmpty: Bool) -> Bool {
         onboarding.record.asksInterview(
-            isThreadEmpty: isThreadEmpty, isAskedFor: (door?.interviewAsks ?? 0) > 0)
+            isThreadEmpty: isThreadEmpty, isAskedFor: (door?.interviewAsks ?? 0) > 0,
+            canAnswer: isFirstConversationAvailable)
     }
 
     private var interview: some View {
@@ -1395,17 +1411,13 @@ private struct EntryView: View {
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
                         } else {
-                            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
-                                Glyph(.alert, size: 14)
-                                    .foregroundStyle(Palette.muted)
-                                Text(entry.failure)
-                                    .font(.line)
-                                    .foregroundStyle(Palette.muted)
-                                if isLatestAsk, !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                                    entry.canAskAgain, entry.failureAction == nil
-                                {
-                                    Spacer(minLength: Metrics.Spacing.xs)
-                                    QuietChip("Try again") {
+                            let canRetry =
+                                isLatestAsk && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                && entry.canAskAgain && entry.failureAction == nil
+                            AnswerFailureWell(
+                                message: entry.failure,
+                                retry: canRetry
+                                    ? {
                                         life.reportUiFailure("ask_life", action: "retry")
                                         let screen = cards.threadScreen()
                                         // A tap asked again stays a tap; a recording has no other way back.
@@ -1414,15 +1426,9 @@ private struct EntryView: View {
                                         } else {
                                             _ = thread.ask(entry.words, screen: screen)
                                         }
-                                    }
-                                    .onAppear { life.reportUiFailure("ask_life", action: "shown") }
-                                    .fixedSize()
-                                }
-                            }
-                            .padding(.horizontal, Metrics.Spacing.m)
-                            .padding(.vertical, Metrics.Spacing.s)
-                            .background(
-                                Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
+                                    } : nil,
+                                onShown: canRetry ? { life.reportUiFailure("ask_life", action: "shown") } : nil
+                            )
                         }
                     }
                     if isLatestAsk, entry.isInterrupted {

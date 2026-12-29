@@ -60,6 +60,7 @@ class Dictation(
     private val listenAhead: (suspend (ByteArray) -> Unit)? = null,
     val recoveryStore: DictationRecoveryStore? = null,
     var recoveryTarget: String? = null,
+    var keepsRecovery: Boolean = true,
     var liveDestination: (() -> String?)? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val onCancel: (() -> Unit)? = null,

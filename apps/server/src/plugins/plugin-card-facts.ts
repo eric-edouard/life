@@ -45,7 +45,7 @@ const CAPABILITY_FACTS: Record<PluginCapability, readonly PluginFact[]> = {
 };
 
 /** A host as he knows it: Google by name, any other as it is. */
-const reachNameOf = (host: string): string =>
+export const reachNameOf = (host: string): string =>
   host === "googleapis.com" || host.endsWith(".googleapis.com")
     ? "Google"
     : host;

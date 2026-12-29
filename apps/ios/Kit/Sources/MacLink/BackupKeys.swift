@@ -57,9 +57,14 @@ public struct BackupKeys: Sendable {
         return String(data: data, encoding: .utf8)
     }
 
-    /// Names a key without telling it.
-    private static func id(of key: String) -> String {
+    /// Names a key without telling it (first 8 SHA-256 bytes as 16 lowercase hex chars).
+    public static func id(of key: String) -> String {
         SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// True only for 16 lowercase hexadecimal characters.
+    public static func isValidID(_ id: String) -> Bool {
+        id.utf8.count == 16 && id.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
     }
 
     private static var all: [String: Any] {

@@ -179,7 +179,7 @@ public struct Heartbeat: Codable, Sendable, Equatable {
                 nil
             }
         pendant = Pendant(
-            batteryPercent: status.batteryPercent?.value, charging: liveCharging,
+            batteryPercent: status.currentLinkBattery, charging: liveCharging,
             freePages: status.storage?.value.freePages, isLinked: isLinked,
             totalPages: status.storage?.value.totalPages)
         self.phone = phone
@@ -195,8 +195,8 @@ public struct Heartbeat: Codable, Sendable, Equatable {
 }
 
 /// When a heartbeat is due: at most every `period` while the app runs, and at once on a notable event (each reported
-/// once per occurrence), on each change of the Pendant's connection or recording that the server reads, or when the
-/// phone's time zone changes. Persist it between launches so a restart neither repeats nor forgets a change.
+/// once per occurrence), on each change of the Pendant's connection or recording that the server reads, once its level
+/// is read on a new link, or when the phone's time zone changes. Persist it between launches so a restart neither repeats nor forgets a change.
 public struct HeartbeatSchedule: Codable, Sendable, Equatable {
     public static let period = EvidenceFreshness.heartbeatPeriod
 
@@ -205,8 +205,11 @@ public struct HeartbeatSchedule: Codable, Sendable, Equatable {
     private struct Pendant: Codable, Sendable, Equatable {
         var connected: Bool
         var recording: String
+        /// Optional: a schedule saved before it was recorded says nothing about the level.
+        var hasBattery: Bool?
 
         init(_ status: CaptureStatus) {
+            hasBattery = status.currentLinkBattery != nil
             connected = if case .ready = status.connection { true } else { false }
             recording = status.lastKnownRecording?.value.caseName ?? status.recording.caseName
         }
@@ -251,7 +254,9 @@ public struct HeartbeatSchedule: Codable, Sendable, Equatable {
         if new.contains(.storageIncident) { return .storageIncident }
         // ponytail: one heartbeat per change, link flaps included; debounce if they ever crowd the outbox.
         if let pendant, let now, pendant.connected != now.connected { return .disconnect }
-        if let pendant, let now, pendant != now { return .recording }
+        if let pendant, let now, pendant.recording != now.recording { return .recording }
+        // The level is read after the link comes up, so the connection's own report went without it.
+        if let pendant, let now, pendant.hasBattery == false, now.hasBattery == true { return .disconnect }
         return nil
     }
 }

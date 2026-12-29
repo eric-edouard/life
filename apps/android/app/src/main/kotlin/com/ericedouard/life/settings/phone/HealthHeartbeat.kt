@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PowerManager
 import com.ericedouard.life.BuildConfig
 import com.ericedouard.life.Pairing
+import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
 import java.io.IOException
@@ -135,16 +136,18 @@ data class HeartbeatSchedule(
     val lastConnected: Boolean? = null,
     val lastRecording: String? = null,
     val activeProblems: Set<String> = emptySet(),
+    val lastHasBattery: Boolean? = null,
 ) {
     data class Decision(val reason: HeartbeatReason, val next: HeartbeatSchedule)
 
     fun evaluate(
         connected: Boolean,
-        recordingState: String,
+        recordingState: String?,
         writeFailure: Boolean,
         storageLow: Boolean,
         nowMillis: Long,
         zoneId: String,
+        hasBattery: Boolean? = null,
     ): Decision? {
         val problems = buildSet {
             if (writeFailure) add("write_failure")
@@ -156,7 +159,9 @@ data class HeartbeatSchedule(
             "write_failure" in newProblems -> HeartbeatReason.WriteFailure
             "storage_incident" in newProblems -> HeartbeatReason.StorageIncident
             lastConnected != null && lastConnected != connected -> HeartbeatReason.Disconnect
-            lastRecording != null && lastRecording != recordingState -> HeartbeatReason.Recording
+            lastRecording != null && recordingState != null && lastRecording != recordingState -> HeartbeatReason.Recording
+            // The level is read after the link comes up, so the connection's own report went without it.
+            lastHasBattery == false && hasBattery == true -> HeartbeatReason.Disconnect
             periodic -> HeartbeatReason.Periodic
             else -> null
         } ?: return null
@@ -166,8 +171,10 @@ data class HeartbeatSchedule(
                 lastSentMillis = nowMillis,
                 lastZone = zoneId,
                 lastConnected = connected,
-                lastRecording = recordingState,
+                // Nothing said keeps what was last said; with nothing yet, the first word is still a change.
+                lastRecording = recordingState ?: lastRecording ?: "unknown",
                 activeProblems = problems,
+                lastHasBattery = hasBattery,
             ),
         )
     }
@@ -246,6 +253,7 @@ object AndroidDeviceSignals {
         zoneId: String = ZoneId.systemDefault().id,
         build: HeartbeatBuild = currentBuild(),
         isLinked: Boolean? = null,
+        kind: PendantKind = PendantKind.Omi,
     ): HeartbeatUpload {
         val nowIso = Instant.ofEpochMilli(nowMillis).toString()
         val sinceIso = Instant.ofEpochMilli(status.apartSince ?: status.omi.copiedAt ?: nowMillis).toString()
@@ -259,7 +267,6 @@ object AndroidDeviceSignals {
         // Voice server `disconnectReason` only accepts "link_lost" | "connect_failed" | "cancelled".
         // `bluetooth_off` is reported via `connection.state`; `Resting` is a normal Omi between-syncs state.
         val disconnectReason = if (status.link == PendantLink.Away) "link_lost" else null
-        val recState = if (status.link.isUp) "recording" else "unknown"
         val syncPhase = if (status.isUploading) "downloading" else if (status.uploadError != null) "failed" else "idle"
         val unsentSec = if (status.queued > 0L && status.recordMillis > 0L) (status.queued * status.recordMillis) / 1000.0 else 0.0
         return HeartbeatUpload(
@@ -272,14 +279,14 @@ object AndroidDeviceSignals {
                 since = sinceIso,
                 lastContact = lastContactIso,
             ),
-            recording = HeartbeatRecording(state = recState),
+            recording = HeartbeatRecording(state = status.reportedRecording(kind)),
             sync = syncPhase,
             backlog = if (status.queued > 0L) {
                 HeartbeatBacklog(pages = status.queued, estimatedSeconds = unsentSec, observedAt = nowIso)
             } else null,
             pendant = HeartbeatPendant(
-                batteryPercent = status.omi.battery,
-                charging = if (status.omi.isCharging == true && status.link.isUp) "charging" else null,
+                batteryPercent = status.linkBattery,
+                charging = if (status.omi.isCharging == true && status.linkBattery != null) "charging" else null,
                 isLinked = isLinked,
             ),
             phone = phone,

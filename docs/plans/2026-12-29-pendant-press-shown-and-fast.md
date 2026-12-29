@@ -106,7 +106,7 @@ before the next sound in 407, after 0.25 s at the median, within 2 s in 396. The
 - [x] S01 Host: `isPaused`, kept on the entry, "Pendant button pressed" on the Live Activity
 - [x] S02 iPhone and Mac: the flow, the paused press, speed 1 to 3
 - [x] S03 Android: the same
-- [ ] S04 Independent review on the final head, screens in light and dark on iPhone, Duo, Mac and Android, land
+- [x] S04 Independent review on the final head, screens in light and dark on iPhone, Duo, Mac and Android, land (landed as #6497; the Mac app's own screen was not looked at)
 - [ ] S05 His pendants: five presses with sound, one after ten seconds of silence, one paused, one "Hey Life"; read the times on the host
 
 One PR, since the phones need the host's field. Raise `REQUIRED_HOST_PR` with it.

@@ -16,6 +16,11 @@ public struct HostBackup: Decodable, Equatable, Sendable {
 
     /// None: a backup is set already, or there is nowhere to put it from here.
     public let folders: [Folder]
+    /// True while a recovery key is waiting for confirmation on the host or this phone.
+    public let isKeyUnsaved: Bool
 
-    public init(folders: [Folder]) { self.folders = folders }
+    public init(folders: [Folder], isKeyUnsaved: Bool = false) {
+        self.folders = folders
+        self.isKeyUnsaved = isKeyUnsaved
+    }
 }
