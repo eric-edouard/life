@@ -142,7 +142,7 @@ data class HeartbeatSchedule(
 
     fun evaluate(
         connected: Boolean,
-        recordingState: String,
+        recordingState: String?,
         writeFailure: Boolean,
         storageLow: Boolean,
         nowMillis: Long,
@@ -159,7 +159,7 @@ data class HeartbeatSchedule(
             "write_failure" in newProblems -> HeartbeatReason.WriteFailure
             "storage_incident" in newProblems -> HeartbeatReason.StorageIncident
             lastConnected != null && lastConnected != connected -> HeartbeatReason.Disconnect
-            lastRecording != null && lastRecording != recordingState -> HeartbeatReason.Recording
+            lastRecording != null && recordingState != null && lastRecording != recordingState -> HeartbeatReason.Recording
             // The level is read after the link comes up, so the connection's own report went without it.
             lastHasBattery == false && hasBattery == true -> HeartbeatReason.Disconnect
             periodic -> HeartbeatReason.Periodic
@@ -171,7 +171,8 @@ data class HeartbeatSchedule(
                 lastSentMillis = nowMillis,
                 lastZone = zoneId,
                 lastConnected = connected,
-                lastRecording = recordingState,
+                // Nothing said keeps what was last said; with nothing yet, the first word is still a change.
+                lastRecording = recordingState ?: lastRecording ?: "unknown",
                 activeProblems = problems,
                 lastHasBattery = hasBattery,
             ),

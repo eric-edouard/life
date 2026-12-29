@@ -725,7 +725,7 @@ class Store(private val context: Context) {
         }
         val decision = current.evaluate(
             connected = status.link.isUp || status.link == PendantLink.Resting,
-            recordingState = status.reportedRecording(pendant.kind),
+            recordingState = status.recordingSaid(pendant.kind),
             writeFailure = status.failure == CopyFailure.CantSave,
             storageLow = (freeBytes ?: Long.MAX_VALUE) < HeartbeatSchedule.PHONE_LOW_BYTES,
             nowMillis = nowMs,

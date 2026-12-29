@@ -267,6 +267,46 @@ class ChecksReportsAndCrashesTest {
         assertNull(due(copying.copy(isBatteryReadOnLink = true), 601_000L))
     }
 
+    @Test fun eachRealChangeOfALimitlessPendantSendsOneReport() {
+        val t0 = 1_700_000_000_000L
+        var schedule = HeartbeatSchedule()
+        var now = t0
+        fun due(status: PendantStatus, storageLow: Boolean = false): HeartbeatReason? {
+            now += 1_000L
+            val decision = schedule.evaluate(
+                status.link.isUp, status.recordingSaid(PendantKind.Limitless), false, storageLow, now, "UTC", status.hasLinkBattery,
+            ) ?: return null
+            schedule = decision.next
+            return decision.reason
+        }
+        fun held(recording: RecordingState) = PendantStatus(link = PendantLink.Held, recording = recording)
+
+        // The first word after a report that had none is a change.
+        due(held(RecordingState.Unknown))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // Pause: the ask sends nothing, the answer sends one.
+        assertNull(due(held(RecordingState.Asked(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Paused)))
+        assertNull(due(held(RecordingState.Paused)))
+
+        // Resume, with another reason sending meanwhile: what was last said is kept.
+        assertNull(due(held(RecordingState.Asked(true))))
+        assertEquals(HeartbeatReason.StorageIncident, due(held(RecordingState.Asked(true)), storageLow = true))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // An ask it never confirmed is reported as unknown.
+        assertNull(due(held(RecordingState.Asked(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Failed(false))))
+        assertEquals(HeartbeatReason.Recording, due(held(RecordingState.Recording)))
+
+        // A lost link forgets the recording state before the link is seen down: one report, once it is.
+        assertNull(due(held(RecordingState.Unknown)))
+        val away = held(RecordingState.Unknown).after(LinkState.Waiting, now)
+        assertEquals(HeartbeatReason.Disconnect, due(away))
+        assertNull(due(away))
+    }
+
     @Test fun aLimitlessPendantIsReportedRecordingOnlyWhenItSaidSo() {
         val held = PendantStatus(link = PendantLink.Held)
         assertEquals("unknown", held.reportedRecording(PendantKind.Limitless))

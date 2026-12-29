@@ -105,6 +105,14 @@ data class PendantStatus(
         else -> "unknown"
     }
 
+    /**
+     * The recording state for the schedule: null while a linked Limitless Pendant hasn't said (asked, or not read yet,
+     * as just before a lost link is noticed), which is no change to report.
+     */
+    fun recordingSaid(kind: PendantKind): String? = reportedRecording(kind).takeUnless {
+        link.isUp && kind != PendantKind.Omi && (recording is RecordingState.Asked || recording == RecordingState.Unknown)
+    }
+
     fun after(state: LinkState, now: Long) = when (state) {
         LinkState.LetGo -> copy(
             link = PendantLink.Resting, apartSince = null, catchUp = null, isOmiLive = false,
