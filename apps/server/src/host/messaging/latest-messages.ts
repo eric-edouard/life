@@ -15,6 +15,7 @@ import {
 import { localTime } from "../../memory/time/zone-store";
 import { messageWordsOf } from "../../memory/units/read-files";
 import { deletedReadOf, readySources } from "../../memory/units/sources";
+import type { SourceEvent } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ChatMessage } from "../../wire/chat-message";
 import { voiceNoteOf } from "../../wire/chat-message";
@@ -154,10 +155,9 @@ const seenTokenOf = (
   return edited ? `${r.last.id}:e${edited.versions}` : r.last.id;
 };
 
-type LatestCallSource = Pick<
-  Descriptor,
-  "callsWith" | "label" | "name" | "read"
->;
+type LatestCallSource = Pick<Descriptor, "callsWith" | "label" | "name"> & {
+  read?: (since: Date, before?: Date) => SourceEvent[];
+};
 
 /**
  * The last day's calls of the sources that hold only calls (`callsWith`: Phone & FaceTime), newest first; the other
