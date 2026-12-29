@@ -1207,7 +1207,7 @@ public final class LifeThread {
         wire = newestRings(wire.filter { !numbers.contains($0.id) } + refreshed)
             .sorted { $0.at < $1.at }
         if let spoken = newSpokenEntry {
-            scroll.go(.pin(stableRowID(for: spoken.id)))
+            scroll.go(.sent(stableRowID(for: spoken.id)))
         } else if let last = wire.last, !existingIDs.contains(last.id), (last.words ?? "").isEmpty,
             last.follows == nil, movesAtFirstMessage == scroll.moves, isAtBottom, !isWorking, !hasPendingExchangeReveal
         {
@@ -1717,7 +1717,7 @@ public final class LifeThread {
         else { return }
         askedKey = id
         pending.append(ThreadEntry(id: uuid, at: at, words: "", pressId: id, key: id, phase: .sending))
-        scroll.go(.pin(uuid))
+        scroll.go(.sent(uuid))
         Task { [weak self] in
             do { try await Task.sleep(for: .seconds(SpokenAskState.noNewsAfter)) } catch { return }
             self?.expirePress(id)
@@ -1764,8 +1764,8 @@ public final class LifeThread {
         pending.append(entry)
         traces[entry.key] = AskTrace(began: entry.at)
         if wakeStart == nil { asksSent += 1 }
-        // An answer to a question stays where he reads it.
-        if answered == nil { scroll.go(.pin(entry.id)) }
+        // An answer to a question stays where he reads it: hold position without scrolling.
+        if answered == nil { scroll.go(.sent(entry.id)) } else { scroll.go(.hold) }
         save()
         // Speech past the sent words keeps the ask listening, so its state alone can't say he sent it.
         if wakeStart != nil { onSpokenWakeSettled?() }
@@ -1987,7 +1987,7 @@ public final class LifeThread {
         traces[pending[at].key] = AskTrace(began: now())
         asksSent += 1
         // An answer to a question stays where he reads it.
-        if QuestionReply.parse(key) == nil { scroll.go(.pin(id)) }
+        if QuestionReply.parse(key) == nil { scroll.go(.sent(id)) } else { scroll.go(.hold) }
         save()
         Task { await deliver(id, screen: screen, in: pairing) }
     }

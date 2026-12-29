@@ -429,7 +429,7 @@ private let fieldAtRest = ComposerRest(text: "", isFocused: false, isDictating: 
     #expect(e.screen == MainSessionScreen(open: "card/a", tab: "thread", title: "Dentist"))
     try await until { held.hasStarted() }
     #expect(thread.entries.first?.phase == .sending && thread.isWorking)
-    #expect(thread.scroll.jump?.target == .pin(e.id))
+    #expect(thread.scroll.jump?.target == .sent(e.id))
     let otherID = UUID()
     thread.scroll.go(.entry(otherID))
     let focus = thread.scroll

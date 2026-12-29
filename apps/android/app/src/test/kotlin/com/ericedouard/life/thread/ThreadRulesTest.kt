@@ -62,22 +62,130 @@ class ThreadRulesTest {
         assertEquals(ThreadScrollState.Mode.Reading, state.mode)
         assertFalse(state.keepsBottom)
         assertTrue(state.jumped(Jump.Target.Bottom).keepsBottom)
-        // His ask is pinned, and neither a short answer nor a long one lets it go.
-        state = state.jumped(Jump.Target.Pin("a"))
-        for (atBottom in listOf(true, false)) state = state.seen(atBottom).rested()
-        assertEquals("a", state.pinned("a"))
+        // Sending holds position so streaming never auto-follows, even if he scrolls up and back while still short.
+        state = state.jumped(Jump.Target.Sent)
         assertFalse(state.keepsBottom)
-        // The next ask takes the pin.
-        state = state.jumped(Jump.Target.Pin("b"))
-        assertNull(state.pinned("a"))
-        assertEquals("b", state.pinned("b"))
-        // Moved away by hand, it holds until he lets go.
-        state = state.dragged().seen(isAtBottom = false)
-        assertEquals("b", state.pinned("b"))
-        state = state.rested()
-        assertNull(state.pinned("b"))
-        assertTrue(state.seen(isAtBottom = true).keepsBottom)
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = true)
+        assertFalse(state.keepsBottom)
+        state = state.dragged().seen(isAtBottom = false).rested()
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = true)
+        assertFalse(state.keepsBottom)
+        assertFalse(state.jumped(Jump.Target.Bottom, holdsAnswerRoom = true).keepsBottom)
+        // Once the answer fills the screen (no room left), going to the real bottom follows the end again.
+        state = state.seen(isAtBottom = true, holdsAnswerRoom = false)
+        assertTrue(state.keepsBottom)
+        // After .sent, stays Reading without a drag so late content growth or offline answers never auto-follow (#6).
+        var afterSend = ThreadScrollState().jumped(Jump.Target.Sent)
+        assertFalse(afterSend.keepsBottom)
+        afterSend = afterSend.seen(isAtBottom = true, holdsAnswerRoom = false)
+        assertFalse(afterSend.keepsBottom)
+        assertFalse(afterSend.seen(isAtBottom = false, holdsAnswerRoom = false).keepsBottom)
         assertEquals(ThreadScrollState.Mode.Reading, state.jumped(Jump.Target.Row("a")).mode)
+    }
+
+    @Test fun answerRoomHeightRule() {
+        val v = 600
+        val p = 68
+        val edge = 12
+        val gap = 28
+        val thinking = 20
+        // 1-line bubble (48), 10-line bubble (260), taller-than-screen bubble (720): thinking line starts at the same y.
+        for (bubbleH in listOf(48, 260, 720)) {
+            val below = gap + thinking
+            val h = ThreadAnswerRoom.itemHeight(bubbleH + below, below, 0, v, p, edge)
+            val itemTop = (v - edge) - h
+            assertEquals(p, itemTop + bubbleH)
+            assertEquals(p + gap, itemTop + bubbleH + gap)
+        }
+        // Answer shorter, equal, and taller than the room.
+        val bubbleH = 48
+        val maxBelow = v - edge - p // 520
+        assertEquals(bubbleH + maxBelow, ThreadAnswerRoom.itemHeight(bubbleH + 100, 100, 0, v, p, edge))
+        assertEquals(bubbleH + maxBelow, ThreadAnswerRoom.itemHeight(bubbleH + maxBelow, maxBelow, 0, v, p, edge))
+        assertEquals(bubbleH + maxBelow + 250, ThreadAnswerRoom.itemHeight(bubbleH + maxBelow + 250, maxBelow + 250, 0, v, p, edge))
+        // Keyboard shrinks viewport: answer fits -> bubble end stays at P; answer taller -> natural height wins.
+        val vKey = 300
+        val hFit = ThreadAnswerRoom.itemHeight(bubbleH + 120, 120, 0, vKey, p, edge)
+        assertEquals(p, (vKey - edge) - hFit + bubbleH)
+        assertEquals(bubbleH + 400, ThreadAnswerRoom.itemHeight(bubbleH + 400, 400, 0, vKey, p, edge))
+        // Viewport <= 0: no room.
+        assertEquals(420, ThreadAnswerRoom.itemHeight(420, 420, 0, 0, p, edge))
+        // Keyed tracker with 2+ rows between owner bubble and last row: exact height, null if any tracked row is unmeasured.
+        val tracker = AnswerRoomTracker().apply {
+            recordOwnerBubbleHeight("t2", 50)
+            recordRowHeight("t2", 130) // 80 px below bubble in row t2
+            recordRowHeight("t3", 90)  // middle row t3
+            recordRowHeight("t4", 110) // middle row t4
+        }
+        val tracked = listOf("t2", "t3", "t4")
+        assertEquals(280, tracker.belowBubbleBeforeLast("t2", tracked))
+        // Unmeasured middle row returns null (no phantom room).
+        assertNull(tracker.belowBubbleBeforeLast("t2", listOf("t2", "t3", "missing")))
+        // Remaining room = 600 - 12 - 68 - 280 - 80 = 160 -> last row height = 80 + 160 = 240.
+        assertEquals(240, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast("t2", tracked)!!, v, p, edge))
+        // Once middle rows + last row fill the screen, room is 0.
+        tracker.recordRowHeight("t4", 350)
+        assertEquals(80, ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast("t2", tracked)!!, v, p, edge))
+        // Queued asks after `lines` share the contiguous keyed space: owner at t1, trailing card at c2,
+        // queued ask 0 at q0, queued ask 1 at q1 (holds room). Bubble end stays at P (no extra height).
+        val queuedTracker = AnswerRoomTracker().apply {
+            recordOwnerBubbleHeight("t1", 48)
+            recordRowHeight("t1", 128) // 80 px below bubble in owner turn
+            recordRowHeight("c2", 90)  // trailing card/notice line
+            recordRowHeight("q0", 110) // queued ask 0 (including top gap)
+        }
+        val queued1Natural = 110
+        val queued1Final = ThreadAnswerRoom.itemHeight(
+            queued1Natural,
+            queued1Natural,
+            queuedTracker.belowBubbleBeforeLast("t1", listOf("t1", "c2", "q0"))!!,
+            v,
+            p,
+            edge,
+        )
+        // Total height below owner bubble = 80 + 90 + 110 + queued1Final = v - edge - p = 520.
+        assertEquals(520, 80 + 90 + 110 + queued1Final)
+        assertEquals(240, queued1Final)
+        // Once queued asks are cancelled, trackedKeys shrinks to ["t1"] without reading stale queued heights.
+        val afterCancelFinal = ThreadAnswerRoom.itemHeight(
+            90,
+            90,
+            queuedTracker.belowBubbleBeforeLast("t1", listOf("t1"))!!,
+            v,
+            p,
+            edge,
+        )
+        assertEquals(520, 80 + afterCancelFinal)
+    }
+
+    @Test fun tallOwnerBubbleDoesNotMarkVisibleAnswerAsUnreadAbove() {
+        // 10-line bubble (260 px) ends 68 px below top -> row.offset = -192; answer starts at -192 + 260 + 28 = +96.
+        assertEquals(UnreadStart.Above, unreadStartOf(rowOffset = -192, answerOffsetInRow = 0, viewportBottom = 600, slack = 48))
+        assertEquals(UnreadStart.OnScreen, unreadStartOf(rowOffset = -192, answerOffsetInRow = 288, viewportBottom = 600, slack = 48))
+        // Scrolled down past the answer start (-400 + 288 = -112 < -48): counts as Above.
+        assertEquals(UnreadStart.Above, unreadStartOf(rowOffset = -400, answerOffsetInRow = 288, viewportBottom = 600, slack = 48))
+    }
+
+    @Test fun answerRoomTrackerTimingAndStabilityAcrossStreamingAndKeyboard() {
+        val tracker = AnswerRoomTracker().apply { recordOwnerBubbleHeight("r56", 50) }
+        // Simulate 50 streamed chunks + 30 keyboard frames with 3 trailing rows: O(1) arithmetic, zero allocations/scroll reads.
+        tracker.recordRowHeight("r56", 130)
+        tracker.recordRowHeight("r57", 90)
+        tracker.recordRowHeight("r58", 110)
+        val tracked = listOf("r56", "r57", "r58")
+        val t0 = System.nanoTime()
+        var lastH = 0
+        for (chunk in 1..50) {
+            val natural = 40 + chunk * 12
+            lastH = ThreadAnswerRoom.itemHeight(natural, natural, tracker.belowBubbleBeforeLast("r56", tracked)!!, 600, 68, 12)
+        }
+        assertEquals(640, lastH) // 40 + 600 = 640 exceeds remaining room
+        for (step in 1..30) {
+            val v = 700 - step * 10
+            ThreadAnswerRoom.itemHeight(80, 80, tracker.belowBubbleBeforeLast("r56", tracked)!!, v, 68, 12)
+        }
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+        assertTrue("80 answer-room calculations took ${elapsedMs}ms (expected < 50ms)", elapsedMs < 50.0)
     }
 
     @Test fun wordsAreOfferedForAnEmptyFieldAlone() {

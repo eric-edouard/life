@@ -4,6 +4,9 @@ import SwiftUI
 public enum Metrics {
     /// Side margin of a full page (the profile's 20); the thread, its wash and the field use `Spacing.l`, the prototype's 16.
     public static let gutter: CGFloat = 20
+    /// Distance below the visible top where the last owner bubble's bottom edge rests while an answer fits:
+    /// fits a one-line bubble (~48 pt) plus its top breathing gap (~20 pt). Scales with Dynamic Type.
+    public static let sentEndInset: CGFloat = 68
 
     /// The state dot beside a status word.
     public static let dot: CGFloat = 9

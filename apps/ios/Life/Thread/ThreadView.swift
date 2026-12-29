@@ -22,15 +22,15 @@ struct ThreadView: View, Equatable {
     var topRoom: CGFloat = 0
     @State private var position = ScrollPosition(idType: UUID.self)
     @State private var scrollState = ThreadScrollState()
+    @State private var isAnchoringViewportShrink = false
     @State private var place = ThreadPlace()
     nonisolated private static let space = "thread"
     private var sentBubbleID: UUID? {
-        guard case .pin(let id) = thread.scroll.jump?.target else { return nil }
+        guard case .sent(let id) = thread.scroll.jump?.target else { return nil }
         return id
     }
-    @State private var pinnedViewport = PinnedViewport()
-    /// The own heights of the pinned turn whose answer asks something and of his answers under it.
-    @State private var sharedHeights: [UUID: CGFloat] = [:]
+    @State private var answerRoom = AnswerRoomViewport()
+    @ScaledMetric(relativeTo: .body) private var sentEndInset = Metrics.sentEndInset
     /// The thread's height with what lies under its bars, which the composer's size never changes.
     @State private var fullHeight: CGFloat = 0
     /// The oldest turn drawn. The thread opens on its newest turns and draws earlier ones as he scrolls up, all of them for
@@ -140,11 +140,6 @@ struct ThreadView: View, Equatable {
         turn.origin == nil ? turn.response : turn.entry
     }
 
-    private func hasQuestions(_ line: ThreadTimeline.Line) -> Bool {
-        guard case .turn(let turn, _, _, _) = line, let entry = asked(in: turn) else { return false }
-        return !thread.questions(in: entry).isEmpty
-    }
-
     /// Scrolls up only as far as a question's end needs to clear the field, and never past its start.
     private func keepAboveField(_ question: CGRect) {
         place.question = question
@@ -181,6 +176,8 @@ struct ThreadView: View, Equatable {
 
     @ViewBuilder private func line(
         _ line: ThreadTimeline.Line, at index: Int, of timeline: ThreadTimeline, latestVisibleEntryID: UUID?,
+        isLastOwnerBubble: Bool = false,
+        onUnreadAnswerStart: ((CGFloat) -> Void)? = nil,
         previousHadResponse: Bool = true,
         standaloneVolume: [String: ThreadRequestVolume.Entry] = [:]
     ) -> some View {
@@ -206,6 +203,8 @@ struct ThreadView: View, Equatable {
                     turn.response.map { hasVisibleResponse($0, suppressesWorkingLine: suppressesWorking) } ?? false
                 UnchangedTurn(
                     turn: turn, isLatest: isLatest, isLatestAsk: isLatestAsk, isNew: isNew,
+                    isLastOwnerBubble: isLastOwnerBubble,
+                    tracksUnreadAnswerStart: onUnreadAnswerStart != nil,
                     hasResponse: hasResponse,
                     isVoiceConfirmed: turn.response.map(isVoiceConfirmed) ?? false,
                     canStop: isAcceptedVoice && thread.canStop(entryID: turn.entry.id),
@@ -216,7 +215,9 @@ struct ThreadView: View, Equatable {
                 ) {
                     turnView(
                         turn, at: index, in: timeline, isLatest: isLatest, isLatestAsk: isLatestAsk,
-                        isNew: isNew, suppressesWorkingLine: suppressesWorking, hasResponse: hasResponse)
+                        isNew: isNew, isLastOwnerBubble: isLastOwnerBubble,
+                        onUnreadAnswerStart: onUnreadAnswerStart,
+                        suppressesWorkingLine: suppressesWorking, hasResponse: hasResponse)
                 }
                 .equatable()
                 .environment(\.draftDestinations, turn.draftDestinations)
@@ -244,25 +245,31 @@ struct ThreadView: View, Equatable {
     /// questions can be answered on any turn (`blockActions(of:isLatest:)`).
     private func turnView(
         _ turn: ThreadTimeline.Turn, at index: Int, in timeline: ThreadTimeline, isLatest: Bool, isLatestAsk: Bool,
-        isNew: Bool, suppressesWorkingLine: Bool, hasResponse: Bool
+        isNew: Bool, isLastOwnerBubble: Bool, onUnreadAnswerStart: ((CGFloat) -> Void)?,
+        suppressesWorkingLine: Bool, hasResponse: Bool
     ) -> some View {
         let entry = turn.entry
         let actions = blockActions(of: turn, at: index, in: timeline, isLatest: isLatest)
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
                 let isAcceptedVoice = entry.spoken != nil || entry.wakeStart != nil || entry.pressId != nil
-                ThreadTurnQuestion(
-                    words: entry.words, spoken: entry.spoken, isFromPendant: isAcceptedVoice,
-                    files: entry.files ?? [],
-                    answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
-                    state: entry.phase == .waiting
-                        ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
-                    reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)),
-                    stopState: isAcceptedVoice ? thread.stopState(for: entry.id) : nil,
-                    stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
-                        ? { Task { await thread.stop(entry.id) } } : nil
-                ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
-                .modifier(SentBubbleArrival(isNew: isNew))
+                VStack(alignment: .trailing, spacing: 0) {
+                    ThreadTurnQuestion(
+                        words: entry.words, spoken: entry.spoken, isFromPendant: isAcceptedVoice,
+                        files: entry.files ?? [],
+                        answers: thread.questionAnswered(by: entry).map { AnswerPart.plainText(of: [.markdown($0)]) },
+                        state: entry.phase == .waiting
+                            ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
+                        reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:)),
+                        stopState: isAcceptedVoice ? thread.stopState(for: entry.id) : nil,
+                        stop: isAcceptedVoice && thread.canStop(entryID: entry.id)
+                            ? { Task { await thread.stop(entry.id) } } : nil
+                    ) { thread.askAgain(entry.id, screen: cards.threadScreen()) }
+                    .modifier(SentBubbleArrival(isNew: isNew))
+                    if isLastOwnerBubble {
+                        SentBubbleEndAnchor()
+                    }
+                }
             }
             if entry.pressId != nil, entry.phase == .sending, entry.replyEntry == nil, !hasResponse {
                 // A press Life has not taken yet: its first word is Life's own.
@@ -290,6 +297,15 @@ struct ThreadView: View, Equatable {
                         finishVoiceConfirm(for: response, outcome: outcome)
                     }
                 )
+                .background {
+                    if let onUnreadAnswerStart, turn.hasQuestion {
+                        Color.clear.onGeometryChange(for: CGFloat.self) {
+                            $0.frame(in: .named(Self.space)).minY
+                        } action: {
+                            onUnreadAnswerStart($0)
+                        }
+                    }
+                }
             }
         }
     }
@@ -491,6 +507,7 @@ struct ThreadView: View, Equatable {
     private struct ScrollMetrics: Equatable {
         let isAtBottom: Bool
         let screensAbove: Int
+        let visibleHeight: CGFloat
         let viewportHeight: CGFloat
         let isScrolledFarUp: Bool
         let isUnreadAbove: Bool?
@@ -559,98 +576,93 @@ struct ThreadView: View, Equatable {
             : [:]
         let latestVisibleEntryID = thread.entries.last { !hiddenIDs.contains($0.id) }?.id
         let lines = timeline.lines
-        // Answers to the questions above keep their turn where he reads it: they share its pinned room.
-        let pinnedLastID = scrollState.pinnedTurnID(in: timeline, jump: thread.scroll.jump?.target)
-        let lastDrawn = lines.lastIndex { !$0.isSpokenWake } ?? 0
-        let reservedHeight =
-            pinnedLastID == nil
-            ? 0
-            : lines.prefix(lastDrawn).dropFirst(timeline.lastRead ?? 0).reduce(catalog.number("thread.gutter")) {
-                $0 + (sharedHeights[$1.turnID] ?? 0) + catalog.number("thread.itemGap")
-            }
         let first = timeline.firstDrawn(from: firstDrawnTurn, count: Self.drawnTurns) { place.isDrawn($0) }
+        let lastOwnerBubbleID: UUID? = lines[first...].last {
+            if case .turn(let turn, _, _, _) = $0 { return turn.hasQuestion }
+            return false
+        }?.turnID
         let unread = thread.readThrough.flatMap(timeline.unread(after:))
         let lifeLastSpokeAt = timeline.lifeLastSpokeAt
         return ScrollView {
-            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
-                if thread.hasEarlier {
-                    ZStack {
-                        Color.clear.frame(height: Metrics.tapTarget)
-                        if thread.isLoadingEarlier { Spinner(size: .small) }
+            AnswerRoomContainer(viewport: answerRoom, sentEndInset: sentEndInset) {
+                VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+                    if thread.hasEarlier {
+                        ZStack {
+                            Color.clear.frame(height: Metrics.tapTarget)
+                            if thread.isLoadingEarlier { Spinner(size: .small) }
+                        }
                     }
-                }
-                if timeline.lines.isEmpty { empty }
-                ForEach(Array(lines.enumerated())[first...], id: \.element.turnID) { index, item in
-                    let prevHasResponse =
-                        index > 0
-                        ? lineHasVisibleResponse(timeline.lines[index - 1], at: index - 1, in: timeline) : true
-                    let holdsRoom = pinnedLastID != nil && index == lastDrawn
-                    line(
-                        item, at: index, of: timeline, latestVisibleEntryID: latestVisibleEntryID,
-                        previousHadResponse: prevHasResponse,
-                        standaloneVolume: standaloneVolume
-                    )
-                    .modifier(
-                        MeasureSharedHeight(
-                            isActive: pinnedLastID != nil
-                                && (item.isUnderItsQuestions || (item.turnID == pinnedLastID && hasQuestions(item)))
-                        ) { sharedHeights[item.turnID] = $0 }
-                    )
-                    .modifier(PinnedHeight(viewport: holdsRoom ? pinnedViewport : nil, reserved: reservedHeight))
-                    .id(item.turnID)
-                    .onGeometryChange(for: CGRect.self) {
-                        $0.frame(in: .named(Self.space))
-                    } action: { frame in
-                        place.placed(item.turnID, at: frame)
-                        if item.turnID == unread?.first { followUnread(unread, firstDrawn: first) }
-                        // Never a request's row: turns coming in above can land under it too.
-                        guard case .turn = item else { return }
-                        place.laidOut(
-                            item.turnID, at: frame,
-                            holds: !scrollState.anchorsBottomOnSizeChanges && place.phase != .animating)
-                    }
-                }
-                if !thread.queuedAsks.isEmpty {
-                    ForEach(thread.queuedAsks) { queued in
-                        QueuedAskRow(
-                            queued: queued,
-                            sendNow: {
-                                Motion.animate(Motion.turn) { thread.sendQueuedAskNow(queued.id) }
-                            },
-                            edit: {
-                                guard let item = thread.takeQueuedAskForEdit(queued.id) else { return }
-                                fillAsk?(item.words)
-                            },
-                            cancel: {
-                                Motion.animate(Motion.standard) { thread.cancelQueuedAsk(queued.id) }
-                            }
+                    if timeline.lines.isEmpty { empty }
+                    ForEach(Array(lines.enumerated())[first...], id: \.element.turnID) { index, item in
+                        let prevHasResponse =
+                            index > 0
+                            ? lineHasVisibleResponse(timeline.lines[index - 1], at: index - 1, in: timeline) : true
+                        line(
+                            item, at: index, of: timeline, latestVisibleEntryID: latestVisibleEntryID,
+                            isLastOwnerBubble: item.turnID == lastOwnerBubbleID,
+                            onUnreadAnswerStart: item.turnID == unread?.first
+                                ? { y in
+                                    place.answerStartsAt(item.turnID, y: y)
+                                    followUnread(unread, firstDrawn: first)
+                                } : nil,
+                            previousHadResponse: prevHasResponse,
+                            standaloneVolume: standaloneVolume
                         )
-                        .transition(
-                            .asymmetric(
-                                insertion: .modifier(
-                                    active: BubbleTravel(way: .fromField, isThere: false),
-                                    identity: BubbleTravel(way: .fromField, isThere: true)
-                                ).combined(with: .opacity),
-                                removal: .opacity
-                            ))
+                        .id(item.turnID)
+                        .onGeometryChange(for: CGRect.self) {
+                            $0.frame(in: .named(Self.space))
+                        } action: { frame in
+                            place.placed(item.turnID, at: frame)
+                            if item.turnID == unread?.first { followUnread(unread, firstDrawn: first) }
+                            // Never a request's row: turns coming in above can land under it too.
+                            guard case .turn = item else { return }
+                            place.laidOut(
+                                item.turnID, at: frame,
+                                holds: !scrollState.anchorsBottomOnSizeChanges && place.phase != .animating)
+                        }
+                    }
+                    if !thread.queuedAsks.isEmpty {
+                        ForEach(thread.queuedAsks) { queued in
+                            QueuedAskRow(
+                                queued: queued,
+                                sendNow: {
+                                    Motion.animate(Motion.turn) { thread.sendQueuedAskNow(queued.id) }
+                                },
+                                edit: {
+                                    guard let item = thread.takeQueuedAskForEdit(queued.id) else { return }
+                                    fillAsk?(item.words)
+                                },
+                                cancel: {
+                                    Motion.animate(Motion.standard) { thread.cancelQueuedAsk(queued.id) }
+                                }
+                            )
+                            .transition(
+                                .asymmetric(
+                                    insertion: .modifier(
+                                        active: BubbleTravel(way: .fromField, isThere: false),
+                                        identity: BubbleTravel(way: .fromField, isThere: true)
+                                    ).combined(with: .opacity),
+                                    removal: .opacity
+                                ))
+                        }
+                    }
+                    if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
+                    Notices()
+                }
+                .scrollTargetLayout()
+                .coordinateSpace(name: Self.stack)
+                .frame(maxWidth: maxColumnWidth, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: {
+                    if columnWidth != $0 {
+                        columnWidth = $0
+                        fullHeight = 0
                     }
                 }
-                if !lines.isEmpty, asksInterview(isThreadEmpty: false) { interview }
-                Notices()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, catalog.number("thread.gutter"))
             }
-            .scrollTargetLayout()
-            .coordinateSpace(name: Self.stack)
-            .frame(maxWidth: maxColumnWidth, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
-            } action: {
-                if columnWidth != $0 {
-                    columnWidth = $0
-                    fullHeight = 0
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, catalog.number("thread.gutter"))
             .coordinateSpace(.named(Self.space))
             .background {
                 EnclosingScrollView(dismissesKeyboardOnDrag: true) { [place] scroll in
@@ -682,9 +694,33 @@ struct ThreadView: View, Equatable {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         // Single scroll owner (`docs/design/thread-scroll-acceptance.md` #1–#14): only `.bottom` anchors on size
-        // changes (keyboard open, composer expansion). `.pinned` and `.reading` keep top anchoring so streaming,
-        // rich visual rendering, or keyboard focus while scrolled up never jumps.
-        .defaultScrollAnchor(scrollState.anchorsBottomOnSizeChanges ? .bottom : .top, for: .sizeChanges)
+        // changes (keyboard open, composer expansion). `.reading` keeps top anchoring so streaming, rich visual
+        // rendering, or keyboard focus while scrolled up never jumps; keyboard resize uses `isAnchoringViewportShrink`
+        // so `.defaultScrollAnchor(.bottom)` runs during the animation, and composer growth is followed in
+        // `onScrollGeometryChange`.
+        .defaultScrollAnchor(
+            (scrollState.anchorsBottomOnSizeChanges || isAnchoringViewportShrink) ? .bottom : .top,
+            for: .sizeChanges
+        )
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if !scrollState.anchorsBottomOnSizeChanges,
+                scrollState.isAtBottom || (!scrollState.hasUserScrolled && answerRoom.hasRoom)
+            {
+                isAnchoringViewportShrink = true
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+            if isAnchoringViewportShrink {
+                place.scrollToBottom(animated: true)
+                isAnchoringViewportShrink = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
+        }
+        .onChange(of: scrollState.anchorsBottomOnSizeChanges, initial: true) { _, anchors in
+            if thread.keepsBottomOnGrowth != anchors { thread.keepsBottomOnGrowth = anchors }
+        }
         .onChange(of: thread.isWorking) { _, isWorking in
             if !isWorking { thread.drainNextQueuedAskIfIdle() }
         }
@@ -719,15 +755,16 @@ struct ThreadView: View, Equatable {
             // pinned turn keeps its height, or the scroll view is too short for a moment and lets it drop.
             let insetHeight = fullHeight - geometry.contentInsets.top - geometry.contentInsets.bottom
             return ScrollMetrics(
-                isAtBottom: atBottom, screensAbove: above, viewportHeight: max(visibleHeight, insetHeight),
+                isAtBottom: atBottom, screensAbove: above, visibleHeight: visibleHeight,
+                viewportHeight: max(visibleHeight, insetHeight),
                 isScrolledFarUp: scrolledFarUp, isUnreadAbove: isUnreadAbove,
                 isUnreadOnScreen: unread.map { place.isOnScreen($0.first) } ?? false
             )
         } action: { before, metrics in
             place.screensAbove = metrics.screensAbove
             place.viewportHeight = metrics.viewportHeight
-            if pinnedLastID != nil, place.phase != .interacting, pinnedViewport.height != metrics.viewportHeight {
-                pinnedViewport.height = metrics.viewportHeight
+            if place.phase != .interacting, answerRoom.height != metrics.viewportHeight {
+                answerRoom.height = metrics.viewportHeight
             }
             if thread.isAtBottom != metrics.isAtBottom { thread.isAtBottom = metrics.isAtBottom }
             if thread.replyTarget?.question != nil, metrics.viewportHeight < before.viewportHeight {
@@ -736,16 +773,20 @@ struct ThreadView: View, Equatable {
             if thread.showsScrollToBottom != metrics.isScrolledFarUp {
                 thread.showsScrollToBottom = metrics.isScrolledFarUp
             }
+            if place.phase != .interacting, !scrollState.anchorsBottomOnSizeChanges, !isAnchoringViewportShrink,
+                before.visibleHeight > 0, metrics.visibleHeight < before.visibleHeight - 0.5,
+                before.isAtBottom || (!scrollState.hasUserScrolled && answerRoom.hasRoom)
+            {
+                place.scrollToBottom(animated: false)
+            }
             // The viewport changes on each keyboard frame. Publish only actual scroll state changes.
             var next = scrollState
             next.applyGeometry(
                 isAtBottom: metrics.isAtBottom,
-                isHisScroll: place.isPlacedByHim && (place.phase == .interacting || place.phase == .decelerating)
+                isHisScroll: place.isPlacedByHim && (place.phase == .interacting || place.phase == .decelerating),
+                holdsAnswerRoom: thread.isWorking && answerRoom.hasRoom
             )
             if next != scrollState { scrollState = next }
-            if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
-                thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
-            }
             followUnread(unread, firstDrawn: first)
             showEarlierIfNeeded(lines, before: first)
         }
@@ -753,6 +794,7 @@ struct ThreadView: View, Equatable {
             place.phase = phase
             if phase == .interacting {
                 place.isPlacedByHim = true
+                if isAnchoringViewportShrink { isAnchoringViewportShrink = false }
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {
@@ -770,9 +812,6 @@ struct ThreadView: View, Equatable {
                     }
                 }
                 showEarlierIfNeeded(lines, before: first)
-            }
-            if thread.keepsBottomOnGrowth != scrollState.anchorsBottomOnSizeChanges {
-                thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             }
         }
         .onChange(of: lines.isEmpty ? nil : lines[first].turnID, initial: true) {
@@ -794,7 +833,7 @@ struct ThreadView: View, Equatable {
             // He answered the thread as it stands: nothing in it is left to catch up on.
             if let lifeLastSpokeAt { thread.hasRead(through: lifeLastSpokeAt) }
         }
-        .onChange(of: isInFront, initial: true) { _, isInFront in inFrontSince = isInFront ? .now : nil }
+        .onChange(of: isInFront, initial: true) { _, isInFront in inFrontSince = isInFront ? life.now() : nil }
         // Days away: what he has not read goes further back than the newest page. A failed read is tried again on his
         // next look, never by itself.
         .task(id: UnreadGap(cursor: thread.historyCursor, isOpen: isInFront && !thread.holdsAllUnread)) {
@@ -820,27 +859,29 @@ struct ThreadView: View, Equatable {
         }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
-            place.isPlacedByHim = false
-            if jump.target == .bottom || jump.target == .firstMessage {
-                // A pinned turn gives up its room with the scroll, not in one cut.
-                Motion.animate(Motion.standard) { scrollState.applyJump(jump.target) }
-            } else if case .pin = jump.target {
-                scrollState.applyJump(jump.target)
+            if jump.target == .hold {
+                scrollState.applyJump(.hold)
+                thread.scroll.clear(jump.token)
+                return
             }
-            thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
+            place.isPlacedByHim = false
+            let holds = thread.isWorking && answerRoom.hasRoom
+            scrollState.applyJump(jump.target, holdsAnswerRoom: holds)
             switch jump.target {
             case .bottom, .firstMessage:
                 scrollToBottom(animated: place.viewportHeight > 0, token: jump.token)
-            case .pin(let id):
-                if place.viewportHeight > 0 { pinnedViewport.height = place.viewportHeight }
+            case .sent:
+                if place.viewportHeight > 0 { answerRoom.height = place.viewportHeight }
                 door?.interviewAsks = 0
-                scrollToPinnedTurn(id, token: jump.token)
+                scrollToSentBottom(token: jump.token)
             case .entry(let entry), .unread(let entry):
                 let id = timeline.turnID(of: entry)
                 if let target = lines[..<first].firstIndex(where: { $0.turnID == id }) {
                     firstDrawnTurn = lines[max(0, target - Self.drawnTurns)].turnID
                 }
                 jumpToEntry(id, anchor: jump.target == .unread(entry) ? .top : .center, token: jump.token)
+            case .hold:
+                break
             }
         }
         // Felt only with the thread in front of him.
@@ -929,18 +970,28 @@ struct ThreadView: View, Equatable {
         thread.hasRead(through: at)
     }
 
-    private func scrollToPinnedTurn(_ id: UUID, token: UUID) {
+    private func scrollToSentBottom(token: UUID) {
         Task { @MainActor in
             await Task.yield()
             guard thread.scroll.jump?.token == token else { return }
-            Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .top) }
+            if let scroll = place.scroll {
+                if scroll.isDecelerating {
+                    scroll.setContentOffset(scroll.contentOffset, animated: false)
+                }
+                let visible = max(
+                    0, scroll.bounds.height - scroll.adjustedContentInset.top - scroll.adjustedContentInset.bottom)
+                let target = max(0, scroll.contentSize.height - visible)
+                Motion.animate(Motion.standard) { position.scrollTo(y: target) }
+            } else {
+                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+            }
             thread.scroll.clear(token)
         }
     }
 
     private func scrollToBottom(animated: Bool, token: UUID) {
         Task { @MainActor in
-            // Yield one frame so new rows or an unpinned room collapse are laid out first.
+            // Yield one frame so new rows are laid out first.
             await Task.yield()
             guard thread.scroll.jump?.token == token else { return }
             if !place.scrollToBottom(animated: animated) {
@@ -971,42 +1022,6 @@ struct ThreadView: View, Equatable {
             thread.keepsBottomOnGrowth = scrollState.anchorsBottomOnSizeChanges
             Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: anchor) }
             thread.scroll.clear(token)
-        }
-    }
-}
-
-/// The keyboard and composer change the viewport on every frame. Only the pinned row needs
-/// that measurement. Reading it in ThreadView would rebuild the timeline and every rich turn.
-@Observable private final class PinnedViewport {
-    var height: CGFloat = 0
-}
-
-private struct PinnedHeight: ViewModifier {
-    let viewport: PinnedViewport?
-    let reserved: CGFloat
-
-    func body(content: Content) -> some View {
-        content.frame(minHeight: viewport.map { max(0, $0.height - reserved) }, alignment: .top)
-    }
-}
-
-/// Only attaches `.onGeometryChange` when a pinned turn with questions actually needs shared-height tracking,
-/// avoiding per-turn height observer churn during normal scrolling — while keeping `content`'s structural identity
-/// invariant (in `.background`) so toggling `isActive` never tears down stateful turn subviews (`SentBubbleArrival`,
-/// live streaming `EntryView`, `WKWebView`).
-private struct MeasureSharedHeight: ViewModifier {
-    let isActive: Bool
-    let onMeasure: (CGFloat) -> Void
-
-    func body(content: Content) -> some View {
-        content.background {
-            if isActive {
-                Color.clear.onGeometryChange(for: CGFloat.self) {
-                    $0.size.height
-                } action: {
-                    onMeasure($0)
-                }
-            }
         }
     }
 }
@@ -1045,6 +1060,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
     let isLatest: Bool
     let isLatestAsk: Bool
     let isNew: Bool
+    let isLastOwnerBubble: Bool
+    let tracksUnreadAnswerStart: Bool
     let hasResponse: Bool
     let isVoiceConfirmed: Bool
     let canStop: Bool
@@ -1061,7 +1078,8 @@ private struct UnchangedTurn<Content: View>: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.turn == b.turn && a.isLatest == b.isLatest && a.isLatestAsk == b.isLatestAsk && a.isNew == b.isNew
-            && a.hasResponse == b.hasResponse
+            && a.isLastOwnerBubble == b.isLastOwnerBubble
+            && a.tracksUnreadAnswerStart == b.tracksUnreadAnswerStart && a.hasResponse == b.hasResponse
             && a.isVoiceConfirmed == b.isVoiceConfirmed && a.canStop == b.canStop && a.stopState == b.stopState
             && a.questions == b.questions && a.hasReplyDirectlyBelow == b.hasReplyDirectlyBelow
             && a.suppressesWorkingLine == b.suppressesWorkingLine && a.gap == b.gap && a.today == b.today

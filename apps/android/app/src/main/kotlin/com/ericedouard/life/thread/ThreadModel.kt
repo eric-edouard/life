@@ -428,7 +428,7 @@ class ThreadModel(
         if (newestKnown != null) read.filter {
             it.id !in known && it.at >= newestKnown && it.follows == null && (it.spoken != null || it.wakeStart != null) &&
                 !it.words.isNullOrBlank() && it.askKey !in keys
-        }.maxByOrNull { it.at }?.let { go(Jump.Target.Pin(rowOf(it.id))) }
+        }.maxByOrNull { it.at }?.let { go(Jump.Target.Sent) }
 
         // Authoritative receipts stored on Life's records win over local ones; cache by askKey so refreshes keep them.
         val nextReceipts = receipts.toMutableMap()
@@ -946,10 +946,9 @@ class ThreadModel(
     private fun send(api: LifeAPI, row: String) {
         // He answered the thread as it stands: nothing in it is left to catch up on.
         ThreadUnread.lifeLastSpokeAt(timeline.lines)?.let(::hasRead)
-        // Words before it still wait for Life: it goes after them and keeps the active request pinned (row A258).
+        // Words before it still wait for Life: it goes after them.
         val isBehind = asks.any { it.id != row && it.isUnsettled && it.id !in flying && streams[it.id]?.isTaken != true }
-        val isAdding = isBehind || asks.any { it.id != row && it.phase == Phase.Sending && it.id in flying }
-        go(Jump.Target.Pin(row, isAdding = isAdding))
+        go(Jump.Target.Sent)
         if (isBehind) update(row) { it.copy(phase = if (it.mayHaveGone) Phase.Sending else Phase.Waiting) }
         if (asks.any { it.id == row && it.phase == Phase.Sending }) streams.getOrPut(row) { LiveAnswer() }
         save()
