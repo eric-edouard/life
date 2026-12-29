@@ -23,7 +23,7 @@ import XCTest
             let stop = app.buttons["Stop dictating"]
             appears(stop, "stop key")
             Thread.sleep(forTimeInterval: 0.6)
-            stop.tap()
+            tapAtRest(stop)
             let whole = Array(repeating: final, count: round).joined(separator: " ")
             poll("round \(round) lands") { self.field.value as? String == whole }
             for frame in 0..<6 {
