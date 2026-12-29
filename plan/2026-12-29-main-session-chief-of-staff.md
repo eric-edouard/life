@@ -149,6 +149,7 @@ His yes to build. It includes the new prompt version (v44) and replacing his 23 
 - [x] Plan reviewed · P01 (passes at 5a96e853b, third round; history below)
 - [x] Truthful handoff, right worker · B01 (#6437)
 - [ ] Brief v45 with its cases · B02
+  - Found on the first live day (29 Dec): asked to pass work to a coordinating thread in his own T3, the main session messaged it directly and said the report would land in T3. Nothing came back to Life, so he followed the work there himself, and Life's own picture went stale. Before v45's official run: check whether a worker can own such a handoff, follow that thread and bring its result here; if so say it in the brief, with a case; if not, name what is missing.
 - [x] Hold while it answers · B03 (#6445)
 - [ ] Read after a week · L01
 
