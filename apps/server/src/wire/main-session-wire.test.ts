@@ -37,6 +37,8 @@ test("phone changes and when he wrote go only with his words, from closed lists,
   );
   expect(ok({ wroteAt: at })).toBe(false);
   expect(ok({ stop: true, wroteAt: at })).toBe(false);
+  // A Stop of a named ask says when he tapped it: a question's key is used again by his next tap.
+  expect(ok({ key: "k", stop: true, wroteAt: at })).toBe(true);
   // Keys and values from their lists only: no free text reaches the prompt. A change it doesn't name (an older
   // phone's setting, a newer phone's key) is dropped, never his ask.
   const kept = (phoneChanges: unknown[]) =>

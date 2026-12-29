@@ -845,13 +845,17 @@ export const MainSessionAsk = MainSessionAskFields.refine(
       isAskOf(a) ||
       !(
         a.phoneChanges ||
-        (a.wroteAt && !(a.stop === true && a.wakeStart !== undefined)) ||
+        (a.wroteAt &&
+          !(
+            a.stop === true &&
+            (a.wakeStart !== undefined || a.key !== undefined)
+          )) ||
         a.matter ||
         a.continues
       ),
     {
       message:
-        "`phoneChanges`, `wroteAt`, `matter` and `continues` go only with `words` or `files`",
+        "`phoneChanges`, `matter` and `continues` go only with `words` or `files`; `wroteAt` also with a Stop's key or wake",
     }
   )
   .refine(

@@ -70,8 +70,13 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
-import { askLife, cancelMainSessionWake, isAsking } from "./main-session";
-import { COULD_NOT_START } from "./main-turn-end";
+import {
+  askLife,
+  cancelMainSessionWake,
+  isAsking,
+  stopMainSession,
+} from "./main-session";
+import { COULD_NOT_START, STOPPED } from "./main-turn-end";
 import {
   MARKED_WAKE_ENDS,
   NOT_SURE,
@@ -171,6 +176,21 @@ function agentServiceOf() {
 /** The wake a live activity's state is of, none for a typed ask's. */
 const wakeOf = ({ ask: named }: push.LiveActivityUpdate) =>
   "wakeStart" in named ? named.wakeStart : undefined;
+
+/** No push leaves while it stands. */
+const quietPushes = () => {
+  const spies = [
+    spyOn(push, "notifyPhone").mockResolvedValue(true),
+    spyOn(push, "notifyLiveActivity").mockResolvedValue(true),
+  ];
+  return {
+    [Symbol.dispose]: () => {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    },
+  };
+};
 
 /** Lets the ask's end settle (its answer written after the run ends). */
 const settle = async () => {
@@ -558,6 +578,89 @@ test("a spoken ask from hours ago runs, its prompt naming when it was said", asy
   } finally {
     pushes.mockRestore();
   }
+});
+
+// The phone keeps a "Hey Life" ask while his computer is out of reach, and the pendant's recording of it comes on its own.
+describe("a Hey Life whose phone copy and recording both arrive 3 hours late runs once", () => {
+  const said = () => {
+    const wakeStart = new Date(clock().getTime() - 3 * HOUR).toISOString();
+    const spokenEnd = new Date(Date.parse(wakeStart) + 4000).toISOString();
+    n += 1;
+    const recording = () =>
+      ask(
+        { at: wakeStart, quote: "hey Life, book a table", ref: `job${n}:0@x` },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: `conv_late${n}`,
+          rootWakeStart: wakeStart,
+          turns: [0],
+          wakeStart,
+        },
+        "watch",
+        "heard its wake"
+      ).id;
+    const phoneCopy = {
+      key: `late-phone-${n}`,
+      speechStart: wakeStart,
+      wakeStart,
+      words: "hey Life, book a table",
+      wroteAt: spokenEnd,
+    };
+    return { phoneCopy, recording, spokenEnd, wakeStart };
+  };
+
+  test("the phone's copy first", async () => {
+    using _ = quietPushes();
+    const d = agentServiceOf();
+    const { phoneCopy, recording } = said();
+    void askLife(d.s.agentService, phoneCopy, () => undefined);
+    await d.toldMain(1);
+    const id = recording();
+    await d.receive();
+    await settle();
+    expect(d.s.fake.said).toHaveLength(1);
+    expect(d.entryOf(id)).toBeNull();
+  });
+
+  test("the recording first", async () => {
+    using _ = quietPushes();
+    const d = agentServiceOf();
+    const { phoneCopy, recording } = said();
+    const id = recording();
+    await d.receive();
+    await d.toldMain(1);
+    expect(
+      await askLife(d.s.agentService, phoneCopy, () => undefined)
+    ).toMatchObject({
+      code: "wake_already_asked",
+      entry: d.entryOf(id)?.id,
+    });
+    expect(d.s.fake.said).toHaveLength(1);
+  });
+
+  test("stopped on the phone before either arrived, neither runs", async () => {
+    using _ = quietPushes();
+    const d = agentServiceOf();
+    const { phoneCopy, recording, spokenEnd, wakeStart } = said();
+    await cancelMainSessionWake(d.s.agentService, wakeStart, spokenEnd);
+    recording();
+    await d.receive();
+    await askLife(d.s.agentService, phoneCopy, () => undefined);
+    await settle();
+    expect(d.s.fake.said).toHaveLength(0);
+  });
+
+  test("stopped while Life still decides whether it was a request, it never starts", async () => {
+    using _ = quietPushes();
+    const d = agentServiceOf();
+    const { phoneCopy } = said();
+    const asked = askLife(d.s.agentService, phoneCopy, () => undefined);
+    await stopMainSession(d.s.agentService, phoneCopy.key);
+    expect(await asked).toEqual({ kind: "error", what: STOPPED });
+    await settle();
+    expect(d.s.fake.said).toHaveLength(0);
+  });
 });
 
 // life#1103: his words told to an agent that then ended waited for good; they go to a worker, registered with no role

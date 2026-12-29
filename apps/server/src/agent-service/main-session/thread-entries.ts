@@ -84,8 +84,8 @@ export const openEntry = (
     return id;
   })();
 
-/** How long after a wake its spoken ask may land, at most: the bound of every lookup by a wake's start. */
-const WAKE_ASK_WITHIN_MS = HOUR;
+/** How far his phone's clock may stand from Life's: how much wider than its own times each lookup by a wake's start reads. */
+const PHONE_CLOCK_WITHIN_MS = HOUR;
 
 /** `ms` as Life stores an instant: the index's string bound only; every decision compares numbers. */
 const storedAt = (ms: number) => new Date(ms).toISOString();
@@ -135,7 +135,7 @@ export const isWakeAfterCancel = (wakeStart: string, cancelledAt: number) =>
  * The entry his tap (or his phone at his speech end) sent from the "Hey Life" bubble that holds pendant speech `said`
  * (its first turn's instant and matched wake's start, `saidAtOf`), if any, and when it went (ms): its own wake, else
  * its span. A follow-up holds only its own span, never its wake's speech. A deleted one counts: what he deleted never
- * runs again from the pendant. Only taps of the last `WAKE_ASK_WITHIN_MS` are read.
+ * runs again from the pendant. Its tap is found however late Life got it.
  */
 export function tappedEntryHolding(
   db: AgentService["db"],
@@ -154,7 +154,7 @@ export function tappedEntryHolding(
     said.saidEnd === undefined ? Number.NaN : Date.parse(said.saidEnd);
   const held = tappedWakeEntriesSinceOf(
     db,
-    storedAt(saidAt - WAKE_ASK_WITHIN_MS)
+    storedAt(saidAt - PHONE_CLOCK_WITHIN_MS)
   ).find((e) => {
     const followUpStart = followUpStartOf(e);
     const start = Date.parse(e.wakeStart);
@@ -208,7 +208,7 @@ type SpokenAsk =
 /**
  * The entry that already holds his tap on the wake that started at `wakeStart`, tapped at `sentAt` (ISO): an earlier
  * tap on that wake (deleted included), or a pendant ask (never a press) of that same wake, or said in that tap's span
- * whatever wake it matched or none, asked within `WAKE_ASK_WITHIN_MS` of the wake. With a `speechStart` that makes the
+ * whatever wake it matched or none, however late Life heard it. With a `speechStart` that makes the
  * send a follow-up, only that same follow-up, a pendant ask said in its span, or one of the same wake whose recording
  * already held it (`isHeldFollowUp`); the rest he dropped, when it starts there (`dropWakeRest`); and the wake's first
  * send once he cancelled or deleted it, so nothing more of that wake runs.
@@ -225,7 +225,7 @@ export function wakeEntryOf(
   const near = threadEntriesAskedBetweenOf(
     db,
     storedAt(start - WAKE_TOLERANCE_MS),
-    storedAt(start + WAKE_ASK_WITHIN_MS)
+    storedAt(Math.max(clock().getTime(), start + PHONE_CLOCK_WITHIN_MS))
   );
   const tapped = near.find((e) => {
     if (e.wakeStart === null || Date.parse(e.wakeStart) !== start) {

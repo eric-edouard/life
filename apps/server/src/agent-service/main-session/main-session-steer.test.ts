@@ -4,6 +4,7 @@ import {
   agentInRole,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { setSettings } from "../../core/settings";
 import * as corrections from "../../memory/corrections/corrections";
@@ -25,7 +26,7 @@ import {
   isSpokenWords,
 } from "./main-session-turn-state";
 import { STOPPED } from "./main-turn-end";
-import { askEntryOf } from "./thread-entries";
+import { askEntryOf, openEntry } from "./thread-entries";
 
 // Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs
 // goes into that turn; only a runtime that refuses it makes it wait. Made-up words.
@@ -608,13 +609,13 @@ test("stopMainSession emits life_ask_stopped with phase (streaming, tool_running
       await stopMainSession(t.agentService, "stop-stream")
     ).toBeUndefined();
     await streaming;
-    // Stopping an already-settled or unknown ask does not emit.
+    // Stopping an already-settled ask does not emit, nor one Life never had.
     expect(await stopMainSession(t.agentService, "stop-stream")).toBe(
       "Life is not answering anything now."
     );
-    expect(await stopMainSession(t.agentService, "missing-key")).toBe(
-      "Life is not answering anything now."
-    );
+    expect(
+      await stopMainSession(t.agentService, "missing-key")
+    ).toBeUndefined();
 
     // 2. Tool-running ask stopped after a tool step, plus a queued ask behind it.
     t.fake.isSteerless = true;
@@ -942,5 +943,52 @@ describe("steer open-entry context and settlement accounting", () => {
       ["fail-1", true],
       ["fail-2", true],
     ]);
+  });
+});
+
+// His Stop always ends its ask, whichever of the two reaches Life first (29 Dec 2026).
+describe("a Stop Life gets before its ask, or with no turn on it", () => {
+  const send = (key: string, words: string, wroteAt?: string) =>
+    askLife(t.agentService, { key, words, wroteAt }, () => undefined);
+
+  test("an ask that arrives after its Stop starts no turn, however often it is sent; the next ask runs", async () => {
+    expect(await stopMainSession(t.agentService, "crossed")).toBeUndefined();
+    for (const _ of [1, 2]) {
+      expect(await send("crossed", "Book a table for 8")).toEqual({
+        kind: "error",
+        what: STOPPED,
+      });
+    }
+    expect(askEntryOf(t.agentService.db, "crossed")).toBeNull();
+    void send("next", "What is the weather?");
+    await flush();
+    expect(t.fake.said).toHaveLength(1);
+  });
+
+  test("an ask a restart left open, no turn begun, ends at its Stop and never starts again", async () => {
+    openEntry(t.agentService.db, { key: "left-open", words: "Book a table" });
+    expect(await stopMainSession(t.agentService, "left-open")).toBeUndefined();
+    expect(askEntryOf(t.agentService.db, "left-open")).toMatchObject({
+      error: STOPPED,
+    });
+    expect(await send("left-open", "Book a table")).toMatchObject({
+      kind: "error",
+      what: STOPPED,
+    });
+    expect(t.fake.said).toHaveLength(0);
+    expect(await stopMainSession(t.agentService, "left-open")).toBe(
+      "Life is not answering anything now."
+    );
+  });
+
+  test("a question's key, stopped ahead, still takes his later tap on that question", async () => {
+    const key = questionAskKeyOf(7);
+    await stopMainSession(t.agentService, key, "2026-12-29T10:00:00.000Z");
+    expect(await send(key, "Red", "2026-12-29T09:59:00.000Z")).toMatchObject({
+      what: STOPPED,
+    });
+    void send(key, "Blue", "2026-12-29T10:01:00.000Z");
+    await flush();
+    expect(t.fake.said).toHaveLength(1);
   });
 });

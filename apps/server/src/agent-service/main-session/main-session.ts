@@ -77,12 +77,14 @@ import { isAssistantEntry } from "../store/forwarded-ask-reads";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import { oweThreadPush } from "../store/thread-push-queue";
 import {
+  askKeySpentAt,
   latestRootThreadEntryOf,
   linkThreadEntryTurn,
   markFromNotification,
   markRequestClosed,
   recordThreadEntryProgress,
   replaceUnclaimedPress,
+  spendAskKey,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
@@ -117,6 +119,7 @@ import { messageAnswers } from "./message-answers";
 import { storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
+  askEntryOf,
   cancelWakeEntry,
   dropWakeRest,
   endEntryWith,
@@ -1077,17 +1080,50 @@ const stopPhaseOf = (
   return "streaming";
 };
 
+/** Why a Stop did nothing: its ask had already ended. */
+export const ALREADY_ENDED = "Life is not answering anything now.";
+
 /**
- * His Stop of the exact queued, opening, or running ask kept under `key` (a late Stop leaves the next ask alone). Why
- * not, when nothing matching runs.
+ * Whether his Stop spent `ask`'s key before Life had it. Only a question's key is used again, by a later tap on it, so
+ * there the Stop holds for what he wrote up to it.
+ */
+const isStoppedAhead = (db: AgentService["db"], ask: Ask) => {
+  const stoppedAt =
+    ask.key === undefined ? undefined : askKeySpentAt(db, ask.key);
+  return (
+    stoppedAt !== undefined &&
+    !(
+      isQuestionAskKey(ask.key ?? null) &&
+      ask.wroteAt !== undefined &&
+      Date.parse(ask.wroteAt) > Date.parse(stoppedAt)
+    )
+  );
+};
+
+/**
+ * His Stop, tapped at `stoppedAt`, of the exact ask kept under `key` (a late Stop leaves the next ask alone): running, it
+ * ends; opened and never begun (a restart), its entry ends; not here yet, or only being screened, its key is spent, so it
+ * never starts. Why not, when it had already ended.
  */
 export async function stopMainSession(
   agentService: AgentService,
-  key: string
-): Promise<"Life is not answering anything now." | undefined> {
-  const h = asksOf.get(agentService.db)?.get(key);
+  key: string,
+  stoppedAt = clock().toISOString()
+): Promise<typeof ALREADY_ENDED | undefined> {
+  const { db } = agentService;
+  const h = asksOf.get(db)?.get(key);
   if (!h || h.phase === "settled") {
-    return "Life is not answering anything now.";
+    const e = askEntryOf(db, key);
+    if (!e) {
+      spendAskKey(db, key, stoppedAt);
+      return undefined;
+    }
+    if (e.deleted_at !== null || e.answered_at !== null) {
+      return ALREADY_ENDED;
+    }
+    endEntryWith(db, e.id, STOPPED, true, true);
+    void postLiveActivities(db);
+    return undefined;
   }
   if (!h.abort.signal.aborted) {
     const now = clock().getTime();
@@ -1245,6 +1281,9 @@ export function askLife(
     }
     return Promise.resolve(stored);
   }
+  if (stored === undefined && isStoppedAhead(agentService.db, ask)) {
+    return Promise.resolve({ kind: "error", what: STOPPED });
+  }
   const hearers = new Set([hear]);
   left?.addEventListener("abort", () => {
     hearers.delete(hear);
@@ -1369,6 +1408,10 @@ export function askLife(
       if (recheckedStored?.kind !== undefined) {
         clearScreening();
         return recheckedStored;
+      }
+      if (isStoppedAhead(agentService.db, ask)) {
+        clearScreening();
+        return { kind: "error", what: STOPPED };
       }
       const recheckedWake =
         recheckedStored === undefined

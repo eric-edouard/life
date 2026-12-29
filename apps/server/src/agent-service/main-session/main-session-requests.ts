@@ -13,6 +13,7 @@ import { admissionOf } from "../runtimes/agent-tool-port-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { speakFirstOnOpen } from "./first-message-on-open";
 import {
+  ALREADY_ENDED,
   askLife,
   cancelMainSessionWake,
   keepMainSession,
@@ -31,7 +32,7 @@ const SIRI_OFF = "Siri is off in Life's settings.";
 /**
  * His words to the main session (`MAIN_SESSION_PATH`), from the connector, by the local key: a POST of `MainSessionAsk`.
  * With words, its lines as NDJSON, the last its `answer`, the request never timed out while it runs; with none, his
- * Stop, his reaction to an entry, his tap on a reminder, or his presence (check the provider without a turn): `{done}` and why not; or his
+ * Stop (`{done, ended, why}`, `ended`: its ask had already ended), his reaction to an entry, his tap on a reminder, or his presence (check the provider without a turn): `{done}` and why not; or his
  * app opened on the thread: `{done, spoke}`, whether Life said its first message (`speakFirstOnOpen`).
  */
 export async function mainSessionFetch(
@@ -96,14 +97,23 @@ export async function mainSessionFetch(
         why =
           ask.data.key === undefined
             ? STOP_NEEDS_KEY
-            : await stopMainSession(agentService, ask.data.key);
+            : await stopMainSession(
+                agentService,
+                ask.data.key,
+                ask.data.wroteAt
+              );
       }
     } else if (react) {
       why = reactToEntry(agentService, react.entry, react.with);
     } else {
       why = await keepMainSession(agentService);
     }
-    return Response.json({ done: (why ?? "") === "", why });
+    return Response.json({
+      done: (why ?? "") === "",
+      // Told apart from an older computer's same words, which also mean it never had the ask.
+      ...(why === ALREADY_ENDED ? { ended: true } : {}),
+      why,
+    });
   }
   server?.timeout(req, 0);
   const encoder = new TextEncoder();

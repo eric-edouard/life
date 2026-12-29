@@ -53,6 +53,23 @@ export const markPartlyUnconfirmed = (db: Database, id: number) =>
     "1",
   ]);
 
+const askKeySpentCursorOf = (key: string) => `ask_key_spent:${key}`;
+
+/** Spends ask key `key`: his Stop, tapped at `at`, came before its ask, which then never runs. Kept forever, for a phone may send it at any age. */
+export const spendAskKey = (db: Database, key: string, at: string) =>
+  runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
+    askKeySpentCursorOf(key),
+    at,
+  ]);
+
+/** When he tapped the Stop that spent ask key `key`, if one did. */
+export const askKeySpentAt = (db: Database, key: string) =>
+  db
+    .query<{ value: string }, [string]>(
+      "select value from cursor where name = ?"
+    )
+    .get(askKeySpentCursorOf(key))?.value;
+
 const FROM_NOTIFICATION = "thread_from_notification:";
 
 /** Marks his ask in `thread_entry` `id` as tapped in a notification: every ending of it owes his phone a push. */
