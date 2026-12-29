@@ -182,19 +182,24 @@ import Testing
 @Test func callCardInChatShortensToOneLineAndDropsExtraContext() throws {
     let json = """
         {
+          "kind": "ask",
           "ref": "dec_call_1",
           "at": "2026-12-28T10:00:00Z",
           "state": "needs_you",
           "isOpen": true,
           "requestForOwner": {
             "ref": "dec_call_1",
-            "cardVersion": 1,
-            "at": "2026-12-28T10:00:00Z",
-            "group": "decision",
+            "cardVersion": "v1",
+            "isWaitingOnOwner": true,
+            "group": "agent question",
             "title": "Call the bike shop",
             "question": "Ask whether the rear wheel is trued.\\n\\nAlso ask about the brake pads and pickup time.",
+            "asker": "agent",
             "context": "Long extra context paragraph 1.\\n\\nLong extra context paragraph 2.",
-            "needs": [{ "kind": "call", "name": "Harbor Bikes", "number": "+33 1 23 45 67 89" }],
+            "clips": [],
+            "likelyPeople": [],
+            "links": [],
+            "needs": [{ "kind": "call", "line": "Call Harbor Bikes", "name": "Harbor Bikes", "phone": "+33 1 23 45 67 89" }],
             "options": [
               { "id": "called", "label": "I called" },
               { "id": "no_answer", "label": "No answer" }
