@@ -93,7 +93,7 @@ import {
   sessionForAsk,
 } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
-import type { Ask, SteeredTurnEntry } from "./main-session-prompt";
+import type { Ask as PromptAsk, SteeredTurnEntry } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
 import { readOpenName } from "./main-session-screen";
 import type { FollowUp, TurnState } from "./main-session-turn-state";
@@ -115,6 +115,7 @@ import {
 } from "./main-turn-end";
 import { hearStoredSteer, storedAnswerOf } from "./stored-ask-answers";
 import {
+  type AskOrigin,
   answerEntry,
   cancelWakeEntry,
   dropWakeRest,
@@ -133,6 +134,9 @@ export { storedAnswerOf } from "./stored-ask-answers";
 // Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
 // One native session carries the conversation across asks, its runtime compacting it when it must. A missing session, or one
 // whose brief or history no longer stands (`sessionForAsk`), starts fresh with the current brief and the conversation as data.
+
+/** An ask as the session takes it, with who sent it. */
+type Ask = PromptAsk & AskOrigin;
 
 /** How many asks are kept by his app's key: a retry of one replays its lines and ends as it does, never asks twice. */
 const ASKS_KEPT = 20;
