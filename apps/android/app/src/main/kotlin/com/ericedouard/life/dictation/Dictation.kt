@@ -189,7 +189,7 @@ class Dictation(
         private set
 
     private var run = 0
-    private var abortedRun: Int? = null
+    private val abortedRuns = mutableSetOf<Int>()
     private var runStartedMs = 0L
     private var sendDestination: String? = null
     private var lastConsumedLandedId: String? = null
@@ -267,7 +267,7 @@ class Dictation(
                     }
                     // An interrupted tap-start deletes its own aborted clip so it never shadows an earlier saved one;
                     // a pairing reset preserves captured PCM.
-                    if (abortedRun == current) {
+                    if (abortedRuns.remove(current)) {
                         active.recoveryId?.let { recoveryStore?.delete(it) }
                     }
                     return@launch
@@ -377,11 +377,12 @@ class Dictation(
     fun abortInterruptedStart() {
         val phase = _state.value.phase
         if (phase != Phase.Starting && phase != Phase.Listening) return
-        abortedRun = run
+        abortedRuns.add(run)
         if (opened != null) {
             _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
         }
-        stopTasks()
+        // Let an in-flight `begin()` finish so its `run != current` cleanup closes and deletes its own recovery clip.
+        stopTasks(cancelStarting = false)
         val saved = priorSavedProblem
         priorSavedProblem = null
         if (saved != null) {
@@ -614,14 +615,16 @@ class Dictation(
         }
     }
 
-    private fun stopTasks() {
+    internal fun currentTimeMs(): Long = nowMs()
+
+    private fun stopTasks(cancelStarting: Boolean = true) {
         listeningAhead?.cancel()
         listeningAhead = null
         if (_state.value.phase == Phase.Rest) return
         run++
         sampling?.cancel()
         writing?.cancel()
-        starting?.cancel()
+        if (cancelStarting) starting?.cancel()
         val active = opened
         opened = null
         starting = null
