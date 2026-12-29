@@ -363,6 +363,26 @@ for (const worked of [false, true]) {
   });
 }
 
+test("what he typed that may not have reached Life says so, beside a silent paused press", async () => {
+  const { fake, send } = session();
+  const paused = send({ key: "phone", press: pausedPress() });
+  await waitFor(() => fake.said.length === 1);
+  const lost = Promise.withResolvers<void>();
+  fake.duringSteer = () => {
+    lost.resolve();
+    return Promise.reject(new Error("The connection dropped"));
+  };
+  const typed = send({ words: "Check the tide" });
+  await lost.promise;
+  await flush();
+  fake.exit(fake.said[0]?.ref ?? "", true);
+  expect(await paused).toMatchObject({ kind: "reply", text: PENDANT_PAUSED });
+  expect(await typed).toMatchObject({
+    kind: "error",
+    what: expect.stringContaining("may not have got this") as unknown,
+  });
+});
+
 test("a silent turn he also typed into still says it has no answer", async () => {
   const { s, fake, send } = session();
   const typed = send({ words: "Check the tide" });

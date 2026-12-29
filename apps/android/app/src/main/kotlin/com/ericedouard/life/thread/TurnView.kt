@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -88,13 +89,16 @@ import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.LocalOpenLink
 import com.ericedouard.life.ui.MarkdownWords
 import com.ericedouard.life.ui.Motion
+import com.ericedouard.life.ui.NewWords
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.ShimmerText
 import com.ericedouard.life.ui.UnderWords
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.comesAfter
 import com.ericedouard.life.ui.copier
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.shimmer
 import com.ericedouard.life.ui.sized
 import com.ericedouard.life.ui.small
@@ -300,6 +304,22 @@ private fun LateReply(
     if (!late.answer.isNullOrBlank()) SettledWords(late, app, isNewest, timeline, timelineIndex) else if (late.phase == ThreadEntry.Phase.Failed) Failure(late.failure)
 }
 
+/** The answer whose words still come in: `live`, then for a moment what it ended with, so its last words fade in like the others. */
+@Composable
+private fun beingWritten(live: LiveAnswer?, entry: ThreadEntry): LiveAnswer? {
+    var last by remember(entry.id) { mutableStateOf(live) }
+    if (live != null && last !== live) last = live
+    LaunchedEffect(live == null) {
+        if (live != null) return@LaunchedEffect
+        delay(NewWords.DURATION_MS)
+        last = null
+    }
+    if (live != null || isReducedMotion) return live
+    // Only when the words stand as they will: nothing moves as the settled answer takes their place.
+    val answer = entry.answer.orEmpty().trimEnd()
+    return last?.takeIf { ended -> ended.runs.isNotEmpty() && ended.loadingBlock == null && answer.endsWith(ended.runs.last().trim().takeLast(24)) }
+}
+
 /** What Life does and says for one ask: its words, the step it is at, the work it handed over, or how it ended. */
 @Composable
 private fun Answer(
@@ -319,6 +339,7 @@ private fun Answer(
 ) {
     // Read here: a streamed word draws this answer alone again.
     val live = app.thread.live[entry.id]
+    val written = beingWritten(live, entry)
     SideEffect(drawn)
     val isWorking = app.thread.working?.id == entry.id || hasPressStep
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -326,9 +347,9 @@ private fun Answer(
             QuietNote(PressWording.HEARD_NOTHING)
             return@Column
         }
+        written?.runs?.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
+        if (!isWorking && written?.runs?.isNotEmpty() == true) UnderWordsRoom()
         if (live != null) {
-            live.runs.forEach { MarkdownWords(it, isAnswer = true, isLive = true) }
-            if (!isWorking && live.runs.isNotEmpty()) UnderWordsRoom()
             live.loadingBlock?.let { kind ->
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 96.dp)
@@ -340,9 +361,9 @@ private fun Answer(
                 }
             }
             InlineFaceIDRow(live, app.store.answers::confirmInline)
-        } else if (!entry.answer.isNullOrBlank()) {
+        } else if (written == null && !entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest, timeline, timelineIndex)
-        } else if (entry.isPendantPaused && entry.phase != ThreadEntry.Phase.Failed && entry.phase != ThreadEntry.Phase.Stopped) {
+        } else if (written == null && entry.isPendantPaused && entry.phase != ThreadEntry.Phase.Failed && entry.phase != ThreadEntry.Phase.Stopped) {
             BasicText(PressWording.PAUSED_LINE, style = body(Brand.current.ink))
         }
         if (entry.isPendantPaused && entry.phase != ThreadEntry.Phase.Failed && entry.phase != ThreadEntry.Phase.Stopped) {
@@ -356,7 +377,7 @@ private fun Answer(
             } else {
                 ShimmerText(
                     text = live?.line ?: entry.progress?.let { step(it.verb, it.what) } ?: entry.pressStep ?: "Thinking…",
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.comesAfter(words = live?.runs?.sumOf { it.length } ?: 0),
                 )
             }
         }

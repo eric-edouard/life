@@ -363,12 +363,12 @@ const endOfMessage = (
   if (isPendantPaused === true) {
     return { acts: [], entry, kind: "reply", refs: [], text: PENDANT_PAUSED };
   }
-  // That his pendant was paused answers the press alone, never what else he asked.
-  if (ran.text === PENDANT_PAUSED) {
-    return errorAnswerOf(entry, NO_ANSWER);
+  if (isUnsure) {
+    return errorAnswerOf(entry, UNSURE);
   }
-  return isUnsure
-    ? errorAnswerOf(entry, UNSURE)
+  // That his pendant was paused answers the press alone, never what else he asked.
+  return ran.text === PENDANT_PAUSED
+    ? errorAnswerOf(entry, NO_ANSWER)
     : { acts: [], entry, kind: "reply", replyEntry: ran.entry, ...NOTHING };
 };
 

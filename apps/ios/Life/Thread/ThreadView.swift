@@ -1337,6 +1337,7 @@ private struct EntryView: View {
                             stage: entry.pressId != nil && live.stage == .sending ? .thinking : live.stage,
                             isCompacting: thread.isCompacting)
                     )
+                    .comesAfter(words: live.words.reduce(0) { $0 + $1.utf8.count })
                     .appears(Motion.fade)
                 }
                 InlineFaceIDRow(live: live)
