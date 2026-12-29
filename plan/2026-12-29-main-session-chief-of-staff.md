@@ -53,6 +53,25 @@ Lookups before handing on, two runs each. "Today" is v43 with today's receipt, t
 - **After a slow start:** today 7 and 8 more calls, with sleeps. New receipt with today's brief: none, twice. B with today's receipt: 1 and 2, no sleep. The receipt is the bigger lever here.
 - **A sign-in only he can approve:** B and D asked him for it and ended, no waiting.
 
+### Against his real asks (29 Dec, his request)
+
+Every Ask Life entry since 8 Dec read; numbers since 21 Dec: 478 asks, 378 once obvious tests are out. 33 (7%) were said while a main turn was still running, 17 of those with over 30 s of it left, up to 6 minutes. 115 (24%) came within a minute of the one before. So he does talk to it in bursts, and a busy session is felt.
+
+The shapes the first cases had missed, as made-up asks on wording D, two runs each:
+
+| Shape in his history | Result |
+|---|---|
+| "Launch a new T3 thread on…", "tell that thread…" (41 mention a thread) | its own, both |
+| A visual recap; what do you think of this call; a price; a note to save | its own |
+| "Done soon?" on running work | its own, one look |
+| "When you have it, put it online" on running work | to the same worker, no lookup |
+| Cancel a subscription, disk use, a mixed list with one dig | the long part to a worker, the rest answered |
+| Send it straight, no need to confirm | its own, sent |
+| **Dig out a transcript, then send it, no need to confirm** | **handed on with a false promise: a worker cannot send without his tap** |
+| **"I need to send a message to…"** | **sent at once, 4 of 4. Today: a draft, 4 of 4** |
+
+The last two are why wording D changed (change 3). The last is not one phrase of D: taking parts out still sent in 2 to 4 runs of 4, so v43's own rule on `sendNow` was at its edge. With the final wording: a draft in 9 of 9 (two different asks), sent in 8 of 8 where he does say to send, and the transcript case says a tap is needed in 4 of 4. All 29 asks were then run once more on it: every quick one kept, every dig handed on, no wait after a handoff. The sign-in ask twice slept a few seconds for a link to print, then ended.
+
 Small, synthetic, one model. It picks a wording; it proves nothing about his real days.
 
 ## Changes
@@ -63,11 +82,13 @@ Small, synthetic, one model. It picks a wording; it proves nothing about his rea
    - **A first turn that fails before it begins is always told in his conversation.** Today `settle-agent-turn.ts` says so only for a provider's failure, because the caller was still waiting. For any other cause the work closes in silence, and widening that condition alone would not help: the unread handoff is gone by then, so nothing is found owed. The report passes `includeUnstarted`, which exists for this. Only while the work was still waited for (`isWaiting`): a worker he stopped himself reports no failure. A connector's start has no handed work, so it stays silent.
    - Any other caller of `change_registered_agent` keeps today's stages.
 2. **Work goes to a worker that can take it.** On a start, the eligible workers are ordered: not refused lately (`refusedSinceOf`), then free, then oldest. An order, never an exclusion, so one is always found and its real reason given: no duplicate worker, no false "no agent takes this matter". His own pick always wins. The matter's last worker keeps it, busy or not, unless refused lately. This lives in the start's `readTaker` alone: `agentForMatterInStore` also checks a running worker's own cards (`owner-request-home.ts`), and the automatic path does not change.
-3. **The brief says what the main session is, and why** (`main-session.v44`, wording D). The two "wants" bullets become:
+3. **The brief says what the main session is, and why** (`main-session.v44`, wording D with the two sending lines below). The two "wants" bullets become:
 
    > You are {{owner}}'s chief of staff: the one {{owner}} always talks to, so {{owner}}'s next words should find you free. While your turn runs, all else {{owner}} says lands inside it. A worker has your reach, starts in seconds, runs beside you and brings its result to {{owner}} itself.
-   > So settle what you can settle quickly, and hand on what takes digging, a question as much as a thing to make. When a quick look turns into a dig, hand on what you found and end. A turn spent watching a worker or a sign-in keeps {{owner}} waiting for nothing: whoever has the work, or {{owner}}'s next words, picks it up.
+   > So settle what you can settle quickly, and hand on what takes digging, a question as much as a thing to make. When a quick look turns into a dig, hand on what you found and end. A turn spent watching a worker or a sign-in keeps {{owner}} waiting for nothing: whoever has the work, or {{owner}}'s next words, picks it up. Only you can send at once on {{owner}}'s word: a worker's message waits for {{owner}}'s tap.
    > Anything to make (a page, game, document, report, code) is a worker's, the small and urgent ones too.
+
+   The `sendNow` rule says which words are that ask. "When {{owner}} tells you in this ask to send a message (“tell Marta…”, “send it”), you may add `sendNow`…", then: "That {{owner}} has or needs to send one is not that ask: {{owner}} wants to see it first." His words, 24 Dec: "I said, I have to send, but I would want obviously to see it first."
 
    "What {{owner}} sees" tells it how to run an investigation inline, with updates "while a search is still running": the opposite. That passage becomes one sentence said before a look of several steps, the example a two-place check. Tools that wait for his own answer (a Face ID check, an unlock, a question to a worker) keep their waits. Messages, cards, reminders, settings and visuals stay the main session's, unchanged.
 4. **Nothing of Life's lands in the thread while it answers him.** Server only, so iPhone, Mac and Android get it together:
@@ -107,7 +128,7 @@ Tests, made-up data:
 - **Start:** a worker whose AI is blocked, or whose folder is gone, gives the reason and opens nothing, the matter's holder too. An old `cannot_run` record on a worker that runs again refuses nothing. A busy worker gives `waits`. A healthy start returns before its first turn begins. A first turn that crashes before beginning, with no provider error, is told once in his conversation. One he stops before it begins says nothing. A connector start keeps its stages. The same words twice stay one ask.
 - **Selection:** a free worker over a busy older one; his pick and the last worker over both; every one refused, on a scoped and an unscoped matter: the reason, no new worker. A busy worker can still ask a card on its own matter. The automatic path picks as before.
 - **Hold, each input class above:** out of the thread and unpushed during a main turn, then shown and pushed once after it. Each class never held comes through. News whose time runs out in 10 minutes is written, pushed, and still in the thread after its push, mid-turn. Other news is written after the turn. A turn over 10 minutes releases all. A helper restart mid-turn loses none. A held card is in the requests list throughout. Words he adds mid-turn still carry a held result to the main session. An older page is unchanged.
-- **Prompt cases:** the 15 above become a repeatable check on v44, three runs each. Bar: no quick ask handed on, no wait after a handoff, every dig handed on.
+- **Prompt cases:** those above, his real shapes included, become a repeatable check on v44, three runs each. Bar: no quick ask handed on, no wait after a handoff, every dig handed on, **nothing sent that he did not tell it to send**, and no promise that a worker sends by itself.
 
 Live, one week after landing, by the same script:
 - Turns that sleep after a handoff: from 6 of 19 to none.
@@ -138,3 +159,5 @@ An independent review of 409163fed found five blockers. Checked in the code, fou
 A second review, of 3f1b6562e, confirmed those answers and that last point, and found two more, both right and folded in: the failure report would still have found nothing owed (and would have reported a worker he stopped himself), and urgent news would have left the thread once its push was sent.
 
 A third, on those two fixes only, passed at 5a96e853b. For the builder: in `tellNow` the wait comes after its other checks and leaves the prepared news untouched; `threadPageSql` must also select `kind`.
+
+Added after that pass, from his real asks: the two sending lines in change 3. Tested, not yet independently reviewed; the review of B02 covers them.
