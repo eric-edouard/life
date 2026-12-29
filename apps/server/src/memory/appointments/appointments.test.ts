@@ -636,6 +636,7 @@ test("an appointment read's reply is kept only as the lines say it: quote found,
 test("arrivalAppointmentsOf folds cancellations order-independently and respects newer agreements and owner Undo", () => {
   const baseLine = {
     madeBy: {
+      engine: "codex",
       model: "test",
       prompt: READS.arrival_appointment.prompt,
       run: "r1",
