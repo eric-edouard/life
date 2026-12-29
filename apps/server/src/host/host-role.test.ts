@@ -12,6 +12,7 @@ import { join, relative } from "node:path";
 
 import { Hono } from "hono";
 
+import { parkedStatePath } from "../core/host-lease";
 import { expand } from "../core/settings";
 import { resumeMove } from "./backups/move";
 import {
@@ -24,7 +25,7 @@ import { runCli } from "./cli";
 import { buildAgentServiceCommand } from "./commands/agent-service-command";
 import { runSatelliteCli } from "./commands/satellite-command";
 import { serve } from "./http/server";
-import { nonHostRole, parkedStatePath } from "./platform/host-role";
+import { nonHostRole } from "./platform/host-role";
 import {
   ensureValidAccessToken,
   satellitePaths,

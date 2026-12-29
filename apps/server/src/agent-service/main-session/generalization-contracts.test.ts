@@ -385,7 +385,7 @@ const runWorkerFallbackActions = async (
       due: TIMED_DUE,
       kind: "add",
       list: "Reminders",
-      said: ORIGINAL_ASK,
+      said: "Add a reminder without his words",
       title: "Unauthorized worker write",
     }
   );
@@ -472,7 +472,9 @@ describe("generalization: same-day reminder fallback", (): void => {
       expect(worker.fallbackCardRaw).toContain(
         "Clinic number not found before 14:30"
       );
-      expect(worker.workerTodoRefusal).toContain("Tool change_todo_item");
+      expect(worker.workerTodoRefusal).toContain(
+        "quote his words from this assignment"
+      );
     } finally {
       setSystemTime();
       setSettings({ agentService: prevAgentService });

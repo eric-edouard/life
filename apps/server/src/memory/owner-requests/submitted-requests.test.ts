@@ -255,6 +255,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
       { ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" },
       id,
       {
+        beforeHandOff: expect.any(Function) as unknown,
         freshen: undefined,
         onAllHanded: expect.any(Function) as unknown,
         onBody: expect.any(Function) as unknown,
@@ -525,7 +526,7 @@ test("a send that never ended (a crash) is told as such a minute past its path's
   const { id } = await draftCard();
   appendFileSync(
     OWNER_REQUESTS,
-    `${JSON.stringify({ at: later(HOUR).toISOString(), id, kind: "answered", options: ["send"], schemaVersion: 3, via: "connector" })}\n`
+    `${JSON.stringify({ at: later(HOUR).toISOString(), id, kind: "answered", options: ["send"], schemaVersion: 3, via: "connector" })}\n${JSON.stringify({ at: later(HOUR).toISOString(), id, kind: "send-started", schemaVersion: 3 })}\n`
   );
   expect(agentQuestionsNow(later(HOUR + 5 * MIN))[0]?.send).toBeUndefined();
   expect(agentQuestionsNow(later(HOUR + 6 * MIN - 1))[0]?.send).toBeUndefined();

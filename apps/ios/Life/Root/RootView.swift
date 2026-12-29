@@ -269,6 +269,9 @@ struct RootView: View {
         .onChange(of: isLifeComposerVisible) { _, visible in
             if !visible { dictationRun.suspend(clearProblem: false) }
         }
+        .onChange(of: fieldOwner) { old, new in
+            handleComposerOwnerChange(from: old, to: new)
+        }
         .onChange(of: showsDedicatedOnboarding) { _, shown in
             if shown { dictationRun.suspend(clearProblem: true) }
         }
@@ -761,6 +764,10 @@ struct RootView: View {
             if hasComposer { askField }
             CompactTabsSlot(layer: page?.id.uuidString ?? AppTab.life.rawValue)
         }
+        .environment(
+            \.isTopLayer,
+            page.map { door.isTopLayer($0.id, in: $0.tab) } ?? door.isRootVisible(.life)
+        )
         // Transparent top breathing room extends iOS 26's native `.soft` scroll edge blur higher above the composer.
         .padding(.top, hasComposer ? Metrics.Spacing.l : Metrics.Spacing.zero)
     }
@@ -1057,6 +1064,27 @@ struct RootView: View {
     private func dismissKeyboard() {
         isAsking = false
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// Single owner for Life's shared composer state across push, pop, replace and loading-to-resolved transitions.
+    /// Lives on `RootView` (never gated on `isTopLayer` inside an individual `AskField`) so opening or closing a
+    /// pushed page always clears draft text, attachments/uploads and active or writing dictation exactly once.
+    private func handleComposerOwnerChange(from old: ComposerOwner, to new: ComposerOwner) {
+        if old.disarmsPendingSend(into: new) {
+            dictationRun.dictation.disarmSend()
+        }
+        guard !old.continuesComposer(into: new) else { return }
+        let hadState =
+            activeDraftEdit != nil || !text.isEmpty || !attachments.isEmpty
+            || dictationRun.dictation.phase != .rest
+        if activeDraftEdit == nil, !text.isEmpty { text = "" }
+        if !attachments.isEmpty {
+            attachments.forEach { life.uploads.remove($0.upload) }
+            attachments = []
+        }
+        if hadState {
+            dictationRun.suspend(clearProblem: true)
+        }
     }
 
     /// Back to the thread on Life, nothing open over it.

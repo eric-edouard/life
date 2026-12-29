@@ -3,6 +3,7 @@ import Accessibility
 import FieldDictation
 import LifeUI
 import SwiftUI
+import UIKit
 
 struct DictationMic: View {
     let dictation: Dictation
@@ -11,6 +12,9 @@ struct DictationMic: View {
     let start: () -> Void
     /// Ask Life's card: icon-only at rest, stop square while listening.
     var isCard = false
+    /// Extra touch buffer extending left over the text side without moving or resizing the drawn disc.
+    /// Zero whenever another button (Trash, Translate) sits to the left.
+    var leadingHitInset: CGFloat = 0
 
     @State private var press = DictationPress()
 
@@ -33,14 +37,25 @@ struct DictationMic: View {
                 maxWidth: isCard ? .infinity : nil,
                 minHeight: Metrics.tapTarget
             )
-            .contentShape(.rect)
-            // UIKit's press, not a SwiftUI drag: on iOS 26 the run starting under the finger cancels a drag without
-            // ending it, which read as taken away and dropped the run a tap had just started.
-            .gesture(
-                MicPress(
-                    down: pressed, up: { act(press.release(at: Self.now)) },
-                    takenAway: { act(press.takenAway()) })
-            )
+            // Extend only the hit area left over the text side (net 0 layout delta) so a thumb near the left edge
+            // reaches at least 44x44 pt + buffer without shifting any drawn pixel or shrinking neighbour buttons.
+            // A real UIKit overlay view intercepts UIKit hit-testing ahead of the adjacent UITextView's touch slop.
+            .padding(.leading, leadingHitInset)
+            .overlay {
+                MicPressView(
+                    down: pressed,
+                    up: { act(press.release(at: Self.now)) },
+                    takenAway: {
+                        let phaseBefore = dictation.phase
+                        let a = press.takenAway()
+                        appEvent(
+                            "dictation.press_cancelled",
+                            ["phase": "\(phaseBefore)", "act": a.map { "\($0)" } ?? "nil"]
+                        )
+                        act(a)
+                    })
+            }
+            .padding(.leading, -leadingHitInset)
             .accessibilityElement()
             .accessibilityLabel(isRunning ? "Stop dictating" : dictation.phase == .writing ? "Transcribing" : "Dictate")
             .accessibilityAddTraits(.isButton)
@@ -98,23 +113,42 @@ struct DictationMic: View {
 }
 
 /// One touch on the microphone: down, up, or taken away by the system (a scroll, an alert).
-private struct MicPress: UIGestureRecognizerRepresentable {
+/// Backed by a real `UIView` so UIKit's `hitTest` delivers touches anywhere in the mic's hit rect (including the
+/// left text-side buffer) directly to the recognizer before the adjacent `UITextView` can claim them.
+private struct MicPressView: UIViewRepresentable {
     let down: () -> Void
     let up: () -> Void
     let takenAway: () -> Void
 
-    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
-        let press = UILongPressGestureRecognizer()
-        (press.minimumPressDuration, press.allowableMovement) = (0, .greatestFiniteMagnitude)
-        return press
+    final class Coordinator: NSObject {
+        var down: () -> Void = {}
+        var up: () -> Void = {}
+        var takenAway: () -> Void = {}
+
+        @objc func handle(_ recognizer: UILongPressGestureRecognizer) {
+            switch recognizer.state {
+            case .began: down()
+            case .ended: up()
+            case .cancelled, .failed: takenAway()
+            default: break
+            }
+        }
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        switch recognizer.state {
-        case .began: down()
-        case .ended: up()
-        case .cancelled, .failed: takenAway()
-        default: break
-        }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isAccessibilityElement = false
+        let press = UILongPressGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.handle(_:)))
+        (press.minimumPressDuration, press.allowableMovement) = (0, .greatestFiniteMagnitude)
+        view.addGestureRecognizer(press)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        (context.coordinator.down, context.coordinator.up, context.coordinator.takenAway) = (down, up, takenAway)
     }
 }

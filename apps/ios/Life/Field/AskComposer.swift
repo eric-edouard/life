@@ -68,8 +68,15 @@ struct AskComposer<Plus: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isTopLayer) private var isTopLayer
     @State private var ownRun = FieldDictationRun()
+    @FocusState private var inactiveFocus: Bool
     private var run: FieldDictationRun { heldRun ?? ownRun }
+    /// Only the active top-layer composer binds a shared `@FocusState`, so hidden pushed-under composers never
+    /// fight over the same focus binding.
+    private var activeFocus: FocusState<Bool>.Binding {
+        heldRun != nil && !isTopLayer ? $inactiveFocus : focused
+    }
 
     private var offeredSuggestion: String? {
         Composer.offeredPromptSuggestion(promptSuggestion, text: text, canOffer: !isDictationShown)
@@ -143,7 +150,7 @@ struct AskComposer<Plus: View>: View {
                     .accessibilityLabel(
                         offeredSuggestion.map { "\($0), Space to use" } ?? spokenPrompt ?? prompt
                     )
-                    .focused(focused)
+                    .focused(activeFocus)
                     .lineLimit(
                         isStacked
                             ? Composer.stackedLineRange
@@ -201,13 +208,16 @@ struct AskComposer<Plus: View>: View {
                         ? wordsLeadingInset
                         : (plus != nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
                 )
-                .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
+                .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     // Make the entire padded text area tappable to focus while unfocused, without attaching any
                     // gesture while focused so native text selection handles drag unobstructed.
                     if !focused.wrappedValue, !isDictationShown, !isPendantActive {
-                        Color.clear.contentShape(.rect).onTapGesture { focused.wrappedValue = true }
+                        Color.clear
+                            .padding(.trailing, isStacked ? 0 : Metrics.Spacing.s)
+                            .contentShape(.rect)
+                            .onTapGesture { focused.wrappedValue = true }
                     }
                 }
                 ZStack(alignment: .trailing) {
@@ -238,13 +248,15 @@ struct AskComposer<Plus: View>: View {
                                         run.clearDictated()
                                     } : nil,
                                 clearMark: isSearch ? .close : .trash,
-                                hasAttachments: hasAttachments
+                                hasAttachments: hasAttachments,
+                                hasLeadingNeighbor: translation != nil
                             )
                         }
                         .transition(.opacity)
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
+                .zIndex(1)
                 // Middle of the foot row: pendant listening mark + status while wake-word is active, else sound meter.
                 ZStack(alignment: .leading) {
                     if !isPendantActive, isDictationShown {
@@ -499,7 +511,6 @@ private struct ComposerLayout: Layout, Animatable {
             foot: foot * t)
         let middle = bounds.maxY - foot / 2
         subviews[0].place(at: CGPoint(x: bounds.minX, y: middle), anchor: .leading, proposal: .unspecified)
-        subviews[2].place(at: CGPoint(x: bounds.maxX, y: middle), anchor: .trailing, proposal: .unspecified)
         subviews[3].place(
             at: CGPoint(x: bounds.minX + lead.width, y: middle), anchor: .leading,
             proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
@@ -511,6 +522,7 @@ private struct ComposerLayout: Layout, Animatable {
         let stackedY = bounds.minY + (wordsSize.height + Metrics.Spacing.m) / 2
         let wordsY = bounds.midY * (1 - liftT) + stackedY * liftT
         subviews[1].place(at: CGPoint(x: wordsX, y: wordsY), anchor: .leading, proposal: wordsProposal)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: middle), anchor: .trailing, proposal: .unspecified)
     }
 
     /// The words at their whole height, or in the room left over the keys when the bar is offered less: there they

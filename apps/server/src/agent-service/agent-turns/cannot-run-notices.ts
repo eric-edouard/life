@@ -348,7 +348,7 @@ export const retryHeldAgents = (db: Database): Set<string> => {
   const nowMs = clock().getTime();
   return new Set(
     [...readAllCannotRun(db)].flatMap(([agent, state]) => {
-      if (state.since === undefined && state.toldAt === undefined) {
+      if (state.since === undefined) {
         return [];
       }
       const wait = retryWaitOf(state, nowMs);

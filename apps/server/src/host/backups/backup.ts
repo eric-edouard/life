@@ -14,6 +14,7 @@ import { clock, HOUR, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import {
   checkHostTakeover,
+  isOtherHostActive,
   readActiveHostLease,
   readOrCreateHostId,
   writeActiveHostLease,
@@ -516,7 +517,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
     // Re-read active-host.json BEFORE Sunday `forget --prune` so a slow backup never prunes or clobbers a second computer's takeover.
     if (completeSummary && isLocalRepository(expandedRepo)) {
       const currentLease = readActiveHostLease(expandedRepo);
-      if (currentLease !== undefined && currentLease.hostId !== hostId) {
+      if (isOtherHostActive(currentLease, hostId)) {
         checkHostTakeover({ repository: expandedRepo });
         return {
           at: clock().toISOString(),
@@ -531,7 +532,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
     }
     if (completeSummary && isLocalRepository(expandedRepo)) {
       const currentLease = readActiveHostLease(expandedRepo);
-      if (currentLease === undefined || currentLease.hostId === hostId) {
+      if (!isOtherHostActive(currentLease, hostId)) {
         writeActiveHostLease(expandedRepo, {
           hostId,
           lifeSnapshotId: completeSummary.snapshot_id,

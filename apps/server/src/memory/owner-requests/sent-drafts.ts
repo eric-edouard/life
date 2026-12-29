@@ -1,5 +1,6 @@
 import {
   formatPlainText,
+  isMailChannel,
   syntaxOfChannel,
 } from "../../sources/shared/format-message";
 import type { StoredDraft } from "../asks/draft";
@@ -53,9 +54,6 @@ const mailAddressesOf = (raw: string | undefined): string[] =>
       return (m?.[1] ?? part).trim().toLowerCase();
     })
     .filter((addr) => addr.includes("@"));
-
-const isMailChannel = (channel: string) =>
-  channel === "mail" || channel === "gmail";
 
 /**
  * The bubbles Life sent for him that are not his words, each keyed as his message coming back from the chat or mail is:

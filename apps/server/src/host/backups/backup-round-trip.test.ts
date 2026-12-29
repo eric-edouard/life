@@ -4,6 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { readJson, writeJson } from "../../core/files";
+import {
+  readActiveHostLease,
+  readOrCreateHostId,
+  writeActiveHostLease,
+} from "../../core/host-lease";
 import { LIFE_STATE_DIR, selfCommandOf } from "../../core/paths";
 import { exec } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
@@ -86,6 +91,15 @@ test.skipIf(!Bun.which("restic"))(
       expect(linesIn(to.data)).toEqual(lines);
       // The recovery key lives outside the export. Supply it to the restored install.
       copyFileSync(SECRETS.backupKey, join(to.state, "backup.key"));
+      // Park the original host's lease before the restored install takes over the shared backup folder.
+      const priorLease = readActiveHostLease(env.RESTIC_REPOSITORY);
+      if (priorLease !== undefined) {
+        writeActiveHostLease(env.RESTIC_REPOSITORY, {
+          ...priorLease,
+          parkedAt: priorLease.updatedAt,
+          state: "parked",
+        });
+      }
       const next = await exec(selfCommandOf(["backup"]), {
         env: {
           ...process.env,
@@ -99,6 +113,10 @@ test.skipIf(!Bun.which("restic"))(
         timeout: 120_000,
       });
       expect(next.code).toBe(0);
+      expect(readActiveHostLease(env.RESTIC_REPOSITORY)).toMatchObject({
+        hostId: readOrCreateHostId(join(newInstall, "machine")),
+        state: "active",
+      });
       const after = await list();
       expect(after.code).toBe(0);
       const status = readJson<{ verifiedSnapshot: string }>(
@@ -148,7 +166,7 @@ const runOlderResticTagCase = async ({
   setSettings({
     backup: {
       password: "printf made-up-key",
-      repository: "/tmp/made-up-restic",
+      repository: join(dirname(staging), "restic"),
     },
   });
   const calls: string[][] = [];
@@ -215,10 +233,10 @@ test("older restic without JSON tag output resolves the rewritten complete snaps
   expect(calls).toStrictEqual([
     "cat",
     "backup",
+    "check",
     "tag",
     "snapshots",
     "forget",
-    "check",
   ]);
   expect(status).toMatchObject({
     snapshot: "complete",
@@ -235,7 +253,7 @@ test("older restic lookup failure on non-zero snapshots exit fails the run, skip
   expect(result).toMatchObject({ state: "failed" });
   const error = result.state === "failed" ? result.error : undefined;
   expect(error).toContain("snapshots read failed");
-  expect(calls).toStrictEqual(["cat", "backup", "tag", "snapshots"]);
+  expect(calls).toStrictEqual(["cat", "backup", "check", "tag", "snapshots"]);
   expect(calls).not.toContain("forget");
   expect(status).toStrictEqual({ ...PRIOR_BACKUP_STATUS, error });
 });
@@ -254,7 +272,7 @@ test("older restic lookup with exit 0 and no matching original fails the run, sk
   expect(result).toMatchObject({ state: "failed" });
   const error = result.state === "failed" ? result.error : undefined;
   expect(error).toContain("pretag0011223344");
-  expect(calls).toStrictEqual(["cat", "backup", "tag", "snapshots"]);
+  expect(calls).toStrictEqual(["cat", "backup", "check", "tag", "snapshots"]);
   expect(calls).not.toContain("forget");
   expect(status).toStrictEqual({ ...PRIOR_BACKUP_STATUS, error });
 });
@@ -273,7 +291,7 @@ test("restic 0.19+ tag exit 0 with changed_snapshots: 0 falls through to snapsho
   expect(result).toMatchObject({ state: "failed" });
   const error = result.state === "failed" ? result.error : undefined;
   expect(error).toContain("pretag0011223344");
-  expect(calls).toStrictEqual(["cat", "backup", "tag", "snapshots"]);
+  expect(calls).toStrictEqual(["cat", "backup", "check", "tag", "snapshots"]);
   expect(calls).not.toContain("forget");
   expect(status).toStrictEqual({ ...PRIOR_BACKUP_STATUS, error });
 });
