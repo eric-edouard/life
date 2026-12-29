@@ -53,7 +53,10 @@ enum class ComputerBackup(
 
 /** Whether copies are made, the way to have them made, and the computer's switch. */
 data object BackupPage : SettingsPlace {
-    @Composable override fun Content(app: App) = SettingsFrame(app, "Backup", ask = SettingsAsk.of(SettingsArea.Computer)) { view ->
+    @Composable override fun Content(app: App) = SettingsFrame(
+        app, "Backup", ask = SettingsAsk.of(SettingsArea.Computer),
+        withoutView = { BackupKeyRows(app) },
+    ) { view ->
         val state = ComputerBackup.of(view)
         val canFinish = state == ComputerBackup.NotSetUp || state == ComputerBackup.Waiting || state == ComputerBackup.Broken
         Said(if (state == ComputerBackup.On) state.means else view.setupStep(BACKUP)?.reason ?: state.means, isLarge = true)

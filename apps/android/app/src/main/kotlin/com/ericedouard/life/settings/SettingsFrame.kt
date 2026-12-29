@@ -51,6 +51,7 @@ interface SettingsPlace : Page
 fun SettingsFrame(
     app: App, title: String, question: String? = null, ask: SettingsAsk = SettingsAsk.home,
     retry: (() -> Unit)? = null,
+    withoutView: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(SettingsView) -> Unit,
 ) {
     val model = app.store.settingsModel
@@ -59,7 +60,10 @@ fun SettingsFrame(
         SettingsColumn(padding) {
             question?.let { Said(it, isLarge = true) }
             val view = model.view
-            if (view == null) NotRead(app, retry ?: app::refreshSettings) else content(view)
+            if (view == null) {
+                NotRead(app, retry ?: app::refreshSettings)
+                withoutView()
+            } else content(view)
         }
     }
 }

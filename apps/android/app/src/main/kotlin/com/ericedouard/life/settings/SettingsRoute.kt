@@ -57,6 +57,7 @@ import kotlinx.coroutines.awaitCancellation
 import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.agents.AgentsModel
 import com.ericedouard.life.settings.privacy.BACKUP
+import com.ericedouard.life.settings.privacy.BackupKeyRows
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.privacy.HistoryPage
 import com.ericedouard.life.settings.phone.ComputerAlertsPage
@@ -102,7 +103,7 @@ data object PairPage : Page {
             PairingRoute(app.store.pairing, app.pairing, app::offerPairing, close = { app.pages.closeAll(Tab.Life) })
             val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
             if (pairing.life == null) {
-                com.ericedouard.life.settings.privacy.BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check)
+                BackupKeyRows(app)
             }
         }
     }
@@ -145,6 +146,7 @@ private fun Home(app: App) {
                     line?.let { Said(it, isLarge = true) }
                 }
             }
+            if (view == null && model.failure != null) BackupKeyRows(app)
             // Under what needs him, which leads: an update stopped nothing that worked, so it is no `SettingsAlert`.
             Box(Modifier.inset) {
                 UpdateRow(

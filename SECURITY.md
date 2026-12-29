@@ -527,6 +527,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   23 Dec 2026). His computer hands it to his phone's app alone, over the end-to-end encrypted Mac link alone (`host/http/backup-routes.ts`:
   never the web address, a connector tool, an agent or another paired app), until the phone says it has it, then never again; it is never logged.
   With iCloud Keychain off it stays on that iPhone. Android uses local Keystore and uninstalling can lose the key.
+  Android Settings can show saved keys after device authentication even when the computer is unreachable.
+  Revealing a saved key stays on the phone and sends nothing to the paired computer.
   After exact read-back, the phone confirms the pending key with the first eight SHA-256 bytes in hex over the same link.
   Starting on the computer requires saving the key independently. No automatic phone handoff on pairing.
 - To the sign-in page of his AI account's provider or of Google, from his phone, when he taps Sign in there (his "Yes, to

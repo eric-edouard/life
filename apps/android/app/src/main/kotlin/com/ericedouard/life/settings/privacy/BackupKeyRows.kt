@@ -32,6 +32,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -95,21 +97,24 @@ internal fun BackupKeyRows(
                     ?: listOfNotNull(backup.place, dateWord).joinToString(", ")
                 SettingsRow("Show backup key", detail, isFlagged = refused?.first == backup.id) {
                     scope.launch {
-                        val check = checkOwner("Show your backup key")
-                        if (check !is OwnerCheck.Outcome.Passed) {
-                            refused = backup.id to "Needs your fingerprint, face, or screen lock"
-                            return@launch
-                        }
-                        val key = backupKeys.read(backup.id)
-                        if (key == null) {
-                            refused = backup.id to "This phone couldn’t read this key. Try again."
-                            return@launch
-                        }
-                        refused = null
-                        shown = backup.id to key
+                        val problem = backupKeys.reveal(backup.id, checkOwner) { shown = backup.id to it }
+                        refused = problem?.let { backup.id to it }
                     }
                 }
             }
         }
     }
+}
+
+/** Returns the reason the phone couldn’t show the key, if any. */
+internal suspend fun BackupKeys.reveal(
+    id: String,
+    checkOwner: suspend (String) -> OwnerCheck.Outcome,
+    show: (String) -> Unit,
+): String? {
+    if (checkOwner("Show your backup key") !is OwnerCheck.Outcome.Passed) return "Needs your fingerprint, face, or screen lock"
+    currentCoroutineContext().ensureActive()
+    val key = read(id) ?: return "This phone couldn’t read this key. Try again."
+    show(key)
+    return null
 }
