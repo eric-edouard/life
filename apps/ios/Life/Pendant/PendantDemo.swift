@@ -103,7 +103,10 @@
 
         private func seededSettings(heyLife: Bool) -> ReadStore<SettingsView> {
             let store = ReadStore<SettingsView>(generation: PairingGeneration())
-            if heyLife, let view = AreaSample.view(["voice.heyLife": "true"]) {
+            if heyLife,
+                let view = AreaSample.view(
+                    ["voice.heyLife": "true"], unknown: [], cloudStep: "done", nightlyReport: "null", needs: "nothing")
+            {
                 store.apply(.succeeded(view, .now))
             }
             return store
