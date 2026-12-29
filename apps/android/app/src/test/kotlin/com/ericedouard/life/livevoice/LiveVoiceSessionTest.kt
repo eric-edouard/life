@@ -873,4 +873,34 @@ class LiveVoiceSessionTest {
         assertTrue(isLiveVoiceNotificationFresh(59_999L))
         assertFalse(isLiveVoiceNotificationFresh(60_000L))
     }
+
+    @Test fun closingBarFreezesLastWordsColorAndMuteStateNeverBlinkingToListening() {
+        val liveWithWords = LiveVoiceState(
+            phase = LiveVoiceState.Phase.Active,
+            speaker = LiveVoiceState.Speaker.Life,
+            speaking = LiveVoiceState.Speaker.Life,
+            words = "Let me look.",
+            isMuted = true,
+            level = 0.7f,
+        )
+        val frozenWhileLive = FrozenLiveBar().updated(liveWithWords)
+        assertEquals("Let me look.", liveVoiceDisplayWords(frozenWhileLive.words, frozenWhileLive.isMuted))
+        assertEquals(LiveVoiceState.Speaker.Life, frozenWhileLive.speaker)
+        assertTrue(frozenWhileLive.isMuted)
+
+        // End resets `LiveVoiceState` to Idle with empty words and speaking = None; the closing bar keeps the last shown snapshot.
+        val closedState = LiveVoiceState(phase = LiveVoiceState.Phase.Idle)
+        val frozenWhileClosing = frozenWhileLive.updated(closedState)
+        assertEquals("Let me look.", liveVoiceDisplayWords(frozenWhileClosing.words, frozenWhileClosing.isMuted))
+        assertEquals(LiveVoiceState.Speaker.Life, frozenWhileClosing.speaker)
+        assertTrue(frozenWhileClosing.isMuted)
+        assertEquals(LiveVoiceState.Speaker.None, closedState.speaking)
+
+        // Starting a fresh conversation later resets cleanly back to "Listening".
+        val freshStart = LiveVoiceState(phase = LiveVoiceState.Phase.Connecting)
+        val afterRestart = frozenWhileClosing.updated(freshStart)
+        assertEquals("Listening", liveVoiceDisplayWords(afterRestart.words, afterRestart.isMuted))
+        assertEquals(LiveVoiceState.Speaker.None, afterRestart.speaker)
+        assertFalse(afterRestart.isMuted)
+    }
 }
