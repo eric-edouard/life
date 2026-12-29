@@ -91,12 +91,17 @@ const exchangeLineOf = (
       entry: e.id,
       ...(e.kind === "delivered_part"
         ? { follows: e.follows, answered: answer.slice(0, ANSWER_CHARS) }
-        : e.kind !== null
-          ? { lifeSpokeFirst: answer.slice(0, ANSWER_CHARS) }
-          : {
-              follows: e.follows,
-              postedByAgent: answer.slice(0, ANSWER_CHARS),
-            }),
+        : e.kind === "voice_exchange"
+          ? {
+              heardByVoice: (e.heardByVoice ?? "").slice(0, ANSWER_CHARS),
+              voiceAnswered: answer.slice(0, ANSWER_CHARS),
+            }
+          : e.kind !== null
+            ? { lifeSpokeFirst: answer.slice(0, ANSWER_CHARS) }
+            : {
+                follows: e.follows,
+                postedByAgent: answer.slice(0, ANSWER_CHARS),
+              }),
     });
   }
   return JSON.stringify({

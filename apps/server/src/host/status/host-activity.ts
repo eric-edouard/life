@@ -94,6 +94,8 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "live-voice.context-read-error": "host",
   "live-voice.end-notify-error": "host",
   "live-voice.ended": "host",
+  "live-voice.exchange-not-kept": "host",
+  "live-voice.news-error": "host",
   "live-voice.start-failed": "host",
   "plugins.event-error": "host",
   "plugins.host-reply-error": "host",

@@ -6,6 +6,7 @@
     import LifeUI
     import LifeWire
     import SwiftUI
+    import Wire
 
     /// Debug demo scenes launched via `-liveVoiceDemo <scene>` for visual verification and morph frame capture.
     struct LiveVoiceDemo: View {
@@ -21,6 +22,7 @@
         @FocusState private var focused: Bool
         @State private var session = LiveVoiceSession()
         @State private var door = OutsideThreadDoor()
+        @State private var demoThread: LifeThread?
 
         var body: some View {
             Group {
@@ -32,6 +34,8 @@
                     PluginVoicePage(pluginID: "gemini-live", settingKey: "plugin.gemini-live.voice")
                         .environment(Self.demoSettingsStore)
                         .environment(door)
+                } else if state == "voice-exchange" {
+                    voiceExchangeThreadDemo
                 } else {
                     composerDemo
                 }
@@ -42,6 +46,32 @@
                 voices.demo = E2ELiveVoice.demoVoices
                 applyInitialState()
             }
+        }
+
+        @ViewBuilder private var voiceExchangeThreadDemo: some View {
+            VStack(spacing: Metrics.Spacing.zero) {
+                if let demoThread {
+                    ThreadView(thread: demoThread, isInterviewShown: .constant(false))
+                }
+                AskField(
+                    owner: .thread,
+                    text: $text,
+                    attachments: $attachments,
+                    isWorking: false,
+                    isFocused: $focused,
+                    send: { _, _ in text = "" },
+                    stop: {},
+                    liveVoice: ComposerLiveVoice(
+                        isAvailable: true,
+                        isActive: false,
+                        start: {}
+                    ),
+                    liveVoiceSession: session
+                )
+                .padding(.horizontal, Metrics.Spacing.l)
+                .padding(.bottom, Metrics.Spacing.l)
+            }
+            .environment(door)
         }
 
         private var composerDemo: some View {
@@ -93,6 +123,19 @@
 
         private func applyInitialState() {
             switch state {
+            case "voice-exchange":
+                if demoThread == nil {
+                    let thread = LifeThread(
+                        api: MCPLifeAPI(client: MCPClient(session: LifeStore.sharedSession)))
+                    do {
+                        let read = try JSONDecoder.wire.decode(
+                            ThreadRead.self, from: Data(Self.voiceExchangeJSON.utf8))
+                        thread.adoptCachedExchange(entries: read.entries, matchedEntryId: nil)
+                    } catch {
+                        assertionFailure("Demo thread did not decode: \(error)")
+                    }
+                    demoThread = thread
+                }
             case "typed":
                 text = "Did Nora answer about dinner?"
             case "listening":
@@ -164,6 +207,38 @@
                 break
             }
         }
+
+        private static let voiceExchangeJSON = #"""
+            {
+              "items": [
+                {
+                  "kind": "entry",
+                  "id": 101,
+                  "at": "2026-12-29T18:10:00Z",
+                  "words": "What’s tomorrow like?",
+                  "answer": "Two things: a call with Priya at 10:30, then lunch with Tom at Cafe Lune.",
+                  "answeredAt": "2026-12-29T18:10:04Z",
+                  "handed": [],
+                  "reactions": [],
+                  "refs": []
+                },
+                {
+                  "kind": "entry",
+                  "id": 102,
+                  "at": "2026-12-29T18:11:00Z",
+                  "words": null,
+                  "answer": "Anytime. Have a good evening.",
+                  "answeredAt": "2026-12-29T18:11:01Z",
+                  "handed": [],
+                  "reactions": [],
+                  "refs": [],
+                  "voiceExchange": {
+                    "heard": "Thanks, you too!"
+                  }
+                }
+              ]
+            }
+            """#
 
         private static var demoSettingsStore: ReadStore<SettingsView> {
             let json = #"""
@@ -276,4 +351,5 @@
     #Preview("Live voice bar, speaking") { LiveVoiceDemo(state: "speaking") }
     #Preview("Live voice plugin page") { LiveVoiceDemo(state: "settings-plugin") }
     #Preview("Live voice pending approval") { LiveVoiceDemo(state: "settings-pending") }
+    #Preview("Voice exchange in thread") { LiveVoiceDemo(state: "voice-exchange") }
 #endif
