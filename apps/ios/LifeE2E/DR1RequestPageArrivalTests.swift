@@ -33,18 +33,18 @@ import XCTest
         Thread.sleep(forTimeInterval: 2.0)
         let shortY2 = shortTitle.frame.minY
         let shortPill = app.buttons["Draft ready"].exists
-        let matterBtn = app.buttons["Open matter Plan autumn cabin trip"]
+        let lastRow = element(AID.draftMore(shortRef))
         let composer = app.descendants(matching: .any).matching(
             NSPredicate(
                 format:
                     "label CONTAINS 'Ask Life to change this draft' OR placeholderValue CONTAINS 'Ask Life to change this draft'"
             )
         ).firstMatch
-        let shortGap = (matterBtn.exists && composer.exists) ? (composer.frame.minY - matterBtn.frame.maxY) : -1
-        let matterMaxY: CGFloat = matterBtn.exists ? matterBtn.frame.maxY : -1
+        let shortGap = (lastRow.exists && composer.exists) ? (composer.frame.minY - lastRow.frame.maxY) : -1
+        let lastRowMaxY: CGFloat = lastRow.exists ? lastRow.frame.maxY : -1
         let composerMinY: CGFloat = composer.exists ? composer.frame.minY : -1
         print(
-            "[DR1] SHORT y0=\(fmt(shortY0)) y2=\(fmt(shortY2)) delta=\(fmt(shortY2 - shortY0)) pill=\(shortPill) matterMaxY=\(fmt(matterMaxY)) composerMinY=\(fmt(composerMinY)) gap=\(fmt(shortGap))"
+            "[DR1] SHORT y0=\(fmt(shortY0)) y2=\(fmt(shortY2)) delta=\(fmt(shortY2 - shortY0)) pill=\(shortPill) lastRowMaxY=\(fmt(lastRowMaxY)) composerMinY=\(fmt(composerMinY)) gap=\(fmt(shortGap))"
         )
         saveShot("short-arrival-2s")
         if !captureOnly {
@@ -132,7 +132,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.6)
         app.swipeUp()
         Thread.sleep(forTimeInterval: 0.8)
-        let longMatter = app.buttons["Open matter Plan autumn cabin trip"]
+        let longLastRow = element(AID.draftMore(longRef))
         let longComposer = app.descendants(matching: .any).matching(
             NSPredicate(
                 format:
@@ -140,12 +140,12 @@ import XCTest
             )
         ).firstMatch
         let longGap =
-            (longMatter.exists && longComposer.exists) ? (longComposer.frame.minY - longMatter.frame.maxY) : -1
-        let longMatterMaxY: CGFloat = longMatter.exists ? longMatter.frame.maxY : -1
+            (longLastRow.exists && longComposer.exists) ? (longComposer.frame.minY - longLastRow.frame.maxY) : -1
+        let longLastRowMaxY: CGFloat = longLastRow.exists ? longLastRow.frame.maxY : -1
         let longComposerMinY: CGFloat = longComposer.exists ? longComposer.frame.minY : -1
         let pillAtBottom = pill.exists
         print(
-            "[DR1] LONG_BOTTOM matterMaxY=\(fmt(longMatterMaxY)) composerMinY=\(fmt(longComposerMinY)) gap=\(fmt(longGap)) pillAtBottom=\(pillAtBottom)"
+            "[DR1] LONG_BOTTOM lastRowMaxY=\(fmt(longLastRowMaxY)) composerMinY=\(fmt(longComposerMinY)) gap=\(fmt(longGap)) pillAtBottom=\(pillAtBottom)"
         )
         saveShot("long-bottom")
         if !captureOnly {
