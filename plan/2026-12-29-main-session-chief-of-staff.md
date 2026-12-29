@@ -23,7 +23,7 @@ Replaces his 23 Dec 2026 rule that the main session finds whatever he asks to kn
 | Over a minute | 21 | 70% |
 
 - 40% of the time in the long ones went on waiting: `sleep` after a handoff, the start call itself, a sign-in he had to approve (one turn: over 9 minutes), a recording still being written. Without that one sign-in turn it is 27%.
-- Of 19 turns that handed work on, 4 then slept 45 to 100 seconds to check on it.
+- Of 19 turns that handed work on, 6 then slept 40 to 100 seconds to check on it.
 - Without their waits, 15 of the 21 would still pass a minute: files, web pages, mail trails. That part is real digging.
 
 **2. A start on a matter can go nowhere, and the main session is not told why.** `change_registered_agent` `start` with a matter took its full 20 s in all 3 cases since 26 Dec and came back `unconfirmed`. One of those workers was just finishing another turn and began 57 s after the ask. One began 5 h 50 min later. One never began: its matter closed first. Causes in code:
@@ -79,7 +79,7 @@ Small, synthetic, one model. It picks a wording; it proves nothing about his rea
 
 ## Dropped
 
-- **A Stop that lists what had already happened.** Offered to the owner earlier. Of 12 stopped asks since 21 Dec, 8 were stopped within 15 seconds, and work handed on already shows under a stopped ask. On 28 Dec it would have said nothing: that thread was started from a shell, which Life does not record as an act. His next words already carry the interrupted ask to the model.
+- **A Stop that lists what had already happened.** Offered to the owner earlier. Of 12 stopped asks since 21 Dec, 7 were stopped within 15 seconds, and work handed on already shows under a stopped ask. On 28 Dec it would have said nothing: that thread was started from a shell, which Life does not record as an act. His next words already carry the interrupted ask to the model.
 
 ## Not building
 
@@ -107,9 +107,9 @@ Tests, made-up data:
 - **Prompt cases:** the 15 above become a repeatable check on v44, three runs each. Bar: no quick ask handed on, no wait after a handoff, every dig handed on.
 
 Live, one week after landing, by the same script:
-- Turns that sleep after a handoff: from 4 of 19 to none.
+- Turns that sleep after a handoff: from 6 of 19 to none.
 - Share of turns over a minute: from 27%, expected under 10%.
-- Median turn no slower than today's 20 s. If it is, or he says it hands on too much, the wording is what to change.
+- Median turn no slower than the 31 s of these 77. If it is, or he says it hands on too much, the wording is what to change.
 - Every start from Ask Life begins, or says why not.
 
 ## Order
