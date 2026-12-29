@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync, copyFileSync, constants } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 import { z } from "zod";
 
@@ -485,9 +485,13 @@ export const readBackfillEngine = (
   { backfillEngine, engine }: Settings = settings()
 ): Engine | undefined => backfillEngine ?? engine;
 
-const TILDE = /^~(?=\/|$)/;
-/** A path from settings, `~/` expanded. */
-export const expand = (path: string) => path.replace(TILDE, HOME);
+/** Expand only the home prefix, preserving traversal through links. */
+export function expand(path: string): string {
+  if (path === "~") return HOME;
+  return path.startsWith("~/")
+    ? HOME + path.slice(1).replaceAll("/", sep)
+    : path;
+}
 
 /** Models selected for agents, including role and project overrides. */
 export function selectedPiModels({ agentService: a }: Settings) {

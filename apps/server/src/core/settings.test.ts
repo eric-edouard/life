@@ -8,10 +8,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
+import { HOME } from "./platform";
 import { Preferences } from "./preferences";
 import {
+  expand,
   migrateSettingsFile,
   needsSettingsMigration,
   readBackfillEngine,
@@ -23,6 +25,20 @@ import {
   settings,
   writeSettings,
 } from "./settings";
+
+test("home paths expand with native separators without resolving links or changing backends", () => {
+  expect(expand("~")).toBe(HOME);
+  expect(expand("~/folder/repo")).toBe(join(HOME, "folder", "repo"));
+  expect(expand("~/link/../repo")).toBe([HOME, "link", "..", "repo"].join(sep));
+  for (const path of [
+    "~user/repo",
+    "~\\repo",
+    "/root/repo",
+    "s3:example.invalid/~/repo",
+  ]) {
+    expect(expand(path)).toBe(path);
+  }
+});
 
 test("a corrupt settings file throws instead of switching engine; a missing one is every default, and no engine", () => {
   const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
