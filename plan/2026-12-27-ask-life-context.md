@@ -1,9 +1,9 @@
-# What Ask Life is told with each ask [IMPLEMENTING]
+# What Ask Life is told with each ask [DONE]
 
 Created: 2026-12-27
-Updated: 2026-12-27
+Updated: 2026-12-29
 Branch: t3/da97933b (server), t3/ask-situation (situation), t3/ask-screen (screen)
-PRs: #6163 (server), #6164 (situation), #6166 (screen), #6173 (page names), #6174 (an answered card on iPhone)
+PRs: #6163 (server), #6164 (situation), #6166 (screen), #6173 (page names), #6174 (an answered card on iPhone), #6316 and #6476 (lines kept)
 
 ## Goal
 
@@ -104,4 +104,7 @@ Where the result differs from the approved text, left as it is:
   number, or one whose cites or figures no longer hold, is dropped; new retention words offer nothing.
 - [x] Screen · A03: named refs on the server; both phones. Tests: hidden and deleted cards stay out; a page over the
   thread sends no rows; navigation during verification and a retry keep the captured screen; a relaunch and the background send none.
-- [ ] Live · A04: the same measure on the running host after landing.
+- [x] Live · A04: the same measure on the running host after landing. 28 and 29 Dec 2026, on 1.5.0 then 1.6.0: his words
+  end every ask read, questions and reminders come only when changed, a compaction brings all back, and a card answered
+  under a minute before is named from the iPhone. On 1.6.0, 6 of 6 same-day rebuilds were offered earlier lines (1 of 9
+  before); #6476 covers the page's added facts and is measured by replay, not live yet.

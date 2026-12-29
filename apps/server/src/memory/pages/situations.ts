@@ -400,15 +400,13 @@ export function lastPartsOf(
   }
   const shown = new Set(last.shown);
   const pageThen = last.shown.filter((s) => s.startsWith(PAGE_LINE));
-  const readsTheSame = (ref: string) => {
-    const words = read.get(ref);
-    if (words === undefined) {
-      return false;
-    }
-    return ref === OWNER
-      ? pageThen.length > 0 && pageThen.every((line) => words.includes(line))
-      : words.every((w) => shown.has(w));
-  };
+  const pageNow = new Set(read.get(OWNER));
+  const isPageKept =
+    pageThen.length > 0 && pageThen.every((line) => pageNow.has(line));
+  const readsTheSame = (ref: string) =>
+    ref === OWNER
+      ? isPageKept
+      : (read.get(ref)?.every((words) => shown.has(words)) ?? false);
   return shown.has(mayKeepRefOf(mayKeep))
     ? last.parts.filter((p) =>
         [...p.cites, ...lifeRefsOf(p.markdown)].every(readsTheSame)
