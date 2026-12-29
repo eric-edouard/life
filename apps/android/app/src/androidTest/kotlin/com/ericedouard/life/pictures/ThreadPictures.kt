@@ -57,6 +57,26 @@ class ThreadPictures : Pictures() {
         see("Sam gets it instead")
     }
 
+    @Test fun forgetting() = picture(
+        "thread-forget-saved-words", "Life", "What goes when he removes saved words: the card withdrawn, that he edited it, and the draft Life can't tell about.", Light, Dark, LargeText,
+        life = {
+            MadeUpLife(mapOf(
+                "read_life_conversation" to MadeUpDay.thread(listOf(JsonObject(MadeUpDay.turn(2, "08:31", "Remember Kit is allergic to nuts", "Saved.") + mapOf(
+                    "memoryReceipt" to Json.parseToJsonElement(
+                        """{"rows":[{"what":"Saved to memory","savedWords":"Kit is allergic to nuts","ref":"msg:told-life|told-life:2026-12-17T08:31:00.000Z"}]}""",
+                    ),
+                )))),
+                "delete_from_memory" to MadeUpLife.fixture("delete_from_memory.saved_line")!!,
+            ))
+        },
+    ) {
+        tapRow("Kit is allergic to nuts")
+        see("In your words")
+        tap("Remove")
+        see("This also withdraws 1 card. You edited it.")
+        see("1 open draft stays.")
+    }
+
     @Test fun markdown() = picture(
         "thread-answer-markdown", "Life", "An answer with a heading, lists numbered under bold lines, boxes, a quote with its source, code and a table.", Light, Dark, LargeText,
         life = {
