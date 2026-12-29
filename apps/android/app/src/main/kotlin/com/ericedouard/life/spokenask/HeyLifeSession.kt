@@ -80,6 +80,7 @@ data class SpokenAskState(
     val phase: Phase = Phase.Listening,
     val words: String? = null,
     val sent: String? = null,
+    val sentAtMs: Long? = null,
     val sendHeld: String? = null,
     val isContinuation: Boolean = false,
     val acceptsContinuation: Boolean = true,
@@ -306,7 +307,7 @@ class HeyLifeSession(
      * `verified.text` is null/blank, skips auto-send and leaves the ask in `Transcribing` so the batch upload
      * delivers the answer or authoritative `#5494` refusal.
      */
-    fun onVerdict(askId: String, verified: HeyLifeVerified, pairingId: String?): String? {
+    fun onVerdict(askId: String, verified: HeyLifeVerified, pairingId: String?, sentAtMs: Long? = null): String? {
         if (!matchesPairing(pairingId)) return null
         val current = activeAsk(askId) ?: return null
         if (current.sent != null) return null
@@ -321,6 +322,7 @@ class HeyLifeSession(
         }
         state = current.copy(
             sent = clean,
+            sentAtMs = sentAtMs,
             waitingOn = null,
             sendHeld = null,
             isPartlyUnconfirmed = verified.isPartlyUnconfirmed == true,

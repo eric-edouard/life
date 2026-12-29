@@ -1945,9 +1945,9 @@ public final class LifeThread {
         enqueueWakeCancels(cancels)
     }
 
-    private func enqueueWakeCancels(_ cancels: [HeyLifeCancel]) {
+    private func enqueueWakeCancels(_ cancels: [HeyLifeCancel], through end: Date? = nil) {
         guard !cancels.isEmpty else { return }
-        let at = now()
+        let at = end ?? now()
         var added = false
         for cancel in cancels where pendingWakeCancels[cancel] == nil {
             pendingWakeCancels[cancel] = at
@@ -2416,7 +2416,11 @@ public final class LifeThread {
     /// only what he said from its start.
     private func cancelWake(of ask: ThreadEntry) {
         guard let wake = ask.wakeStart else { return }
-        enqueueWakeCancels([HeyLifeCancel(wakeStart: wake, rest: ask.speechStart.flatMap { $0 > wake ? $0 : nil })])
+        // A later Stop must not cover other recordings made since this ask went.
+        let record = wire.first { $0.id == ask.entry }
+        let start = ask.speechStart ?? record?.speechStart
+        let cancel = HeyLifeCancel(wakeStart: wake, rest: start.flatMap { $0 > wake ? $0 : nil })
+        enqueueWakeCancels([cancel], through: record?.speechEnd ?? ask.at)
     }
 
     /// Stop the active ask targeted by the composer, reusing the exact-ask stop path.

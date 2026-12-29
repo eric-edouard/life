@@ -284,14 +284,15 @@ func aQuestionsStopSaysWhenAndGoesWithoutItToAnOlderComputer(isOlder: Bool) asyn
 /// follow-up. Life's agent service being down keeps both.
 @MainActor @Test(arguments: [nil, 6.0]) func aStoppedHeyLifeCancelsItsWakeToo(followUpAt: Double?) async throws {
     let wake = Date(timeIntervalSince1970: 1_798_000_000)
-    let tapped = wake.addingTimeInterval(30)
+    let sent = wake.addingTimeInterval(10)
+    let tapped = wake.addingTimeInterval(300)
     let cache = owedStopCache()
     let life = FakeLife()
     life.asked = { _ in throw MCPError.streamDropped }
     let thread = LifeThread(api: life, cache: cache, now: { tapped })
     let start = wake.addingTimeInterval(followUpAt ?? -1)
     let id = try #require(
-        thread.ask("Order the cake", screen: MainSessionScreen(), wakeStart: wake, speechStart: start))
+        thread.ask("Order the cake", screen: MainSessionScreen(), wakeStart: wake, speechStart: start, at: sent))
     try await until { thread.live[id]?.stage == .reconnecting }
     life.asked = { _ in #"{"kind":"error","code":"agent_service_unreachable","what":"Unavailable"}"# }
     await thread.stop(id)
@@ -304,7 +305,7 @@ func aQuestionsStopSaysWhenAndGoesWithoutItToAnOlderComputer(isOlder: Bool) asyn
     await relaunched.sendWaiting(screen: MainSessionScreen())
     #expect(
         back.askedRequests.withLock { $0 } == [
-            .cancelWake(wake, at: tapped, speechStart: followUpAt == nil ? nil : start), .stop,
+            .cancelWake(wake, at: sent, speechStart: followUpAt == nil ? nil : start), .stop,
         ])
     #expect(relaunched.entries.first?.phase == .stopped)
 }

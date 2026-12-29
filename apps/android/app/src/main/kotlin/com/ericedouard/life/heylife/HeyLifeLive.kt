@@ -333,7 +333,8 @@ class HeyLifeLiveCoordinator(
         _isStopping.value = true
         val wakes = session.activeWakeStartsMs()
         stopping = askId to wakes
-        enqueueCancels(activePairing, wakes, nowMs(), cancelReason = null)
+        // Only the submitted audio belongs to this ask. A recording-only match has just its wake.
+        enqueueCancels(activePairing, wakes, session.state?.sentAtMs ?: wakes.last(), cancelReason = null)
         return true
     }
 
@@ -720,7 +721,7 @@ class HeyLifeLiveCoordinator(
                 cancelJobs()
                 return@launch
             }
-            val sentWords = session.onVerdict(askId, verdict, activePairing)
+            val sentWords = session.onVerdict(askId, verdict, activePairing, snap.toMs)
             publish(session.state)
             if (sentWords == null) return@launch
             val sendPayload = HeyLifeVerifiedSend(

@@ -98,6 +98,8 @@ class HeyLifeLiveTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             var verifyCalls = 0
+            var now = 1_700L
+            val cancelled = mutableListOf<Long>()
             val sent = mutableListOf<HeyLifeVerifiedSend>()
             val capturedThrough = mutableListOf<Long?>()
             val cues = mutableListOf<HeyLifeCueRouter.Output>()
@@ -116,7 +118,8 @@ class HeyLifeLiveTest {
                 onAskHeard = { heard += it },
                 sendVerified = { send, _ -> sent += send; HeyLifeSendOutcome.Accepted },
                 emitCue = { cues += it },
-                nowMs = { 1_700L },
+                nowMs = { now },
+                cancelTurn = { _, at, _ -> cancelled += at; true },
                 livePollMs = 60_000L,
                 quietEndMs = 60L,
                 maxListeningMs = 60_000L,
@@ -143,6 +146,10 @@ class HeyLifeLiveTest {
             assertFalse(sent.single().isClosed)
             assertEquals(1_000L, sent.single().wakeStartMs)
             assertEquals(1_000L, sent.single().speechStartMs)
+            now = 301_000L
+            assertTrue(coord.stopAsk(sent.single().askId))
+            assertTrue(coord.flushPendingCancelsNow())
+            assertEquals(listOf(2_200L), cancelled)
             assertTrue(cues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.WAKE) })
             assertTrue(cues.any { it == HeyLifeCueRouter.Output.Sound(HeyLifeCueRouter.Kind.SENT) })
         } finally {

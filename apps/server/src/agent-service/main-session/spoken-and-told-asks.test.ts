@@ -2408,18 +2408,36 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     }
   });
 
-  test("offline wake cancel retried later with original wroteAt never swallows a second distinct wake", async () => {
+  test("a late Stop covers only the first wake when both recordings arrive afterward", async () => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
     const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
     try {
       const wake1 = new Date(Date.now() - 120_000).toISOString();
-      const cancelAt1 = new Date(Date.now() - 118_000).toISOString();
+      const sentAt1 = new Date(Date.now() - 118_000).toISOString();
       const wake2 = new Date(Date.now() - 30_000).toISOString();
 
-      // Wake 1 was cancelled offline at cancelAt1 and only delivered now (2 min later) carrying wroteAt = cancelAt1.
-      await cancelMainSessionWake(d.s.agentService, wake1, cancelAt1);
+      // Stop reaches Life after wake 2, carrying the original audio end even on an offline retry.
+      await cancelMainSessionWake(d.s.agentService, wake1, sentAt1);
 
+      // His first recording arrives after Stop too. Only the second may start a turn.
+      n += 1;
+      ask(
+        {
+          at: wake1,
+          quote: "Hey Life check the weather",
+          ref: `first-wake-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-first-wake",
+          turns: [0],
+          wakeStart: wake1,
+        },
+        "watch",
+        "heard its wake"
+      );
       // A second distinct wake 90 s later (before reconnect) must still run cleanly.
       n += 1;
       ask(
