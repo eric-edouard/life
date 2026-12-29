@@ -28,10 +28,14 @@ Without the recovery key, a backup cannot be opened.
 | --- | --- |
 | Memory, people, matters and local version history | Sign-in secrets, connection tokens, AI keys and plugin secrets |
 | Message archive, saved screen words and attachments | Running agents' state and AI sign-ins |
-| Voice archive, transcripts, voiceprints and recordings | Rebuilt caches, search indexes and temporary files |
+| In a separate voice backup, the voice archive, transcripts, voiceprints and available recordings | Rebuilt caches, search indexes and temporary files |
 | Settings, agent notes and project work folders | Inside project folders: `.git`, `.env*`, `node_modules` and `.cache` |
 
-Life keeps 14 daily, 8 weekly and 24 monthly complete snapshots and checks 5% of the stored data before marking a backup complete. A backup whose check fails is never offered for restore. Backups of original voice recordings are kept without a time limit.
+The main Life backup includes the voice feed Life has read. Recordings go in a separate voice backup. Even a complete voice backup can lack audio that was missing when it ran.
+
+Life checks 5% of stored data before marking a snapshot complete. A failed check keeps that snapshot out of restore. Weekly cleanup keeps 14 daily, 8 weekly and 24 monthly complete snapshots for Life and for voice separately.
+
+Some older original recordings go into separate backups called **cold packs**. These have no scheduled expiry. Moving to a new computer does not automatically bring them over.
 
 ## Export
 
@@ -39,9 +43,9 @@ Life has no export to other apps. Your memory is stored as text files on your co
 
 ## Restore
 
-A backup can bring back items you deleted from memory after Life made that backup. See [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
+A backup can bring back items you deleted from memory after Life made that backup. Choose the newest verified copy that includes your changes. See [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
 
-Install Life, choose your backup folder and enter your recovery key. On a Mac, setup can take the key from iCloud Keychain. Setup restores the newest complete backup. Restoring an older one needs the command line. After restoring, sign back in to your AI provider, messaging networks, Google, 1Password and paired devices. To move to a new computer, see [Move to a new computer](move-to-a-new-computer.md).
+Install Life, choose your backup folder and enter your recovery key. On a Mac, setup can take the key from iCloud Keychain. Setup uses the newest complete daily snapshot available for each part. Restoring an older one needs the command line. After restoring, sign back in to your AI provider, messaging networks, Google, 1Password and paired devices. To move to a new computer, see [Move to a new computer](move-to-a-new-computer.md).
 
 ## Privacy and security
 

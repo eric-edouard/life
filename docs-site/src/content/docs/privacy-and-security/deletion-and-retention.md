@@ -36,11 +36,13 @@ An offline device can still show the old content until it refreshes. The list ca
 | New pendant recordings | **Settings** → **Pendant** → **Recording privacy**. See [Choose what Life keeps](../voice-and-recordings/record-and-replay.md#choose-what-life-keeps) |
 | Older versions of the memory on your computer | No option yet |
 | Copies already sent to another service | Check that service’s deletion and retention options |
-| Encrypted backups | Memory snapshots expire on the schedule below. Backups of original voice recordings have no automatic expiry. |
+| Encrypted backups | Daily Life and voice backups rotate separately. Older audio saved separately in cold packs has no scheduled expiry. |
 
-Restoring a backup made before you deleted something can bring it back. The backup contains only the deletions recorded by the time it was made.
+Deleting from memory cannot recall an earlier AI request. The [provider’s retention policy](what-leaves-your-computer.md) still applies.
 
-Life keeps 14 daily, 8 weekly and 24 monthly backups. Cleanup runs weekly. An interrupted backup, or one made for a computer move, can stay longer.
+Restoring a backup made before you deleted something can bring it back. Choose the newest verified backup that includes your changes.
+
+For each of Life and voice, weekly cleanup keeps 14 daily, 8 weekly and 24 monthly complete snapshots. An interrupted backup, or one made for a computer move, can stay longer.
 
 ## Messages deleted in another app
 
