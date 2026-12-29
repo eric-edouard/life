@@ -129,6 +129,8 @@ class ThreadPictures : Pictures() {
         Thread.sleep(11_000)
         write("Remind me to take the car to the pool")
         tapIcon("Send")
+        // The toast lies over his newest message.
+        swipeAway("Your computer isn’t answering")
         see("Don’t send")
     }
 
