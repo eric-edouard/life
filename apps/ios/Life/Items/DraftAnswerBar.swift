@@ -252,7 +252,8 @@ struct DraftAnswerBar: View {
     // MARK: Later, and what else the card offers
 
     private var showsQuietRow: Bool {
-        guard !isRemainder, context == .card || context == .matter else { return false }
+        guard context == .card || context == .matter else { return false }
+        guard !isRemainder else { return false }
         return switch row {
         case .open, .notSent, .busy: answers.hasLater || answers.closes != nil || !more.isEmpty
         case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone, .partlySent: false

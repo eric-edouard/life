@@ -71,7 +71,7 @@ class AfterTapPictures : Pictures() {
         },
     ) {
         tap("Confirm Friday 14:30")
-        see("Done")
+        see("Settled")
     }
 
     @Test fun twoOfFourConfirmed() = picture(
