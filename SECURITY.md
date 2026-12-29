@@ -990,11 +990,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   ciphertext. Regular daily snapshots contain no secrets; only an explicit `move prepare` writes an encrypted `move-handoff`
   snapshot carrying the signed relay transfer voucher, authorized non-phone OAuth grants, `OPENROUTER_API_KEY` and what must be signed in again (see "Where the data is").
   If Move preparation fails, Life leaves writers stopped while the local parked marker remains, even if damaged.
+  Move rejects a link or non-file at the backup key path before unpacking and checks again before publication.
   During Move, Life keeps any previous local backup key in memory while it claims the host lease and clears the parked
   marker. If either step fails, Life tries to restore the previous bytes or remove the newly created key. A crash or
   failed rollback can leave the incoming key in place. If only the marker removal fails, the cloud lease can already
   name this computer as active. Resume refuses an older local copy when this computer’s active lease identifies
-  different Life or Voice snapshots. Retry the restore on this computer. Keep a separate copy of the recovery key.
+  different Life or Voice snapshots. For a matching active Life snapshot, Resume also checks that the saved file
+  key opens the configured local repository and ownership has not changed. It runs no password command and uses
+  no inherited restic credentials. If verification fails, retry Move with the separate recovery key. An ordinary
+  parked Resume needs no credential check.
   Desktop setup recognizes a local active lease only by matching an existing valid machine ID. Discovery never
   creates or repairs the ID. The hint guides retry on Mac and Windows. Restore still checks ownership independently.
   Resume and restore stop on an unreadable lease. Restore checks for ownership changes again before replacing

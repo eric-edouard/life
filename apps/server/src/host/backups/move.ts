@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 import { z } from "zod";
@@ -18,11 +19,19 @@ import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { held } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { TEST } from "../../core/paths";
+import { pathInside } from "../../core/path-inside";
+import { LIFE_STATE_DIR, TEST } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
-import { exec } from "../../core/proc";
+import { allowlistEnv, exec } from "../../core/proc";
 import { RESTIC_COMPLETE_TAG } from "../../core/restic";
-import { expand, settings } from "../../core/settings";
+import { SECRETS } from "../../core/secret";
+import {
+  expand,
+  settings,
+  SETTINGS,
+  readSettings,
+  isBackupOn,
+} from "../../core/settings";
 import { LOCK as MEMORY_LOCK } from "../../memory/store/memory-lock";
 import { SOURCES } from "../../memory/units/sources";
 import {
@@ -828,6 +837,72 @@ export async function prepareMove(
   }
 }
 
+export function moveSettingsPath(stateDir: string) {
+  return join(
+    stateDir,
+    pathInside(LIFE_STATE_DIR, SETTINGS) ?? "settings.json"
+  );
+}
+
+export function backupKeyPath(stateDir: string) {
+  return join(
+    stateDir,
+    pathInside(LIFE_STATE_DIR, SECRETS.backupKey) ?? "backup.key"
+  );
+}
+
+export function hasLocalKey(path: string): boolean {
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file) return false;
+  if (!file.isFile())
+    throw new MoveError(
+      "restore_failed",
+      "Life needs a regular file for backup.key. Move the folder or link aside without deleting it, then try again."
+    );
+  return true;
+}
+
+// A failed unpark can restore a different key even when both snapshot IDs match.
+async function canOpenParkedBackup(repository: string, deps: MoveDeps) {
+  try {
+    const stateDir = deps.stateDir ?? LIFE_STATE_DIR;
+    const current = readSettings(moveSettingsPath(stateDir));
+    const backup = current.backup;
+    const path = backupKeyPath(stateDir);
+    if (
+      !isBackupOn(current) ||
+      backup?.repository === undefined ||
+      backup.repository.trim() === "" ||
+      (backup.password ?? "") !== "" ||
+      resolve(expand(backup.repository)) !== repository ||
+      !lstatSync(join(repository, "config")).isFile() ||
+      !hasLocalKey(path)
+    )
+      return false;
+    const password = readFileSync(path, "utf8").trim();
+    if (password.length === 0) return false;
+    const result = await (deps.exec ?? exec)(
+      [
+        deps.resticBin ?? resolveResticBinary(),
+        "--no-cache",
+        "--no-lock",
+        "cat",
+        "config",
+      ],
+      {
+        env: allowlistEnv(["SystemRoot", "WINDIR"], {
+          RESTIC_PASSWORD: password,
+          RESTIC_REPOSITORY: repository,
+        }),
+        timeout: 10 * SECOND,
+      }
+    );
+    return result.code === 0 && !result.timedOut;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Unparks this computer if you changed your mind before another computer claimed ownership.
  * Refuses if another computer is now active or parked more recently (must use `restoreFromMove` instead).
@@ -872,9 +947,9 @@ export async function resumeMove(
   }
   const lease = readLeaseForClaim(parked.repository);
   // A restore can claim the lease, then roll back local data if clearing the marker fails.
+  const activeHere = lease?.hostId === hostId && lease.state === "active";
   if (
-    lease?.hostId === hostId &&
-    lease.state === "active" &&
+    activeHere &&
     (lease.lifeSnapshotId !== parked.lifeSnapshotId ||
       lease.voiceSnapshotId !== parked.voiceSnapshotId)
   ) {
@@ -889,6 +964,20 @@ export async function resumeMove(
       "Your Life was already moved to another computer. Restore from backup instead of resuming this older copy.",
       lease
     );
+  }
+  if (activeHere && lease.lifeSnapshotId !== undefined) {
+    if (!(await canOpenParkedBackup(parked.repository, deps))) {
+      throw new MoveError(
+        "parked_damaged",
+        "Life couldn’t open the backup with the saved key. Check that the backup is available here, then try again or choose Move Life back here and enter your recovery key."
+      );
+    }
+    if (!isDeepStrictEqual(lease, readLeaseForClaim(parked.repository))) {
+      throw new MoveError(
+        "parked_damaged",
+        "The backup changed while Life checked it. Check which computer is active and try again."
+      );
+    }
   }
   const resumedAt = clock().toISOString();
   // Claim active-host.json BEFORE clearing local parked state so a cloud write failure never unparks into split-brain.
