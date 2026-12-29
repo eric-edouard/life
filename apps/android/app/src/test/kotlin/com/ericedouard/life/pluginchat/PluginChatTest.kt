@@ -19,6 +19,7 @@ import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.ComposerFieldRules
 import com.ericedouard.life.thread.PluginChatPage
 import com.ericedouard.life.thread.stepLineText
+import com.sun.net.httpserver.HttpExchange
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -28,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -1574,6 +1576,90 @@ class PluginChatTest {
         } finally {
             scope.cancel()
             cacheDir.deleteRecursively()
+        }
+    }
+
+    /** Runs one send whose request, stop and state read answer only as [answers] says. */
+    private fun whileSending(
+        words: String,
+        answers: Map<String, (HttpExchange) -> Unit>,
+        check: suspend (PluginChatModel, PluginChatState) -> Unit,
+    ) = runBlocking {
+        val cacheDir = Files.createTempDirectory("plugin-chat-sending").toFile()
+        val api = api()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val model = PluginChatModel({ api }, scope, cacheRoot = cacheDir, mainDispatcher = Dispatchers.Unconfined, newId = { "one-1" })
+            val base = PluginChatState(name = "Side chat", model = PluginChatModelChoice("example/flash", "Example 4 Flash"))
+            model.applyState(base)
+            val posted = CountDownLatch(1)
+            life.pluginChat = { exchange ->
+                val path = exchange.requestURI.path
+                if (path == "/plugin-chat/send") posted.countDown()
+                answers[path]?.invoke(exchange) ?: exchange.answer(404)
+            }
+            model.draftText = words
+            assertTrue(model.send())
+            assertTrue(posted.await(5, TimeUnit.SECONDS))
+            val arrived = PluginChatMessage("one-1", "owner", words, "2026-12-29T10:00:00Z", "done")
+            check(model, base.copy(messages = listOf(arrived), isReplying = true))
+        } finally {
+            scope.cancel()
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stopOnADeadConnectionGivesWordsBackWithoutWaitingForIt() {
+        val silent = CountDownLatch(1)
+        val hang = { _: HttpExchange -> silent.await(20, TimeUnit.SECONDS); Unit }
+        try {
+            whileSending("First words", mapOf("/plugin-chat/send" to hang, "/plugin-chat/stop" to hang, "/plugin-chat" to hang)) { model, _ ->
+                model.stop()
+                withTimeout(5_000L) { while (model.pendingSend != null) delay(20) }
+                assertEquals("First words", model.draftText)
+                assertFalse(model.isStopping)
+            }
+        } finally {
+            silent.countDown()
+        }
+    }
+
+    @Test
+    fun aMessageSeenInTheChatIsSettledEvenIfItsRequestThenFails() {
+        val seen = CountDownLatch(1)
+        val send = { exchange: HttpExchange -> seen.await(5, TimeUnit.SECONDS); exchange.answer(502, "gateway") }
+        whileSending("First words", mapOf("/plugin-chat/send" to send)) { model, arrived ->
+            // The same words written again while it was sent are new ones.
+            model.draftText = "First words"
+            model.applyState(arrived)
+            seen.countDown()
+            delay(700)
+            assertEquals("First words", model.draftText)
+            assertEquals(null, model.error)
+            assertEquals(null, model.pendingSend)
+        }
+    }
+
+    @Test
+    fun aMessageThatArrivesWhileStoppingIsStoppedAndLeavesStopUsable() {
+        val stops = AtomicInteger()
+        val arrivedSeen = CountDownLatch(1)
+        val late = { exchange: HttpExchange -> arrivedSeen.await(5, TimeUnit.SECONDS); exchange.answer(502, "gateway") }
+        val stop = { exchange: HttpExchange ->
+            if (stops.incrementAndGet() == 1) late(exchange) else exchange.answer(202)
+        }
+        whileSending("First words", mapOf("/plugin-chat/send" to late, "/plugin-chat/stop" to stop, "/plugin-chat" to late)) { model, arrived ->
+            model.stop()
+            withTimeout(5_000L) { while (stops.get() < 1) delay(10) }
+            model.applyState(arrived)
+            withTimeout(5_000L) { while (stops.get() < 2) delay(10) }
+            arrivedSeen.countDown()
+            model.applyState(arrived.copy(isReplying = false))
+            assertFalse(model.isStopping)
+            delay(300)
+            assertEquals("", model.draftText)
+            assertFalse(model.isStopping)
         }
     }
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -71,6 +72,8 @@ class PluginChatModel(
         val fileIds: List<String>,
         val again: String?,
         val stoppedByOwner: Boolean = false,
+        /** Its words and files are back in the composer. */
+        val isRestored: Boolean = false,
     )
 
     private data class ActiveSend(
@@ -320,10 +323,7 @@ class PluginChatModel(
         isGone = false
         streamError = null
 
-        if (!next.isReplying) {
-            streamingReply = ""
-            isStopping = false
-        }
+        if (!next.isReplying) streamingReply = ""
 
         val pending = pendingSend
         if (
@@ -331,38 +331,27 @@ class PluginChatModel(
             // Only its own id proves it arrived: the computer says replying while it still reads the files.
             (next.isDeleting || next.messages.any { it.id == pending.id })
         ) {
+            // Settled: its request may still fail, and must not give the words back.
+            sendJob?.cancel()
+            sendJob = null
             deleteInFlightFiles()
             activeSend = null
             pendingSend = null
         }
+        // A send being stopped is settled by `stop`, not by an older event.
+        if (!next.isReplying && activeSend == null) isStopping = false
         unconfirmed?.takeIf { sent -> next.messages.any { it.id == sent.id } }?.let { sent ->
             unconfirmed = null
             // What was given back is in the chat now; what he wrote or picked since stays.
-            if (draftText.trim() == sent.text) draftText = "" else if (sent.text.isNotEmpty()) draftText = draftText.removePrefix(sent.text + "\n")
+            if (sent.isRestored && sent.text.isNotEmpty()) {
+                draftText = if (draftText.trim() == sent.text) "" else draftText.removePrefix(sent.text + "\n")
+            }
             val (arrived, newer) = pendingFiles.partition { it.id in sent.fileIds }
             pendingFiles = newer
             deleteFiles(arrived)
             error = null
-            if (sent.stoppedByOwner) {
-                // Owner stopped this send while acceptance was unknown, and it turned out the computer had taken it:
-                // stop any reply still running. Words changed since are new ones and stay.
-                if (next.isReplying && !isStopping) {
-                    val currentApi = api()
-                    if (currentApi != null) {
-                        isStopping = true
-                        scope.launch {
-                            try {
-                                currentApi.stopPluginChat()
-                            } catch (e: LifeError) {
-                                withContext(mainDispatcher) {
-                                    isStopping = false
-                                    error = e.reason
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            // Stopped before it was known to have arrived: end the reply it started.
+            if (sent.stoppedByOwner && next.isReplying) api()?.let(::stopReply)
         }
 
         if (next.isDeleting) {
@@ -571,61 +560,41 @@ class PluginChatModel(
         if (inFlight != null) {
             isStopping = true
             error = null
+            unconfirmed = unconfirmed?.copy(stoppedByOwner = true)
             val jobToCancel = sendJob
             sendJob = null
             scope.launch {
                 jobToCancel?.cancelAndJoin()
-                // Ends what the computer may still be doing with it; a dead connection never holds his words back.
-                val ending = scope.launch { runCatching { currentApi.stopPluginChat() } }
-                withTimeoutOrNull(STOP_WAIT_MS) { ending.join() }
-                val reread = runCatching { currentApi.readPluginChat() }
+                // Ends what the computer may still be doing with it, then asks whether it arrived. Runs apart: a dead
+                // connection never holds his words back.
+                val asking = scope.async {
+                    runCatching { currentApi.stopPluginChat() }
+                    runCatching { currentApi.readPluginChat() }
+                }
+                val reread = withTimeoutOrNull(STOP_WAIT_MS) { asking.await() }
                 withContext(mainDispatcher) {
-                    // A delete or a newer send started while stopping: do not overwrite it.
+                    // Deleted, or it arrived while stopping: `applyState` settled it.
                     if (isDeleting || activeSend?.id != inFlight.id) return@withContext
-                    isStopping = false
-                    val confirmed = reread.getOrNull()
-                    when {
-                        reread.isSuccess && confirmed == null -> clearForGone(markGone = true)
-                        confirmed != null && confirmed.messages.any { it.id == inFlight.id } -> {
-                            // Computer already accepted the send: apply its state and stop any reply. Nothing was given
-                            // back yet, so what is in the composer was written since and stays.
-                            unconfirmed = null
-                            applyState(confirmed)
-                            deleteFiles(inFlight.files)
-                            clearPendingSend(inFlight.id)
-                            if (confirmed.isReplying) {
-                                isStopping = true
-                                scope.launch {
-                                    try {
-                                        currentApi.stopPluginChat()
-                                    } catch (e: LifeError) {
-                                        withContext(mainDispatcher) {
-                                            isStopping = false
-                                            error = e.reason
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        else -> {
-                            // Not accepted (or acceptance unknown on network failure): give words & files back;
-                            // `unconfirmed` keeps the same id so a later state read or retry never duplicates, and
-                            // one that still arrives is stopped.
-                            if (unconfirmed?.id == inFlight.id) unconfirmed = unconfirmed?.copy(stoppedByOwner = true)
-                            if (confirmed != null) applyState(confirmed)
-                            if (inFlight.isFromDraft && isPageOpen) {
-                                restoreDraft(inFlight.text, inFlight.files)
-                            } else {
-                                deleteFiles(inFlight.files)
-                            }
-                            clearPendingSend(inFlight.id)
-                        }
+                    val confirmed = reread?.getOrNull()
+                    if (reread?.isSuccess == true && confirmed == null) {
+                        clearForGone(markGone = true)
+                        return@withContext
                     }
+                    if (confirmed != null) applyState(confirmed)
+                    if (activeSend?.id != inFlight.id) return@withContext
+                    // Not there, or nobody knows: words and files come back. `unconfirmed` keeps the id, so a retry
+                    // never duplicates and one that still arrives is stopped.
+                    isStopping = false
+                    if (inFlight.isFromDraft && isPageOpen) restoreDraft(inFlight.text, inFlight.files) else deleteFiles(inFlight.files)
+                    clearPendingSend(inFlight.id)
                 }
             }
             return
         }
-        if (state?.isReplying != true) return
+        if (state?.isReplying == true) stopReply(currentApi)
+    }
+
+    private fun stopReply(currentApi: LifeAPI) {
         isStopping = true
         error = null
         scope.launch {
@@ -701,6 +670,7 @@ class PluginChatModel(
     }
 
     private fun restoreDraft(text: String, files: List<PendingFile>) {
+        unconfirmed = unconfirmed?.copy(isRestored = true)
         if (text.isNotEmpty()) draftText = if (draftText.isEmpty()) text else "$text\n$draftText"
         if (files.isNotEmpty()) {
             val existingIds = pendingFiles.mapTo(HashSet()) { it.id }
