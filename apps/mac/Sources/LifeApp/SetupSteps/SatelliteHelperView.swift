@@ -230,7 +230,7 @@ struct SatelliteHelperView: View {
             if !screenOn {
                 "Off"
             } else if screenMissing {
-                "Allow screen recording. Click Allow, then switch on Life in the list that opens."
+                "Allow screen recording. Click Allow, then switch on Life in System Settings."
             } else if st.paused {
                 "Paused"
             } else if st.screenSpoolCount > 0 {
@@ -280,7 +280,7 @@ struct SatelliteHelperView: View {
                             isNeutral: photosOn && (st.paused || photosMissing),
                             isMissingPermission: photosMissing,
                             target: "photos",
-                            settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+                            allow: openFullDiskAccess
                         )
                         collectorToggleRow(
                             title: "Remember the screen",
@@ -289,7 +289,7 @@ struct SatelliteHelperView: View {
                             isNeutral: screenOn && (st.paused || screenMissing),
                             isMissingPermission: screenMissing,
                             target: "screen-words",
-                            settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+                            allow: { Task { await allowScreen() } }
                         )
                         collectorToggleRow(
                             title: "Files",
@@ -298,7 +298,7 @@ struct SatelliteHelperView: View {
                             isNeutral: filesOn && (st.paused || filesMissing),
                             isMissingPermission: filesMissing,
                             target: "files",
-                            settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+                            allow: openFullDiskAccess
                         )
                     }
                 }
@@ -365,7 +365,7 @@ struct SatelliteHelperView: View {
         isNeutral: Bool,
         isMissingPermission: Bool,
         target: String,
-        settingsURL: String
+        allow: @escaping () -> Void
     ) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
@@ -377,10 +377,9 @@ struct SatelliteHelperView: View {
                     .foregroundStyle(isMissingPermission ? Brand.flag : Brand.muted)
             }
             Spacer()
-            if isMissingPermission, let url = URL(string: settingsURL) {
-                Chip(words: "Allow", small: true) {
-                    NSWorkspace.shared.open(url)
-                }
+            if isMissingPermission {
+                Chip(words: "Allow", small: true, act: allow)
+                    .disabled(busy != nil)
             }
             Toggle(
                 "",
@@ -467,6 +466,17 @@ struct SatelliteHelperView: View {
         errorText = nil
         defer { busy = nil }
         _ = await Helper.runSatellite(["satellite", enabled ? "enable" : "disable", target])
+        await refreshStatus()
+    }
+
+    private func openFullDiskAccess() {
+        if let url = PermissionID.fullDiskAccess.settingsPaneURL { NSWorkspace.shared.open(url) }
+    }
+
+    private func allowScreen() async {
+        busy = "Opening…"
+        defer { busy = nil }
+        await SetupHost.allowScreenOnSecondMac()
         await refreshStatus()
     }
 

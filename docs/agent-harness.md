@@ -91,4 +91,4 @@ When reviewing a refusal, name the guarantee it protects. Enforce explicit owner
 
 ## Plugin chat deletion
 
-T3 patch 0019 clears a deleted thread’s provider session errors in both the online purge and the offline sweep. A late update drops the error inside the event transaction. Life reads the deletion marker, message count and session errors together from the embedded database. It retries on an unreadable database or unfinished purge before removing the private session folder and chat record.
+T3 patch 0019 clears a deleted thread’s provider session errors in both the online purge and the offline sweep. A late update drops the error inside the event transaction. Life reads the deletion marker, message count and session errors together from the embedded database, then deletes pending upload originals tracked in `uploads.json` and every file and sidecar named for that thread in T3's attachments folder while leaving other threads' files untouched. It retries on an unreadable database, unfinished purge or remaining files before removing the private session folder and chat record.

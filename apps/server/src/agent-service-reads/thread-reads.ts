@@ -62,7 +62,7 @@ const joinVoiceExchangeSqlOf = (id: string) =>
   `left join cursor voice_exchange on voice_exchange.name = 'voice_exchange:' || ${id}`;
 
 const threadPageSql = (selection: string): string => `with page as (
-    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wake_start as wakeStart, wake_sent_at as wakeSentAt
+    select id, ask_key as askKey, turn_id, asked_at, words, screen, answer, error, refs, reactions, answered_at, follows, acts, wake_start as wakeStart, wake_sent_at as wakeSentAt
     from thread_entry where deleted_at is null and ${selection}
   ), roots as (
     select turn_id, min(id) as first_id from thread_entry
@@ -70,7 +70,7 @@ const threadPageSql = (selection: string): string => `with page as (
       and follows is null and deleted_at is null
     group by turn_id
   )
-  select page.id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
+  select page.id, askKey, asked_at, words, screen, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
     speech.value as wakeSpeechStart,
     press.value as pressId,
     peer_direct.value as peerDirect,
@@ -107,6 +107,8 @@ export interface ThreadEntryRow {
   reactions: string;
   refs: string;
   replyEntry: number | null;
+  /** What was open in front of him as he wrote it (`MainSessionScreen` as JSON), if stored. */
+  screen: string | null;
   /** The submitted audio end instant for a tapped or verified "Hey Life" ask, if stored. */
   wakeSentAt: string | null;
   /** Captured audio start of a tapped or verified "Hey Life" ask when distinct from `wakeStart` (pre-roll). */
@@ -666,12 +668,13 @@ export const undeletedThreadEntriesOf = (db: Database) =>
         | "heardByVoice"
         | "id"
         | "refs"
+        | "screen"
         | "wakeStart"
         | "words"
       >,
       []
     >(
-      `select id, asked_at, ask_key as askKey, wake_start as wakeStart, words, answer, refs, acts, voice_exchange.value as heardByVoice from thread_entry ${joinVoiceExchangeSqlOf("thread_entry.id")} where deleted_at is null order by id`
+      `select id, asked_at, ask_key as askKey, wake_start as wakeStart, words, screen, answer, refs, acts, voice_exchange.value as heardByVoice from thread_entry ${joinVoiceExchangeSqlOf("thread_entry.id")} where deleted_at is null order by id`
     )
     .all();
 

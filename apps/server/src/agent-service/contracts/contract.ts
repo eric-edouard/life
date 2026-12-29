@@ -105,10 +105,20 @@ export type Update =
       title: string;
     };
 
+/** One attachment sent with a side-chat turn to the embedded T3 server. */
+export interface ChatAttachment {
+  id: string;
+  mimeType: string;
+  name: string;
+  sizeBytes: number;
+  type: "image" | "file";
+}
+
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
   pluginChat?: {
     access: boolean;
+    attachments?: readonly ChatAttachment[];
     threadId: string;
     messageId: string;
     stillAllowed: () => boolean;
