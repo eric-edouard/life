@@ -57,9 +57,19 @@ public enum DeviceKind: String, Sendable, Codable, CaseIterable {
                     )
                 }
             }
+            var didStopSession = false
+            for chunk in page.chunks {
+                if chunk.audio?.opusPackets.isEmpty == false || chunk.storage?.didStartSession == true {
+                    didStopSession = false
+                }
+                if chunk.storage?.didStopSession == true {
+                    didStopSession = true
+                }
+            }
             return DecodedPage(
                 timestampMillis: page.timestampMillis, boot: buffer.run, uptimeMillis: page.bootUptimeMillis,
-                packets: packets, encrypted: page.isEncrypted, clockStepMillis: clockStepMillis)
+                packets: packets, encrypted: page.isEncrypted, clockStepMillis: clockStepMillis,
+                didStopSession: didStopSession)
         case .omi:
             let record = try OmiRecord(decoding: payload)
             // Frames back to back from the record's stamp, a whole second. An uptime stamp is the Omi's clock while
@@ -87,4 +97,6 @@ public struct DecodedPage: Sendable {
     public var encrypted: Bool
     /// How coarse `timestampMillis` is; `nil`: to the millisecond.
     public var clockStepMillis: Int64?
+    /// True when the page ends with the pendant's storage-session stop marker (`StorageStatus.didStopSession`).
+    public var didStopSession: Bool = false
 }

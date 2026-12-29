@@ -2,8 +2,14 @@ import Foundation
 import Timeline
 
 /// One atomic receipt owns the last button and all presses still owed to this pairing.
-/// A failed write leaves the same receipt in memory. Only the uploader acknowledges a released id.
+/// A failed write leaves the same receipt in memory.
+/// - `.recording`: removed once queued to the recording uploader.
+/// - `.paused`: never queued to the recording uploader; kept until acknowledged by the main session or thread history.
+/// - `.unknown`: queued to the recording uploader at once and kept until the first fresh mode evidence (or 24 h);
+///   paused evidence turns it into a paused press under the same id.
 @preconcurrency @MainActor public final class WakePresses {
+    public static let unknownMaxAge: TimeInterval = 86_400
+
     public struct Mark: Codable, Sendable, Equatable {
         public let start: Date
         public let end: Date
@@ -16,8 +22,13 @@ import Timeline
     }
 
     private struct Item: Codable {
-        let press: ShortPress
+        var press: ShortPress
         var wake: Mark?
+        var uploadQueued: Bool
+
+        init(press: ShortPress, wake: Mark?, uploadQueued: Bool = false) {
+            (self.press, self.wake, self.uploadQueued) = (press, wake, uploadQueued)
+        }
     }
 
     private struct State: Codable {
@@ -44,6 +55,8 @@ import Timeline
                 state = try PropertyListDecoder().decode(State.self, from: Data(contentsOf: file))
             } catch CocoaError.fileReadNoSuchFile {
                 state = State(pairing: pairing)
+            } catch is DecodingError {
+                state = State(pairing: pairing)
             }
         }
         if let state, state.pairing == pairing { return state }
@@ -56,7 +69,7 @@ import Timeline
         do { try PropertyListEncoder().encode(next).write(to: file, options: .atomic) } catch { onWriteError(error) }
     }
 
-    /// Reconnecting to the same computer restores pending uploads and wake checks, never live asks.
+    /// Reconnecting to the same computer restores pending uploads, paused sends and wake checks, never live asks.
     public func disconnect() {
         inFlight.removeAll()
         live.removeAll()
@@ -99,31 +112,108 @@ import Timeline
     public func retryMark(_ start: Date) { marking.remove(start) }
 
     public func resolve(
-        pairing: String, liveOnly: Bool = false, decision: (Date) -> Bool?
+        pairing: String, liveOnly: Bool = false, now: Date = .now, decision: (Date) -> Bool?
     ) throws -> [ShortPress] {
         var next = try read(pairing)
         var changed = false
         next.items = next.items.compactMap { item in
+            if item.press.mode == .unknown, item.uploadQueued,
+                now.timeIntervalSince(item.press.at.date) > Self.unknownMaxAge
+            {
+                changed = true
+                return nil
+            }
             guard let wake = item.wake, !liveOnly || live.contains(item.press.id),
                 let release = decision(wake.start)
             else { return item }
             changed = true
-            return release ? Item(press: item.press, wake: nil) : nil
+            return release ? Item(press: item.press, wake: nil, uploadQueued: item.uploadQueued) : nil
         }
         if changed {
             save(next)
             live.formIntersection(next.items.map(\.press.id))
             marking.formIntersection(next.items.compactMap { $0.wake?.start })
         }
-        return next.items.compactMap {
-            $0.wake == nil && inFlight.insert($0.press.id).inserted ? $0.press : nil
+        return next.items.compactMap { item in
+            guard item.wake == nil else { return nil }
+            let needsWork = item.press.mode == .paused || !item.uploadQueued
+            guard needsWork, inFlight.insert(item.press.id).inserted else { return nil }
+            return item.press
         }
     }
 
-    /// A retry or a restored press only needs the durable upload, never a second notification or live ask.
+    /// Applies fresh recording-mode evidence (`.paused` or `.recording`) to any pending `.unknown` presses.
+    /// Returns presses that became `.paused` and are ready to send (not held under a wake, not already in flight).
+    public func applyMode(_ mode: PressMode, pairing: String, now: Date = .now) throws -> [ShortPress] {
+        guard mode == .paused || mode == .recording else { return [] }
+        var next = try read(pairing)
+        var changed = false
+        var becamePaused: [ShortPress] = []
+        next.items = next.items.compactMap { item in
+            guard item.press.mode == .unknown else { return item }
+            if item.uploadQueued, now.timeIntervalSince(item.press.at.date) > Self.unknownMaxAge {
+                changed = true
+                return nil
+            }
+            changed = true
+            if mode == .recording {
+                if item.uploadQueued { return nil }
+                var updated = item
+                updated.press = ShortPress(
+                    id: item.press.id, at: item.press.at, mode: .recording, previous: item.press.previous)
+                return updated
+            }
+            var updated = item
+            updated.press = ShortPress(
+                id: item.press.id, at: item.press.at, mode: .paused, previous: item.press.previous)
+            if updated.wake == nil, inFlight.insert(updated.press.id).inserted {
+                becamePaused.append(updated.press)
+            }
+            return updated
+        }
+        if changed {
+            save(next)
+            live.formIntersection(next.items.map(\.press.id))
+            marking.formIntersection(next.items.compactMap { $0.wake?.start })
+        }
+        return becamePaused
+    }
+
+    /// Acknowledges any pending presses that already landed in thread history, and drops stale unknown holds (> 24 h).
+    public func reconcileHistory(_ pressIDs: Set<String>, pairing: String, now: Date = .now) throws {
+        var next = try read(pairing)
+        let before = next.items.count
+        next.items.removeAll { item in
+            if pressIDs.contains(item.press.id) { return true }
+            if item.press.mode == .unknown, item.uploadQueued,
+                now.timeIntervalSince(item.press.at.date) > Self.unknownMaxAge
+            {
+                return true
+            }
+            return false
+        }
+        guard next.items.count != before else { return }
+        save(next)
+        inFlight.formIntersection(next.items.map(\.press.id))
+        live.formIntersection(next.items.map(\.press.id))
+        marking.formIntersection(next.items.compactMap { $0.wake?.start })
+    }
+
+    /// A retry or a restored press only needs the durable upload or paused send, never a second notification or live ask.
     public func takeLive(_ id: String) -> Bool { live.remove(id) != nil }
 
     public func queued(_ id: String, success: Bool) {
+        inFlight.remove(id)
+        guard success, var next = state, let index = next.items.firstIndex(where: { $0.press.id == id }) else { return }
+        if next.items[index].press.mode == .unknown {
+            next.items[index].uploadQueued = true
+        } else {
+            next.items.remove(at: index)
+        }
+        save(next)
+    }
+
+    public func acknowledged(_ id: String, success: Bool) {
         inFlight.remove(id)
         guard success, var next = state, next.items.contains(where: { $0.press.id == id }) else { return }
         next.items.removeAll { $0.press.id == id }

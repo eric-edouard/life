@@ -469,6 +469,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var replyEntry: Int?
     public var askKey: String?
     public var pressId: String?
+    public var isPendantPaused: Bool?
     public var markedWakeEnd: String?
     /// Interrupted while Life worked on it: the phone offers Continue.
     public var canContinue: Bool?
