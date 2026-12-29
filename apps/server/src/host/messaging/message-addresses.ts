@@ -23,14 +23,18 @@ const DIGIT = "[0-9٠-٩]";
 /** A house number: 12, 12 bis, 4B, 99/1, 10-12; never a time, a price or a decimal. */
 const HOUSE = String.raw`${DIGIT}{1,5}(?:[/-]${DIGIT}{1,5}){0,2}(?:\s?(?:bis|ter|quater)|[a-dA-D])?(?![\p{L}\p{N}€$£฿%:/]|[.,]${DIGIT}|\s?[€$£฿%])`;
 /** Between two words of one line. */
-const GAP = String.raw`[^\S\n]+`;
+const SPACE = String.raw`[ \t\u00A0\u202F]`;
+const GAP = `${SPACE}+`;
 /** An abbreviation keeps its full stop ("St. Germain"); any other word's ends the sentence, and the address. */
-const ABBREVIATED = String.raw`(?:\p{Lu}\p{L}{0,2}|Prof|Gral)\.`;
+const ABBREVIATED = String.raw`(?:\p{Lu}|St|Ste|Sta|Sto|Dr|Dra|Mgr|Gén|Gal|Gral|Mal|Cdt|Cap|Col|Eng|Prof|Pr|Av)\.`;
 const CAPITAL = String.raw`(?:${ABBREVIATED}|(?:[dDlL]['’])?\p{Lu}[\p{L}\p{M}'’–-]{0,40})`;
 const JOINING = String.raw`(?:de|du|des|la|le|les|el|los|las|del|della|dei|di|da|do|dos|das|van|von|der|den|the|of|et|y|e)`;
 /** A street's name, on one line: its joining words and one word, then more only while capitalized, so a sentence going on stays out. */
 const NAME = String.raw`(?:${JOINING}${GAP}){0,3}(?:${ABBREVIATED}|[\p{L}\p{M}'’–-]{1,40})(?:${GAP}(?:${JOINING}${GAP}){0,2}${CAPITAL}){0,5}`;
 const PROPER_NAME = String.raw`(?:${JOINING}${GAP}){0,3}${CAPITAL}(?:${GAP}(?:${JOINING}${GAP}){0,2}${CAPITAL}){0,5}`;
+
+/** A street named after a day: "du 8 Mai 1945", "25 Aprile", "2 de Mayo", "25 de Abril". */
+const DAY = String.raw`(?:(?:du|del|dos|do|de)${GAP})?\d{1,2}(?:er|[º°])?${GAP}(?:de${GAP})?(?:${cased("janvier février mars avril mai juin juillet août septembre octobre novembre décembre gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre enero febrero abril mayo junio julio septiembre octubre noviembre diciembre janeiro fevereiro março maio junho julho setembro outubro novembro dezembro")})(?!\p{L})(?:${GAP}(?:de${GAP})?(?:1[89]|20)\d{2}(?!\d))?`;
 
 /** Street words that are little else: French, Spanish, Catalan, Portuguese, Italian, Romanian, Polish, Czech, Russian, Ukrainian, Greek, Hebrew, Arabic, Indonesian, Vietnamese, Thai in Latin letters. */
 const STREET = cased(
@@ -43,26 +47,26 @@ const MAYBE_STREET = cased(
 /** The last is Portuguese "R. Augusta 24", never the initial in "Ben R. Stone 12". */
 const NAMED_THEN_NUMBER = String.raw`${cased("via piazza corso largo plaza praça strada")}|(?<!\p{Lu}[\p{L}\p{M}.]*\s)R\.`;
 /** "Nº", "No.", "nr." or a comma before the number. */
-const BEFORE_NUMBER = String.raw`,?\s*(?:[nN](?:[º°.]|[oOrR][.:]?)?\s*)?`;
+const BEFORE_NUMBER = String.raw`,?${SPACE}*(?:[nN](?:[º°.]|[oOrR][.:]?)?${SPACE}*)?`;
 
-const ENGLISH = String.raw`(?:${cased("street road avenue lane boulevard highway crescent")}|St|Rd|Ave|Ln|Blvd|Hwy|Dr(?!\.?${GAP}\p{Lu})|Ct|Pkwy|Drive|Court|Way|Terrace|Parkway|Alley|Square|Place|Close|Soi)`;
+const ENGLISH = String.raw`(?:${cased("street road avenue lane boulevard highway crescent")}|St|Rd|Ave|Ln|Blvd|Hwy|Dr|Ct|Pkwy|Drive|Court|Way|Terrace|Parkway|Alley|Square|Place|Close|Soi)`;
 /** What a number before a capitalized word counts, never a street: "15 Minute Drive", "2 Bed Terrace". */
 const COUNTED = String.raw`(?!(?:AM|PM|Mins?|Minutes?|Hours?|Days?|Weeks?|Months?|Years?|More|In|On|At|Of|Bed|Beds|Bedrooms?|People|Km|Miles?)(?!\p{L}))`;
 /** German words with a street's ending that are none. */
 const NO_STREET =
-  "(?!(?:Park|Sitz|Stell|Spiel|Arbeits|Steh|Liege)platz|(?:Um|Heim|Hin|Rück|Arbeits|Schul)weg)";
+  "(?!(?:Park|Sitz|Stell|Spiel|Arbeits|Steh|Liege)platz|(?:Um|Hin|Rück|Arbeits)weg)";
 const POSTCODE = String.raw`(?:\d{4,6}(?:-\d{3,4})?|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})(?![\p{L}\p{N}])`;
 const TOWN = String.raw`${CAPITAL}(?:[ -]${CAPITAL}){0,3}`;
-/** What may follow a street: districts and towns after commas, a postcode with its town, also on the next line. */
-const TAIL = String.raw`(?:,[ ]*${TOWN}(?=[ ]*(?:[,\n]|$|${POSTCODE}))){0,4}(?:[ ]*[,\n]?[ ]*${POSTCODE}(?:,?[ ]+${TOWN})?)?(?:,[ ]*${TOWN}(?=[ ]*(?:[,.!?\n]|$)))?`;
+/** What may follow a street: districts and towns after commas, a postcode with its town, or the two alone on the next line. */
+const TAIL = String.raw`(?:,[ ]*${TOWN}(?=[ ]*(?:[,\n]|$|${POSTCODE}))){0,4}(?:[ ]*,?[ ]*${POSTCODE}(?:,?[ ]+${TOWN})?|[ ]*,?\n[ ]*${POSTCODE},?[ ]+${TOWN})?(?:,[ ]*${TOWN}(?=[ ]*(?:[,.!?\n]|$)))?`;
 
 const PATTERNS = [
   // 12 rue de la Paix
-  String.raw`${START}${HOUSE},?${GAP}(?:(?:${STREET})${GAP}${NAME}|(?:${MAYBE_STREET})${GAP}${PROPER_NAME})${TAIL}`,
+  String.raw`${START}${HOUSE},?${GAP}(?:(?:${STREET})${GAP}(?:${DAY}|${NAME})|(?:${MAYBE_STREET})${GAP}(?:${DAY}|${PROPER_NAME}))${TAIL}`,
   // Calle Mayor 12, ul. Prosta 5, Via Roma, 12
-  String.raw`${START}(?:(?:${STREET})${GAP}${NAME}|(?:${NAMED_THEN_NUMBER})${GAP}${PROPER_NAME})${BEFORE_NUMBER}${HOUSE}${TAIL}`,
+  String.raw`${START}(?:(?:${STREET})${GAP}(?:${DAY}|${NAME})|(?:${NAMED_THEN_NUMBER})${GAP}(?:${DAY}|${PROPER_NAME}))${BEFORE_NUMBER}${HOUSE}${TAIL}`,
   // 221B Baker Street, 99/1 Sukhumvit Rd., 99/1 Pattanakan 30 Rd
-  String.raw`${START}${HOUSE},?${GAP}(?:[NSEW]\.?${GAP})?${COUNTED}(?:(?:${CAPITAL}|\d{1,3}(?:st|nd|rd|th))${GAP}){1,4}(?:\d{1,3}\s?(?:[rR]d|[rR]oad)|${ENGLISH})(?![\p{L}\p{M}])\.?(?:\s${DIGIT}{1,3}(?![\p{L}\p{N}:.,%]))?${TAIL}`,
+  String.raw`${START}${HOUSE},?${GAP}(?:[NSEW]\.?${GAP})?${COUNTED}(?:(?:${CAPITAL}|\d{1,3}(?:st|nd|rd|th))${GAP}){1,4}(?:\d{1,3}\s?(?:[rR]d|[rR]oad)|${ENGLISH})(?![\p{L}\p{M}])\.?(?:${SPACE}${DIGIT}{1,3}(?![\p{L}\p{N}:.,%]))?${TAIL}`,
   // 99/1 Sukhumvit Soi 11, Soi Ari 4, 99/1 Moo 5
   String.raw`${START}(?:${HOUSE},?${GAP})?(?:${CAPITAL}${GAP}){0,3}(?:${cased("soi")}|Moo|moo)${GAP}(?:${CAPITAL}${GAP}){0,3}${HOUSE}(?:,?${GAP}${CAPITAL}(?:${GAP}${CAPITAL}){0,2}${GAP}(?:Rd|Road|Alley)(?![\p{L}\p{M}])\.?)?${TAIL}`,
   // Lindenstraße 12, Berliner Str. 3, Keizersgracht 10, Storgatan 5
