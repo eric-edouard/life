@@ -326,12 +326,21 @@ import XCTest
     /// 4) Sending answers `answer_request_for_owner` with `options: ["called"]`, `note`, `cardVersion`, zero `ask_life` calls.
     /// 5) Tapping "Something else" on an agent question opens the bar and answers with `options: []`, `note`, zero `ask_life` calls.
     func testOnePlaceToTypeCallCardAndSomethingElse() throws {
-        executionTimeAllowance = 120
+        executionTimeAllowance = 300
         let callRef = "dec_000000000096"
         let plainRef = Self.plainRef
         let outDir = self.outDir
         if let outDir {
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            if shotPrefix == "duo" {
+                addTeardownBlock { @MainActor in
+                    XCUIDevice.shared.orientation = .portrait
+                    Self.setHingeAngle(0)
+                }
+                Self.setHingeAngle(.pi)
+                XCUIDevice.shared.orientation = .landscapeLeft
+                Thread.sleep(forTimeInterval: 0.6)
+            }
             for (tag, appearance) in [("light", "Light"), ("dark", "Dark")] {
                 let extra = Self.localeArgs + ["-appearance", appearance]
                 // 1. Card at rest (no text field) + "Something else" bar open on agent question

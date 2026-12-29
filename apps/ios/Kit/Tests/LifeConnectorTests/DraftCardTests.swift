@@ -666,14 +666,14 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
     #expect(cards.draftEditWords() == "Try Friday instead")
 
     // 6. Offline rule: a note answer or "Something else" (no outgoing/verifiesOwner) queues when out of reach.
-    func decodeCard(_ extra: String) throws -> RequestForOwner {
+    func decodeCard(needs: String = "[]", extra: String = #""draft":null"#) throws -> RequestForOwner {
         let json = """
             {"ref":"dec_x","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
-             "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"called","label":"I called","takes":"note"}],\(extra)}
+             "clips":[],"likelyPeople":[],"links":[],"needs":\(needs),"options":[{"id":"called","label":"I called","takes":"note"}],\(extra)}
             """
         return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
     }
-    let agentQuestion = try decodeCard(#""draft":null"#)
+    let agentQuestion = try decodeCard()
     #expect(agentQuestion.takesSomethingElse == true)
     #expect(
         SendTap.delivery(
@@ -685,7 +685,7 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
             on: agentQuestion) == .queueIfOutOfReach)
 
     // 7. "Something else" is absent on every excluded kind: draft, Life's own, sign-in, admin, Face ID, unlock.
-    let withDraft = try decodeCard(#""draft":{"channel":"whatsapp","to":"Lena","text":"Hi"}"#)
+    let withDraft = try decodeCard(extra: #""draft":{"channel":"whatsapp","to":"Lena","text":"Hi"}"#)
     #expect(withDraft.takesSomethingElse == false)
     let lifesOwnJson = """
         {"ref":"dec_l","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"life",
@@ -693,13 +693,20 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
         """
     #expect(
         try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(lifesOwnJson.utf8)).takesSomethingElse == false)
-    let signIn = try decodeCard(#""needs":[{"kind":"signin","label":"Sign in"}]"#)
+    let signIn = try decodeCard(
+        needs: #"[{"kind":"signin","line":"Sign in to bank.example","url":"https://bank.example/login"}]"#)
     #expect(signIn.takesSomethingElse == false)
-    let admin = try decodeCard(#""needs":[{"kind":"admin","label":"Run"}]"#)
+    let admin = try decodeCard(
+        needs: #"[{"kind":"admin","line":"Run command","commandLine":"/bin/ls"}]"#)
     #expect(admin.takesSomethingElse == false)
     let faceIdJson = """
         {"ref":"dec_f","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
          "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"ok","label":"It's me","verifiesOwner":true}]}
         """
     #expect(try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(faceIdJson.utf8)).takesSomethingElse == false)
+    let unlockJson = """
+        {"ref":"dec_u","cardVersion":"v1","group":"agent question","title":"T","question":"Q","asker":"planner",
+         "clips":[],"likelyPeople":[],"links":[],"needs":[],"options":[{"id":"unlock","label":"Unlock","unlocksHost":true}]}
+        """
+    #expect(try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(unlockJson.utf8)).takesSomethingElse == false)
 }
