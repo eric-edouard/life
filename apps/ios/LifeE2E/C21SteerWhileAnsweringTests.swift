@@ -18,6 +18,8 @@ import XCTest
             text("Plan my week").isHittable && text("Plan my week").frame.maxY <= self.field.frame.minY
         }
         appears(text("Checking your schedule"), "the activity while waiting for words")
+        let said = text("Here is a first look at your week.")
+        appears(said, "Life's first words")
         field.tap()
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
         field.typeText("Skip Friday")
@@ -25,18 +27,23 @@ import XCTest
         app.buttons["Send"].tap()
         poll("his words reached Life while it answered") { asks().count == 2 }
         XCTAssertEqual(asks(), ["Plan my week", "Skip Friday"])
-        // The reply follows both questions, even when the steer settles first.
-        let order = calls().compactMap { call -> String? in
-            call["note"] as? String == "paced answer ended" ? "ended" : call["words"] as? String
+        // Regression case `messages-keep-their-order`: what Life had said stays above his message, its answer comes under it.
+        let (first, second) = (text("Plan my week"), text("Skip Friday"))
+        poll("his message comes after what Life had said") {
+            first.exists && said.exists && second.exists && said.frame.minY >= first.frame.maxY
+                && second.frame.minY >= said.frame.maxY
         }
-        XCTAssertEqual(Array(order.prefix(2)), ["Plan my week", "Skip Friday"])
-        poll("the shared answer is below the follow-up") {
-            let question = self.text("Skip Friday")
-            let answer = self.text("Here is a first")
-            return question.exists && answer.exists && answer.frame.minY >= question.frame.maxY
-        }
-        vanishes(stop, "the shared answer settled")
-        XCTAssertGreaterThanOrEqual(text("Here is a first").frame.minY, text("Skip Friday").frame.maxY)
+        keep("his-message-after-lifes-words")
+        let gap = said.frame.minY - first.frame.maxY
+        let answer = text("Friday is free now.")
+        appears(answer, "the answer to his second message")
+        XCTAssertGreaterThanOrEqual(answer.frame.minY, second.frame.maxY)
+        XCTAssertLessThanOrEqual(said.frame.maxY, second.frame.minY)
+        XCTAssertEqual(said.frame.minY - first.frame.maxY, gap, accuracy: 1, "Life's words stay where they were")
+        vanishes(stop, "both settled", within: 40)
+        XCTAssertGreaterThanOrEqual(answer.frame.minY, second.frame.maxY)
+        XCTAssertLessThanOrEqual(said.frame.maxY, second.frame.minY)
+        keep("both-in-order")
     }
 
     private func asks() -> [String] {

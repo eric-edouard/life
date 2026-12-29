@@ -317,7 +317,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   unfocused, up to 4 lines stacked); typing a leading space fills the input with it. While Life answers, an
   empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
   bubble. Words sent from the page of a request, a matter or a person go to the thread, their bubble headed by what they
-  are about (its title and state), which opens that page. One he deleted or hid is not named. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
+  are about (its title and state), which opens that page. One he deleted or hid is not named. What Life had said when a
+  follow-up came stays above it, and what it says next comes under it, including on reload; the one activity line is under
+  his newest message still open. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
 - When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while

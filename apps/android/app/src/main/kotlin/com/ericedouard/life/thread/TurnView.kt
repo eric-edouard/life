@@ -120,22 +120,17 @@ internal fun Turn(
 ) {
     SideEffect(drawn)
     val entry = line.entry
-    val response = line.response
     val suppressesWorking = timeline != null && timelineIndex >= 0 &&
         suppressesWorkingLine(line, timeline, timelineIndex, app.thread)
     Column(verticalArrangement = Arrangement.spacedBy(LocalDesign.current[DesignBasic.SpeakerGap].dp)) {
-        val liveReaction = response?.let { app.thread.live[it.id]?.reaction }
+        val liveReaction = app.thread.live[entry.id]?.reaction
         if (line.hasQuestion) Question(entry, app, isLatest, liveReaction ?: entry.lifeReaction, onQuestionHeight)
         if (line.origin != null) LateReply(line.origin, entry, app, isNewest, timeline, timelineIndex)
-        else if (response != null && line.showsLife(app.thread.live[response.id], app.thread.working?.id == response.id)) {
+        else if (line.showsLife(app.thread.live[entry.id], app.thread.working?.id == entry.id)) {
             Answer(
-                response, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking, line.hasPressStep,
+                entry, app, isLatest, isNewest, timeline, timelineIndex, suppressesWorking, line.hasPressStep,
                 voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished, drawn,
             )
-        }
-        // Its answer stands under a later ask of his; how the ask itself went still shows under it.
-        if (response?.id != entry.id && (entry.phase == ThreadEntry.Phase.Failed || entry.phase == ThreadEntry.Phase.Stopped)) {
-            Ending(entry, app, isLatest, voiceClip, voicePairingId, isVoiceConfirmed, onVoiceConfirmFinished)
         }
     }
 }
@@ -160,14 +155,13 @@ private fun suppressesWorkingLine(
     replyAt: Int,
     thread: ThreadModel,
 ): Boolean {
-    val response = line.response?.takeIf { it.phase == ThreadEntry.Phase.Sending } ?: return false
+    if (line.entry.phase != ThreadEntry.Phase.Sending) return false
     val above = timeline.questionTurnAbove(replyAt) ?: return false
-    val askedEntry = if (above.origin == null) above.response else above.entry
-    val questions = askedEntry?.let(thread::questions).orEmpty()
+    val questions = thread.questions(above.entry)
     if (questions.none { it.state == AskedQuestion.State.Open }) return false
     return questions.any {
         it.state is AskedQuestion.State.Answered &&
-            (it.delivery as? AskedQuestion.Delivery.Working)?.entryId == response.id
+            (it.delivery as? AskedQuestion.Delivery.Working)?.entryId == line.entry.id
     }
 }
 

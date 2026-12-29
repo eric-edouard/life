@@ -29,9 +29,9 @@ extension ThreadTimeline.Line {
         switch self {
         case .turn(let turn, _, _, _):
             if let reminder = turn.entry.reminder { return reminder.state == .waiting ? turn.entry.at : nil }
-            guard let response = turn.response, response.phase == .answered, response.answer?.isEmpty == false
+            guard turn.entry.phase == .answered, turn.entry.answer?.isEmpty == false
             else { return nil }
-            return response.answeredAt ?? response.at
+            return turn.entry.answeredAt ?? turn.entry.at
         // One under the answer that names it is part of that answer.
         case .request(let ask, _, _, let isIndependent):
             return isIndependent && ask.state == .needsYou ? ask.at : nil
