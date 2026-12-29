@@ -26,6 +26,8 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
     let face: ItemFace?
     let heading: String
     let subtitle: String?
+    /// The subtitle says what went wrong.
+    var isSubtitleTrouble = false
     let verb: ThreadRequestPresentation.Verb?
     let hasLocalState: Bool
     var messaging: MessagingStore?
@@ -62,6 +64,7 @@ struct GroupedThreadRowShell<ExpandedBody: View>: View {
                     faceSize: faceSize,
                     heading: heading,
                     subtitle: subtitle,
+                    isSubtitleTrouble: isSubtitleTrouble,
                     verb: verb,
                     isPrimaryVerb: isSoloOpen,
                     isExpanded: isExpanded,

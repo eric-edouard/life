@@ -110,7 +110,10 @@ export const WINDOWS_HOST: HostPlatform = {
     isLoaded: () => Promise.resolve(false),
     // The bridges are the one job kept this way here: the supervisor keeps everything else of Life's itself.
     keepRunning: (_job, _dir, _args, signal) => restartBridgeRunner({ signal }),
+    // Its supervisor keeps its own children, and starts the bridges again itself.
+    isUnloaded: () => Promise.resolve(false),
     readJobState: () => Promise.resolve(undefined),
+    refuseJobChange: () => undefined,
     stopRunning: () => Promise.resolve(),
   },
   localVoiceLaunch: (make) => make(),

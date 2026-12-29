@@ -279,7 +279,9 @@ fun openLine(
 ): CardLine? {
     val line = liveLine(state, given, card, clock, isTapMayBeLost = isTapMayBeLost)
     val sent = card?.let { unsureSends[it.ref] }?.takeIf { it.cardVersion == card.cardVersion }
-    if (card == null || sent == null || state?.isRunning == true || (given != null && card.isSend(given))) return line
+    if (card == null || sent == null || state?.isRunning == true || (given != null && card.isSend(given))) {
+        return line ?: card?.notSent?.takeIf { it.wrote == null && state?.isRunning != true }?.let { CardLine(it.line, isProblem = true) }
+    }
     val chat = card.draft?.channel?.let(NetworkName::of) ?: "the chat"
     return CardLine(listOfNotNull("Your send may have gone. Check $chat before sending again.", line?.words).joinToString(" "), isProblem = true)
 }
@@ -354,6 +356,8 @@ fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: Answ
     !option.outgoing -> option.label
     sendBlock(state, given) != null -> "Send anyway"
     state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) && DraftDelivery.of(state, isTapMayBeLost = isTapMayBeLost) == DraftDelivery.NotSent -> "Try again"
+    // After a restart, or from another device: Life's own record of it.
+    (state == null || state == ActionState.Idle) && notSent?.canRetry == true && notSent.wrote == null -> "Try again"
     draft?.replacesMessage != null -> "Approve edit"
     else -> option.label
 }

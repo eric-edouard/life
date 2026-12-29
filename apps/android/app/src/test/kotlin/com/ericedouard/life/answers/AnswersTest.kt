@@ -565,6 +565,28 @@ class AnswersTest {
         assertEquals("Wait", card.buttonLabel(card.option("wait"), notSent, send))
     }
 
+    /** failed-send-forgotten (29 Dec 2026): after a restart nothing said that his Send had been refused. Life's own record says
+     * it, with Try again, and gives way to anything newer. */
+    @Test fun aSendLifeSaysDidNotGoStaysOnTheCard() {
+        fun refused(canRetry: Boolean = true, wrote: String = "null") = drafted(
+            ""","notSent":{"at":"2026-12-29T18:34:22Z","canRetry":$canRetry,"reason":"WhatsApp isn't connected right now","wrote":$wrote}""",
+        )
+        fun line(card: RequestForOwner, state: ActionState? = null, given: AnswerRequest? = null, unsure: Map<String, UnsureSend> = emptyMap()) =
+            openLine(state, given, card, unsure, clock24)?.words
+        fun label(card: RequestForOwner, state: ActionState? = null, given: AnswerRequest? = null) = card.buttonLabel(card.option("send"), state, given)
+        val why = "Not sent: WhatsApp isn't connected right now"
+        val card = refused()
+        assertEquals(listOf(why, "Try again"), listOf(line(card), label(card)))
+        assertEquals("another tap could not work", listOf(why, "Send"), refused(canRetry = false).let { listOf(line(it), label(it)) })
+        assertNull("the card says who wrote", line(refused(wrote = """{"at":"2026-12-29T18:34:20Z","by":"Ben","text":"Wait"}""")))
+        val send = card.answer(card.option("send"))!!
+        assertEquals("Sending…", line(card, ActionState.Running(), send))
+        val mayHaveGone = failed(CallError.TimedOut)
+        assertTrue(line(card, mayHaveGone, send) != why)
+        assertEquals("Send", label(card, mayHaveGone, send))
+        assertTrue(line(card, unsure = mapOf(card.ref to UnsureSend(card.cardVersion, false)))!!.startsWith("Your send may have gone."))
+    }
+
     @Test fun aSendStoppedByAMessageSaysWhoAndGoesAnywayOnTheCardThatShowsIt() {
         val card = drafted()
         val send = card.answer(card.option("send"))!!

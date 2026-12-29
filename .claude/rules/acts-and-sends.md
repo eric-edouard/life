@@ -168,7 +168,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   branch on a network's name; checked when asked and again before the send.
 - It sends only on his pick of that option alone through `answer_request_for_owner` with his app's token (never a paired agent, a
   session's command or the agent service), by `answerSubmittedRequest` alone, or on his explicit ask (below). Never on silence, never with his words added, never
-  retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
+  retried: `not sent:` opens the card again for his new answer, and its row and page say so with Try again on every device
+  (`notSent`, `failedSend`); `may have gone:` stays answered.
 - Send on his ask (his ruling of 21 Dec 2026, "let's make use judgment the default and ship it"): the main session alone
   (Ask Life, Hey Life, Siri), on an active owner turn, may ask its own card with `sendNow`, `said` quoting his words of
   that very turn (`hisWordsOfThisTurn`: no earlier ask, no fallback). The card is delivered silently and its one plain

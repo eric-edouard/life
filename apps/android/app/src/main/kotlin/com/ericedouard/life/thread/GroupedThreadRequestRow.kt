@@ -190,7 +190,10 @@ internal fun GroupedThreadRequestRow(
         ThreadRequestPresentation.Row -> ask.title ?: ask.question ?: ask.ref
     }
     val deadline = card.deadline
+    val notSent = card.notSent
     val subtitle = when {
+        // What went wrong comes before when it is due.
+        notSent != null -> notSent.line
         deadline != null -> "Due ${clock.deadline(deadline)}"
         presentation is ThreadRequestPresentation.InlineDraft ->
             presentation.reason?.let(ThreadNotification::plainPreview) ?: "To ${presentation.recipientName} on ${presentation.channelName}"
@@ -240,7 +243,7 @@ internal fun GroupedThreadRequestRow(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(title, style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (!subtitle.isNullOrBlank()) {
-                            BasicText(subtitle, style = small(brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            BasicText(subtitle, style = small(if (notSent != null) brand.flag else brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Box(contentAlignment = Alignment.CenterEnd) {

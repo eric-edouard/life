@@ -157,6 +157,8 @@ data class DismissedThreadAppearances(
             feed("onSilence", card.onSilence)
             feed("blockedBy", card.blockedBy?.at)
             feed("handEditedAt", card.handEditedAt)
+            // A Send that failed brings a hidden row back; with none, what he hid before this stays hidden.
+            card.notSent?.let { feed("notSent", it.at) }
 
             feedSaid("said", card.said)
             feedSaid("since", card.since)

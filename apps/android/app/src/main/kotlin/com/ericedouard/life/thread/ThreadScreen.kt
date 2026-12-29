@@ -255,10 +255,15 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
     val viewportBarsPx = with(density) { (padding.calculateTopPadding() + padding.calculateBottomPadding()).roundToPx() }
     val answerRoom = remember(widthEpoch, density.fontScale) { AnswerRoomTracker() }
     val currentAnswerRoom by rememberUpdatedState(answerRoom)
+    // Under the last row, room for "2 new messages" while it stands there. It goes once he has gone up to those words, or
+    // sends: the end is then out of sight or moves anyway, so nothing he reads does.
+    var hasUnreadAbove by remember { mutableStateOf(false) }
+    val pillRoom = if (hasUnreadAbove) UNREAD_PILL_ROOM else 0.dp
+    val pillRoomPx = with(density) { pillRoom.roundToPx() }
     val keepBottom = rememberKeepBottom(
         list = list,
         lastIndex = last,
-        viewportHeightPx = { room.intValue - viewportBarsPx },
+        viewportHeightPx = { room.intValue - viewportBarsPx - pillRoomPx },
         keepsBottom = scroll.keepsBottom,
         wasAtBottom = scroll.isAtBottom,
     )
@@ -347,6 +352,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             }
         }
     }
+    SideEffect { hasUnreadAbove = unread != null && unreadStart == UnreadStart.Above }
     // The app's own state, not the tabs': leaving the app ends a reading at once.
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val isInFront = lifecycle.isAtLeast(Lifecycle.State.RESUMED) && app.pages.isThreadOnTop && !app.setup.isShowing
@@ -478,7 +484,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             Modifier.fillMaxSize().nestedScroll(hand),
             state = list,
             contentPadding = PaddingValues(
-                start = gutter, end = gutter, top = padding.calculateTopPadding() + EDGE, bottom = padding.calculateBottomPadding() + EDGE,
+                start = gutter, end = gutter, top = padding.calculateTopPadding() + EDGE, bottom = padding.calculateBottomPadding() + EDGE + pillRoom,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -1077,6 +1083,9 @@ private val SCROLL_SAVER = Saver<ThreadScrollState, List<String>>(
 )
 
 private val EDGE = 12.dp
+
+/** With `EDGE`, what the 48 dp pill, 8 dp over the field, needs to stand clear of the last row. */
+private val UNREAD_PILL_ROOM = 52.dp
 private const val NEAR_PX = 120
 private const val ROWS_AHEAD = 8
 /** Further than any row is tall: asked to start there, the list stops at its end. */

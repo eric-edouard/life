@@ -53,6 +53,12 @@ class DraftPictures : Pictures() {
         draft = THREE, answer = "not_sent",
     )
 
+    @Test fun notSentEarlier() = drawn(
+        "draft-not-sent-earlier", "His Send failed before the app started again: why, and Try again, from Life's own record.", "Try again", Light, Dark, LargeText,
+        draft = THREE,
+        more = """"deadline":"2026-12-18","notSent":{"at":"2026-12-17T09:40:00Z","canRetry":true,"reason":"WhatsApp isn't connected right now","wrote":null}""",
+    )
+
     @Test fun blocked() = drawn(
         "draft-blocked", "Someone wrote before his Send: who and what, Update draft, and Send anyway.", "Send anyway", Light, Dark, LargeText,
         draft = THREE, more = """"blockedBy":{"at":"2026-12-17T09:40:00Z","by":"Kit Moreau","text":"Actually, can we make it nine?"}""",

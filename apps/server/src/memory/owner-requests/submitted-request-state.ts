@@ -869,6 +869,11 @@ export const blockedByOf = (
   return wrote ? { at: wrote.at, by: wrote.by, text: wrote.text } : null;
 };
 
+/** `notSentOf` while the card waits on him again: his next answer, whatever comes of it, is no longer "not sent". */
+export const openNotSentOf = (
+  d: Pick<SubmittedRequestForOwner, "answer" | "deadline" | "notSent">
+) => (d.answer ? null : notSentOf(d));
+
 /** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
 export const notSentOf = (
   d: Pick<SubmittedRequestForOwner, "deadline" | "notSent">,

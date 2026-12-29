@@ -717,6 +717,38 @@ test("multi-bubble-remainder-never-resends: the page's draft card names a remain
   }
 });
 
+test("failed-send-forgotten: the page's draft card says its last Send did not go, until he answers it again", async () => {
+  const was = { cards: deps.cards, stamp: deps.ownerRequestsStamp };
+  const failed = {
+    bubblesByOwner: undefined,
+    handEditedAt: undefined,
+    notSent: {
+      at: "2020-01-01T00:01:00.000Z",
+      error: "not sent: WhatsApp isn't connected right now",
+      id: "dec_00000000000c",
+      kind: "send-failed",
+      schemaVersion: 3,
+    },
+  };
+  deps.cards = () => benCard(failed);
+  deps.ownerRequestsStamp = () => "d-failed";
+  try {
+    const page = await readMessagingChatPage();
+    expect(page.drafts[0]).toMatchObject({
+      failedSend: {
+        canRetry: true,
+        reason: "WhatsApp isn't connected right now",
+        wrote: null,
+      },
+      notSent: null,
+    });
+    expectWire("read_messaging_chat_page_failed_send", page.drafts[0]);
+  } finally {
+    deps.cards = was.cards;
+    deps.ownerRequestsStamp = was.stamp;
+  }
+});
+
 /** Ben's chat page, as the connector's tool answers it. */
 function readMessagingChatPage() {
   return toolAnswerOf(

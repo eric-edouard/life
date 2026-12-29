@@ -1,0 +1,42 @@
+{
+  "askAgainAt": null,
+  "at": "2020-01-01T00:00:00.000Z",
+  "bubblesByOwner": [],
+  "cardVersion": "5ee366bd52ca8ccd",
+  "context": "A made-up reason.",
+  "deadline": "2099-01-01T00:00:00.000Z",
+  "draft": {
+    "bubbles": ["Hi", "On my way now"],
+    "channel": "whatsapp",
+    "chat": "33600000001@s.whatsapp.net",
+    "to": "Ben"
+  },
+  "edits": null,
+  "isRevisable": true,
+  "isPayment": false,
+  "isRecipientGuessed": false,
+  "failedSend": {
+    "at": "2020-01-01T00:01:00.000Z",
+    "canRetry": true,
+    "reason": "WhatsApp isn't connected right now",
+    "wrote": null
+  },
+  "handEditedAt": null,
+  "matter": null,
+  "multiSelect": false,
+  "notSent": null,
+  "options": [
+    {
+      "id": "send",
+      "label": "Send",
+      "outgoing": true,
+      "icon": "send",
+      "role": "send"
+    }
+  ],
+  "question": "Send this to Ben?",
+  "remainderOf": null,
+  "requestForOwner": "dec_00000000000c",
+  "revision": null,
+  "title": "Reply to Ben"
+}

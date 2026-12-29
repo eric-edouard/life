@@ -39,6 +39,8 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.appointments": undefined,
   // Up to four chunks of model calls a pass, each up to 9 min on the live log (22 Dec 2026).
   "watch.arrivals": HOUR,
+  // A start waits for another change of the bridges, then for the homeserver.
+  "watch.bridges": 5 * MIN,
   "watch.chat-filters": HOUR / 2,
   "watch.describe": HOUR / 2,
   "watch.done-seen": undefined,

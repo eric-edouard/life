@@ -20,6 +20,7 @@ import { LOCK as MEMORY_LOCK } from "../../memory/store/memory-lock";
 import { SOURCES } from "../../memory/units/sources";
 import {
   HOMESERVER_YAML,
+  inBridgeTurn,
   restartBridges,
   stopBridges,
 } from "../bridges/bridges";
@@ -580,7 +581,7 @@ export async function restartHostWritersBestEffort(
         await (deps.voiceStart ? deps.voiceStart() : voiceStart(voicePaths));
       }
       if (existsSync(HOMESERVER_YAML)) {
-        await restartBridges();
+        await inBridgeTurn(() => restartBridges());
       }
     }
   } catch (error) {

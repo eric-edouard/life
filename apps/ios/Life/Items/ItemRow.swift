@@ -36,6 +36,8 @@ struct ItemRow: View {
     private var subtitle: String? {
         if let pluginCard { return pluginCard.asks == .add ? "New plugin" : "Plugin" }
         if let card = ask.requestForOwner {
+            // What went wrong comes before when it is due.
+            if let notSent = card.notSent { return notSent.line }
             if let deadline = card.deadline {
                 return "Due \(deadline.relativeDay(now: life.now()))"
             }
@@ -127,7 +129,7 @@ struct ItemRow: View {
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(.line)
-                                .foregroundStyle(Palette.muted)
+                                .foregroundStyle(ask.requestForOwner?.notSent != nil ? Palette.flag : Palette.muted)
                                 .accessibleLineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
