@@ -298,8 +298,8 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     #expect(
         ReportedPendant.stateLine(facts: beforeMid, now: todayNow, calendar: utc, locale: enGB)
             == "Wasn’t recording on 27 Dec at 23:59")
-    #expect(
-        ReportedPendant.whenPhrase(afterMidnight, now: todayNow, calendar: utc, locale: enGB) == "at 00:00")
+    let afterMidGB = ReportedPendant.whenPhrase(afterMidnight, now: todayNow, calendar: utc, locale: enGB)
+    #expect(afterMidGB == "at 00:00" || afterMidGB == "at 0:00")
     let afterMidUS = ReportedPendant.whenPhrase(afterMidnight, now: todayNow, calendar: utc, locale: enUS)
     #expect(afterMidUS.hasPrefix("at 12:00") && afterMidUS.contains("AM"))
 

@@ -141,11 +141,13 @@ public struct ReportedPendant: Decodable, Equatable, Sendable {
         locale: Locale = .current
     ) -> String {
         let time = date.formatted(
-            Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar))
+            Date.FormatStyle(
+                date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
         if calendar.isDate(date, inSameDayAs: now) {
             return "at \(time)"
         }
-        let day = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar).day().month(.abbreviated))
+        let day = date.formatted(
+            Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated))
         return "on \(day) at \(time)"
     }
 
