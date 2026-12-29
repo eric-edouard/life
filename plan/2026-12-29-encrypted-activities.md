@@ -50,7 +50,7 @@ duplicate a spoken lead for older phones. The direct Apple path uses the
 same composer. The voice server checks the owning client on starts,
 retries and updates. Preserve that check before resolving any pair key.
 
-Run bun test apps/push-relay/encrypted-activity.test.ts and the Kit test
+Run LIFE_ACTIVITY_MEASURE=1 bun test apps/push-relay/encrypted-activity.test.ts and the Kit test
 EncryptedActivityExperimentTests. The public vector is synthetic. It
 covers the uncompressed typed answer only. The test receivers use the
 same authenticated header and a single activity in memory. An activity

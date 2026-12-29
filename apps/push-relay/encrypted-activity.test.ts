@@ -9,6 +9,12 @@ import { z } from "zod";
 import { apnsRequestOf, lifeActivityPushOf } from "./apns-request";
 import { LifeActivityPush, LifeActivityState, RelayPush } from "./push";
 
+function reportMeasurement(values: Record<string, unknown>) {
+  if (process.env.LIFE_ACTIVITY_MEASURE === "1") {
+    process.stdout.write(JSON.stringify(values) + "\n");
+  }
+}
+
 const envelope = z
   .object({
     v: z.literal(1),
@@ -173,7 +179,7 @@ test("voice and typed lifecycle preserve every field and measure both bodies", (
       expect(open(packet, device)).toEqual(push.state);
       const result = measure(push, packet, 512);
       expect(Math.max(...result.after)).toBeLessThanOrEqual(4096);
-      console.info({ voice, event, ...result });
+      reportMeasurement({ voice, event, ...result });
     }
   }
 });
@@ -181,7 +187,7 @@ test("voice and typed lifecycle preserve every field and measure both bodies", (
 test("parity blocker: a valid multibyte state fits today but exceeds both encrypted budgets", () => {
   const push = sample("start", false, "界".repeat(220));
   const result = measure(push, seal(push, pair(), 1), 512);
-  console.info(result);
+  reportMeasurement(result);
   expect(Math.max(...result.before)).toBeLessThanOrEqual(4096);
   expect(Math.min(...result.after)).toBeGreaterThan(4096);
 });
@@ -242,7 +248,7 @@ test("lossless field compression preserves varied near-limit states", () => {
     const packet = seal(push, device, 999999, true);
     expect(receiver(id, true)(packet, device)).toEqual(push.state);
     const result = measure(push, packet, 512);
-    console.info({ voice, compact: true, ...result });
+    reportMeasurement({ voice, compact: true, ...result });
     expect(Math.max(...result.before)).toBeLessThanOrEqual(4096);
     expect(result.packedRelay).toBeLessThanOrEqual(4096);
     expect(result.after[1]).toBeLessThanOrEqual(4096);
@@ -265,7 +271,7 @@ test("time local composition and authenticated round trips separately from deliv
   }
   const end = performance.now();
   expect(state).toEqual(push.state);
-  console.info({
+  reportMeasurement({
     rounds,
     composeMs: baseline - start,
     roundTripMs: end - baseline,
