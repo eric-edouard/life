@@ -1,6 +1,7 @@
 import Foundation
 import Incidents
 import LifeWire
+import Observation
 
 /// knownAt dates the heartbeat. recordingKnownAt dates the observation, never a recording start.
 public struct ReportedPendant: Decodable, Equatable, Sendable {
@@ -273,7 +274,7 @@ extension ServerClient {
 
 /// Core state for `ReportedPendantStore`, kept in Kit so every read-time comparison
 /// (`sightingAt > lastConnectedHereAt`) and background relaunch path is unit-tested directly.
-@preconcurrency @MainActor public final class ReportedPendantTracker {
+@preconcurrency @MainActor @Observable public final class ReportedPendantTracker {
     private struct Persisted: Codable {
         var pairingKey: String
         var lastConnectedHereAt: Date?
@@ -285,7 +286,8 @@ extension ServerClient {
     public let viewer: ReportedPendant.Viewer
     public private(set) var reports: PendantReports
     public private(set) var pairingKey: String?
-    private let defaults: UserDefaults
+    public private(set) var lastConnectedHereAt: Date?
+    @ObservationIgnored private let defaults: UserDefaults
 
     public init(
         viewer: ReportedPendant.Viewer,
@@ -317,17 +319,21 @@ extension ServerClient {
         }
     }
 
-    /// Pure read — never writes to disk.
+    /// Pure read — never writes to disk. Reads `@Observable` `reports` and `lastConnectedHereAt`
+    /// so SwiftUI views redraw automatically when a refresh or local connection changes them.
     public func place(
         pairingKey activeKey: String? = nil,
         isConnectedHere: Bool,
         hasKnownPendant: Bool
     ) -> ReportedPendant.Place {
         let key = activeKey ?? pairingKey
-        let lastHere = persisted(for: key)?.lastConnectedHereAt
+        let lastHere =
+            key == pairingKey
+            ? (lastConnectedHereAt ?? persisted(for: key)?.lastConnectedHereAt)
+            : persisted(for: key)?.lastConnectedHereAt
         return ReportedPendant.place(
             viewer: viewer, isConnectedHere: isConnectedHere,
-            hasKnownPendant: hasKnownPendant, reported: key == pairingKey ? reported : nil,
+            hasKnownPendant: hasKnownPendant, reported: key == pairingKey ? reports.report : nil,
             lastConnectedHereAt: lastHere)
     }
 
@@ -350,17 +356,19 @@ extension ServerClient {
         reports.facts(at: now, isHostAway: extraAway)
     }
 
-    /// Records the latest moment the pendant was connected here (called on connect, disconnect, and launch if connected).
+    /// Records the latest moment the pendant was connected here (called on connect, disconnect while known, and launch if connected).
     public func noteLocalConnection(for key: String?, at now: Date = .now) {
         guard let key else { return }
         var state = persisted(for: key) ?? Persisted(pairingKey: key)
         if let existing = state.lastConnectedHereAt, existing > now { return }
         state.lastConnectedHereAt = now
         save(state)
+        if key == pairingKey { lastConnectedHereAt = now }
     }
 
     /// Clears the local connection timestamp when the owner forgets the pendant on this phone.
     public func forgetLocalConnection(for key: String?) {
+        if key == pairingKey { lastConnectedHereAt = nil }
         guard let key, var state = persisted(for: key) else { return }
         state.lastConnectedHereAt = nil
         save(state)
@@ -371,6 +379,7 @@ extension ServerClient {
         if pairingKey != nil || nextKey == nil { save(nil) }
         reports = PendantReports()
         pairingKey = nextKey
+        lastConnectedHereAt = persisted(for: nextKey)?.lastConnectedHereAt
     }
 
     /// Reads once from `fetch` when not connected here. Order against local connection does not matter:
@@ -386,6 +395,7 @@ extension ServerClient {
         let nextReports = await fetch()
         guard !Task.isCancelled, pairingKey == nextKey else { return false }
         reports = nextReports
+        lastConnectedHereAt = persisted(for: nextKey)?.lastConnectedHereAt
         if reports.isAnswered {
             let elsewhere = ReportedPendant.place(
                 viewer: viewer, isConnectedHere: false, hasKnownPendant: false, reported: reports.report

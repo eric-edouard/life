@@ -349,7 +349,8 @@ class ReportedPendantTest {
         )
         assertFalse(phoneBRelaunched.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
 
-        // 2. Late in-flight answer landing AFTER connect: t1 < t2, so it never silences B.
+        // 2. Real cross-dispatcher interleaving: hold client.read(), call noteLocalConnection on Dispatchers.Default, then release.
+        //    The lock ensures refreshOnce sees t2 and never overwrites it with an older lastHere.
         val started = kotlinx.coroutines.CompletableDeferred<Unit>()
         val release = kotlinx.coroutines.CompletableDeferred<ReportedPendant?>()
         val inFlight = ReportedPendantStore(
@@ -364,13 +365,21 @@ class ReportedPendantTest {
             pairingId = { "pairing-a" },
             prefs = prefs,
         )
-        val job = launch { inFlight.refreshOnce(isConnectedHere = false) }
+        val job = launch(kotlinx.coroutines.Dispatchers.IO) { inFlight.refreshOnce(isConnectedHere = false) }
         started.await()
-        inFlight.noteLocalConnection(nowMillis = t2)
+        val connectJob = launch(kotlinx.coroutines.Dispatchers.Default) { inFlight.noteLocalConnection(nowMillis = t3) }
+        connectJob.join()
         release.complete(fromPhoneA)
         job.join()
+        assertEquals(t3, inFlight.state.value.lastConnectedHereAtMillis)
         assertEquals(ReportedPendant.Place.Here, inFlight.state.value.place(isConnectedHere = false, hasKnownPendant = true))
         assertFalse(inFlight.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = true))
+
+        // 2b. Forget clears lastConnectedHereAtMillis so an existing elsewhere sighting takes over immediately.
+        inFlight.forgetLocalConnection()
+        assertNull(inFlight.state.value.lastConnectedHereAtMillis)
+        assertTrue(inFlight.state.value.place(isConnectedHere = false, hasKnownPendant = false) is ReportedPendant.Place.Elsewhere)
+        assertTrue(inFlight.isHeldElsewhere(isConnectedHere = false, hasKnownPendant = false))
 
         // 3. Pendant later moves back to Phone A (sighting t4 > t3): B becomes elsewhere and quiet again.
         val phoneBBack = ReportedPendantStore(

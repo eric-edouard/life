@@ -1,5 +1,6 @@
 import Foundation
 import Incidents
+import Observation
 import ServerAPI
 import Testing
 import Wire
@@ -455,6 +456,43 @@ func pendantReportNeverTreatsMissingEvidenceAsStopped(status: Int) async throws 
     #expect(phoneCRelaunched.isHeldElsewhere(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false))
     // Pairing change does not leak across computers.
     #expect(!phoneCRelaunched.isHeldElsewhere(pairingKey: "mac-b", isConnectedHere: false, hasKnownPendant: false))
+
+    // 5. Forget clears lastConnectedHereAt so an existing elsewhere sighting takes over immediately.
+    phoneB.forgetLocalConnection(for: "mac-a")
+    _ = await phoneB.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+        PendantReports(report: fromPhoneA)
+    }
+    #expect(phoneB.place(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false) == .elsewhere(fromPhoneA))
+}
+
+@Test @MainActor func placeNotifiesObservationWhenRefreshCompletes() async {
+    let suite = "ReportedPendantObservationTests.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let fromPhoneA = ReportedPendant(
+        batteryPercent: 80, charging: "unverified", connection: "ready",
+        isAskingPhone: false, knownAt: now, linkedPlatform: .ios,
+        recording: "recording", recordingKnownAt: now)
+    let tracker = ReportedPendantTracker(viewer: .iphone, defaults: defaults)
+    tracker.syncPairing("mac-a")
+
+    let changed = LockedInt()
+    let initial = withObservationTracking {
+        tracker.place(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false)
+    } onChange: {
+        changed.increment()
+    }
+    #expect(initial == .none)
+    #expect(changed.value == 0)
+
+    _ = await tracker.refreshOnce(pairingKey: "mac-a", isConnectedHere: false) {
+        PendantReports(report: fromPhoneA)
+    }
+    #expect(changed.value == 1)
+    #expect(
+        tracker.place(pairingKey: "mac-a", isConnectedHere: false, hasKnownPendant: false) == .elsewhere(fromPhoneA))
 }
 
 private actor AsyncGate {

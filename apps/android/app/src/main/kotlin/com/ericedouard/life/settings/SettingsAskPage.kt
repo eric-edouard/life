@@ -42,7 +42,8 @@ data class SettingsAskPage(val ask: SettingsAsk) : SettingsPlace {
                     }
                     if (ask.findsSettings) SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
                 } else if (ask.findsSettings) {
-                    val found = remember(view, typed) { SettingsFind.matching(typed, view) }
+                    val place = com.ericedouard.life.pendant.pendantPlace(app)
+                    val found = remember(view, typed, place) { SettingsFind.matching(typed, view, place) }
                     if (found.isNotEmpty()) Found(app, view, found)
                 }
             }

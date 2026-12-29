@@ -269,7 +269,7 @@ object SettingsMap {
     fun groups(
         page: PrivacyPage,
         view: SettingsView,
-        place: com.ericedouard.life.pendant.ReportedPendant.Place = com.ericedouard.life.pendant.ReportedPendant.Place.None,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
     ): List<Group> = sent(privacy[page].orEmpty(), view, place)
 
     private fun sent(
@@ -294,7 +294,7 @@ object SettingsMap {
     fun changed(
         area: SettingsArea,
         view: SettingsView,
-        place: com.ericedouard.life.pendant.ReportedPendant.Place = com.ericedouard.life.pendant.ReportedPendant.Place.None,
+        place: com.ericedouard.life.pendant.ReportedPendant.Place,
     ): List<Setting> = view.listed(place).filter {
         val home = home(it.key, it.section)
         it.isChanged && !it.isUnavailable && home != Home.Developer && home.inArea == area

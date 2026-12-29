@@ -134,7 +134,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Privacy(PrivacyPage.Receipts) -> ReadReceiptsContent(app)
     is SettingsPath.Privacy -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
         Editors(app, it, SettingsMap.keysOn(path.page))
-        SettingGroups(app, it, SettingsMap.groups(path.page, it))
+        SettingGroups(app, it, SettingsMap.groups(path.page, it, com.ericedouard.life.pendant.pendantPlace(app)))
     }
     is SettingsPath.Section -> {
         val title = app.store.settingsModel.view?.sections?.firstOrNull { it.id == path.id }?.title.orEmpty()

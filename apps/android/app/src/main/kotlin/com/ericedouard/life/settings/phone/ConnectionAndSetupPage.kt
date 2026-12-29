@@ -196,7 +196,7 @@ internal fun ConnectionAndSetupPage(app: App) {
         }
 
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
-        val changed = SettingsMap.changed(SettingsArea.Computer, view).size
+        val changed = SettingsMap.changed(SettingsArea.Computer, view, place).size
         SettingsRow(
             app, SettingsPath.Defaults(SettingsArea.Computer), "Defaults",
             when (changed) {

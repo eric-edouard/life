@@ -48,7 +48,8 @@ final class CaptureStore {
                 }
             if isConnectedHere != connectedNow {
                 isConnectedHere = connectedNow
-                onLocalConnectionChange?(connectedNow)
+                // Record a disconnect only while a pendant is still known here (forgetting sets hasKnownPendant = false first).
+                if connectedNow || hasKnownPendant { onLocalConnectionChange?(connectedNow) }
             }
         }
     }

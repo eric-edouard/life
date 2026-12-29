@@ -312,6 +312,7 @@ class ReportedPendantStore(
     private val pairingId: () -> String?,
     private val prefs: SharedPreferences? = null,
 ) {
+    private val lock = Any()
     private val _state = MutableStateFlow(ReportedPendantState())
     val state: StateFlow<ReportedPendantState> = _state.asStateFlow()
 
@@ -333,36 +334,44 @@ class ReportedPendantStore(
         editor.apply()
     }
 
-    /** Records the latest moment the pendant was connected here (connect, disconnect, or launch if connected). */
+    /** Records the latest moment the pendant was connected here (connect, disconnect while known, or launch if connected). */
     fun noteLocalConnection(nowMillis: Long = System.currentTimeMillis()) {
         val currentId = pairingId() ?: return
-        val existing = readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
-        val latest = if (existing != null && existing > nowMillis) existing else nowMillis
-        writeTimestamp(currentId, KEY_LAST_CONNECTED_MS, latest)
-        _state.value = _state.value.copy(pairingId = currentId, lastConnectedHereAtMillis = latest)
+        synchronized(lock) {
+            val existing = readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
+            val latest = if (existing != null && existing > nowMillis) existing else nowMillis
+            writeTimestamp(currentId, KEY_LAST_CONNECTED_MS, latest)
+            _state.value = _state.value.copy(pairingId = currentId, lastConnectedHereAtMillis = latest)
+        }
     }
 
     /** Clears the local connection timestamp when the owner forgets the pendant on this phone. */
     fun forgetLocalConnection() {
         val currentId = pairingId() ?: return
-        writeTimestamp(currentId, KEY_LAST_CONNECTED_MS, null)
-        _state.value = _state.value.copy(lastConnectedHereAtMillis = null)
+        synchronized(lock) {
+            writeTimestamp(currentId, KEY_LAST_CONNECTED_MS, null)
+            _state.value = _state.value.copy(lastConnectedHereAtMillis = null)
+        }
     }
 
     /** Clears all memory and persisted pendant state on unpair (`Store.left()`). */
     fun clearPairing() {
-        prefs?.edit()?.remove(KEY_PAIRING)?.remove(KEY_LAST_CONNECTED_MS)?.remove(KEY_ELSEWHERE_SIGHTING_MS)?.apply()
-        _state.value = ReportedPendantState()
+        synchronized(lock) {
+            prefs?.edit()?.remove(KEY_PAIRING)?.remove(KEY_LAST_CONNECTED_MS)?.remove(KEY_ELSEWHERE_SIGHTING_MS)?.apply()
+            _state.value = ReportedPendantState()
+        }
     }
 
     fun syncPairing(nextId: String?) {
-        val prev = _state.value.pairingId
-        if (prev != nextId) {
-            if (prev != null || nextId == null) {
-                prefs?.edit()?.remove(KEY_PAIRING)?.remove(KEY_LAST_CONNECTED_MS)?.remove(KEY_ELSEWHERE_SIGHTING_MS)?.apply()
+        synchronized(lock) {
+            val prev = _state.value.pairingId
+            if (prev != nextId) {
+                if (prev != null || nextId == null) {
+                    prefs?.edit()?.remove(KEY_PAIRING)?.remove(KEY_LAST_CONNECTED_MS)?.remove(KEY_ELSEWHERE_SIGHTING_MS)?.apply()
+                }
+                val lastHere = nextId?.let { readLongIfMatching(it, KEY_LAST_CONNECTED_MS) }
+                _state.value = ReportedPendantState(pairingId = nextId, lastConnectedHereAtMillis = lastHere)
             }
-            val lastHere = nextId?.let { readLongIfMatching(it, KEY_LAST_CONNECTED_MS) }
-            _state.value = ReportedPendantState(pairingId = nextId, lastConnectedHereAtMillis = lastHere)
         }
     }
 
@@ -372,23 +381,26 @@ class ReportedPendantStore(
     fun isHeldElsewhere(isConnectedHere: Boolean, hasKnownPendant: Boolean): Boolean {
         if (isConnectedHere) return false
         val currentId = pairingId() ?: return false
-        val current = _state.value
-        val lastHere = if (current.pairingId == currentId) {
-            current.lastConnectedHereAtMillis ?: readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
-        } else {
-            readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
+        return synchronized(lock) {
+            val current = _state.value
+            val lastHere = if (current.pairingId == currentId) {
+                current.lastConnectedHereAtMillis ?: readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
+            } else {
+                readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
+            }
+            if (current.pairingId == currentId && current.report != null) {
+                ReportedPendant.place(
+                    viewer = ReportedPendant.Viewer.Android,
+                    isConnectedHere = false,
+                    hasKnownPendant = hasKnownPendant,
+                    reported = current.report,
+                    lastConnectedHereAtMillis = lastHere,
+                ) is ReportedPendant.Place.Elsewhere
+            } else {
+                val sighting = readLongIfMatching(currentId, KEY_ELSEWHERE_SIGHTING_MS) ?: return@synchronized false
+                ReportedPendant.isNewerThanLocalConnection(sighting, lastHere)
+            }
         }
-        if (current.pairingId == currentId && current.report != null) {
-            return ReportedPendant.place(
-                viewer = ReportedPendant.Viewer.Android,
-                isConnectedHere = false,
-                hasKnownPendant = hasKnownPendant,
-                reported = current.report,
-                lastConnectedHereAtMillis = lastHere,
-            ) is ReportedPendant.Place.Elsewhere
-        }
-        val sighting = readLongIfMatching(currentId, KEY_ELSEWHERE_SIGHTING_MS) ?: return false
-        return ReportedPendant.isNewerThanLocalConnection(sighting, lastHere)
     }
 
     suspend fun refreshOnce(isConnectedHere: Boolean) {
@@ -398,34 +410,38 @@ class ReportedPendantStore(
         val client = api() ?: return
         try {
             val next = client.read()
-            if (pairingId() != currentId) return
-            val lastHere = readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
-            _state.value = ReportedPendantState(
-                report = next,
-                failureCount = 0,
-                outOfReachReason = null,
-                pairingId = currentId,
-                lastConnectedHereAtMillis = lastHere,
-            )
-            val elsewhere = ReportedPendant.place(
-                viewer = ReportedPendant.Viewer.Android,
-                isConnectedHere = false,
-                hasKnownPendant = false,
-                reported = next,
-            ) as? ReportedPendant.Place.Elsewhere
-            writeTimestamp(currentId, KEY_ELSEWHERE_SIGHTING_MS, elsewhere?.reported?.recordingKnownAtMillis)
+            synchronized(lock) {
+                if (pairingId() != currentId) return
+                val lastHere = readLongIfMatching(currentId, KEY_LAST_CONNECTED_MS)
+                _state.value = ReportedPendantState(
+                    report = next,
+                    failureCount = 0,
+                    outOfReachReason = null,
+                    pairingId = currentId,
+                    lastConnectedHereAtMillis = lastHere,
+                )
+                val elsewhere = ReportedPendant.place(
+                    viewer = ReportedPendant.Viewer.Android,
+                    isConnectedHere = false,
+                    hasKnownPendant = false,
+                    reported = next,
+                ) as? ReportedPendant.Place.Elsewhere
+                writeTimestamp(currentId, KEY_ELSEWHERE_SIGHTING_MS, elsewhere?.reported?.recordingKnownAtMillis)
+            }
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
-            if (pairingId() != currentId) return
-            val prev = _state.value
-            val reason = when (e) {
-                is LifeError.UnknownPhone -> OutOfReachReason.UnknownPhone
-                else -> OutOfReachReason.NotAnswering
+            synchronized(lock) {
+                if (pairingId() != currentId) return
+                val prev = _state.value
+                val reason = when (e) {
+                    is LifeError.UnknownPhone -> OutOfReachReason.UnknownPhone
+                    else -> OutOfReachReason.NotAnswering
+                }
+                _state.value = prev.copy(
+                    failureCount = prev.failureCount + 1,
+                    outOfReachReason = reason,
+                )
             }
-            _state.value = prev.copy(
-                failureCount = prev.failureCount + 1,
-                outOfReachReason = reason,
-            )
         }
     }
 

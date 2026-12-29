@@ -59,7 +59,7 @@ data class SettingsFind(
         fun all(
             view: SettingsView?,
             withDeveloper: Boolean,
-            place: com.ericedouard.life.pendant.ReportedPendant.Place = com.ericedouard.life.pendant.ReportedPendant.Place.None,
+            place: com.ericedouard.life.pendant.ReportedPendant.Place,
         ): List<SettingsFind> {
             val settings = view?.listed(place).orEmpty().mapNotNull { setting ->
                 val home = SettingsMap.home(setting.key, setting.section)
@@ -74,7 +74,7 @@ data class SettingsFind(
         fun matching(
             words: String,
             view: SettingsView?,
-            place: com.ericedouard.life.pendant.ReportedPendant.Place = com.ericedouard.life.pendant.ReportedPendant.Place.None,
+            place: com.ericedouard.life.pendant.ReportedPendant.Place,
         ): List<SettingsFind> {
             val tokens = GlobalSearch.tokens(words)
             return all(view, withDeveloper = true, place = place).filter { found ->
