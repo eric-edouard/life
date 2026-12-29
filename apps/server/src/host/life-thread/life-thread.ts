@@ -133,6 +133,8 @@ import { hasLiveVoicePlugin } from "../settings/settings-gate";
 import type { ClosedCardReads } from "./life-thread-items";
 import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
+import type { ReplyAboutReads } from "./reply-about";
+import { replyOf, titleOnScreenOf } from "./reply-about";
 
 // The Life thread (`read_life_conversation`): his asks to Life and its answers (the agent service's `thread_entry` rows), the agents' cards
 // as they were delivered and answered (`requests-for-owner.jsonl`) and Life's own checks, merged by time, a few days a page. Never
@@ -262,6 +264,16 @@ function parseHostUpdateKey(
   return target.length > 0 ? { target } : undefined;
 }
 
+const aboutReadsOf = (
+  requests: readonly SubmittedRequestForOwner[],
+  gone: ReadonlySet<string>,
+  visibility: HiddenVisibilityNow | undefined
+): ReplyAboutReads => ({
+  gone,
+  requests: new Map(requests.map((d) => [d.id, d])),
+  visibility,
+});
+
 type ThreadCaller = Pick<Caller, "isHisPhone" | "isMacApp">;
 
 function wireThreadEntryOf(
@@ -270,6 +282,7 @@ function wireThreadEntryOf(
   caller: ThreadCaller,
   usageCtx: UsageStatusContext,
   withPeople: (answer: string) => string,
+  aboutReads: ReplyAboutReads,
   matchedEntryId?: number
 ) {
   const { isHisPhone } = caller;
@@ -277,7 +290,9 @@ function wireThreadEntryOf(
   const wakeStart = isHisPhone === true ? e.rootWakeStart : e.wakeStart;
   const peerDirect = parsePeerDirect(e.peerDirect);
   const hostUpdate = parseHostUpdateKey(e.askKey);
+  const { about, words } = replyOf(e, aboutReads);
   return {
+    ...(about === undefined ? {} : { about }),
     answer: e.answer === null ? null : withPeople(e.answer),
     answeredAt: e.answered_at,
     askKey:
@@ -330,7 +345,7 @@ function wireThreadEntryOf(
       ? { startsLiveVoice: true }
       : {}),
     ...(wakeStart !== undefined ? { wakeStart } : {}),
-    words: e.words,
+    words,
   };
 }
 
@@ -787,6 +802,7 @@ async function readPushIdConversation(
     null
   );
   const usageCtx = usageContextAt(now);
+  const aboutReads = aboutReadsOf(agentQuestionsNow(now), gone, visibility);
   const found = matched.state === "ok" ? matched.value : null;
   const entryItems = (found?.entries ?? [])
     .filter((e) => !isGoneOf(gone, e))
@@ -803,6 +819,7 @@ async function readPushIdConversation(
             reminder: e.reminder
               ? { ...e.reminder, line: undefined, title: "Private reminder" }
               : undefined,
+            screen: null,
             words: null,
           }
         : e;
@@ -812,6 +829,7 @@ async function readPushIdConversation(
         caller,
         usageCtx,
         withPeople,
+        aboutReads,
         found?.matchedEntryId
       );
     });
@@ -900,6 +918,7 @@ function promptSuggestionFor(
 }
 
 function buildConversationItems({
+  aboutReads,
   before,
   cards,
   closed,
@@ -916,6 +935,7 @@ function buildConversationItems({
   visibleEntries,
   withPeople,
 }: {
+  aboutReads: ReplyAboutReads;
   before: string | undefined;
   cards: readonly SubmittedRequestForOwner[];
   closed: readonly SubmittedRequestForOwner[];
@@ -956,7 +976,7 @@ function buildConversationItems({
   };
   return [
     ...visibleEntries.map((e) =>
-      wireThreadEntryOf(e, looks, caller, usageCtx, withPeople)
+      wireThreadEntryOf(e, looks, caller, usageCtx, withPeople, aboutReads)
     ),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
@@ -1128,6 +1148,7 @@ export async function readLifeConversation(
         })()
       : undefined;
   const items = buildConversationItems({
+    aboutReads: aboutReadsOf(all, gone, visibility),
     before: o.before,
     cards,
     closed,
@@ -1274,13 +1295,13 @@ const savedLineRefsOf = (acts: string) =>
     ref !== undefined && isSavedLineRef(ref) ? [ref] : []
   );
 
-/** Whether a deletion's `holds` finds its words in entry `e`: its words, answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
+/** Whether a deletion's `holds` finds its words in entry `e`: its words, what was open as he wrote them (its reply header shows the title), answer, refs, and every text its acts hold, which can quote an earlier entry (saved words, words told an agent). */
 export const isEntryHolding = (
   holds: Parameters<DeletionThreadReads["holding"]>[0],
-  e: Pick<ThreadEntryRow, "acts" | "answer" | "heardByVoice" | "refs" | "words">
+  e: Pick<ThreadEntryRow, "acts" | "answer" | "heardByVoice" | "refs" | "screen" | "words">
 ): boolean =>
   holds(
-    [e.words, e.heardByVoice, e.answer, ...actTextsOf(e.acts)],
+    [e.words, e.heardByVoice, titleOnScreenOf(e.screen), e.answer, ...actTextsOf(e.acts)],
     [...(JSON.parse(e.refs) as string[]), ...savedLineRefsOf(e.acts)]
   );
 

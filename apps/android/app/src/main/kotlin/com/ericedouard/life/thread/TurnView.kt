@@ -66,6 +66,7 @@ import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
 import com.ericedouard.life.files.ThreadFile
 import java.io.File
+import com.ericedouard.life.pageOf
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
@@ -198,6 +199,7 @@ internal fun OwnerMessageBubble(
     onOpenFile: ((ThreadFile) -> Unit)? = null,
     cacheFilePictures: Boolean = true,
     bubbleModifier: Modifier = Modifier,
+    header: (@Composable (Modifier) -> Unit)? = null,
     overlay: (@Composable androidx.compose.foundation.layout.BoxScope.() -> Unit)? = null,
     below: (@Composable () -> Unit)? = null,
 ) {
@@ -211,20 +213,15 @@ internal fun OwnerMessageBubble(
         if (files.isNotEmpty() && loadFile != null) {
             SentFiles(files = files, loadFile = loadFile, open = onOpenFile, cachePictures = cacheFilePictures)
         }
-        if (text.isNotEmpty()) {
+        if (text.isNotEmpty() || header != null) {
             Box {
-                BasicText(
-                    text,
-                    Modifier
-                        .clip(RoundedCornerShape(Brand.block))
-                        .background(brand.tint)
-                        .then(bubbleModifier)
-                        .padding(
-                            horizontal = design[DesignBasic.OwnerHorizontalPadding].dp,
-                            vertical = design[DesignBasic.OwnerVerticalPadding].dp,
-                        ),
-                    style = questionStyle(),
-                )
+                val bubble = Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint).then(bubbleModifier)
+                val inset = Modifier.padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp)
+                if (header == null) BasicText(text, bubble.then(inset), style = questionStyle())
+                else ReplyBubble(bubble) {
+                    header(Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = if (text.isEmpty()) 4.dp else 0.dp))
+                    if (text.isNotEmpty()) BasicText(text, inset, style = questionStyle())
+                }
                 overlay?.invoke(this)
             }
         }
@@ -242,8 +239,11 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         isMenuOpen = true
     }
+    val about = entry.about
+    val words = about?.own(entry.words) ?: entry.words
     OwnerMessageBubble(
-        text = entry.words,
+        text = words,
+        header = if (about == null) null else { inset -> ReplyHeader(about, inset) { app.pages.open(pageOf(about.ref)) } },
         modifier = Modifier.reportHeight(onHeight),
         files = entry.files,
         loadFile = app.tray::onPhone,
@@ -268,7 +268,7 @@ private fun Question(entry: ThreadEntry, app: App, isLatest: Boolean, reaction: 
             }
             DropdownMenu(isMenuOpen, { isMenuOpen = false }) {
                 fun item(run: () -> Unit) = { isMenuOpen = false; run() }
-                DropdownMenuItem({ Text("Copy") }, item { copy(entry.words) })
+                DropdownMenuItem({ Text("Copy") }, item { copy(words) })
                 DropdownMenuItem({ Text("Edit and ask again") }, item { app.write(entry.words) })
                 if (entry.canAskAgain && !isLatest) DropdownMenuItem({ Text("Try again") }, item { app.thread.askAgain(entry.id) })
             }

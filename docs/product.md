@@ -316,7 +316,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   reply, an empty main-thread field shows the provider's predicted follow-up with a `"Space to use"` pill (one line
   unfocused, up to 4 lines stacked); typing a leading space fills the input with it. While Life answers, an
   empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
-  bubble. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
+  bubble. Words sent from the page of a request, a matter or a person go to the thread, their bubble headed by what they
+  are about (its title and state), which opens that page. One he deleted or hid is not named. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
 - When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
@@ -808,4 +809,4 @@ Settings → AI usage shows how much is left of each AI in use as a bar, a mark 
 
 ## Plugin chat
 
-The model menu shows the enabled plugin’s name under **Change model**. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes it.
+The model menu shows the enabled plugin’s name under **Change model**. Models appear by readable name with quiet build detail and variant choices rather than raw ids. The first message fixes whether the chat includes recent exchanges, receives situation updates and can look things up in Life. Lookup includes situation updates. The owner can change models between replies, dictate, and attach up to 10 files (pictures on models that accept them, UTF-8 text files and readable PDFs, up to 10 MB each and 40 MB together, within 120,000 characters total). While a reply is under way before its words start, the thread shows the same step line as Ask Life. Try again on a failed message with files reuses its stored text and attachments without uploading them again. Back offers **Delete** or **Keep** when there are messages. Closing the app keeps the chat. A disabled or replaced plugin leaves the conversation readable and deletable. Deletion hides the words immediately and stays pending until the computer finishes purging the thread, sessions and attached files.

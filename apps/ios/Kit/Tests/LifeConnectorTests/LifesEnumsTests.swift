@@ -101,6 +101,7 @@ private struct ServerEnums: Decodable {
         "RequestForOwnerGroup": words(RequestForOwnerGroup.self),
         "Setting.Rule": words(Setting.Rule.self),
         "Sticker.Format": words(Sticker.Format.self),
+        "ThreadWireEntry.About.Kind": words(ThreadWireEntry.About.Kind.self),
         "ThreadWireEntry.Handed.Kind": words(ThreadWireEntry.Handed.Kind.self),
         "UnreadFrom": words(UnreadFrom.self),
         "WakeLine.Broken": words(WakeLine.Broken.self),
