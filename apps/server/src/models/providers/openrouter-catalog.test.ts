@@ -505,6 +505,7 @@ it("rechecks a warm route, pins the exact provider, and waits without sending me
       setSystemTime(nextColdTime());
       expect(await isMemoryModelPaused("openrouter")).toBe(true);
       const before = readModelPrivacy().events[0];
+      if (!before) throw new Error("Missing prior model attempt");
       await expect(ask()).rejects.toMatchObject({ name: "model_paused" });
       expect(sent).toEqual([]);
       expect(readModelPrivacy().events.slice(0, 2)).toEqual([
@@ -590,16 +591,14 @@ it("Flash uses only fixed hosts still explicitly allowed when the host read fail
                 }),
             })
           : mockFetcher(url);
-    expect(
-      (await readOpenRouterRoute(model, "balanced", { fetcher })).hosts
-    ).toEqual(["morph/fp8"]);
-    expect(
-      (
-        await readOpenRouterRoute(model, "balanced", {
-          fetcher,
-          pin: "deepinfra/fp8",
-        })
-      ).hosts
-    ).toEqual([]);
+    const automatic = await readOpenRouterRoute(model, "balanced", { fetcher });
+    if (automatic.pause) throw new Error(automatic.pause);
+    expect(automatic.hosts).toEqual(["morph/fp8"]);
+    const pinned = await readOpenRouterRoute(model, "balanced", {
+      fetcher,
+      pin: "deepinfra/fp8",
+    });
+    if (pinned.pause) throw new Error(pinned.pause);
+    expect(pinned.hosts).toEqual([]);
   });
 });
