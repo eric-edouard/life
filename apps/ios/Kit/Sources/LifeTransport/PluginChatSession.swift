@@ -8,6 +8,8 @@ import Observation
         let text: String
         let files: [PluginChat.OutboundFile]
         let isRetry: Bool
+        var stoppedByOwner = false
+        var restored = false
         let onRestore: (@MainActor () -> Void)?
         let onDrop: (@MainActor () -> Void)?
     }
@@ -28,7 +30,6 @@ import Observation
     private var inFlight: PendingSend?
     private var uncertainSend: PendingSend?
     private var retryAttempt: (messageID: String, sendID: UUID)?
-    private var stopAfterSend = false
     private var sendGeneration = 0
     @ObservationIgnored private var sendTask: Task<Void, Never>?
     public private(set) var revision = 0
@@ -69,7 +70,6 @@ import Observation
         sendTask?.cancel()
         sendTask = nil
         sending = false
-        stopAfterSend = false
         inFlight?.onDrop?()
         uncertainSend?.onDrop?()
         inFlight = nil
@@ -135,44 +135,30 @@ import Observation
             if let pending = inFlight,
                 next.messages.contains(where: { $0.by == "owner" && UUID(uuidString: $0.id) == pending.id })
             {
+                sendGeneration += 1
+                sendTask?.cancel()
+                sendTask = nil
                 pending.onDrop?()
                 inFlight = nil
                 uncertainSend = nil
                 sending = false
-                sendTask = nil
                 problem = nil
-                let shouldStop = stopAfterSend && next.isReplying
-                stopAfterSend = false
                 chat = next
-                if shouldStop { perform(.stop) }
                 return
             }
             if let uncertain = uncertainSend,
                 next.messages.contains(where: { $0.by == "owner" && UUID(uuidString: $0.id) == uncertain.id })
             {
-                clearConfirmedDraft(uncertain.text)
+                if uncertain.restored { clearConfirmedDraft(uncertain.text) }
                 uncertain.onDrop?()
                 uncertainSend = nil
                 problem = nil
-                let shouldStop = stopAfterSend && next.isReplying
-                stopAfterSend = false
+                let shouldStop = uncertain.stoppedByOwner && next.isReplying
                 chat = next
                 if shouldStop { perform(.stop) }
                 return
             }
-            if stopAfterSend && !sending {
-                stopAfterSend = false
-                if let uncertain = uncertainSend {
-                    uncertainSend = nil
-                    guard !next.isReplying else {
-                        uncertain.onDrop?()
-                        chat = next
-                        perform(.stop)
-                        return
-                    }
-                    restorePending(uncertain)
-                }
-            } else if sending && sendTask == nil && !next.isReplying {
+            if sending && sendTask == nil && !next.isReplying {
                 restoreInFlight()
                 sending = false
                 problem = "Couldn’t confirm the message. Try again."
@@ -199,9 +185,22 @@ import Observation
     }
 
     private func restoreInFlight() {
-        guard let pending = inFlight else { return }
+        guard var pending = inFlight else { return }
         inFlight = nil
-        restorePending(pending)
+        if !pending.restored {
+            pending.restored = true
+            restorePending(pending)
+        }
+        if uncertainSend?.id == pending.id {
+            uncertainSend = pending
+        }
+    }
+
+    private func restoreUncertainOnce() {
+        guard var uncertain = uncertainSend, !uncertain.restored else { return }
+        uncertain.restored = true
+        uncertainSend = uncertain
+        restorePending(uncertain)
     }
 
     public func send(
@@ -216,9 +215,9 @@ import Observation
         let id =
             uncertainSend.flatMap { $0.text == text && $0.files == outboundFiles ? $0.id : nil } ?? UUID()
         let pending = PendingSend(
-            id: id, text: text, files: outboundFiles, isRetry: false, onRestore: onRestore, onDrop: onDrop)
+            id: id, text: text, files: outboundFiles, isRetry: false, stoppedByOwner: false, restored: false,
+            onRestore: onRestore, onDrop: onDrop)
         sending = true
-        stopAfterSend = false
         draft = ""
         inFlight = pending
         uncertainSend = pending
@@ -237,7 +236,6 @@ import Observation
         let id = retryAttempt.flatMap { $0.messageID == message.id ? $0.sendID : nil } ?? UUID()
         retryAttempt = (message.id, id)
         sending = true
-        stopAfterSend = false
         inFlight = PendingSend(id: id, text: "", files: [], isRetry: true, onRestore: nil, onDrop: nil)
         runSend(
             .send(
@@ -245,39 +243,50 @@ import Observation
                 files: [], again: hasFiles ? message.id : nil))
     }
 
-    /// Stops either an active reply or an in-flight send (stopping the reply if the server already took it,
-    /// else restoring the words and files).
+    /// Stops an in-flight send (calling stop + GET; restoring once if the id is absent, keeping `uncertainSend`
+    /// with `stoppedByOwner` in case it lands later) or an active reply.
     public func stop() {
-        if chat.isReplying {
-            perform(.stop)
+        if sending {
+            guard let api else { return }
+            sendGeneration += 1
+            sendTask?.cancel()
+            sendTask = nil
+            sending = false
+            if var pending = inFlight {
+                pending.stoppedByOwner = true
+                pending.restored = false
+                uncertainSend = pending
+                inFlight = nil
+            }
+            let gen = sendGeneration
+            let stopID = uncertainSend?.id
+            Task {
+                do { try await api.changePluginChat(.stop, for: target) } catch {}
+                guard gen == sendGeneration else { return }
+                do {
+                    if let state = try await api.pluginChat(for: target) {
+                        guard gen == sendGeneration else { return }
+                        receive(.chat(state))
+                        if uncertainSend?.id == stopID {
+                            restoreUncertainOnce()
+                        }
+                    } else {
+                        guard gen == sendGeneration else { return }
+                        clearLocal()
+                        gone = true
+                    }
+                } catch {
+                    guard gen == sendGeneration else { return }
+                    if uncertainSend?.id == stopID {
+                        restoreUncertainOnce()
+                    }
+                    if reconnecting { revision += 1 }
+                }
+            }
             return
         }
-        guard sending, let api else { return }
-        sendGeneration += 1
-        sendTask?.cancel()
-        sendTask = nil
-        sending = false
-        stopAfterSend = true
-        if let pending = inFlight {
-            uncertainSend = pending
-            inFlight = nil
-        }
-        let gen = sendGeneration
-        Task {
-            do {
-                if let state = try await api.pluginChat(for: target) {
-                    guard gen == sendGeneration else { return }
-                    receive(.chat(state))
-                } else {
-                    guard gen == sendGeneration else { return }
-                    clearLocal()
-                    gone = true
-                }
-            } catch {
-                guard gen == sendGeneration else { return }
-                // Stream reconnect or next poll will resolve uncertainSend + stopAfterSend.
-                if reconnecting { revision += 1 }
-            }
+        if chat.isReplying {
+            perform(.stop)
         }
     }
 

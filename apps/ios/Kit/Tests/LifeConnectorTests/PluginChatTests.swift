@@ -557,6 +557,162 @@ struct PluginChatTests {
         #expect(session.resetCount == beforeReset + 1)
     }
 
+    @Test @MainActor func stopWhileSendingMessageLandsAfterGetSaidAbsent() async throws {
+        let (server, session, dir, outbound) = try await makeLiveTestSession()
+        defer { server.stop(); try? FileManager.default.removeItem(at: dir) }
+
+        server.setNextSendMode(.holdAndDrop)
+        var restoreCount = 0
+        var dropCount = 0
+        session.draft = "Late landing"
+        session.send(
+            session.draft, files: [outbound],
+            onRestore: { restoreCount += 1 },
+            onDrop: { dropCount += 1 })
+        try await waitUntil { session.sending && server.lastSendID != nil }
+        let sentID = try #require(server.lastSendID)
+
+        // Stop while sending: GET returns no message -> restores words once, keeps uncertainSend(stoppedByOwner).
+        session.stop()
+        try await waitUntil { !session.sending && restoreCount == 1 }
+        #expect(session.draft == "Late landing")
+        #expect(dropCount == 0)
+        #expect(server.stopCount >= 1)
+
+        // User types more words; then the stopped send lands later with isReplying = true.
+        session.draft = "Late landing\nFresh note"
+        server.injectOwnerMessageAndReply(id: sentID, text: "Late landing")
+        try await waitUntil {
+            dropCount == 1 && !session.chat.isReplying && session.chat.messages.last?.ended == "stopped"
+        }
+        #expect(session.draft == "Fresh note")
+        #expect(session.problem == nil)
+        #expect(restoreCount == 1)
+    }
+
+    @Test @MainActor func stopWhileSendingReplyingWithoutIdRestoresAndKeepsTempFiles() async throws {
+        let (server, session, dir, outbound) = try await makeLiveTestSession()
+        defer { server.stop(); try? FileManager.default.removeItem(at: dir) }
+
+        server.setNextSendMode(.holdReplyingWithoutMessage)
+        var restoreCount = 0
+        var dropCount = 0
+        session.draft = "Preparing files"
+        session.send(
+            session.draft, files: [outbound],
+            onRestore: { restoreCount += 1 },
+            onDrop: { dropCount += 1 })
+        try await waitUntil { session.sending && server.heldSendCount == 1 }
+
+        // Stop while server reports isReplying=true WITHOUT the message id: must restore words & keep temp file.
+        session.stop()
+        try await waitUntil { !session.sending && restoreCount == 1 }
+        #expect(session.draft == "Preparing files")
+        #expect(dropCount == 0)
+        #expect(FileManager.default.fileExists(atPath: outbound.url.path))
+    }
+
+    @Test @MainActor func stopWhileSendingOlderEventBetweenStopAndGet() async throws {
+        let (server, session, dir, outbound) = try await makeLiveTestSession()
+        defer { server.stop(); try? FileManager.default.removeItem(at: dir) }
+
+        server.setNextSendMode(.holdAndDrop)
+        server.setDelayNextGet(.milliseconds(180))
+        var restoreCount = 0
+        var dropCount = 0
+        session.draft = "Race with older event"
+        session.send(
+            session.draft, files: [outbound],
+            onRestore: { restoreCount += 1 },
+            onDrop: { dropCount += 1 })
+        try await waitUntil { session.sending && server.lastSendID != nil }
+        let sentID = try #require(server.lastSendID)
+
+        session.stop()
+        // Broadcast an older stream event before GET finishes.
+        server.broadcastCurrentState()
+        try await waitUntil { !session.sending && restoreCount == 1 }
+        #expect(restoreCount == 1)
+        #expect(session.draft == "Race with older event")
+
+        // uncertainSend was NOT forgotten by the older event: a later arrival still clears and drops it.
+        server.injectOwnerMessageAndReply(id: sentID, text: "Race with older event")
+        try await waitUntil { dropCount == 1 && !session.chat.isReplying }
+        #expect(restoreCount == 1)
+        #expect(session.draft.isEmpty)
+    }
+
+    @Test @MainActor func sendAgainAfterStopReusesIdAndClearsStoppedByOwner() async throws {
+        let (server, session, dir, outbound) = try await makeLiveTestSession()
+        defer { server.stop(); try? FileManager.default.removeItem(at: dir) }
+
+        server.setNextSendMode(.holdAndDrop)
+        var restoreCount = 0
+        session.draft = "Retry after stop"
+        session.send(session.draft, files: [outbound], onRestore: { restoreCount += 1 })
+        try await waitUntil { session.sending && server.lastSendID != nil }
+        let firstID = try #require(server.lastSendID)
+
+        session.stop()
+        try await waitUntil { !session.sending && restoreCount == 1 }
+        let stopsAfterFirst = server.stopCount
+
+        // Sending the exact same words & files again reuses firstID and is no longer stoppedByOwner.
+        var dropped = false
+        session.send(session.draft, files: [outbound], onDrop: { dropped = true })
+        try await waitUntil { session.chat.isReplying && dropped }
+        #expect(server.lastSendID == firstID)
+        #expect(server.stopCount == stopsAfterFirst)
+    }
+
+    @Test @MainActor func streamConfirmsSendBeforePostDropsLeavesNoProblem() async throws {
+        let (server, session, dir, outbound) = try await makeLiveTestSession()
+        defer { server.stop(); try? FileManager.default.removeItem(at: dir) }
+
+        server.setNextSendMode(.broadcastThenDropPost)
+        var dropped = false
+        session.draft = "Confirmed via stream first"
+        session.send(session.draft, files: [outbound], onDrop: { dropped = true })
+        try await waitUntil { session.chat.isReplying && dropped && !session.sending }
+        // Wait past the server's delayed POST drop so a stale sendTask would have errored if not retired.
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(session.problem == nil)
+        #expect(session.draft.isEmpty)
+    }
+
+    @MainActor
+    private func makeLiveTestSession() async throws -> (
+        Decision7Server, PluginChatSession, URL, PluginChat.OutboundFile
+    ) {
+        let server = try await Decision7Server.start()
+        let origin = testURL("http://127.0.0.1:\(server.port)")
+        let creds = LifeCredentials(
+            endpoint: LifeEndpoint(
+                origin: origin, clientID: "client-1",
+                tokenEndpoint: testURL("http://127.0.0.1:\(server.port)/auth/oauth2/token"),
+                resource: "http://127.0.0.1:\(server.port)/mcp"),
+            tokens: LifeTokens(access: "access-1", refresh: "refresh-1", expiresAt: epoch.addingTimeInterval(3600)))
+        let urlSession = URLSession(configuration: .ephemeral)
+        let life = LifeSession(
+            store: MemoryStore(creds), oauth: LifeOAuth(session: urlSession, now: { epoch }), now: { epoch })
+        let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: urlSession))
+        let target = PairingTarget(creds.endpoint)
+
+        let dir = FileManager.default.temporaryDirectory.appending(path: "plugin-chat-stop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let img = dir.appending(path: "board.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: img)
+        let outbound = PluginChat.OutboundFile(url: img, name: "board.jpg", type: "image/jpeg")
+
+        let initial = try #require(try await api.pluginChat(for: target))
+        let session = PluginChatSession(initial, target: target, api: api, reconnectDelay: .milliseconds(50))
+        let followTask = Task { await session.follow() }
+        // Keep followTask alive via session.onClearLocal cancellation when needed; server.stop() ends streams.
+        _ = followTask
+        try await waitUntil { server.streamCount >= 1 }
+        return (server, session, dir, outbound)
+    }
+
     @MainActor
     private func waitUntil(
         timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool
@@ -575,7 +731,10 @@ struct PluginChatTests {
 /// Minimal local HTTP/1.1 + chunked NDJSON server speaking decision 7 for real-session tests.
 private final class Decision7Server: Sendable {
     enum DeleteMode: Sendable { case immediate, retrying, gone204, alreadyEmpty }
-    enum SendMode: Sendable { case normal, dropBeforeAccept, acceptThenDrop, holdAndDrop, holdAfterAccept }
+    enum SendMode: Sendable {
+        case normal, dropBeforeAccept, acceptThenDrop, holdAndDrop, holdAfterAccept,
+            holdReplyingWithoutMessage, broadcastThenDropPost
+    }
 
     private struct State: Sendable {
         var model: [String: AnySendable] = [
@@ -597,10 +756,12 @@ private final class Decision7Server: Sendable {
         var deleteMode: DeleteMode = .immediate
         var nextSendRefusal: String?
         var nextSendMode: SendMode = .normal
+        var delayNextGet: Duration?
         var multipartSendCount = 0
         var lastSendID: String?
         var lastAgainID: String?
         var heldSendCount = 0
+        var stopCount = 0
         var storedFiles: [String: Data] = [:]
         var seenSendIDs: Set<String> = []
         var streamCount = 0
@@ -633,6 +794,7 @@ private final class Decision7Server: Sendable {
     var lastSendID: String? { state.withLock { $0.lastSendID } }
     var lastAgainID: String? { state.withLock { $0.lastAgainID } }
     var heldSendCount: Int { state.withLock { $0.heldSendCount } }
+    var stopCount: Int { state.withLock { $0.stopCount } }
 
     static func start() async throws -> Decision7Server {
         let params = NWParameters.tcp
@@ -693,6 +855,21 @@ private final class Decision7Server: Sendable {
 
     func setNextSendMode(_ mode: SendMode) {
         state.withLock { $0.nextSendMode = mode }
+    }
+
+    func setDelayNextGet(_ delay: Duration?) {
+        state.withLock { $0.delayNextGet = delay }
+    }
+
+    func injectOwnerMessageAndReply(id: String, text: String) {
+        state.withLock { s in
+            s.messages.append([
+                "id": .string(id), "by": .string("owner"), "text": .string(text),
+                "at": .string("2026-01-01T10:04:00Z"), "ended": .string("done"),
+            ])
+            s.isReplying = true
+        }
+        broadcastState()
     }
 
     func broadcastCurrentState() {
@@ -827,10 +1004,21 @@ private final class Decision7Server: Sendable {
         }
         switch (method, path) {
         case ("GET", "/plugin-chat"):
-            if let payload = stateJSON() {
-                sendHTTP(conn, status: "200 OK", contentType: "application/json", body: payload)
+            let delay = state.withLock { s -> Duration? in
+                let d = s.delayNextGet; s.delayNextGet = nil; return d
+            }
+            let respond: @Sendable () -> Void = {
+                if let payload = self.stateJSON() {
+                    self.sendHTTP(conn, status: "200 OK", contentType: "application/json", body: payload)
+                } else {
+                    self.sendHTTP(conn, status: "204 No Content", contentType: nil, body: Data())
+                }
+            }
+            if let delay {
+                let ms = Int(delay / .milliseconds(1))
+                queue.asyncAfter(deadline: .now() + .milliseconds(ms), execute: respond)
             } else {
-                sendHTTP(conn, status: "204 No Content", contentType: nil, body: Data())
+                respond()
             }
         case ("GET", "/plugin-chat/stream"):
             guard let first = stateJSON() else {
@@ -889,6 +1077,15 @@ private final class Decision7Server: Sendable {
                 queue.asyncAfter(deadline: .now() + .milliseconds(400)) { conn.cancel() }
                 return
             }
+            if sendMode == .holdReplyingWithoutMessage {
+                state.withLock { s in
+                    s.isReplying = true
+                    s.heldSendCount += 1
+                }
+                broadcastState()
+                queue.asyncAfter(deadline: .now() + .milliseconds(400)) { conn.cancel() }
+                return
+            }
             let again = json["again"] as? String
             let accepted: Bool = state.withLock { s in
                 if s.seenSendIDs.contains(id) { return true }
@@ -923,6 +1120,11 @@ private final class Decision7Server: Sendable {
                 queue.asyncAfter(deadline: .now() + .milliseconds(400)) { conn.cancel() }
                 return
             }
+            if sendMode == .broadcastThenDropPost {
+                broadcastState()
+                queue.asyncAfter(deadline: .now() + .milliseconds(120)) { conn.cancel() }
+                return
+            }
             if accepted {
                 sendHTTP(conn, status: "202 Accepted", contentType: nil, body: Data())
                 broadcastState()
@@ -931,14 +1133,17 @@ private final class Decision7Server: Sendable {
             }
         case ("POST", "/plugin-chat/stop"):
             state.withLock { s in
+                s.stopCount += 1
                 if s.isReplying {
                     s.isReplying = false
                     s.step = nil
-                    s.nextID += 1
-                    s.messages.append([
-                        "id": .string("m-\(s.nextID)"), "by": .string("model"), "text": .string(""),
-                        "at": .string("2026-01-01T10:05:00Z"), "ended": .string("stopped"),
-                    ])
+                    if !s.messages.isEmpty {
+                        s.nextID += 1
+                        s.messages.append([
+                            "id": .string("m-\(s.nextID)"), "by": .string("model"), "text": .string(""),
+                            "at": .string("2026-01-01T10:05:00Z"), "ended": .string("stopped"),
+                        ])
+                    }
                 }
             }
             sendHTTP(conn, status: "202 Accepted", contentType: nil, body: Data())

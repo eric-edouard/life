@@ -245,11 +245,14 @@ struct PluginChatPage: View {
                     }
                 }
             } label: {
-                ModelPillRow(title: chat.model.name, detail: chat.model.pillDetail)
-                    .padding(.horizontal, Metrics.Spacing.l)
-                    .frame(minHeight: MainSessionPill.height)
-                    .glassEffect(.bar.interactive(), in: .capsule)
-                    .frame(minHeight: Metrics.tapTarget)
+                ModelPillRow(
+                    title: chat.model.name, detail: chat.model.pillDetail,
+                    hidesDetailAtAccessibilitySizes: true
+                )
+                .padding(.horizontal, Metrics.Spacing.l)
+                .frame(minHeight: MainSessionPill.height)
+                .glassEffect(.bar.interactive(), in: .capsule)
+                .frame(minHeight: Metrics.tapTarget)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Change model")

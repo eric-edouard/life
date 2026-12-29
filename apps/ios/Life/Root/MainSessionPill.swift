@@ -296,7 +296,12 @@ struct ModelPillRow: View {
     var driver: String? = nil
     let title: String
     var detail: String? = nil
+    var hidesDetailAtAccessibilitySizes = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var showsDetail: Bool {
+        !(hidesDetailAtAccessibilitySizes && dynamicTypeSize.isAccessibilitySize)
+    }
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.xs) {
@@ -306,12 +311,12 @@ struct ModelPillRow: View {
             Text(title)
                 .font(.lineStrong)
                 .foregroundStyle(Palette.fg)
-                .accessibleLineLimit(1, accessibility: 1)
-            if !dynamicTypeSize.isAccessibilitySize, let detail, !detail.isEmpty {
+                .accessibleLineLimit(1, accessibility: hidesDetailAtAccessibilitySizes ? 1 : nil)
+            if showsDetail, let detail, !detail.isEmpty {
                 Text(detail)
                     .font(.line)
                     .foregroundStyle(Palette.muted)
-                    .accessibleLineLimit(1, accessibility: 1)
+                    .accessibleLineLimit(1, accessibility: hidesDetailAtAccessibilitySizes ? 1 : nil)
                     .layoutPriority(1)
             }
         }
