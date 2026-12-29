@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -22,7 +21,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
@@ -33,7 +31,9 @@ import com.ericedouard.life.dictation.DictationStatusBar
 import com.ericedouard.life.dictation.applyLandedText
 import com.ericedouard.life.dictation.bindFieldDictation
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.LandingTextField
+import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
 
 /**
@@ -59,8 +59,13 @@ fun HandEditDraftBar(
         runCatching { focus.requestFocus() }.getOrNull()
     }
     val canSave = canDone && !isOutOfReach
+    val landedWords = rememberLandedWords(words)
+    val fadesWords = !isReducedMotion
     val fieldDictation = bindFieldDictation(dictationHost, dictationTarget) { dictation, landed, target ->
-        applyLandedText(dictation, landed, target, words, onApply = onWordsChange)
+        applyLandedText(
+            dictation, landed, target, words, onApply = onWordsChange,
+            onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
+        )
     }
     val isOwnerActive = fieldDictation.isOwnerActive
     Column(
@@ -85,18 +90,16 @@ fun HandEditDraftBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            BasicTextField(
-                value = words,
-                onValueChange = onWordsChange,
-                textStyle = body(brand.ink),
-                cursorBrush = SolidColor(brand.ink),
+            LandingTextField(
+                words,
+                onTextChange = onWordsChange,
+                landedWords,
                 modifier = Modifier
                     .weight(1f)
-                    .focusRequester(focus)
-                    .then(fieldDictation.modifier)
                     .clip(RoundedCornerShape(12.dp))
                     .background(brand.tint)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
+                fieldModifier = Modifier.focusRequester(focus).then(fieldDictation.modifier),
             )
             if (dictationHost != null && isOwnerActive) {
                 DictationMicKey(dictationHost.dictation)

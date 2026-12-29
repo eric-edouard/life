@@ -79,7 +79,7 @@
         private var plugin: PluginChatSession? {
             let json = """
                 {"name":"Side chat","model":{"id":"m","name":"M"},"models":[],"messages":[],"isReplying":false,
-                "switches":{"continueConversation":true,"knowsSituation":true,"accessToLife":false}}
+                "switches":{"continueConversation":false,"knowsSituation":false,"accessToLife":false}}
                 """
             guard words.contains("plugin"), let origin = URL(string: "https://example.invalid") else { return nil }
             return PluginChatSession(Self.decoded(json), target: PairingTarget(origin: origin, clientID: "preview"))

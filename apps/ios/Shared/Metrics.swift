@@ -18,6 +18,8 @@ public enum Metrics {
     public static let countBadge: CGFloat = 18
     /// The smallest tap target.
     public static let tapTarget: CGFloat = 44
+    /// The system's round bar button on the Duo open and upright; a `tapTarget` in every other pose.
+    public static let wideBarButton: CGFloat = 48
     /// A quiet chip's capsule (`QuietChip`), inside its `tapTarget`.
     public static let chip: CGFloat = 32
     /// A round glass filter over the chat list.
