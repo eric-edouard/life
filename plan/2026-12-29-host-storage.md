@@ -2,8 +2,8 @@
 
 Created: 2026-12-29
 Updated: 2026-12-29
-Branch: t3/host-storage-credentials
-PRs: pending
+Branch: t3/private-write-cleanup
+PRs: #6584 and #6598
 
 Preserve unattended sign-in, pairing, backup, move, restore, history and plain text editing on both hosts. No deployment, live writes, new data transfer or conversion approval. Use synthetic fixtures only.
 
@@ -11,8 +11,8 @@ Preserve unattended sign-in, pairing, backup, move, restore, history and plain t
 
 - [x] Inventory · Trace credential readers, data, caches, logs, temporary files, snapshot and recovery boundaries. Give isolation and deletion owners the limits.
 - [x] Private writes · core/secret.ts writes private siblings before rename or hard link. Reserve exclusively before writing, clean up only our own sibling on ordinary write, mode, link and rename failures. Preserve original errors, successful files and concurrent winner semantics. Exercise failed publication, concurrent creation, replacement, permissions and unchanged bytes. No persistent format change. Rollback by reverting code. Document crash residue and Windows ACL limits in SECURITY.md.
-- [ ] Disk readiness · Read-only operator diagnostic for actual data, state, archive, voice, machine, staging and configured local backup volumes. Use fixed native tools and structured output, no secrets or paths in results. Require affirmative volume-specific evidence, distinguish unknown, suspended and off. Test missing tools, timeouts, redirects, separate mounts and partial protection. No startup dependency or automatic disk changes.
-- [ ] Credential and storage prototype · Isolate OS-protected test credentials in disposable signed app and Windows test profile. Check cold and locked restart, identity changes, rotation, missing keys and restore without silent regeneration. Benchmark existing and protected workflows including SQLite journals, git and plain files. Prefer verified volume encryption where file wrapping breaks workflows. Verify synthetic backup, move, interrupted conversion, rollback and old snapshots. Hold migration, erasure and runtime integration until independent review of concrete design, owner approval and parity on both hosts.
+- [x] Disposable credential trials · Synthetic Windows CurrentUser DPAPI process restart, interrupted rotation, corrupt and missing data, and rollback passed. A disposable signed Mac test program using a private file keychain passed fresh process reads, locked denial, incorrect password refusal, staged rotation, explicit recovery and rollback. Neither trial establishes production app identity, reboot or fresh-account recovery, or isolation from other software in the same account. No runtime conversion.
+- [ ] Credential integration · Hold pending signed upgrade, unattended restart, recovery and migration proof on both hosts. Preserve existing plain text workflows, Git history, SQLite journals, backup and Move. No permanent erasure, history replay or OS disk management.
 - [ ] Delivery · Review each independent outcome, run focused tests and hosted checks, rebase and land cleared batches. Escalate unverified protections separately.
 
 First review covers private writes and inventory. Re-review later designs before implementation.
