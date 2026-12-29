@@ -18,6 +18,8 @@ struct PairPage: View {
     @State private var camera =
         InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
     @State private var scanError: String?
+    /// Life itself runs on this computer, so the app can connect without a link. A helper only has the link.
+    @State private var isHostHere = false
     @State private var zoomScope = UUID()
 
     var body: some View {
@@ -31,14 +33,17 @@ struct PairPage: View {
                 } else {
                     DayPage(
                         title: "Connect Life",
-                        lead: "On another computer? Paste a pairing link from your main computer."
+                        lead: isHostHere
+                            ? "On another computer? Paste an app link from your main computer."
+                            : PairingDevice.pasteLead
                     ) {
                         LinkPicture(state: .apart)
                     } foot: {
-                        LocalPairButton(life: life, refusal: $scanError)
-                        PairLinkPaste(refusal: $scanError, isLarge: true)
+                        if isHostHere { LocalPairButton(life: life, refusal: $scanError) }
+                        PairLinkPaste(refusal: $scanError, isLarge: true, isMain: !isHostHere)
                         if let scanError { Text(scanError).font(.line).foregroundStyle(Palette.muted) }
                     }
+                    .task { await watchHost() }
                 }
             }
         }
@@ -46,6 +51,14 @@ struct PairPage: View {
             if scenePhase == .active {
                 camera = InlineQRPreview.isAvailable ? AVCaptureDevice.authorizationStatus(for: .video) : .restricted
             }
+        }
+    }
+
+    /// Life may still be starting on this computer: its button comes as soon as it answers.
+    private func watchHost() async {
+        while !Task.isCancelled {
+            isHostHere = await LocalPairButton.isHostHere()
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
         }
     }
 

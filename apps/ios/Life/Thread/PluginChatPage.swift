@@ -28,7 +28,6 @@ struct PluginChatPage: View {
     @State private var inFlightAttachments: [AskAttachment] = []
     @State private var thumbnails: [String: UIImage] = [:]
     @State private var didSeedAttachments = false
-    @State private var isPillExpanded = false
     @State private var pageWidth: CGFloat = 0
     @State private var answerRoom = AnswerRoomViewport()
     @State private var position = ScrollPosition(idType: String.self)
@@ -147,10 +146,14 @@ struct PluginChatPage: View {
         }
         .overlay(alignment: .top) { budgetPill }
         .onChange(of: budget == nil) { _, isMissing in
-            if isMissing { isPillExpanded = false }
+            if isMissing { door.isPluginChatPillOpen = false }
         }
+        .onChange(of: door.isPluginChatPillOpen) { _, isOpen in
+            if isOpen { focused = false }
+        }
+        .onDisappear { door.isPluginChatPillOpen = false }
         .onAppear {
-            if demoOpensPill { isPillExpanded = true }
+            if demoOpensPill { door.isPluginChatPillOpen = true }
             if !didSeedAttachments {
                 didSeedAttachments = true
                 if !initialAttachments.isEmpty { attachments = initialAttachments }
@@ -170,15 +173,13 @@ struct PluginChatPage: View {
         .onChange(of: session.gone) { _, gone in
             if gone, case .pluginChat(let top) = door.lifePath.last?.what, top === session { back() }
         }
-        .accessibilityAction(.escape) { isPillExpanded ? closePill() : back() }
-    }
-
-    private func closePill() {
-        Motion.animate(Motion.toast) { isPillExpanded = false }
+        .accessibilityAction(.escape) {
+            guard door.isPluginChatPillOpen else { return back() }
+            Motion.animate(Motion.toast) { door.isPluginChatPillOpen = false }
+        }
     }
 
     private func back() {
-        if isPillExpanded { closePill() }
         focused = false
         door.keepPages(max(0, door.lifePath.count - 1), in: .life)
     }
@@ -228,33 +229,44 @@ struct PluginChatPage: View {
 
     @ViewBuilder private var budgetPill: some View {
         if let budget {
+            @Bindable var door = door
+            let isOpen = door.isPluginChatPillOpen
             ZStack(alignment: .top) {
-                OpeningPillDismissal(isExpanded: $isPillExpanded, label: "Dismiss budget details")
-                OpeningPill(
-                    isExpanded: $isPillExpanded,
-                    roomWidth: pageWidth,
-                    voiceOverLabel: chat.model.voiceOverLabel,
-                    hint: isPillExpanded ? "Collapses budget details" : "Shows your budget and Change model",
-                    identifier: "plugin-chat-model-pill"
-                ) {
-                    modelRow
-                } details: {
-                    VStack(spacing: Metrics.Spacing.m) {
-                        PillMeterRow(label: "Budget", value: budget.text, fraction: budget.fraction)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Budget, \(budget.text)")
-                        Menu {
-                            modelChoices
-                        } label: {
-                            ChangeModelLabel()
+                OpeningPillDismissal(isExpanded: $door.isPluginChatPillOpen, label: "Dismiss budget details")
+                VStack(spacing: isOpen ? Metrics.Spacing.m : Metrics.Spacing.zero) {
+                    Button {
+                        Haptics.play(.selection)
+                        Motion.animate(Motion.toast) { door.isPluginChatPillOpen.toggle() }
+                    } label: {
+                        closedPill.frame(maxWidth: isOpen ? .infinity : nil).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(chat.model.voiceOverLabel)
+                    .accessibilityHint(isOpen ? "Closes these details" : "Shows your budget and Change model")
+                    .accessibilityIdentifier("plugin-chat-model-pill")
+
+                    if isOpen {
+                        VStack(spacing: Metrics.Spacing.m) {
+                            BudgetRow(budget: budget)
+                            Menu {
+                                modelChoices
+                            } label: {
+                                ChangeModelLabel()
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canChangeModel)
+                            .accessibilityIdentifier("plugin-chat-change-model")
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!canChangeModel)
-                        .accessibilityIdentifier("plugin-chat-change-model")
+                        .padding(.horizontal, Metrics.Spacing.l)
+                        .padding(.bottom, Metrics.Spacing.l)
+                        .appears(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                     }
                 }
-                // Centred on Back.
-                .padding(.top, Metrics.Spacing.s + (Metrics.tapTarget - OpeningPillMetrics.height) / 2)
+                .padding(.top, isOpen ? Metrics.Spacing.s : Metrics.Spacing.zero)
+                .openingPillGlass(isExpanded: isOpen, roomWidth: pageWidth)
+                // One slot, as tall as Back beside it: closed, the pill is centred in it.
+                .frame(minHeight: Metrics.tapTarget)
+                .padding(.top, Metrics.Spacing.s)
             }
         }
     }
@@ -270,8 +282,8 @@ struct PluginChatPage: View {
 
     private var closedPill: some View {
         modelRow
-            .padding(.horizontal, Metrics.Spacing.m)
-            .frame(minHeight: OpeningPillMetrics.height)
+            .padding(.horizontal, Metrics.Spacing.l)
+            .frame(minHeight: MainSessionPill.height)
     }
 
     @ViewBuilder private var modelChoices: some View {
@@ -453,6 +465,47 @@ struct PluginChatPage: View {
         }
         .font(.line).multilineTextAlignment(.leading)
         .composerBarInsets(sideBar: phoneLayout == .foldedDuo ? rail : nil, isKeyboardUp: isKeyboardUp)
+    }
+}
+
+/// What is left with the plugin's host: the words, and the bar that drains.
+private struct BudgetRow: View {
+    let budget: PluginChat.Budget
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            HStack(spacing: Metrics.Spacing.s) {
+                Text("Budget")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                Spacer(minLength: Metrics.Spacing.s)
+                Text(budget.text)
+                    .font(.lineStrong)
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.fg)
+                    .multilineTextAlignment(.trailing)
+            }
+            ProgressBar(value: budget.fraction)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Budget, \(budget.text)")
+    }
+}
+
+private struct ChangeModelLabel: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: Metrics.Spacing.s) {
+            Glyph(.switchModel, size: 15)
+            Text("Change model").font(.lineStrong)
+        }
+        .foregroundStyle(Palette.fg)
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: Metrics.tapTarget)
+        .pillFill(Palette.tint)
+        .contentShape(.capsule)
+        .opacity(isEnabled ? 1 : Metrics.Opacity.faded)
     }
 }
 

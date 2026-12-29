@@ -732,9 +732,10 @@ struct PluginChatTests {
         return (server, session, dir, outbound)
     }
 
+    /// Only a failing test waits this long. Five seconds ran out on a busy hosted Mac (29 Dec).
     @MainActor
     private func waitUntil(
-        timeout: Duration = .seconds(5), _ condition: @MainActor () -> Bool
+        timeout: Duration = .seconds(30), _ condition: @MainActor () -> Bool
     ) async throws {
         let deadline = ContinuousClock.now + timeout
         while !condition() {

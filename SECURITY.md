@@ -319,7 +319,11 @@ Revocation removes every chain. Other clients have one retry within a minute.
 
 The link proves possession, not the hardware. Anyone with the phone link during its five minutes can pair as a phone.
 The server also recognizes a separate Mac app proof (`macAppProof`, prefixed with `macApp:` on the proof stream).
-Only the native loopback port issues a five-minute link (`POST /mac-app/pair-link`, local owner key, checked Host, no browser Origin).
+Only the host computer issues a five-minute, single-use link, behind the local owner key and a checked Host: to its own app
+(`POST /mac-app/pair-link`, no browser Origin), and to the owner's click on **Copy app link** in the panel of a connected
+second Mac (`POST /overview/satellite/app-link`, from the overview page's own Origin alone). The click puts the link on the
+clipboard. That Mac's app gets its own grant with a Mac app's full powers below. Its helper keeps its narrow token, and
+**Disconnect** ends the helper alone: the app is removed under Connected apps.
 On first launch the unpaired Mac app automatically asks over a Unix socket in the owner's private (0700) pairing directory.
 Revocation blocks automatic pairing across launches. A successful manual pairing clears that block.
 The host invokes that same authenticated route in process. The socket accepts only a pairing request and never returns the local key.
@@ -337,7 +341,7 @@ Only his paired Mac app (`appKindOfAuth === "macApp"`) may reach the overview do
 `host/http/mac-overview-routes.ts`), over the same connection as his chats and settings.
 These no-store replies carry account addresses, conversation words, today's window titles, and Activity's log lines
 (which can hold error text and file paths); no key or password is in them, and unpairing ends access at once.
-`key-unsaved` (404), exports, imports, `continue_import`, `pair-link`, and local-screen actions stay local-only.
+`key-unsaved` (404), exports, imports, `continue_import`, `pair-link`, `app-link`, and local-screen actions stay local-only.
 The Mac cannot unlock (including a card’s Unlock answer), run as administrator or use the screen, input or clipboard routes.
 It cannot attest a web address install. Pairing, using or revoking a Mac does not represent a phone for setup, admin or
 Face ID readiness, push or Live Activity tokens, test notifications, build notices, ringing, wakes, Hey Life, Siri, daily
@@ -416,6 +420,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 
 - The owner chooses the address in the chat plugin he installed. Life reads its public list of models and, with the plugin key alone, what is left on that key (`/credits`, only while the side chat is open, at most once a minute and after each reply). When the owner sends a message, the host receives the plugin key, model, owner name, chat history, fixed request fields, attached pictures (on models that accept them), the text of attached text and PDF files, their file names, and the local path T3 adds for each attachment, which names the computer's user folder. The first message can include recent Ask Life exchanges. Situation sharing adds the current situation and later changes. Access to Life turns on situation sharing and lets the model request Life lookups and receive their results. Disable the plugin to stop requests.
 - To Google (`generativelanguage.googleapis.com`), only when the owner installs and enables the optional `gemini-live` plugin (`examples/plugins/gemini-live/server.ts`) and starts a live voice conversation (or opens the voice picker in Settings): microphone audio, the voice prompt (`prompts/live-voice.v2.md`), the last Life chat exchanges (up to 6, whole, within 20,000 characters), what is asked, answered or posted in the Life chat during that conversation, up to 100 contact names for spelling, and Life's answers. An exchange about a person, chat or matter he hid stays out, his own asks included (`isForProvider`, `readLifeConversation`); his situation and what is on his screen never go. Nothing is sent before a conversation starts or after it ends; Life stores no audio and logs no words or sound. Off by default (no plugin is installed); turn off by disabling or removing the `gemini-live` plugin.
+- To OpenAI (`api.openai.com`), only when the owner installs and enables the optional `chatgpt-live` plugin (`examples/plugins/chatgpt-live/server.ts`) and starts a live voice conversation (or plays a voice sample in Settings): microphone audio, the voice prompt (`prompts/live-voice.v2.md`), the last Life chat exchanges (up to 6, whole, within 20,000 characters), what is asked, answered or posted in the Life chat during that conversation, up to 100 contact names for spelling, and Life's answers. An exchange about a person, chat or matter he hid stays out, his own asks included (`isForProvider`, `readLifeConversation`); his situation and what is on his screen never go. Nothing is sent before a conversation starts or after it ends; Life stores no audio and logs no words or sound. Off by default (no plugin is installed); turn off by disabling or removing the `chatgpt-live` plugin.
 - On the owner's release Mac, `LIFE_PHONE_COMPILE` in `.env` names the owner's own command that compiles the iPhone
   app elsewhere (`scripts/release/phone-ci-archive.ts`). Life gives it the public commit sha and none of its secrets;
   where it connects is that command's doing. What it returns is signed and installed on the owner's iPhone, so it must be

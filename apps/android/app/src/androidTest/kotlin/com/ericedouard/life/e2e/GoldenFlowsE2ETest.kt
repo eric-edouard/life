@@ -162,12 +162,10 @@ class GoldenFlowsE2ETest {
             relaunch()
             see("That is all.")
             see("1 new message")
-            // Above what his agents are on, never over it.
-            assertTrue(
-                "the pill stands clear of the agents' one",
-                device.wait(Until.findObject(By.text("1 new message")), WAIT_MILLIS).visibleBounds.bottom <=
-                    device.wait(Until.findObject(By.desc("2 agents working")), WAIT_MILLIS).visibleBounds.top,
-            )
+            // Over the field, and what his agents are on up in the session pill: neither covers the other.
+            val news = find(By.text("1 new message"), "1 new message").visibleBounds
+            assertTrue("the pill stands clear of the field", news.bottom <= find(By.clazz("android.widget.EditText"), "the field").visibleBounds.top)
+            assertTrue("his agents stand at the top", find(By.descEndsWith("2 agents working"), "2 agents working").visibleBounds.bottom < news.top)
             // Away with the pill up: nothing is read meanwhile.
             device.pressHome()
             Thread.sleep(1_500)
@@ -299,7 +297,7 @@ class GoldenFlowsE2ETest {
         }
     }
 
-    /** Golden flow `core-delegate`: active agent delegation pill renders on the thread and opens Working on with running/subtask/finished rows. */
+    /** Golden flow `core-delegate`: the session pill holds his agents: closed their count, open each one, and a tap opens its matter. */
     @Test fun agentDelegationRendersWorkCard() {
         MadeUpLife(
             mapOf(
@@ -308,10 +306,9 @@ class GoldenFlowsE2ETest {
             ),
         ).use { life ->
             launch(life = life)
-            see("2 agents working")
-            tapIcon("2 agents working")
+            tapSpokenEnd("2 agents working")
 
-            see("Working on")
+            find(By.desc("Change model"), "Change model")
             see("Car for Saturday")
             see("Comparing the last two quotes")
             see("Step 4 of 5")
@@ -319,8 +316,17 @@ class GoldenFlowsE2ETest {
             see("Just finished")
             see("Gym membership")
 
-            tapIcon("Back")
-            see("2 agents working")
+            device.pressBack()
+            tapSpokenEnd("2 agents working")
+            see("Just finished")
+
+            // The link to his agents, from another tab with a page left over the thread: both go, and the pill stands open.
+            tapRow("Car for Saturday")
+            waitUntilGone(By.text("Just finished"))
+            follow("life://open?screen=messaging")
+            follow("life://open?screen=agent-work")
+            see("Just finished")
+            find(By.desc("Change model"), "Change model")
         }
     }
 
@@ -361,6 +367,12 @@ class GoldenFlowsE2ETest {
         dismissSystemDialogs()
     }
 
+    /** A link while the app is open: the activity there takes it. */
+    private fun follow(link: String) {
+        context.startActivity(Intent(context, MainActivity::class.java).setData(link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        device.waitForIdle()
+    }
+
     private fun relaunch(link: String? = null) {
         instrumentation.startActivitySync(
             Intent(context, MainActivity::class.java)
@@ -386,6 +398,8 @@ class GoldenFlowsE2ETest {
     private fun tap(words: String) = click(By.text(words), words)
 
     private fun tapIcon(name: String) = click(By.desc(name), name)
+
+    private fun tapSpokenEnd(words: String) = click(By.descEndsWith(words), words)
 
     private fun tapRow(words: String) = click(By.textStartsWith(words), words)
 

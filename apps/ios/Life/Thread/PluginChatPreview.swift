@@ -41,10 +41,12 @@
                                 context: .init(usedTokens: 42000, maxTokens: 100000)),
                             settings: nil, isCompacting: false, isWorking: false, isOutOfReach: false, now: .now)
                         MainSessionPill(
-                            isExpanded: .constant(true), roomWidth: 352,
+                            isExpanded: .constant(true), roomWidth: 352, openRoom: 480,
                             openModelSettings: {}
                         )
-                        .pillSurface(model, isExpanded: true, plugin: session)
+                        .pillSurface(
+                            model, work: nil, isExpanded: true, isOutOfReach: false, plugin: session, now: .now
+                        )
                         .padding(.top).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .background(Palette.bg)
                     } else if state == "leave", demoDoor == nil {

@@ -17,31 +17,17 @@ private let read = #"""
      "finished":[]}
     """#
 
-@Test func agentWorkReadsAndLabelsThePill() throws {
+@Test func agentWorkReadsAndLabelsThePillsSecondRow() throws {
     let now = try AgentWorkNow.parsed(read)
     #expect(now.running.map(\.turn) == [7, 8])
     #expect(now.label == "2 agents working")
     #expect(now.running[0].runsOn?.words == "Claude · Opus 5.5")
     #expect(now.running[1].runsOn?.words == "Codex (ChatGPT)")
     let one = AgentWorkNow(running: [now.running[0]], finished: [])
-    #expect(now.pillLabel == "2 agents working")
-    #expect(one.pillLabel == "Car for Saturday")
     #expect(one.label == "Comparing the last two quotes")
     let titled = AgentWorkNow(running: [now.running[1]], finished: [])
     #expect(titled.label == "Tax receipts")
     #expect(AgentWorkNow(running: [], finished: []).label == nil)
-}
-
-@Test func longWorkStaysOffThePill() {
-    let title = "Get a quote for the repairs before the next inspection"
-    let work = AgentWork(turn: 1, title: title, since: .now)
-    let now = AgentWorkNow(running: [work], finished: [])
-    #expect(now.pillLabel == "… next inspection")
-    let unbroken = AgentWork(turn: 3, title: String(repeating: "🍎", count: 25), since: .now)
-    #expect(AgentWorkNow(running: [unbroken], finished: []).pillLabel?.count == 20)
-    #expect(now.label == title)
-    let step = AgentWork(turn: 2, title: title, doing: "Checking quotes", since: .now)
-    #expect(AgentWorkNow(running: [step], finished: []).pillLabel == "Checking quotes")
 }
 
 @Test func agentWorkProgressComesFromItsTaskListElseItsEstimate() throws {

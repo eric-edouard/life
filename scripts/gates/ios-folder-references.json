@@ -1,5 +1,4 @@
 {
-  "AgentWork": ["Connector", "Items", "Root"],
   "Blocks": ["Items", "Thread"],
   "ComputerScreen": ["Connector", "Root", "Settings", "Toasts"],
   "ConnectedLives": [
@@ -116,7 +115,6 @@
     "Toasts"
   ],
   "Root": [
-    "AgentWork",
     "ComputerScreen",
     "Connection",
     "Connector",
