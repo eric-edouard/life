@@ -45,7 +45,6 @@ data class QuietRangeEntry(
         private const val FIRST_MS = -62_135_596_800_000L // 0001-01-01
         private const val LAST_MS = 253_402_300_799_999L // 9999-12-31
         const val SOURCE_PLAYBACK = "playback"
-        const val SOURCE_DICTATION = "dictation"
     }
 }
 
@@ -89,11 +88,10 @@ interface QuietRangeOutbox {
     }
 
     private suspend fun flushEntry(entry: QuietRangeEntry, writer: QuietRangeWriter): Boolean {
-        val source = entry.source.takeIf { it.isNotBlank() && it.length <= 200 } ?: QuietRangeEntry.SOURCE_PLAYBACK
         for (piece in PlaybackQuiet.pieces(entry.span)) {
             val pieceId = PlaybackQuiet.pieceId(entry.id, piece)
             val ok = try {
-                writer.write(pieceId, piece, entry.pairingId, source)
+                writer.write(pieceId, piece, entry.pairingId, QuietRangeEntry.SOURCE_PLAYBACK)
             } catch (_: Exception) {
                 false
             }
@@ -130,7 +128,7 @@ class FileQuietRangeOutbox(
     override val elapsedMs: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) : QuietRangeOutbox {
     private val mutex = Mutex()
-    // Acknowledged dictation and playback can still be in the volatile live audio window.
+    // Acknowledged playback can still be in the volatile live audio window.
     private val recent = mutableListOf<QuietRangeEntry>()
 
     suspend fun forPress(): List<QuietRangeEntry> = withContext(Dispatchers.IO) {
@@ -168,7 +166,8 @@ class FileQuietRangeOutbox(
     private fun readLocked(): List<QuietRangeEntry> {
         if (!file.exists()) return emptyList()
         return try {
-            json.decodeFromString<List<QuietRangeEntry>>(file.readText())
+            // Drop any pre-upgrade dictation entries so they never stall uploads on 400.
+            json.decodeFromString<List<QuietRangeEntry>>(file.readText()).filterNot { it.source == "dictation" }
         } catch (e: Exception) {
             throw IOException("Quiet range outbox unreadable", e)
         }

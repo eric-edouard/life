@@ -906,9 +906,9 @@ class Store(private val context: Context) {
     /** Crash-safe dictation PCM recovery journal (`no_backup.xml` excluded), kept across pairing changes. */
     val dictationRecovery by lazy { DictationRecoveryStore(File(context.filesDir, "dictation-recovery")) }
 
-    /** Captures 16 kHz mono Int16 PCM once, reserves a dictation quiet range, and encodes to Ogg Opus. */
+    /** Captures 16 kHz mono Int16 PCM once and encodes to Ogg Opus. */
     val dictationCapture by lazy {
-        DictationCapture(context, dictationRecovery, quietOutbox, ::currentVoicePairingId, scope = scope)
+        DictationCapture(context, dictationRecovery)
     }
 
     @Volatile private var uploaderPair: Pair<String, ComposerUpload>? = null

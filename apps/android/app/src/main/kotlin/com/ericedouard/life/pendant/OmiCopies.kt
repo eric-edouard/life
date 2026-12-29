@@ -28,6 +28,9 @@ interface OmiDevice : OmiRing {
     /** Subscribes to button single-tap events (`OmiGatt.button`). Optional on Omis without a button. */
     suspend fun startButtonTaps(onTap: () -> Unit) {}
 
+    /** Sets the Omi LED dim ratio (0..100). Returns false if unsupported or refused, never failing the link. */
+    suspend fun setLightBrightness(level: Int): Boolean = false
+
     /** Reads the next notification without a timeout (for connection-scoped demux readers). */
     suspend fun nextUntimed(): OmiNotification = next()
 }
@@ -43,6 +46,7 @@ class OmiCopies(
     /** Sends what waits; `isNew`: a copy just brought some. */
     private val upload: (isNew: Boolean) -> Unit,
     private val phoneFree: () -> Long,
+    private val wantedLight: () -> Int? = { null },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /** Copies all the ring holds. False when the Omi must be let go of to go on recording. */
@@ -122,6 +126,15 @@ class OmiCopies(
             }
         }
         if (now() - known.firmwareAt !in 0..FIRMWARE_EVERY_MILLIS) attempt { readVersion(omi) }
+        applyWantedLight(omi)
+    }
+
+    /** Sends wanted LED brightness once when it differs from what this pendant last accepted; never fails audio drain. */
+    internal suspend fun applyWantedLight(omi: OmiDevice, level: Int? = wantedLight()) {
+        val wanted = level?.coerceIn(0, 100) ?: return
+        if (wanted == store.lastLightBrightnessSent) return
+        val ok = attempt { withTimeout(FACT_MILLIS) { omi.setLightBrightness(wanted) } }.getOrNull() == true
+        if (ok) store.lastLightBrightnessSent = wanted
     }
 
     private suspend fun checkVersion(omi: OmiDevice) {

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  agentInRole,
   agentOf,
   currentAssignmentOf,
   handedCountOf,
@@ -101,6 +102,31 @@ export const seeding = (
   run: (sql: string, ...bindings: SQLQueryBindings[][]): Changes =>
     runWrite(db, sql, ...bindings),
 });
+
+/** The main session answering him since `at`: its agent, and the end of that turn. */
+export function startMainTurn(agentService: AgentService, at = clock()) {
+  const { db } = agentService;
+  const agent =
+    agentInRole(db, "main")?.id ??
+    register(agentService, {
+      brief: "Test main brief.",
+      role: "main",
+      runtime: "claude",
+    });
+  const { lastInsertRowid } = seeding(db).run(
+    "insert into turn (agent_id, assignment_id, cause, started_at) select agent_id, id, 'answer', ? from assignment where agent_id = ?",
+    [iso(at.getTime()), agent]
+  );
+  return {
+    agent,
+    end: () => {
+      seeding(db).run("update turn set ended_at = ? where id = ?", [
+        iso(clock().getTime()),
+        lastInsertRowid,
+      ]);
+    },
+  };
+}
 
 export const T0 = Date.UTC(2026, 10, 18, 9, 0);
 export const ANA = { chat: "Test Ana", from_me: false };
