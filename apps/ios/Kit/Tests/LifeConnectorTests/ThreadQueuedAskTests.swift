@@ -70,7 +70,7 @@ private func replyJSON(entry: Int, text: String) -> String {
     #expect(keys.count == 2)
     #expect(keys[1] == queuedKey)
     // Life hears when he wrote it, not when it left.
-    #expect(life2.askedRequests.withLock { $0.last?.wroteAt } == MainSessionRequest.instant(written))
+    #expect(life2.askedRequests.withLock { $0.last?.wroteAt } == written.formatted(.iso8601))
     #expect(thread2.entries.first { $0.id == firstID }?.phase == .answered)
 
     // Launch 3: relaunching after drain must not restore or resend the queued ask.

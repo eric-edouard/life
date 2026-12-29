@@ -1453,7 +1453,9 @@ public final class LifeThread {
     private func isStoppableWireEntry(_ w: ThreadWireEntry) -> Bool {
         w.answer == nil && w.error == nil && w.answeredAt == nil
             && !(w.askKey ?? "").isEmpty
-            && !pending.contains { $0.phase != .sending && ($0.entry == w.id || isTheAsk($0, w)) }
+            && !pending.contains {
+                ($0.phase != .sending || isStopping($0.id)) && ($0.entry == w.id || isTheAsk($0, w))
+            }
     }
 
     /// Exact stoppable `askKey` for a specific row, or nil if that row is already settled or has no server key.
@@ -1476,7 +1478,7 @@ public final class LifeThread {
         }
     }
 
-    /// Not one this phone already saw end, whose record is only older.
+    /// Not one this phone already saw end, or whose Stop it owes, for that record is only older.
     private var stoppableWireEntry: ThreadWireEntry? {
         wire.last { isStoppableWireEntry($0) && !isStopping(stableRowID(for: $0.id)) }
     }
