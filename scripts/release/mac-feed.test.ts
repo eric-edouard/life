@@ -241,8 +241,9 @@ const madeUpFeed = async (root: string, faults: Faults) => {
   const dir = join(root, "mac");
   const state = {
     clock: NOW,
-    installed: "1.6.0",
+    jobs: "",
     published: appcastOf("1.6.0", "old"),
+    runs: [signing()],
   };
   await Bun.write(join(dir, "appcast.xml"), appcastOf("1.6.0", "old"));
   await Bun.write(join(dir, "Life-1.6.0.zip"), "offered before");
@@ -266,7 +267,10 @@ const madeUpFeed = async (root: string, faults: Faults) => {
       return "v1.6.1\n";
     }
     if (line.startsWith("gh run list")) {
-      return JSON.stringify([signing()]);
+      return JSON.stringify(state.runs);
+    }
+    if (line.startsWith("gh run view")) {
+      return state.jobs;
     }
     if (line.startsWith("git log")) {
       return "Faster search (#12)\n";
@@ -369,6 +373,24 @@ describe("mac-feed from a build to an offer", () => {
         "appcast-1.8.0.xml",
         "appcast.xml",
       ]);
+    });
+  });
+
+  it("reruns the build GitHub had no Mac for, and offers it once built", async () => {
+    await withScratchDir("mac-feed-test-", async (root) => {
+      const { asked, feed, files, state } = await madeUpFeed(root, {});
+      state.runs = [failed(7)];
+      state.jobs = JSON.stringify({
+        jobs: [
+          { conclusion: "success", steps: [{}] },
+          { conclusion: "cancelled", steps: [] },
+        ],
+      });
+      expect((await feedStep(feed, COMMIT)).failures).toBeUndefined();
+      expect(asked.at(-1)).toBe("gh run rerun 7 --failed");
+      expect(await files()).not.toContain("tried.json");
+      state.runs = [signing()];
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.6.1" });
     });
   });
 
