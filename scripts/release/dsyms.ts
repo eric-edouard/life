@@ -1,13 +1,14 @@
 // The dSYM store: every build installed on the phone or the Watch keeps its dSYMs here, outside any
 // worktree, as <STORE>/<binary UUID>/<name>.dSYM beside build.json (commit, date and UUIDs).
-// The installers and OTA build fill it for symbolicate.ts.
+// The installers and OTA build fill it for symbolicate.ts. Kept one day (the owner, 29 Dec 2026: 5 GB a day filled the
+// disk); rebuilding a commit gives the same UUIDs, so an older build's come back (docs/voice/providers.md).
 
 import { existsSync } from "node:fs";
-import { cp, mkdir } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
 
-import { clock } from "@life/server/src/core/clock";
+import { clock, DAY } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
 import { Glob } from "bun";
@@ -57,6 +58,21 @@ export const verifyAppSymbols = async (
   }
 };
 
+/** Deletes the binaries archived over a day ago. Anything without its own dated build.json stays. */
+export async function deleteOldSymbols(store = STORE) {
+  const builds = [...new Glob("*/build.json").scanSync(store)];
+  await Promise.all(
+    builds.map(async (file) => {
+      const { archivedAt } = (await Bun.file(`${store}/${file}`).json()) as {
+        archivedAt?: string;
+      };
+      if (clock().getTime() - Date.parse(archivedAt ?? "") > DAY) {
+        await rm(`${store}/${dirname(file)}`, { force: true, recursive: true });
+      }
+    })
+  );
+}
+
 // Keep each binary's debug symbols by UUID.
 export async function archive(dir: string, pattern: string, commit: string) {
   const found = await dwarfsIn(dir, pattern);
@@ -81,6 +97,10 @@ export async function archive(dir: string, pattern: string, commit: string) {
       );
     })
   );
+  // Housekeeping never fails a release.
+  await deleteOldSymbols().catch((error: unknown) => {
+    process.stderr.write(`old dSYMs stay: ${String(error)}\n`);
+  });
   return build;
 }
 
