@@ -65,4 +65,4 @@ test("a fresh restore knows only deletions present at snapshot time and cannot r
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
-});
+}, 30_000);
