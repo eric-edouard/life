@@ -84,6 +84,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "adapt_message_to_chat_language",
     "read_voice_note_transcript",
     "search_chat_messages",
+    "read_chat_notification",
     "act_in_chat",
     "reconnect_messaging_network",
     "read_events_since_cursor",

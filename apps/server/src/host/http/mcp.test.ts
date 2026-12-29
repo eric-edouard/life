@@ -206,6 +206,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
     "change_ai_account",
     "manage_connected_life",
     "mint_pairing_code",
+    "read_chat_notification",
     "read_hey_life_request_end",
     "reconnect_messaging_network",
     "sleep_host",
