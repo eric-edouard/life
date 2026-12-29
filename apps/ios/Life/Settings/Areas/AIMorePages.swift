@@ -6,9 +6,7 @@ import SwiftUI
 
 /// AI usage's named place: his accounts, what takes over, how hard each thinks and what each may see, as pictures.
 struct AIMorePage: View {
-    @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
-    @Environment(ReadStore<InstructionsView>.self) private var instructions
 
     var body: some View {
         NamedPlacePage(area: .aiUsage) {

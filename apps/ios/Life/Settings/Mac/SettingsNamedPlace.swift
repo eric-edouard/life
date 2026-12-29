@@ -27,6 +27,11 @@ func namedPlaceBelow(_ area: SettingsArea) -> some View { MacNamedPlace(area: ar
 struct PlaceTileFit: DynamicProperty {
     @Environment(\.macSettingsPaneWidth) private var paneWidth
 
+    nonisolated static func placeWords(_ words: LayoutSubview, in bounds: CGRect, proposal: ProposedViewSize) {
+        let top = bounds.minY + Metrics.Settings.tilePicture + Metrics.Spacing.m
+        words.place(at: CGPoint(x: bounds.minX, y: top), proposal: proposal)
+    }
+
     func across(of count: Int, spacing: CGFloat, isAccessibilitySize: Bool) -> Int {
         SettingsPageLayout.tilesAcross(
             count: count, paneWidth: Double(paneWidth), spacing: Double(spacing),
@@ -146,5 +151,23 @@ private struct MacPhonePlace: View {
             }
         }
         .modifier(PhoneMoreReads())
+    }
+}
+
+extension ComputerStill {
+    /// Screen control and the live preview belong to the paired phone.
+    var body: some View {
+        let asleep = state.power == .asleep
+        VStack(spacing: Metrics.Spacing.m) {
+            LaptopPicture(
+                screen: asleep ? .dark : state.isLocked == true ? .locked : .life,
+                lock: lock, isShutLid: asleep, isDimmed: asleep
+            )
+            .padding(.horizontal, isBesideKeys ? Metrics.Spacing.zero : Metrics.Settings.computerSide)
+            .frame(maxWidth: Metrics.Settings.computer)
+            if state.power == .awake && !isOutOfReach {
+                SettingsNoteLine(text: "Use Life on your phone to control this screen.")
+            }
+        }
     }
 }

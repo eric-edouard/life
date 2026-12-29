@@ -339,8 +339,8 @@ struct ComputerRows: View {
                 zooming: { door.openSettings(.speechToText, zoom: .from($0)) }
             )
         }
-        let setup = ComputerSetup(view, integrations: integrations.value)
         namedPlaceRow {
+            let setup = ComputerSetup(view, integrations: integrations.value)
             SettingsRowButton(
                 title: SettingsArea.computer.placeTitle, detail: setup.summary, isFlagged: setup.hasStopped,
                 id: AID.connectionAndSetup,

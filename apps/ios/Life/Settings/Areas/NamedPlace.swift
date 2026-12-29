@@ -255,7 +255,7 @@ private struct PlaceTileLayout: Layout {
             subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: words)
         } else {
             subviews[0].place(at: bounds.origin, proposal: .init(width: bounds.width, height: picture))
-            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: words)
+            PlaceTileFit.placeWords(subviews[1], in: bounds, proposal: words)
         }
     }
 }
