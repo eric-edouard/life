@@ -43,19 +43,18 @@ const fakeRun: SetupRunner = (args, input, onLine) => {
 
 /** Setup's progress report over a fake switch and network: what it would send, and the switch as it stands. */
 const reported: { event: string; properties: Record<string, unknown> }[] = [];
-const quietReporter = () => {
-  let stored: unknown;
-  return createSetupReporter({
+let setupConsent: unknown;
+const quietReporter = () =>
+  createSetupReporter({
     isFinished: () => false,
-    read: () => stored,
+    read: () => setupConsent,
     send: (payload) => {
       reported.push(payload);
     },
     write: (value) => {
-      stored = value;
+      setupConsent = value;
     },
   });
-};
 
 const setup = serveSetup(fakeRun, undefined, quietReporter());
 const base = setup.url;
@@ -950,10 +949,14 @@ test("the page reports a step only from its own origin, with the key, and only o
       headers: { authorization: `Bearer ${bearer}`, origin },
       method: "POST",
     });
-  // Start, which draws the report's ID: nothing leaves before it.
+  // Opt-in only: neither another step nor Start creates a consent on its own.
+  setupConsent = undefined;
+  reported.length = 0;
   expect((await postEvent({ step: "ai" })).status).toBe(204);
   expect(reported).toEqual([]);
   expect((await postEvent({ step: "computer" })).status).toBe(204);
+  expect(reported).toEqual([]);
+  setupConsent = ["setup-test-id", 1_700_000_000_000];
   reported.length = 0;
   expect((await postEvent({ step: "ai" }, at("/").origin, "nope")).status).toBe(
     401
@@ -970,6 +973,7 @@ test("the page reports a step only from its own origin, with the key, and only o
 });
 
 test("a /run command is reported by its fixed name, its outcome and seconds, never its arguments", async () => {
+  setupConsent = ["setup-test-id", 1_700_000_000_000];
   reported.length = 0;
   const reply = await fetch(at("/run"), {
     body: JSON.stringify({ args: ["connect-google", "avery@example.com"] }),
