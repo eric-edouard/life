@@ -718,16 +718,6 @@ extension RequestForOwner {
         agent == nil && ["life", "owner"].contains { asker.caseInsensitiveCompare($0) == .orderedSame }
     }
 
-    /// A sign-in card (a `signin` need or a `signsIn` option): never takes free words in Ask Life.
-    public var isSignIn: Bool {
-        needs?.contains { $0.kind == .signin } == true || options.contains { $0.signsIn == true }
-    }
-
-    /// An administrator command card (an `admin` need or a `runsAdmin` option): never takes free words.
-    public var isAdmin: Bool {
-        needs?.contains { $0.kind == .admin } == true || options.contains { $0.runsAdmin == true }
-    }
-
     /// Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
     /// never on Life's own, sign-in, administrator, or Face ID / unlock cards.
     public var takesSomethingElse: Bool {
@@ -735,7 +725,7 @@ extension RequestForOwner {
             && draft == nil
             && !isLifesOwn
             && !isSignIn
-            && !isAdmin
+            && !isAdminRun
             && !options.contains { $0.verifiesOwner == true || $0.unlocksHost == true }
     }
 
