@@ -61,7 +61,7 @@ More controls live under **Connection and setup**.
 | **Sleep now** | Puts the computer to sleep. Only someone at the computer can wake it |
 | **Keep awake while agents work** | Prevents sleep while an agent is running |
 | **Backup** | Sets the cloud folder for nightly encrypted backups |
-| **Updates** | Checks GitHub for Life updates (**Check for Life updates** on Android) |
+| **Updates** | Checks GitHub for Life updates |
 | **Agent program updates** | Auto-updates bundled agent programs |
 | **Remember the screen** | Reads and remembers words from your front window |
 | **Apps left out** | Apps excluded from **Remember the screen** |
@@ -93,7 +93,7 @@ More controls live under **Agents and apps**.
 | Setting | What it changes |
 | --- | --- |
 | **Automatic work** | Lets agents start work on their own |
-| **Start only when I ask** | Limits agents to tasks you start (**Only when asked** on Android) |
+| **Start only when I ask** | Limits agents to tasks you start |
 | **Draft replies** | Lets Life draft replies to incoming messages |
 | **New to-dos** | Lets a connected assistant add to-dos you say aloud, without asking |
 | **To-do list** | Which to-do app Life reads and writes |
