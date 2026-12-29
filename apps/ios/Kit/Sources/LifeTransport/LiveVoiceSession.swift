@@ -10,16 +10,16 @@ public enum LiveVoiceAudioError: Error, Equatable, Sendable {
 }
 
 /// Narrow audio boundary for a live voice conversation, mockable in unit tests and Debug replay.
-@MainActor
+@preconcurrency @MainActor
 public protocol LiveVoiceAudio: AnyObject {
     /// Opens the microphone and prepares playback. `onPCM` receives 16 kHz mono Int16 LE chunks and an RMS level 0...1.
     /// `onEnded` fires if the system ends audio (phone call, unplugged headphones, lost lease).
-    func start(
+    @preconcurrency func start(
         onPCM: @escaping @Sendable (Data, Float) -> Void,
         onEnded: @escaping @MainActor () -> Void
     ) async throws
     /// Schedules 24 kHz mono Int16 LE PCM for playback at `speed` (0.7...1.5), calling `onFinished` once played.
-    func play(pcm24k: Data, speed: Double, onFinished: @escaping @MainActor () -> Void)
+    @preconcurrency func play(pcm24k: Data, speed: Double, onFinished: @escaping @MainActor () -> Void)
     /// Drops all queued, unplayed sound at once (barge-in).
     func interruptPlayback()
     /// Closes the microphone immediately while letting already-scheduled playback finish (for `goodbye`).
@@ -125,7 +125,7 @@ public final class LiveVoiceSession {
     /// Starts a live voice conversation. Opens the microphone at the tap and buffers sound until `ready`.
     /// `onPlaybackChanged` is called only while Life's voice is actually playing (`true` / `false`) so the phone
     /// can reserve `.playback` quiet ranges without excluding the owner's own words from the pendant.
-    public func start(
+    @preconcurrency public func start(
         greets: Bool = false,
         network: any LiveVoiceNetwork,
         audio: any LiveVoiceAudio,

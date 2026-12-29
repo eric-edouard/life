@@ -75,8 +75,7 @@ extension CatalogView {
                         level: 0.7, isMuted: false, toggleMute: {}, end: {})
                 }
                 PluginHeroWave(accent: Palette.ai, isAnimating: false)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 132)
+                    .frame(maxWidth: .infinity, minHeight: PluginHeroWave.heroHeight)
                     .background(Palette.ai.opacity(0.13), in: .rect(cornerRadius: Metrics.Settings.tileRadius))
             },
         ]

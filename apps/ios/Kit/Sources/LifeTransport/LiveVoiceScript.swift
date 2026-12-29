@@ -1,13 +1,17 @@
 import Foundation
 import LifeWire
+import Synchronization
 
 /// Replays a recorded live voice script with no microphone and no network (for tests, previews, and E2E).
-public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendable {
+public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork {
+    private struct State: Sendable {
+        var finishContinuation: CheckedContinuation<Void, Never>?
+        var ended = false
+    }
+
     private let events: [LiveVoiceEvent]
     private let stepDelay: Duration
-    private let lock = NSLock()
-    private var finishContinuation: CheckedContinuation<Void, Never>?
-    private var ended = false
+    private let state = Mutex(State())
 
     public static let defaultScript: [LiveVoiceEvent] = [
         .ready(conversation: "lv_demo", speed: 1.0),
@@ -24,7 +28,7 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendab
         self.stepDelay = stepDelay
     }
 
-    public func stream(
+    @preconcurrency public func stream(
         greets: Bool,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws {
@@ -35,9 +39,9 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendab
             try await Task.sleep(for: stepDelay)
         }
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-            let alreadyEnded: Bool = lock.withLock {
-                if ended { return true }
-                finishContinuation = cont
+            let alreadyEnded: Bool = state.withLock { s in
+                if s.ended { return true }
+                s.finishContinuation = cont
                 return false
             }
             if alreadyEnded { cont.resume() }
@@ -49,22 +53,22 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork, @unchecked Sendab
     }
 
     public func end(conversation: String) async {
-        let cont: CheckedContinuation<Void, Never>? = lock.withLock {
-            ended = true
-            let c = finishContinuation
-            finishContinuation = nil
+        let cont: CheckedContinuation<Void, Never>? = state.withLock { s in
+            s.ended = true
+            let c = s.finishContinuation
+            s.finishContinuation = nil
             return c
         }
         cont?.resume()
     }
 
     private func isEnded() -> Bool {
-        lock.withLock { ended }
+        state.withLock { $0.ended }
     }
 }
 
 /// Silent audio driver for scripted live voice replay with no microphone or speaker hardware.
-@MainActor
+@preconcurrency @MainActor
 public final class ScriptedLiveVoiceAudio: LiveVoiceAudio {
     private let playbackHold: Duration
 
@@ -72,15 +76,19 @@ public final class ScriptedLiveVoiceAudio: LiveVoiceAudio {
         self.playbackHold = playbackHold
     }
 
-    public func start(
+    @preconcurrency public func start(
         onPCM: @escaping @Sendable (Data, Float) -> Void,
         onEnded: @escaping @MainActor () -> Void
     ) async throws {}
 
-    public func play(pcm24k: Data, speed: Double, onFinished: @escaping @MainActor () -> Void) {
+    @preconcurrency public func play(pcm24k: Data, speed: Double, onFinished: @escaping @MainActor () -> Void) {
         let hold = playbackHold
         Task { @MainActor in
-            try? await Task.sleep(for: hold)
+            do {
+                try await Task.sleep(for: hold)
+            } catch {
+                return
+            }
             onFinished()
         }
     }
