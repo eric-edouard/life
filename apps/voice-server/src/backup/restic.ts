@@ -6,7 +6,7 @@
 // memory. The password goes to restic in its environment, never to a log; `GET /status` (readers
 // see it) shows neither it nor the repository.
 
-import { constants, existsSync, readFileSync } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -70,7 +70,9 @@ const reportMissingAudio = (db: Db, missingAudio: number): void => {
 };
 
 /** Read-only check for local park marker or active-host lease owned by another host (keeps voice-server free of core/paths). */
-function isVoiceHostTakenOver(repository: string | undefined): boolean {
+async function isVoiceHostTakenOver(
+  repository: string | undefined
+): Promise<boolean> {
   const machineDir =
     process.env.LIFE_MACHINE_DIR !== undefined &&
     process.env.LIFE_MACHINE_DIR !== ""
@@ -87,12 +89,9 @@ function isVoiceHostTakenOver(repository: string | undefined): boolean {
     return false;
   }
   try {
-    const raw: unknown = JSON.parse(
-      readFileSync(
-        join(dirname(resolve(repository)), "active-host.json"),
-        "utf8"
-      )
-    );
+    const raw: unknown = await Bun.file(
+      join(dirname(resolve(repository)), "active-host.json")
+    ).json();
     if (
       typeof raw !== "object" ||
       raw === null ||
@@ -108,7 +107,7 @@ function isVoiceHostTakenOver(repository: string | undefined): boolean {
     if (!existsSync(idFile)) {
       return true;
     }
-    return readFileSync(idFile, "utf8").trim() !== raw.hostId;
+    return (await Bun.file(idFile).text()).trim() !== raw.hostId;
   } catch {
     return false;
   }
@@ -228,7 +227,7 @@ export function resticFor(
   };
 
   async function snapshot(now: Date) {
-    if (isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
+    if (await isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
       throw new Error("Another computer took over Life.");
     }
     // No repository there yet: the first snapshot makes it (the same read as Life's own backup).
@@ -276,7 +275,7 @@ export function resticFor(
     }
     // Verify the repository before qualifying the snapshot as `complete` so a failed check is never offered for restore.
     await run(RESTIC_CHECK_ARGS);
-    if (isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
+    if (await isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
       throw new Error("Another computer took over Life.");
     }
     await run(resticCompleteTagArgs(summary.snapshot_id));
