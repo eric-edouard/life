@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { except } from "hono/combine";
 import { z } from "zod";
 
 import { off } from "../../core/outputs";
@@ -613,12 +614,13 @@ export function createStatusReads(
   });
   // The listener takes any size, for an assistant's export, which is streamed to disk and counted there
   // (`export-upload.ts`). Everything else is held here, known route or not.
-  const limit = bodyLimit({ maxSize: BODY });
   return new Hono()
-    .use("*", async (c, next) =>
-      c.req.method === "POST" && c.req.path === "/overview/export"
-        ? await next()
-        : await limit(c, next)
+    .use(
+      "*",
+      except(
+        (c) => c.req.method === "POST" && c.req.path === "/overview/export",
+        bodyLimit({ maxSize: BODY })
+      )
     )
     .route("/", sharedOverview)
     .route("/paired-phones", pairedPhones)

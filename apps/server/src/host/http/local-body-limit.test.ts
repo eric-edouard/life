@@ -36,7 +36,10 @@ test("only Life's window's export goes past 256 KiB on the loopback port", async
   const post = (path: string, body: BodyInit, key?: string) =>
     fetch(`${origin}${path}`, {
       body,
-      headers: { origin, ...(key && { authorization: `Bearer ${key}` }) },
+      headers: {
+        origin,
+        ...(key !== undefined && { authorization: `Bearer ${key}` }),
+      },
       method: "POST",
     });
   try {
