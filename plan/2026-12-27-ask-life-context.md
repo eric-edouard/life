@@ -44,6 +44,10 @@ and the running matters 11 times.
      because a cite still being there does not prove its evidence is. Live, one reworded episode among about 297 voided
      every line: 8 of the first 9 rebuilds started from nothing. Comparing words, not refs, meets that objection: over 51
      real rebuilds, 86% of lines read on unchanged evidence.
+     Changed again 29 Dec 2026: live, every rebuild now gets earlier lines (6 of 6, from 1 in 9), but a third of them cite
+     his page, read as one block, so one fact added to it took them all. The page is compared line by line, and one that
+     only gained lines still reads the same: the writer already judges what a new episode changes. Over 27 real
+     rebuilds, the 7 that only gained facts go from about 65% of lines offered to 95%.
    - The model still decides the contents from the evidence first, so a wrong line is corrected by writing it afresh.
    - Added in review: a correction during the call refuses the write (`refuseIfCorrectedSince`).
    - Prompt version: `memory-owner-situation.v2`. The owner approved "the writer keeps unchanged bullets by id" on

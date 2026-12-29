@@ -8553,6 +8553,46 @@
             "includes": "paid"
           }
         ]
+      },
+      {
+        "id": "owner-page-gained-a-fact",
+        "input": {
+          "page": {
+            "ref": "person:me",
+            "text": "# Avery\n- Avery rents a garage from Pat for EUR 90 a month.\n## Facts of these days that sit in no episode (when, who said or wrote it: what), not lines of the page: read them in time order with the episodes\n- 2026-11-04 10:00, Swim club: Avery must renew the club card by 20 Nov 2026.\n- 2026-11-05 12:00, Rail alerts: Avery's train to Paris leaves Lyon on 8 Nov 2026 at 14:36, booking LARK.\n- 2026-11-06 08:10, Rail alerts: Avery's train of 8 Nov 2026, booking LARK, is cancelled and refunded."
+          },
+          "today": "2026-11-06",
+          "episodes": [
+            {
+              "id": "ep_dddddddddddd",
+              "day": "2026-11-05 18:00",
+              "title": "Dinner at Dana's",
+              "what": "Avery has dinner at Dana's flat in Lyon.",
+              "place": null,
+              "people": ["Dana"]
+            }
+          ],
+          "wording": [
+            {
+              "n": 1,
+              "markdown": "- Your train to Paris leaves Lyon on 8 Nov at 14:36, booking LARK."
+            },
+            {
+              "n": 2,
+              "markdown": "- You must renew your swim club card by 20 Nov 2026."
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "parts.*.keep",
+            "excludes": "1"
+          },
+          {
+            "path": "parts.*.markdown",
+            "includes": "cancelled"
+          }
+        ]
       }
     ]
   },
