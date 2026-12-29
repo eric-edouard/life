@@ -262,7 +262,7 @@ import Observation
             let stopID = uncertainSend?.id
             // A dead connection never holds his words back: they return after a second at most.
             Task {
-                try? await Task.sleep(for: .seconds(1))
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 if gen == sendGeneration, uncertainSend?.id == stopID { restoreUncertainOnce() }
             }
             Task {
