@@ -45,10 +45,17 @@ nonisolated final class AnswerRoomFlag: Sendable {
 }
 
 /// Wraps a thread's content stack so `AnswerRoomViewport.height` is observed only here, never in `ThreadView.body`.
+/// Stores the built `content` value so viewport changes (e.g. keyboard frames) never re-run the thread's `ForEach` closure.
 struct AnswerRoomContainer<Content: View>: View {
     let viewport: AnswerRoomViewport
     let sentEndInset: CGFloat
-    @ViewBuilder let content: () -> Content
+    let content: Content
+
+    init(viewport: AnswerRoomViewport, sentEndInset: CGFloat, @ViewBuilder content: () -> Content) {
+        self.viewport = viewport
+        self.sentEndInset = sentEndInset
+        self.content = content()
+    }
 
     var body: some View {
         AnswerRoomLayout(
@@ -56,7 +63,7 @@ struct AnswerRoomContainer<Content: View>: View {
             sentEndInset: sentEndInset,
             flag: viewport.flag
         ) {
-            content()
+            content
         }
     }
 }
