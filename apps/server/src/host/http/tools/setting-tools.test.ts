@@ -295,7 +295,11 @@ test("only paired owner apps see direct model attempts on whole and section read
       privacyOf((await call(bearer, "read_settings", args)).text);
     for (const app of [await his(), mac]) {
       const privacy = await read(app);
-      expect(privacy).toMatchObject({ coverage: "partial", strictZdr: false });
+      expect(privacy).toEqual({
+        coverage: "partial",
+        events: expect.any(Array),
+        since: expect.any(String),
+      });
       expect(
         z.object({ events: z.array(z.unknown()) }).parse(privacy).events[0]
       ).toMatchObject({
