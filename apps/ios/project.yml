@@ -648,6 +648,8 @@ targets:
       - Life/Root/AccessibilityIDs.swift
     dependencies:
       - target: Life
+      - target: LifeUI
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).e2e

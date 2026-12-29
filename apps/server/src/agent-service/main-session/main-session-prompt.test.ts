@@ -372,6 +372,54 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
   }
 });
 
+test("ask-told-results-whole: a worker's result reaches his next ask whole, asked or steered; past the room, older ones keep their start alone", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-results-")), "d.sqlite")
+  );
+  const entry = (words: string | null, at: string, answer: string) =>
+    Number(
+      seeding(db).run(
+        "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, ?, '[]')",
+        [at, words, answer]
+      ).lastInsertRowid
+    );
+  const result = (name: string, length: number) =>
+    `${name} begins. ${"x".repeat(length)} ${name} ends.`;
+  try {
+    entry("Find me a made-up van", "2026-12-04T08:00:00.000Z", "On it.");
+    entry(null, "2026-12-04T08:10:00.000Z", result("First", 1500));
+    const second = entry("Do the last one", "2026-12-04T08:20:00.000Z", "");
+    setSystemTime(new Date("2026-12-04T08:20:00.000Z"));
+    const ask = { words: "Do the last one" };
+    for (const { text } of [
+      messageOf(db, ask, second),
+      steeredOf(db, ask, second),
+    ]) {
+      expect(blockOf(text, "Since his last ask")).toContain("First ends.");
+    }
+
+    // Three that don't all fit: the newest are whole, the oldest is its start, and none is dropped.
+    entry(null, "2026-12-04T08:30:00.000Z", result("Oldest", 9000));
+    entry(null, "2026-12-04T08:40:00.000Z", result("Middle", 9000));
+    entry(null, "2026-12-04T08:50:00.000Z", result("Newest", 9000));
+    const next = entry("And that?", "2026-12-04T09:00:00.000Z", "");
+    setSystemTime(new Date("2026-12-04T09:00:00.000Z"));
+    const posted = blockOf(
+      messageOf(db, { words: "And that?" }, next).text,
+      "Since his last ask"
+    );
+    expect(posted).not.toContain("First begins.");
+    expect(posted).toContain("Oldest begins.");
+    expect(posted).not.toContain("Oldest ends.");
+    expect(posted).toContain("Middle ends.");
+    expect(posted).toContain("Newest ends.");
+    expect(posted.indexOf("Oldest")).toBeLessThan(posted.indexOf("Middle"));
+    expect(posted.indexOf("Middle")).toBeLessThan(posted.indexOf("Newest"));
+  } finally {
+    setSystemTime();
+  }
+});
+
 test("ask-told-cards-once: a card stamped before an ask but written after its prompt is told on the next ask, once", async () => {
   const db = openAgentServiceStore(
     join(mkdtempSync(join(tmpdir(), "life-told-")), "d.sqlite")

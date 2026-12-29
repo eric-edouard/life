@@ -21,6 +21,14 @@ class PushTest {
         assertEquals(Push(PushKind.COMPUTER_UPDATE), Push.of(mapOf("kind" to "hostUpdate.available")))
         assertEquals(Push(PushKind.HOST_MOVING), Push.of(mapOf("kind" to "hostMove.started")))
         assertEquals(Push(PushKind.REMOVED, removed = setOf(ID, OTHER)), Push.of(mapOf("kind" to "requestsForOwner.removed", "removed" to "$ID,$OTHER")))
+        assertEquals(
+            Push(PushKind.CHAT_MESSAGE, ID, PushLevel.ACTIVE),
+            Push.of(mapOf("kind" to "chat.message", "level" to "active", "pushId" to ID)),
+        )
+        assertEquals(
+            Push(PushKind.CHAT_MESSAGES_REMOVED, removed = setOf(ID, OTHER)),
+            Push.of(mapOf("kind" to "chat.messages.removed", "removed" to "$ID,$OTHER")),
+        )
     }
 
     @Test fun `what is not a push of Life's does nothing`() {
@@ -29,6 +37,9 @@ class PushTest {
         assertNull(Push.of(mapOf("kind" to "requestForOwner.new")))
         assertNull(Push.of(mapOf("kind" to "thread.answered", "pushId" to "Dinner at eight")))
         assertNull(Push.of(mapOf("kind" to "requestsForOwner.removed", "removed" to "")))
+        assertNull(Push.of(mapOf("kind" to "chat.message")))
+        assertNull(Push.of(mapOf("kind" to "chat.message", "pushId" to "not-hex")))
+        assertNull(Push.of(mapOf("kind" to "chat.messages.removed", "removed" to "")))
     }
 
     @Test fun `a phone without Google Play services asks Google nothing`() {
@@ -38,7 +49,7 @@ class PushTest {
 
     @Test fun `its fixed words are the iPhone's`() {
         val iPhones = File("../../push-relay/apns-request.ts").readText().replace('\'', '’')
-        for (kind in PushKind.entries - PushKind.REMOVED) for (words in listOf(kind.title, kind.body)) {
+        for (kind in PushKind.entries - setOf(PushKind.REMOVED, PushKind.CHAT_MESSAGES_REMOVED)) for (words in listOf(kind.title, kind.body)) {
             assertTrue("${kind.wire}: $words", words.isNotEmpty() && words in iPhones)
         }
     }

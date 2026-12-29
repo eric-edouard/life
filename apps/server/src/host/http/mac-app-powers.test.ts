@@ -85,6 +85,11 @@ const calls = [
   ["manage_connected_life", { action: "pause" }, "needs a connected Life"],
   ["act_in_chat", { act: "read", chat: "chat:absent:missing" }, "refused"],
   [
+    "read_chat_notification",
+    { chat: "chat:absent:missing" },
+    "is not a chat ref",
+  ],
+  [
     "reconnect_messaging_network",
     { network: "whatsapp", answers: {} },
     "a step needs",

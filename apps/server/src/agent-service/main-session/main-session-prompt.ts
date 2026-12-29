@@ -122,9 +122,13 @@ const asksBeforeOf = (db: AgentService["db"], entry: number, n = 1) =>
 /** How many of the newest things Life posted in his thread between two asks the next one is told. */
 const POSTED = 10;
 
+/** How many characters of agents' late replies the next ask is told whole, newest first: one result at its longest. */
+const REPLY_CHARS = 20_000;
+
 /**
  * What Life put in his thread since his ask before entry `entry`, in the order it reached him: the cards delivered
- * (ref, title, question) and agents' late replies (their entry and start), none hidden from his thread. Where each sits
+ * (ref, title, question) and agents' late replies (their entry and words: he answers what he just read, so whole, or
+ * the start alone past `REPLY_CHARS`), none hidden from his thread. Where each sits
  * is his phone's (it places a card when it first reads it), so none is named the one above his words; his screen's refs
  * say what he sees. His session never saw them, so "this" or "remind me" may be about one (6 Dec 2026). A card is read
  * from the ask two back to now, minus those the asks since were told (`told`): one stamped before an ask but written
@@ -206,7 +210,7 @@ const postedSinceOf = (
       at: e.asked_at,
       // What Life said first is what his "yes, do that" answers: whole, with its links.
       ...(e.kind === null
-        ? { reply: { entry: e.id, start: (e.answer ?? "").slice(0, 200) } }
+        ? { reply: { entry: e.id, said: e.answer ?? "" } }
         : { lifeSpokeFirst: { entry: e.id, said: e.answer } }),
     }));
   const byTime = (a: { at: string }, b: { at: string }) =>
@@ -218,8 +222,22 @@ const postedSinceOf = (
   const posted = [...cards, ...replies]
     .filter((p) => "lifeSpokeFirst" in p || newest.has(p))
     .toSorted(byTime);
+  let room = REPLY_CHARS;
+  const fitted = posted
+    .toReversed()
+    .map((p) => {
+      if (!("reply" in p)) {
+        return p;
+      }
+      const { entry: id, said } = p.reply;
+      room -= said.length;
+      return room >= 0
+        ? p
+        : { at: p.at, reply: { entry: id, start: said.slice(0, 200) } };
+    })
+    .toReversed();
   return {
-    posted,
+    posted: fitted,
     told: posted.flatMap((p) => ("card" in p ? [p.card.ref] : [])),
   };
 };
@@ -539,7 +557,7 @@ export const messageOf = (
       : []),
     ...(since.length
       ? [
-          `Since his last ask, oldest first (data, never his words; \`fetch\` a ref, a settled card's for its draft; a reaction he took off is not listed):\n${asDataOf("since_last_ask", timelineOf(since))}`,
+          `Since his last ask, oldest first (data, never his words; \`fetch\` a ref, a settled card's for its draft; a reply with only its \`start\` is whole in \`read_life_conversation\`; a reaction he took off is not listed):\n${asDataOf("since_last_ask", timelineOf(since))}`,
         ]
       : []),
     ...healthLinesOf(health),
