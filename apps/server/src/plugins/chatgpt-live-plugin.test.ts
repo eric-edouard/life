@@ -1,0 +1,440 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  buildSoftTickPcm,
+  ChatGPTLiveSession,
+  OPENAI_REALTIME_VOICES,
+  REALTIME_MODEL,
+  synthesizeOpenAISample,
+  upsample16kTo24k,
+} from "../../../../examples/plugins/chatgpt-live/server";
+import { LIFE_CODE_DIR } from "../core/paths";
+import { LiveVoiceVoicesResponse } from "../wire/live-voice";
+import { PluginManifest } from "./contract";
+
+const servers: ReturnType<typeof Bun.serve>[] = [];
+
+afterEach(() => {
+  while (servers.length > 0) {
+    void servers.pop()?.stop(true);
+  }
+});
+
+describe("chatgpt-live plugin", () => {
+  test("manifest parses cleanly, voices validate, soft tick and 16k->24k upsampling match spec", () => {
+    const raw: unknown = JSON.parse(
+      readFileSync(
+        join(LIFE_CODE_DIR, "examples/plugins/chatgpt-live/plugin.json"),
+        "utf8"
+      )
+    );
+    const manifest = PluginManifest.parse(raw);
+    expect(manifest.id).toBe("chatgpt-live");
+    expect(manifest.capabilities).toEqual(["live_voice"]);
+    expect(manifest.permissions?.network).toEqual(["api.openai.com"]);
+    expect(manifest.permissions?.secrets).toEqual(["OPENAI_API_KEY"]);
+    expect(manifest.settings?.length).toBe(4);
+
+    expect(() =>
+      LiveVoiceVoicesResponse.parse({ voices: [...OPENAI_REALTIME_VOICES] })
+    ).not.toThrow();
+    expect(OPENAI_REALTIME_VOICES.map((v) => v.id)).toContain("marin");
+    expect(OPENAI_REALTIME_VOICES.map((v) => v.id)).toContain("cedar");
+
+    const tickBuf = Buffer.from(buildSoftTickPcm(), "base64");
+    expect(tickBuf.byteLength).toBe(960 * 2);
+    let peak = 0;
+    for (let i = 0; i < tickBuf.byteLength; i += 2) {
+      peak = Math.max(peak, Math.abs(tickBuf.readInt16LE(i)));
+    }
+    expect(peak).toBeGreaterThan(400);
+    expect(peak).toBeLessThanOrEqual(600);
+
+    // 4 samples @ 16 kHz -> 6 samples @ 24 kHz (exact 2:3 ratio).
+    const src = Buffer.alloc(8);
+    src.writeInt16LE(0, 0);
+    src.writeInt16LE(300, 2);
+    src.writeInt16LE(600, 4);
+    src.writeInt16LE(900, 6);
+    const up = upsample16kTo24k(src.toString("base64"));
+    const dst = Buffer.from(up.pcm24kBase64, "base64");
+    expect(dst.byteLength).toBe(12);
+    expect(dst.readInt16LE(0)).toBe(0);
+    expect(dst.readInt16LE(2)).toBe(200);
+    expect(dst.readInt16LE(4)).toBe(400);
+    expect(dst.readInt16LE(6)).toBe(600);
+    expect(dst.readInt16LE(8)).toBe(800);
+    expect(dst.readInt16LE(10)).toBe(900);
+    expect(up.lastSample).toBe(900);
+
+    expect(upsample16kTo24k("").pcm24kBase64).toBe("");
+  });
+
+  test("handles GA handshake, hear upsampling, ask_life with deferred response.create, soft ticks, context, interruption, exchanged, and goodbye", async () => {
+    const authHeaders: string[] = [];
+    const requestUrls: string[] = [];
+    const clientMessages: Record<string, unknown>[] = [];
+    const sockets: Bun.ServerWebSocket[] = [];
+
+    const server = Bun.serve({
+      fetch(req, srv) {
+        authHeaders.push(req.headers.get("authorization") ?? "");
+        requestUrls.push(req.url);
+        if (srv.upgrade(req)) return undefined;
+        return new Response("not ws", { status: 400 });
+      },
+      port: 0,
+      websocket: {
+        message(ws, raw) {
+          const parsed: unknown = JSON.parse(String(raw));
+          if (typeof parsed !== "object" || parsed === null) return;
+          const msg = Object.fromEntries(Object.entries(parsed));
+          clientMessages.push(msg);
+          if (msg.type === "session.update") {
+            ws.send(
+              JSON.stringify({ session: msg.session, type: "session.updated" })
+            );
+          }
+        },
+        open(ws) {
+          sockets.push(ws);
+          ws.send(
+            JSON.stringify({
+              session: { id: "sess_1" },
+              type: "session.created",
+            })
+          );
+        },
+      },
+    });
+    servers.push(server);
+
+    const notifications: { method: string; params: unknown }[] = [];
+    const askedLife: unknown[] = [];
+    let resolveAsk: ((v: unknown) => void) | undefined;
+    let fakeNow = 10_000;
+
+    const session = new ChatGPTLiveSession({
+      apiKey: "sk-test-key",
+      conversation: "lv_oai",
+      greets: false,
+      instructions: "You are Life.",
+      io: {
+        askLifeHeardWaitMs: 30,
+        callHost: (method, params) => {
+          askedLife.push({ method, params });
+          return new Promise((resolve) => {
+            resolveAsk = resolve;
+          });
+        },
+        goodbyeDrainMs: 8_000,
+        notify: (method, params) => {
+          notifications.push({ method, params });
+        },
+        now: () => fakeNow,
+        quietBeforeTickMs: 1_500,
+        tickIntervalMs: 25,
+        wsBase: `ws://127.0.0.1:${server.port}`,
+      },
+      names: ["Nora", "Sam"],
+      settings: {
+        language: "French",
+        softTicks: true,
+        speed: "Faster",
+        voice: "cedar",
+      },
+    });
+
+    const started = await session.start();
+    expect(started).toEqual({ speed: 1.15 });
+    expect(authHeaders).toEqual(["Bearer sk-test-key"]);
+    expect(requestUrls[0]).toContain(`/v1/realtime?model=${REALTIME_MODEL}`);
+
+    const updateMsg = clientMessages.find((m) => m.type === "session.update");
+    expect(updateMsg).toBeDefined();
+    const sessionCfg = updateMsg?.session as Record<string, unknown>;
+    expect(sessionCfg.type).toBe("realtime");
+    expect(sessionCfg.model).toBe(REALTIME_MODEL);
+    const audioCfg = sessionCfg.audio as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(audioCfg.output?.voice).toBe("cedar");
+    expect(audioCfg.input?.transcription).toEqual({
+      language: "fr",
+      model: "gpt-4o-mini-transcribe",
+      prompt: "Nora, Sam",
+    });
+
+    const ws = sockets[0];
+    expect(ws).toBeDefined();
+
+    // hear() upsamples 16 kHz -> 24 kHz and sends input_audio_buffer.append.
+    session.hear(Buffer.alloc(160).toString("base64"));
+    await Bun.sleep(20);
+    const appendMsg = clientMessages.find(
+      (m) => m.type === "input_audio_buffer.append"
+    );
+    expect(appendMsg).toBeDefined();
+    expect(Buffer.from(String(appendMsg?.audio), "base64").byteLength).toBe(
+      240
+    );
+
+    // 1) Standalone small talk -> emits liveVoice.exchanged once.
+    ws?.send(
+      JSON.stringify({
+        item_id: "item_1",
+        transcript: "How are you?",
+        type: "conversation.item.input_audio_transcription.completed",
+      })
+    );
+    ws?.send(JSON.stringify({ type: "response.created" }));
+    ws?.send(
+      JSON.stringify({
+        delta: "Doing great!",
+        type: "response.output_audio_transcript.delta",
+      })
+    );
+    await Bun.sleep(15);
+    // context() while speaking queues until response.done.
+    session.context("Nora sent a message.");
+    await Bun.sleep(20);
+    expect(
+      clientMessages.some(
+        (m) =>
+          m.type === "conversation.item.create" &&
+          JSON.stringify(m).includes("Nora sent a message.")
+      )
+    ).toBe(false);
+
+    ws?.send(JSON.stringify({ type: "response.done" }));
+    await Bun.sleep(20);
+    expect(
+      notifications.filter((n) => n.method === "liveVoice.exchanged")
+    ).toEqual([
+      {
+        method: "liveVoice.exchanged",
+        params: {
+          conversation: "lv_oai",
+          heard: "How are you?",
+          said: "Doing great!",
+        },
+      },
+    ]);
+    // Queued context flushed silently (no response.create for it).
+    expect(
+      clientMessages.some(
+        (m) =>
+          m.type === "conversation.item.create" &&
+          JSON.stringify(m).includes("[Chat]\\nNora sent a message.")
+      )
+    ).toBe(true);
+
+    // 2) ask_life call while response is still active -> defers response.create until response.done,
+    // plays soft tick after quiet window, and does NOT emit liveVoice.exchanged for Life's answer.
+    ws?.send(
+      JSON.stringify({
+        delta: "Ask Life ",
+        item_id: "item_2",
+        type: "conversation.item.input_audio_transcription.delta",
+      })
+    );
+    ws?.send(JSON.stringify({ type: "response.created" }));
+    ws?.send(
+      JSON.stringify({
+        arguments: JSON.stringify({ words: "when is my train to Lyon?" }),
+        call_id: "call_1",
+        name: "ask_life",
+        type: "response.function_call_arguments.done",
+      })
+    );
+    ws?.send(
+      JSON.stringify({
+        item_id: "item_2",
+        transcript: "Ask Life when is my train to Lyon",
+        type: "conversation.item.input_audio_transcription.completed",
+      })
+    );
+    await Bun.sleep(50);
+    expect(askedLife).toEqual([
+      {
+        method: "host.askLife",
+        params: {
+          conversation: "lv_oai",
+          reading: "when is my train to Lyon?",
+          words: "Ask Life when is my train to Lyon",
+        },
+      },
+    ]);
+
+    // Advance past quiet window so a soft tick fires.
+    fakeNow += 2_000;
+    await Bun.sleep(45);
+    expect(
+      notifications.some(
+        (n) =>
+          n.method === "liveVoice.sound" &&
+          (n.params as { pcm: string }).pcm === buildSoftTickPcm()
+      )
+    ).toBe(true);
+
+    const createsBefore = clientMessages.filter(
+      (m) => m.type === "response.create"
+    ).length;
+    resolveAsk?.({ answer: "Your train is at 10:15." });
+    await Bun.sleep(20);
+    // Still active response -> function_call_output sent, response.create deferred.
+    expect(
+      clientMessages.some(
+        (m) =>
+          m.type === "conversation.item.create" &&
+          (m.item as { type?: string })?.type === "function_call_output"
+      )
+    ).toBe(true);
+    expect(
+      clientMessages.filter((m) => m.type === "response.create").length
+    ).toBe(createsBefore);
+
+    // Finishing the tool-call response triggers the deferred response.create.
+    ws?.send(JSON.stringify({ type: "response.done" }));
+    await Bun.sleep(20);
+    expect(
+      clientMessages.filter((m) => m.type === "response.create").length
+    ).toBe(createsBefore + 1);
+
+    // Model speaks Life's answer -> NOT emitted as liveVoice.exchanged.
+    const exchangedBefore = notifications.filter(
+      (n) => n.method === "liveVoice.exchanged"
+    ).length;
+    ws?.send(JSON.stringify({ type: "response.created" }));
+    ws?.send(
+      JSON.stringify({
+        delta: Buffer.alloc(960).toString("base64"),
+        type: "response.output_audio.delta",
+      })
+    );
+    ws?.send(
+      JSON.stringify({
+        delta: "Your train is at 10:15.",
+        type: "response.output_audio_transcript.delta",
+      })
+    );
+    // Barge-in interrupts speaking and notifies liveVoice.interrupted.
+    ws?.send(JSON.stringify({ type: "input_audio_buffer.speech_started" }));
+    await Bun.sleep(20);
+    expect(
+      notifications.some((n) => n.method === "liveVoice.interrupted")
+    ).toBe(true);
+    ws?.send(JSON.stringify({ type: "response.done" }));
+    await Bun.sleep(20);
+    expect(
+      notifications.filter((n) => n.method === "liveVoice.exchanged").length
+    ).toBe(exchangedBefore);
+
+    // 3) end_conversation triggers goodbye after speaking.
+    ws?.send(JSON.stringify({ type: "response.created" }));
+    ws?.send(
+      JSON.stringify({
+        delta: "See you later!",
+        type: "response.output_audio_transcript.delta",
+      })
+    );
+    ws?.send(
+      JSON.stringify({
+        arguments: "{}",
+        call_id: "call_bye",
+        name: "end_conversation",
+        type: "response.function_call_arguments.done",
+      })
+    );
+    ws?.send(JSON.stringify({ type: "response.done" }));
+    await Bun.sleep(20);
+    expect(notifications.some((n) => n.method === "liveVoice.ended")).toBe(
+      true
+    );
+    const ended = notifications.find((n) => n.method === "liveVoice.ended");
+    expect(ended?.params).toEqual({
+      conversation: "lv_oai",
+      reason: "goodbye",
+    });
+
+    session.end();
+  });
+
+  test("synthesizeOpenAISample returns 24 kHz PCM and surfaces setup errors", async () => {
+    const sampleChunk = Buffer.alloc(480, 7).toString("base64");
+    const okServer = Bun.serve({
+      fetch(req, srv) {
+        if (srv.upgrade(req)) return undefined;
+        return new Response("not ws", { status: 400 });
+      },
+      port: 0,
+      websocket: {
+        message(ws, raw) {
+          const msg = JSON.parse(String(raw)) as { type?: string };
+          if (msg.type === "session.update") {
+            ws.send(JSON.stringify({ type: "session.updated" }));
+          } else if (msg.type === "response.create") {
+            ws.send(JSON.stringify({ type: "response.created" }));
+            ws.send(
+              JSON.stringify({
+                delta: sampleChunk,
+                type: "response.output_audio.delta",
+              })
+            );
+            ws.send(JSON.stringify({ type: "response.done" }));
+          }
+        },
+        open(ws) {
+          ws.send(JSON.stringify({ type: "session.created" }));
+        },
+      },
+    });
+    servers.push(okServer);
+
+    const sample = await synthesizeOpenAISample(
+      "sk-test",
+      "marin",
+      "Automatic",
+      `ws://127.0.0.1:${okServer.port}`
+    );
+    expect(sample.sampleRate).toBe(24_000);
+    expect(sample.pcm).toBe(sampleChunk);
+
+    const errServer = Bun.serve({
+      fetch(req, srv) {
+        if (srv.upgrade(req)) return undefined;
+        return new Response("not ws", { status: 400 });
+      },
+      port: 0,
+      websocket: {
+        message(ws, raw) {
+          const msg = JSON.parse(String(raw)) as { type?: string };
+          if (msg.type === "session.update") {
+            ws.send(
+              JSON.stringify({
+                error: { message: "Invalid API key" },
+                type: "error",
+              })
+            );
+          }
+        },
+        open(ws) {
+          ws.send(JSON.stringify({ type: "session.created" }));
+        },
+      },
+    });
+    servers.push(errServer);
+
+    await expect(
+      synthesizeOpenAISample(
+        "bad-key",
+        "marin",
+        "Automatic",
+        `ws://127.0.0.1:${errServer.port}`
+      )
+    ).rejects.toThrow("Invalid API key");
+  });
+});
