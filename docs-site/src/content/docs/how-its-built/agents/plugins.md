@@ -42,7 +42,7 @@ Each plugin lives in its own immediate folder at `$LIFE_STATE_DIR/plugins/<id>/`
 
 This example selects Example Large. The HTTPS address must offer a public `/models` list and streaming chat completions. Store the key separately under the declared secret name. Optional fixed request fields cannot replace `messages`, `model`, `tools`, `tool_choice` or `stream`. Only one chat plugin can be enabled.
 
-Approval names the host. It receives your messages and any recent conversation, situation or lookup results you choose to share. Disable the plugin to stop requests. You can still read or delete the chat.
+Approval names the host. It receives your messages, attached pictures (on models that accept them), the text and names of attached text and PDF files, the local path T3 adds for each attachment (which includes your computer's user folder), and any recent conversation, situation or lookup results you choose to share. A message accepts up to 10 files (10 MB each, 40 MB together) and 120,000 characters in total including context and extracted file text. Disable the plugin to stop requests. You can still read or delete the chat. Delete removes the thread rows, provider session errors, Pi sessions, pending uploads and every attachment file stored for that thread on your computer.
 
 ## Plugin process
 
