@@ -303,7 +303,7 @@ extension CatalogView {
                         isLastOfRun: false)
                     TextBubble(
                         text: "Meet at 12 rue des Tilleuls, 69002 Lyon, or call +33 6 12 34 56 78", look: whatsapp,
-                        isFirstOfRun: false, addresses: ["12 rue des Tilleuls, 69002 Lyon"])
+                        isFirstOfRun: false, addresses: ["12 rue des Tilleuls, 69002 Lyon"], media: { EmptyView() })
                     MessageCaption(openVersions: {}, isMine: false)
                 }
                 VStack(spacing: Metrics.Spacing.optical) {
