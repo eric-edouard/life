@@ -259,8 +259,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   Later and Stop, only his phone for Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
   answered with the reminder as it now stands; with `due` (a ring his phone sounded itself) it is first rung here if it
   was not; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
-- `change_directory_entry`; `delete_from_memory` (his token, or the main session or a worker through the agent tool server on his words; preview,
-  then the write on its digest; an instruction by its `ins_…`; a saved line on his phone's token only)
+- `change_directory_entry`; `delete_from_memory` (his own phone or Mac app, or the main session or a worker through the agent tool server on his words: preview, then the write on its digest; a connected assistant may preview, while its confirm submits a plain confirmation card answered only in his own phone or Mac app; an instruction by its `ins_…`; a saved line on his phone's token only). Plugin install/enable approvals and plugin action cards are answered only in his own phone or Mac app (`isOwnersApp`), never by a connected assistant or agent.
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session or a worker through the agent tool server on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,

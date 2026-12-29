@@ -360,6 +360,7 @@ export {
 } from "./hey-life-asks";
 export {
   deletePushToken,
+  deletePushTokens,
   latestPushToken,
   listPushTokens,
   storePushToken,

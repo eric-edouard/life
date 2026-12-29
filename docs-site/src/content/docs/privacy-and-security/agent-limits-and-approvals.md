@@ -54,8 +54,8 @@ This check is not a sandbox. An agent with full access can still run a script th
 | Sign an agent in to a website | You, in the Life app only |
 | Unlock the Mac, or run a command as administrator | You, on your phone only, with biometrics. Android can use the screen lock for one approval |
 | Control the screen and clipboard | You, on your phone only |
-| Install a plugin, or let it act | You, on a card, or on the computer's command line. A connected assistant can answer the card |
-| Delete from memory | You, a connected assistant, or an agent quoting your request. A line you told Life directly needs your phone |
+| Install a plugin, or let it act | You, in the Life app only, or on the computer's command line |
+| Delete from memory | You, an agent quoting your request from Ask Life, or a connected assistant after you confirm its card in the Life app. A line you told Life directly needs your phone |
 | Go past a task's spending limit | You, on a card. A connected assistant can answer it |
 
 If you tell Ask Life to send a message, that counts as approval. See [Approve and send a message](../messaging/approve-and-send-a-message.md).

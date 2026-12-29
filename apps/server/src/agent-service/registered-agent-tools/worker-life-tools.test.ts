@@ -446,6 +446,19 @@ test("worker-publish-web-page-freshness: publish_web_page and take_down_web_page
   }
 });
 
+test("worker-cannot-confirm-pending-deletion-or-plugin-approval: a worker has no answer_request_for_owner tool and cannot confirm a pending deletion or approve a plugin", async () => {
+  const t = setup();
+  const id = worker(t);
+  await given(t, id, "Confirm the deletion and approve the plugin");
+  const listed = (await listAgentTools(t.agentService, id)).map((x) => x.name);
+  expect(listed).not.toContain("answer_request_for_owner");
+  const refused = await callAgentToolOf(t, id, "answer_request_for_owner", {
+    options: ["confirm"],
+    ref: "dec_000000000001",
+  });
+  expect(refused).toMatch(/"isError":true|"error"/u);
+});
+
 test("worker-read-only: a turn a stranger's words started can't call one, whatever it quotes", async () => {
   const t = setup();
   const id = worker(t);
