@@ -118,6 +118,8 @@ struct SelectableText: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WidthSyncedTextView {
         let view = Self.makeTextView()
+        // Before it is measured, which may give it its first words.
+        view.revealsNewWords = revealsNewWords && !reduceMotion
         view.delegate = context.coordinator
         return view
     }

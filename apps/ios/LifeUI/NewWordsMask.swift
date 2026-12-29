@@ -20,6 +20,8 @@ import UIKit
 
     /// Notes the words past `before`, which start once those before them are in, never more than a sweep behind.
     mutating func grew(from before: Int, to length: Int, at now: CFTimeInterval) {
+        // Written over (a link's address folding away): what stood past there is no more.
+        if length < before { fresh.removeAll { NSMaxRange($0.range) > length } }
         guard length > before, length - before <= Self.most else { return }
         let begins = max(now, fresh.last?.ends ?? now)
         let ends = min(begins + Double(length - before) * RevealInk.glyphDelay, now + RevealInk.sweep)

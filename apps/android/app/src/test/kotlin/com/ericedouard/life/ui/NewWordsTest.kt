@@ -32,4 +32,13 @@ class NewWordsTest {
         whole.grew(NewWords.MOST + 4, now = 2)
         assertEquals(listOf(NewWords.MOST - 1), whole.fresh.map { it.from })
     }
+
+    /** A link's address folds away as it closes: the words after it come in once. */
+    @Test fun wordsWrittenOverComeInOnce() {
+        val words = NewWords()
+        words.grew(50, now = 0)
+        words.grew(10, now = 1)
+        words.grew(55, now = 2)
+        assertEquals(listOf(10 to 55), words.fresh.map { it.from to it.to })
+    }
 }

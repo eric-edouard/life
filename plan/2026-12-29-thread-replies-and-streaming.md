@@ -55,7 +55,7 @@ Reviewed 29 Dec 2026 (reshape); every blocker is folded in below.
 ### 3. Words
 - Fade the newest words with a layer mask over the text view (`NewWordsMask`), swept by Core Animation. Never layout, never
   height, nothing per frame on the main thread. TextKit rendering attributes were dropped: they need a redraw per frame.
-- All at once, Reduce Motion, VoiceOver, scrolled away, reopened or settled: no fade.
+- All at once, Reduce Motion, reopened or settled: no fade. VoiceOver reads the whole words: a mask hides nothing from it.
 - `WorkingLine` waits for the end of the fade, one fade at most, then comes in with the same curve.
 - Android: the same, in the draw phase alone (`NewWords`).
 

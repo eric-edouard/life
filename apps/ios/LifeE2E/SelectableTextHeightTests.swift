@@ -473,6 +473,12 @@ import XCTest
         try await Task.sleep(for: .seconds(HeardWords.revealDuration + 0.3))
         XCTAssertNil(fading.view.layer.mask, "nothing stays over words that are in")
 
+        // Words written over (a link's address folding away) keep no ink of their own.
+        var ink = NewWordsMask()
+        ink.grew(from: 0, to: 50, at: 0)
+        ink.grew(from: 50, to: 10, at: 0.01)
+        XCTAssertNil(ink.ends)
+
         // An answer that comes whole, or that he comes back to, stands at once.
         let whole = SelectableText.makeTextView()
         (whole.revealsNewWords, whole.frame) = (true, CGRect(x: 0, y: 0, width: 340, height: 900))

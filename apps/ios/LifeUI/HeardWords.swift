@@ -111,11 +111,12 @@ private struct AfterWords: ViewModifier {
     private static let edge = 0.3
 
     func body(content: Content) -> some View {
+        let isShown = isIn || words == 0 || reduceMotion
         content
             .mask {
                 LinearGradient(
-                    colors: [.black, .clear], startPoint: UnitPoint(x: isIn ? 1 : -Self.edge, y: 0.5),
-                    endPoint: UnitPoint(x: isIn ? 1 + Self.edge : 0, y: 0.5))
+                    colors: [.black, .clear], startPoint: UnitPoint(x: isShown ? 1 : -Self.edge, y: 0.5),
+                    endPoint: UnitPoint(x: isShown ? 1 + Self.edge : 0, y: 0.5))
             }
             .onChange(of: words, initial: true) { if words > 0, !reduceMotion { isIn = false } }
             .task(id: words) {

@@ -39,7 +39,8 @@ class NewWords {
     fun grew(to: Int, now: Long) {
         val from = length
         length = to
-        fresh = fresh.filter { it.ends + FADE > now }
+        // Written over (a link's address folding away): what stood past there is no more.
+        fresh = fresh.filter { it.ends + FADE > now && (to >= from || it.to <= to) }
         // More at once is no writing: an answer that came whole, or one he comes back to.
         if (to - from !in 1..MOST) return
         val begins = maxOf(now, fresh.lastOrNull()?.ends ?: now)
@@ -118,7 +119,7 @@ internal fun Modifier.comesAfter(words: Int): Modifier {
         delay(NewWords.DURATION_MS)
         shown.animateTo(1f, tween(NewWords.DURATION_MS.toInt(), easing = LinearEasing))
     }
-    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    return graphicsLayer { compositingStrategy = if (shown.value < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
         drawContent()
         val soft = size.width * 0.3f
         val front = shown.value * (size.width + soft)
