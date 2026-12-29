@@ -116,7 +116,7 @@ function generateMcpTools(): string {
     "description: Life’s MCP tools and their read or write access. Generated from code.",
     "---",
     "",
-    "An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change settings, answer cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, or approve unlocking, administrator commands or website sign-ins. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).",
+    "An assistant connected with owner access, such as ChatGPT or Claude, counts as you: it can read your memory, change most settings, answer ordinary draft cards, and use `ask_life` to start agents or send a message in your name. It cannot call the tools under Life apps only, approve unlocking, administrator commands, website sign-ins, plugins or plugin actions, turn a plugin on, widen a plugin's allowed chats, or confirm a memory deletion without your confirmation in the Life app. See [Agent limits and approvals](../privacy-and-security/agent-limits-and-approvals.md).",
     "",
     `Life defines ${CONNECTOR_TOOLS.filter((t) => t.surfaces.includes("connector")).length} built-in connector tools on \`/mcp\`; your pairing and enabled sources determine which are available, and "registered agent" here means an app paired as an agent (Life's own workers have separate role limits).`,
     "",

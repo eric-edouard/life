@@ -209,6 +209,10 @@ export const CHANGE_SETTING = sharedWrite({
     if (changes.length === 0 && acceptsRetention === undefined) {
       throw notDone("name a setting in `changes`.");
     }
+    const isFromConnectedAssistant =
+      (caller.askedVia.via === "connector" && !isOwnersApp(caller)) ||
+      (caller.askedVia.via === "session" &&
+        caller.isAssistantWords?.(authorization.words) === true);
     const kept = await changeSettingOf(
       changes,
       authorization.words,
@@ -216,7 +220,8 @@ export const CHANGE_SETTING = sharedWrite({
       authorization.confirmed,
       undefined,
       acceptsRetention,
-      authorization.isPhoneTap
+      authorization.isPhoneTap,
+      isFromConnectedAssistant
     );
     // A setting set to the value it had changed nothing: no receipt for it.
     const moved = kept.filter((s) => s.changed);
