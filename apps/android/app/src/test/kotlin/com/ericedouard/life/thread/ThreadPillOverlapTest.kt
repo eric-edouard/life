@@ -21,7 +21,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.Need
-import com.ericedouard.life.answers.Option
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
 import com.ericedouard.life.answers.RequestThreadItem
@@ -56,12 +55,20 @@ class ThreadPillOverlapTest {
     @Test fun callCardInChatShortensToOneLineAndDropsContext() {
         val card = RequestForOwner(
             ref = "dec_call_1",
-            group = RequestForOwnerGroup.DECISION,
+            cardVersion = "v1",
+            group = RequestForOwnerGroup.AGENT_QUESTION,
             title = "Call the bike shop",
             question = "Ask whether the rear wheel is trued.\n\nAlso ask about the brake pads and pickup time.",
+            asker = "agent",
             context = "Long extra context paragraph 1.\n\nLong extra context paragraph 2.",
-            needs = listOf(Need(kind = Need.Kind.CALL, name = "Harbor Bikes", number = "+33 1 23 45 67 89")),
-            options = listOf(Option(id = "called", label = "I called"), Option(id = "no_answer", label = "No answer")),
+            clips = emptyList(),
+            likelyPeople = emptyList(),
+            links = emptyList(),
+            needs = listOf(Need(kind = Need.Kind.CALL, line = "Call Harbor Bikes", name = "Harbor Bikes", number = "+33 1 23 45 67 89")),
+            options = listOf(
+                RequestForOwner.Option(id = "called", label = "I called"),
+                RequestForOwner.Option(id = "no_answer", label = "No answer"),
+            ),
         )
         val item = RequestThreadItem(ref = "dec_call_1", state = RequestThreadItem.State.NEEDS_YOU, card = card)
         val presentation = ThreadRequestPresentation.evaluate(
