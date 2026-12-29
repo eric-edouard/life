@@ -26,7 +26,7 @@ Life defines 67 built-in connector tools on `/mcp`; your pairing and enabled sou
 | `read_payments` | Read recorded bank and wallet payments with totals by category, event and person. | Reads | Owner's assistant, registered agent, Life apps |
 | `read_events_since_cursor` | Poll for new messages, calls, payments, arrivals or card answers since your last cursor. | Reads | Owner's assistant, registered agent, Life apps |
 | `correct_memory` | Correct facts or speaker names. Agent pairings cannot reopen, defer or dismiss a whole matter. | Writes | Owner's assistant, registered agent, Life apps |
-| `delete_from_memory` | Preview and confirm a deletion; originals remain. A connected assistant's confirm sends a card to confirm in your Life app. Only your phone can remove a line you saved directly. | Writes | Owner's assistant, Life apps |
+| `delete_from_memory` | Preview and confirm a deletion; originals remain. Only your phone can remove a line you saved directly. | Writes | Owner's assistant, Life apps |
 | `save_owner_words_to_memory` | Append words you asked Life to remember; partly reversible, only hideable later. | Writes | Owner's assistant, Life apps |
 
 ## Matters and to-dos
