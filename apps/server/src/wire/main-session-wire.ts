@@ -946,6 +946,7 @@ export type MainSessionAct =
       what?: string;
     }
   | { kind: "setting" }
+  | { kind: "liveVoice" }
   | { agent: string; kind: "agent"; told: string }
   | { kind: "requestForOwner"; requestForOwner: string }
   | { kind: "fix" };
@@ -976,6 +977,7 @@ const ACTS: Record<MainSessionAct["kind"], true> = {
   agent: true,
   done: true,
   fix: true,
+  liveVoice: true,
   requestForOwner: true,
   setting: true,
 };
@@ -1022,6 +1024,10 @@ export const remindersOfActs = (acts: string) =>
   storedActsOf(acts).flatMap((a) =>
     a.kind === "done" && a.reminder !== undefined ? [a.reminder] : []
   );
+
+/** Whether a thread entry's stored `acts` (JSON) requests starting a live voice conversation. */
+export const startsLiveVoiceOfStored = (acts: string): boolean =>
+  storedActsOf(acts).some((a) => a.kind === "liveVoice");
 
 /** `receiptOf` a thread entry's stored `acts` (JSON), as his phone shows it: a reminder's row says it instead of its line. */
 export const receiptOfStored = (acts: string) =>

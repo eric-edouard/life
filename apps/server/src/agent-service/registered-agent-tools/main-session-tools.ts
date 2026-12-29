@@ -13,6 +13,7 @@ import {
   HANDED_CONTEXT_SAYS,
   RegisteredAgentChange,
 } from "../../host/agents/change-registered-agent";
+import { hasLiveVoicePlugin } from "../../host/settings/settings-gate";
 import { requestHostUpdate } from "../../host/updates/host-update-status";
 import { prepareWait } from "../assignments/assignment-writes";
 import {
@@ -27,6 +28,8 @@ import {
 } from "../main-session/main-session-handed-work";
 import {
   hisQuotedEntryOf,
+  hisWordsOfThisTurn,
+  keepAct,
   turnsIn,
 } from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
@@ -104,6 +107,30 @@ export function mainSessionToolsOf(
       name: "deliver_part",
       run: ({ text }, _, turn) => deliverPart(agentService, turn?.id, text),
       says: 'Send a finished part of the current ask to the thread now while you keep working on the rest (e.g. "do A, send me that first, then do B"). `text` appears at once under the ask and stays there; your final reply still answers the rest without repeating it.',
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["main"],
+      input: z.object({
+        said: z.string().min(1).max(8000),
+      }),
+      isOffered: hasLiveVoicePlugin,
+      name: "start_live_voice",
+      run: ({ said }, _, turn) => {
+        if (turn === undefined) {
+          throw notDone("start_live_voice runs only during an active turn.");
+        }
+        hisWordsOfThisTurn(agentService, turn.id, said);
+        if (!hasLiveVoicePlugin()) {
+          throw notDone("Live voice is turned off.");
+        }
+        keepAct(agentService, turn.id, { kind: "liveVoice" });
+        return {
+          next: "The live voice conversation will start when your reply lands. Keep your reply brief.",
+          ok: true,
+        };
+      },
+      says: "Start a live two-way voice conversation with {{owner}} when {{owner}} asks to talk out loud or switch to voice. Quote {{owner}}'s request from this turn verbatim in said. Do not use this for sending a voice note, recording audio, or ordinary dictation.",
     }),
     registeredAgentTool({
       access: "write",

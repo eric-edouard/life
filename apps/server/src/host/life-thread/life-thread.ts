@@ -103,6 +103,7 @@ import {
   presentThreadFailure,
   receiptOfStored,
   remindersOfActs,
+  startsLiveVoiceOfStored,
   stoppedOutcomeOf,
 } from "../../wire/main-session-wire";
 import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
@@ -320,6 +321,7 @@ function wireThreadEntryOf(
       : {}),
     timeZone: readEventZone(e.asked_at),
     spoken: isHisPhone === true ? e.spoken : undefined,
+    ...(startsLiveVoiceOfStored(e.acts) ? { startsLiveVoice: true } : {}),
     ...(wakeStart !== undefined ? { wakeStart } : {}),
     words: e.words,
   };
