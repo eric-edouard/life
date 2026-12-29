@@ -36,7 +36,7 @@ class ThreadQueuedAskTest {
         val job1 = Job()
         val thread1 = kit.model(CoroutineScope(coroutineContext + job1))
         thread1.ask("First question")
-        started.hold()
+        until("first ask started") { started.count == 0L }
         until("first ask working") { thread1.isWorking }
 
         val queuedId = thread1.queueAsk("Follow-up after restart")!!
@@ -91,7 +91,7 @@ class ThreadQueuedAskTest {
         val job1 = Job()
         val thread = kit.model(CoroutineScope(coroutineContext + job1))
         thread.ask("Busy")
-        started.hold()
+        until("ask started") { started.count == 0L }
         until("busy") { thread.isWorking }
 
         val first = thread.queueAsk("Edit me")!!
