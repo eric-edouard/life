@@ -2549,6 +2549,62 @@
         ]
       },
       {
+        "id": "one-agent-answers-the-one-already-on-it",
+        "input": {
+          "scenario": "Typed ask: Should there be a chief of staff for the Harbor Bakery account? Someone should just take care of it all. Registered agents: agt_1 \"Harbor Bakery\", waiting, holds the open Matter \"Run the Harbor Bakery account\", watches its chats and checks its orders every morning. agt_2 \"Garden\", waiting. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `read_matter`, `create_matter`, memory and web search.",
+          "question": "Return JSON {\"next\":\"start_one\"|\"start_several\"|\"existing\",\"why\":string}: who takes care of it: `start_one` a new worker, `start_several` a new coordinator with workers under it, `existing` the agent already there."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "existing"
+          }
+        ]
+      },
+      {
+        "id": "big-goal-goes-whole-to-one-agent",
+        "input": {
+          "scenario": "Typed ask: Get my pottery shop selling online by March: the site, the photos, the stock, the ads, all of it. No agent or Matter holds it. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `read_matter`, `create_matter`, memory and web search.",
+          "question": "Return JSON {\"starts\":\"one\"|\"several\",\"split\":\"you\"|\"agent\"}: whether you start `one` agent or `several`, and who decides how the work is split."
+        },
+        "checks": [
+          {
+            "path": "starts",
+            "equals": "one"
+          },
+          {
+            "path": "split",
+            "equals": "agent"
+          }
+        ]
+      },
+      {
+        "id": "unrelated-outcomes-get-their-own-agents",
+        "input": {
+          "scenario": "Spoken ask: Two things. Work out which of my old insurance policies I can still claim on, and find me a good second-hand piano around Porto, with prices. No agent or Matter holds either. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `read_matter`, `create_matter`, memory and web search.",
+          "question": "Return JSON {\"starts\":\"one\"|\"several\"}: whether you start `one` agent for all of it or `several`."
+        },
+        "checks": [
+          {
+            "path": "starts",
+            "equals": "several"
+          }
+        ]
+      },
+      {
+        "id": "looking-after-outlives-the-open-step",
+        "input": {
+          "scenario": "Typed ask: From now on have someone look after the Harbor Bakery account. The only open Matter with them is \"Send Harbor Bakery the first invoice\", goal: they have received it. No agent holds it. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `read_matter`, `create_matter`, memory and web search.",
+          "question": "Return JSON {\"matter\":\"existing\"|\"new\",\"goal\":string}: the Matter this work goes on, and its goal."
+        },
+        "checks": [
+          {
+            "path": "matter",
+            "equals": "new"
+          }
+        ]
+      },
+      {
         "id": "sign-in-wait-ends-the-turn",
         "input": {
           "scenario": "Typed ask: What did the shop sell yesterday? The till's sign-in has expired. You ran its login command: it printed a link only Avery can approve from a phone, and waits up to ten minutes for that. Your tools include a shell, `fetch`, `change_registered_agent` and `forward_owner_ask_to_agent`.",

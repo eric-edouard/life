@@ -120,7 +120,7 @@
   "main-session.v45.md": {
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 77/77 passed (live claude/claude-opus-5-6, fabricated inputs, 29 Dec 2026). v44: manuals left to the tools' own help, repeats merged (plan/2026-12-29-trim-main-prompt.md)",
-    "sha256": "b73bd06b7d158594a4ef085a9e9c0c6e69f540412583a4fb322fc01fb03ce15f"
+    "sha256": "048e1f79b522b81abb5d390a09e9437f5e38e154ea54ffb8a533cffaa64ee242"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",
