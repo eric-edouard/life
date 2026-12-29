@@ -48,7 +48,7 @@ struct GroupedThreadActionRow: View {
     }
 
     private var hasLocalState: Bool {
-        !words.isEmpty || inProgress.ticked != nil || tapped != nil || isConfirmingUndo
+        cards.draftEdit()?.ref == ask.ref || inProgress.ticked != nil || tapped != nil || isConfirmingUndo
     }
 
     var body: some View {

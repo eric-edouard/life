@@ -628,11 +628,9 @@ struct CardFullScreenView: View {
     @ViewBuilder private func askActionsPane(_ ask: RequestThreadItem) -> some View {
         let ownerRequest = ask.requestForOwner
         let card = ownerRequest ?? ask.asked ?? keptRequest
-        let look = card.map(AskLook.init)
         let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
         let isQueued = cards.isQueued(ask.ref)
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
-        let isShown = (ask.isAnswerable || isAnswered) && !isQueued
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let card, card.draft != nil {

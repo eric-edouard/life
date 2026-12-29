@@ -453,7 +453,7 @@ struct AskActionsSection: View {
                     cards.beginDraftEdit(
                         DraftEdit(
                             ref: requestForOwner.ref, title: look.title(fallback: ask.title),
-                            matter: requestForOwner.matter,
+                            matter: requestForOwner.matter?.id,
                             kind: .answeringCard(option: nil, label: "Something else"),
                             cardVersion: requestForOwner.cardVersion))
                     return
@@ -462,7 +462,7 @@ struct AskActionsSection: View {
                     cards.beginDraftEdit(
                         DraftEdit(
                             ref: requestForOwner.ref, title: look.title(fallback: ask.title),
-                            matter: requestForOwner.matter,
+                            matter: requestForOwner.matter?.id,
                             kind: .answeringCard(option: noteOption.id, label: look.label(noteOption)),
                             cardVersion: requestForOwner.cardVersion))
                     return
