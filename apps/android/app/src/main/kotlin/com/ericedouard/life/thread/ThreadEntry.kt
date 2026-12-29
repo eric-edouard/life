@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.settings.lives.PeerDirect
 import com.ericedouard.life.voice.VoiceTurn
 import kotlinx.serialization.Serializable
@@ -55,6 +56,8 @@ data class ThreadEntry(
     val handed: List<Handed> = emptyList(),
     val progress: WireEntry.Progress? = null,
     val pressId: String? = null,
+    val isPendantPaused: Boolean = false,
+    val isTimedOutPress: Boolean = false,
     val isSpoken: Boolean = false,
     /** Voice turn ref attached to a voice-refused spoken entry (rows A036 & C68). */
     val spokenTurn: VoiceTurn? = null,
@@ -92,7 +95,9 @@ data class ThreadEntry(
     val isBlocked: Boolean get() = phase == Phase.Failed && code == AskCode.BLOCKED && entry != null
 
     val pressStep: String? get() =
-        if (pressId != null && words.isEmpty() && phase == Phase.Sending && replyEntry == null) "On it" else null
+        if (pressId != null && !isPendantPaused && !isTimedOutPress && words.isEmpty() && phase == Phase.Sending && replyEntry == null) {
+            PressWording.WORKING
+        } else null
 
     /** He asked it, with words, files or both. */
     val isAsked: Boolean get() = words.isNotEmpty() || files.isNotEmpty()
@@ -118,7 +123,7 @@ data class ThreadEntry(
             phase = if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, answeredAt = w.answeredAt, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
+            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isPendantPaused = w.isPendantPaused, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
             memoryReceipt = w.memoryReceipt, about = w.about, peerDirect = w.peerDirect, voiceExchange = w.voiceExchange, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
             answersQuestionsOf = AskKey.parseQuestion(w.askKey)?.entry,
             startsLiveVoice = w.startsLiveVoice,

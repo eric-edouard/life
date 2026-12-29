@@ -302,6 +302,8 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
     "assets/brand/tokens.css",
     // Anthropic's skill, shipped unchanged: its text names colours to avoid.
     "assets/default-skills/frontend-design/SKILL.md",
+    // The phone's shell for a card's drawing, copied; `visual-command.test.ts` compares both.
+    "apps/server/src/host/commands/visual-shell.ts",
     "apps/server/src/host/outputs/report-mail.ts",
     "apps/ios/Shared/Palette.swift",
   ]);

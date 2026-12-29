@@ -27,6 +27,13 @@ class SealedPolicyTest {
         }
         val swiftCss = swiftCssRaw.trimIndent()
         assertEquals(swiftCss, SealedPolicy.BRAND_CSS)
+
+        // The same shell around the card: Life's own element, which a card's rules for `div` never name.
+        val body = Regex("<body>.*</body>")
+        val swiftBody = requireNotNull(body.find(swift)) { "Could not locate the shell in RichVisualWebKit.swift" }.value
+        val ours = requireNotNull(body.find(SealedPolicy.wrappedVisualHtml("CARD", isDark = true, textScale = 1.0))).value
+        assertEquals(swiftBody.replace("\\(fragment)", "CARD"), ours)
+        assertTrue(ours.startsWith("<body><life-visual-root "))
     }
 
     @Test fun sanitizerDefusesEveryForbiddenElementAndPrefetchVector() {

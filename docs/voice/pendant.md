@@ -266,9 +266,20 @@ speech there. After a restart it restores the wake mark and speech end and waits
 and drops an unresolved press because an earlier registration may still produce an answer.
 A press still waiting after a day is dropped.
 A queued upload restored after a restart keeps the original id and skips the live ask. On Android a press released from its wake after a restart still tries live audio first, under the same id. Reconnecting to the same computer keeps pending presses, including those waiting for a wake. Pairing another clears them.
-Otherwise the phone shows “On it” at once, as Life's line in the thread until his words are known, and waits up to two seconds for live audio. The last 30 seconds stop
+Otherwise the phone shows “Pendant button pressed” at once, in the notification and above the turn in the thread, with “Processing your request” as Life's line until something newer is known, and waits up to two seconds for live audio. The last 30 seconds stop
 at the press and start no earlier than the previous one. A packet crossing the press stays out. If a page is missing or the start is unknown, the recording answers. If the check or
 ask fails, the recording still carries the same id.
+
+A Limitless stores about five seconds after the last sound, then closes its page with a stop marker. For a press after that, the audio
+may end at the last sound only when the newest page received ends with the marker and a status asked at the press says `NOT_RECORDING` with
+the very next page being written. Anything else is left to the recording.
+
+The phone keeps with each press what it knew: paused, recording or unknown. A paused press goes to the main session with no turns and
+`isPaused`, never to the recording. An unknown one goes to the recording at once and, if the pendant then proves to have been paused, as a paused
+press under the same id: the first the host claims is answered. Paused is never guessed from `NOT_RECORDING` alone. The last known mode is
+kept with the pairing for a drain that says nothing. A paused press whose instruction needed sound ends with “Your pendant is paused, so Life
+didn’t hear you”, and the phone holding the pendant offers Resume recording. Each press logs `press.fast`: what came of the fast path, or why
+it was not taken, with its times and never any words.
 
 A press is about what was just heard, whoever said it. The recording uses uninterrupted speech ending up to 15 seconds before it, from the
 previous press on that device. Each press opens one entry, keyed by its own id, and always reaches the main session with

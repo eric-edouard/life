@@ -5,8 +5,8 @@ import Timeline
 
 private let at = CaptureInstant(millis: 1_800_000_000_000)
 
-private func button(_ ms: Int64 = 0, elapsed: UInt64 = 0, paused: Bool = false) -> PressEvent {
-    PressEvent(at: at.advanced(by: ms), paused: paused, stamp: UInt64(at.millis + ms), counter: 1, elapsed: elapsed)
+private func button(_ ms: Int64 = 0, elapsed: UInt64 = 0, mode: PressMode = .recording) -> PressEvent {
+    PressEvent(at: at.advanced(by: ms), mode: mode, stamp: UInt64(at.millis + ms), counter: 1, elapsed: elapsed)
 }
 
 @Test func pressSequenceCountsFromTheLastAcceptedButton() throws {
@@ -82,11 +82,12 @@ private let mark = WakePresses.Mark(
     #expect(try WakePresses(file: file).resolve(pairing: "one") { _ in true }.isEmpty)
 }
 
-@MainActor @Test(arguments: [false, true]) func pressRetriesOnlyTheRecordingUntilAcknowledged(paused: Bool) throws {
+@MainActor @Test(arguments: [PressMode.recording, PressMode.unknown])
+func pressRetriesRecordingUntilAcknowledged(mode: PressMode) throws {
     let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
     let store = WakePresses(file: file)
-    let press = try #require(try store.accept(button(paused: paused), wake: nil, pairing: "one"))
-    #expect(press.isPausedAtPress == paused)
+    let press = try #require(try store.accept(button(mode: mode), wake: nil, pairing: "one"))
+    #expect(press.mode == mode)
     #expect(try store.resolve(pairing: "one") { _ in nil } == [press])
     #expect(store.takeLive(press.id))
     store.queued(press.id, success: false)
@@ -98,6 +99,79 @@ private let mark = WakePresses.Mark(
     restart.queued(press.id, success: true)
     #expect(try restart.resolve(pairing: "one") { _ in nil }.isEmpty)
     try restart.clear()
+}
+
+@MainActor @Test func pausedPressPersistsThroughRestartOfflineAndFalseWakeUntilAcknowledged() throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let store = WakePresses(file: file)
+    let press = try #require(try store.accept(button(mode: .paused), wake: mark, pairing: "one"))
+    #expect(press.mode == .paused)
+    // Held under wake until false-wake release.
+    #expect(try store.resolve(pairing: "one") { _ in nil }.isEmpty)
+    let released = try store.resolve(pairing: "one") { $0 == mark.start }
+    #expect(released == [press])
+    #expect(store.takeLive(press.id))
+    // Offline send fails: stays saved for retry after restart.
+    store.acknowledged(press.id, success: false)
+    let restarted = WakePresses(file: file)
+    #expect(try restarted.resolve(pairing: "one") { _ in nil } == [press])
+    #expect(!restarted.takeLive(press.id))
+    // Crash between server creating entry and ack: history reconciles it without re-sending.
+    let crashed = WakePresses(file: file)
+    try crashed.reconcileHistory([press.id], pairing: "one")
+    #expect(try crashed.resolve(pairing: "one") { _ in nil }.isEmpty)
+    try crashed.clear()
+}
+
+@MainActor @Test func unknownPressQueuesAtOnceAndResolvesOnFirstModeEvidenceOrExpiresAfterDay() throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let store = WakePresses(file: file)
+    let press = try #require(try store.accept(button(mode: .unknown), wake: nil, pairing: "one"))
+    // Goes to recording route at once.
+    #expect(try store.resolve(pairing: "one") { _ in nil } == [press])
+    store.queued(press.id, success: true)
+    // Survives restart waiting for first mode evidence.
+    let restarted = WakePresses(file: file)
+    #expect(try restarted.resolve(pairing: "one", now: at.date.addingTimeInterval(60)) { _ in nil }.isEmpty)
+    // Paused evidence turns it into a paused press under the same id.
+    let becamePaused = try restarted.applyMode(.paused, pairing: "one", now: at.date.addingTimeInterval(60))
+    #expect(becamePaused.count == 1)
+    #expect(becamePaused[0].id == press.id)
+    #expect(becamePaused[0].mode == .paused)
+    restarted.acknowledged(press.id, success: true)
+    #expect(try restarted.resolve(pairing: "one") { _ in nil }.isEmpty)
+
+    // Recording evidence clears a queued unknown press with nothing more to do.
+    let second = try #require(
+        try restarted.accept(button(5_000, elapsed: 5_000, mode: .unknown), wake: nil, pairing: "one"))
+    _ = try restarted.resolve(pairing: "one") { _ in nil }
+    restarted.queued(second.id, success: true)
+    #expect(try restarted.applyMode(.recording, pairing: "one", now: at.date.addingTimeInterval(60)).isEmpty)
+    #expect(try restarted.applyMode(.paused, pairing: "one", now: at.date.addingTimeInterval(65)).isEmpty)
+
+    // Unknown with no evidence is dropped after 24 h.
+    let third = try #require(
+        try restarted.accept(button(10_000, elapsed: 10_000, mode: .unknown), wake: nil, pairing: "one"))
+    _ = try restarted.resolve(pairing: "one") { _ in nil }
+    restarted.queued(third.id, success: true)
+    let afterDay = third.at.date.addingTimeInterval(WakePresses.unknownMaxAge + 1)
+    #expect(try restarted.applyMode(.paused, pairing: "one", now: afterDay).isEmpty)
+    try restarted.clear()
+}
+
+@MainActor @Test(arguments: [false, true]) func pressFoundPausedWhileItsUploadIsQueuedIsKept(uploaded: Bool) throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let store = WakePresses(file: file)
+    let press = try #require(try store.accept(button(mode: .unknown), wake: nil, pairing: "one"))
+    #expect(try store.resolve(pairing: "one") { _ in nil } == [press])
+    #expect(try store.applyMode(.paused, pairing: "one").map(\.id) == [press.id])
+    // The upload answers only now: the press is still owed to Life as paused, once.
+    store.queued(press.id, success: uploaded)
+    #expect(try store.resolve(pairing: "one") { _ in nil }.isEmpty)
+    #expect(try WakePresses(file: file).resolve(pairing: "one") { _ in nil }.map(\.mode) == [.paused])
+    store.acknowledged(press.id, success: true)
+    #expect(try WakePresses(file: file).resolve(pairing: "one") { _ in nil }.isEmpty)
+    try store.clear()
 }
 
 @MainActor @Test func pressWriteFailureKeepsTheOriginalEventInMemory() throws {

@@ -39,7 +39,7 @@ export interface ReplyAboutReads {
     | undefined;
 }
 
-const LINES = {
+const REPLY_ABOUT_LINES = {
   mail: "Draft mail",
   matter: "Matter",
   message: "Draft message",
@@ -52,6 +52,10 @@ const screenOf = (screen: string | null) =>
   screen === null
     ? undefined
     : MainSessionScreen.safeParse(JSON.parse(screen)).data;
+
+/** The ref of what was open as he wrote an entry, or null. */
+export const replyRefOnScreenOf = (screen: string | null): string | null =>
+  screenOf(screen)?.open ?? null;
 
 /** The title of what was open as he wrote an entry, which its header shows, or null. */
 export const titleOnScreenOf = (screen: string | null) =>
@@ -91,7 +95,7 @@ const lineOf = (
   if (d?.answer) {
     return isDiscardedOf(d) ? "Discarded" : "Answered";
   }
-  return LINES[kind];
+  return REPLY_ABOUT_LINES[kind];
 };
 
 const isHidden = (

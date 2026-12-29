@@ -8,7 +8,7 @@ import { ask, askIdOf } from "../../host/acts/asks";
 import { changeSetting } from "../../host/settings/settings-gate";
 import { PARTLY_UNCONFIRMED } from "../../memory/owner-requests/send-outcome";
 import * as push from "../../phone-push/voice-server-push";
-import { MainSessionAsk } from "../../wire/main-session-wire";
+import { MainSessionAsk, PENDANT_PAUSED } from "../../wire/main-session-wire";
 import {
   openAgentServiceStore,
   saveSpokenAndForwardedOwnerAsksCursor,
@@ -137,11 +137,13 @@ for (const steered of [false, true]) {
         what: owner.text,
       });
       const payload = liveActivityOf(s.db, row, clock());
-      expect(payload.asked).toBe("On it");
+      expect(payload.asked).toBe("Pendant button pressed");
       for (const t of [owner, other, unsure])
         expect(JSON.stringify(payload)).not.toContain(t.text);
       expect(
-        activity.mock.calls.some(([update]) => update.asked === "On it")
+        activity.mock.calls.some(
+          ([update]) => update.asked === "Pendant button pressed"
+        )
       ).toBe(true);
       finish();
       await Promise.all([pending, first]);
@@ -265,6 +267,149 @@ for (const recordedFirst of [true, false]) {
   });
 }
 
+const pausedPress = () => ({ ...pressOf([]), isPaused: true as const });
+
+for (const [end, said, answered, kept] of [
+  [
+    "says nothing",
+    null,
+    { kind: "reply", text: PENDANT_PAUSED },
+    { answer: PENDANT_PAUSED, error: null },
+  ],
+  [
+    "answers",
+    "Your next one is at 3.",
+    { kind: "reply", text: "Your next one is at 3." },
+    { answer: "Your next one is at 3.", error: null },
+  ],
+  ["fails", null, { kind: "error" }, { error: expect.any(String) as unknown }],
+] as const) {
+  test(`a press on a paused pendant, the turn ${end}`, async () => {
+    const { s, fake, send } = session();
+    const press = pausedPress();
+    const pending = send({ key: "phone", press });
+    await waitFor(() => fake.said.length === 1);
+    expect(fake.said[0]?.message).toContain("The pendant was paused");
+    expect(fake.said[0]?.message).not.toContain("Speech just before the press");
+    const ref = fake.said[0]?.ref ?? "";
+    if (said) fake.hear(ref, { kind: "words", text: said });
+    fake.exit(ref, end !== "fails");
+    expect(await pending).toMatchObject(answered);
+    const [row] = threadEntriesAskedIn(s.db, "", "9999");
+    expect(row).toMatchObject({
+      isPendantPaused: 1,
+      pressId: press.id,
+      ...kept,
+    });
+  });
+}
+
+test("words that arrive for an unclaimed paused press leave it no longer paused", async () => {
+  const { s, send, finish, fake, path } = session();
+  const press = pressOf([owner]);
+  const key = keyOf(press);
+  openEntry(s.db, { key, press: { ...press, isPaused: true, turns: [] } });
+  s.db = openAgentServiceStore(path);
+  const pending = send({ press, key: "retry" });
+  await waitFor(() => fake.said.length === 1);
+  finish();
+  await pending;
+  expect(threadEntriesAskedIn(s.db, "", "9999")).toMatchObject([
+    { isPendantPaused: 0, words: owner.text },
+  ]);
+});
+
+test("a paused press while Life answers something else says so itself", async () => {
+  const { s, fake, send } = session();
+  const typed = send({ words: "Check the tide" });
+  await waitFor(() => fake.said.length === 1);
+  const ref = fake.said[0]?.ref ?? "";
+  fake.hear(ref, { kind: "words", message: "m1", text: "High at 6." });
+  const paused = send({ key: "phone", press: pausedPress() });
+  await waitFor(() => fake.steered.length === 1);
+  await flush();
+  fake.exit(ref, true);
+  expect(await typed).toMatchObject({ kind: "reply", text: "High at 6." });
+  expect(await paused).toMatchObject({ kind: "reply", text: PENDANT_PAUSED });
+  expect(threadEntriesAskedIn(s.db, "", "9999")).toMatchObject([
+    { answer: "High at 6.", replyEntry: null },
+    { answer: PENDANT_PAUSED, isPendantPaused: 1, replyEntry: null },
+  ]);
+});
+
+for (const worked of [false, true]) {
+  test(`a silent paused press never answers what he typed, Life at work on it ${worked}`, async () => {
+    const { fake, send } = session();
+    const press = () => send({ key: "phone", press: pausedPress() });
+    const type = () => send({ words: "Check the tide" });
+    const first = worked ? type() : press();
+    await waitFor(() => fake.said.length === 1);
+    const second = worked ? press() : type();
+    await waitFor(() => fake.steered.length === 1);
+    await flush();
+    const ref = fake.said[0]?.ref ?? "";
+    if (worked) {
+      fake.hear(ref, {
+        id: "t1",
+        kind: "working",
+        state: "completed",
+        title: "Read",
+      });
+    }
+    fake.exit(ref, true);
+    const [typed, paused] = worked ? [first, second] : [second, first];
+    expect(await paused).toMatchObject({ kind: "reply", text: PENDANT_PAUSED });
+    expect(await typed).toMatchObject({ kind: "error" });
+  });
+}
+
+test("what he typed that may not have reached Life says so, beside a silent paused press", async () => {
+  const { fake, send } = session();
+  const paused = send({ key: "phone", press: pausedPress() });
+  await waitFor(() => fake.said.length === 1);
+  const lost = Promise.withResolvers<void>();
+  fake.duringSteer = () => {
+    lost.resolve();
+    return Promise.reject(new Error("The connection dropped"));
+  };
+  const typed = send({ words: "Check the tide" });
+  await lost.promise;
+  await flush();
+  fake.exit(fake.said[0]?.ref ?? "", true);
+  expect(await paused).toMatchObject({ kind: "reply", text: PENDANT_PAUSED });
+  expect(await typed).toMatchObject({
+    kind: "error",
+    what: expect.stringContaining("may not have got this") as unknown,
+  });
+});
+
+test("a silent turn he also typed into still says it has no answer", async () => {
+  const { s, fake, send } = session();
+  const typed = send({ words: "Check the tide" });
+  await waitFor(() => fake.said.length === 1);
+  const paused = send({ key: "phone", press: pausedPress() });
+  await waitFor(() => fake.steered.length === 1);
+  fake.exit(fake.said[0]?.ref ?? "", true);
+  expect(await typed).toMatchObject({ kind: "error" });
+  await paused;
+  expect(threadEntriesAskedIn(s.db, "", "9999")).toHaveLength(2);
+});
+
+for (const pausedFirst of [true, false]) {
+  test(`the paused press and the recording give one entry, paused first ${pausedFirst}`, async () => {
+    const { s, fake, send, finish } = session();
+    const heard = pressOf([owner]);
+    const paused = { ...heard, isPaused: true as const, turns: [] };
+    const one = send({ key: "one", press: pausedFirst ? paused : heard });
+    await waitFor(() => fake.said.length === 1);
+    const two = send({ key: "two", press: pausedFirst ? heard : paused });
+    finish();
+    expect(await two).toEqual(await one);
+    expect(fake.said).toHaveLength(1);
+    expect(threadEntriesAskedIn(s.db, "", "9999")).toHaveLength(1);
+  });
+}
+
 test("press input bounds and host-only confirmation", () => {
   const press = pressOf([owner]);
   const valid = { press, key: "key" };
@@ -272,6 +417,8 @@ test("press input bounds and host-only confirmation", () => {
   for (const bad of [
     { press },
     { ...valid, isPartlyUnconfirmed: true },
+    { ...valid, press: { ...press, isPaused: true } },
+    { ...valid, press: { ...press, isPaused: false, turns: [] } },
     { ...valid, press: { ...press, turns: [{ who: "me", text: "Hi" }] } },
     {
       ...valid,
