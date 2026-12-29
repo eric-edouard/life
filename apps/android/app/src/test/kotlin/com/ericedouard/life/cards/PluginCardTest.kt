@@ -1,6 +1,7 @@
 package com.ericedouard.life.cards
 
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.ActionProof
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.AnswerResult
@@ -197,7 +198,10 @@ class PluginCardTest {
         val openCard = wireJson.decodeFromString<RequestForOwner>(
             cardJson("""{"id":"gemini-live","name":"Gemini Live","facts":[{"icon":"microphone","title":"Hears you"}]}"""),
         )
-        val ok = ActionState.Succeeded(result = AnswerResult(status = AnswerResult.Status.OK), steps = emptyList())
+        val ok = ActionState.Succeeded(
+            proof = ActionProof.Answered(AnswerResult(ref = openCard.ref, kind = "answered")),
+            steps = emptyList(),
+        )
         assertEquals("✓ Added", doneTickLabel(ok, AnswerRequest(ref = openCard.ref, options = listOf("allow"), cardVersion = "v1"), openCard))
         assertEquals("✓ Not added", doneTickLabel(ok, AnswerRequest(ref = openCard.ref, options = listOf("deny"), cardVersion = "v1"), openCard))
     }
