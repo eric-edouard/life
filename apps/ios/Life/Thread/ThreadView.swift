@@ -758,12 +758,18 @@ struct ThreadView: View, Equatable {
             )
             if next != scrollState { scrollState = next }
             // Decide by what changed: if the viewport shrank (keyboard/composer) while at the bottom, keep the bottom
-            // visible without flipping `.reading` -> `.bottom` (so late content growth still never auto-follows).
-            if scrollState.shouldFollowViewportShrink(
-                wasAtBottom: before.isAtBottom,
-                viewportShrank: metrics.viewportHeight < before.viewportHeight
-            ), place.phase != .interacting, !scrollState.anchorsBottomOnSizeChanges {
+            // visible across the shrink animation without flipping `.reading` -> `.bottom` (so late content growth
+            // still never auto-follows).
+            let shrank = metrics.viewportHeight < before.viewportHeight
+            let wasAtBottom = before.isAtBottom || place.isFollowingViewportShrink
+            if scrollState.shouldFollowViewportShrink(wasAtBottom: wasAtBottom, viewportShrank: shrank),
+                place.phase != .interacting, !scrollState.anchorsBottomOnSizeChanges
+            {
+                place.isFollowingViewportShrink = true
                 place.scrollToBottom(animated: false)
+                followViewportShrinkAfterLayout()
+            } else if !shrank {
+                place.isFollowingViewportShrink = false
             }
             followUnread(unread, firstDrawn: first)
             showEarlierIfNeeded(lines, before: first)
@@ -772,6 +778,7 @@ struct ThreadView: View, Equatable {
             place.phase = phase
             if phase == .interacting {
                 place.isPlacedByHim = true
+                place.isFollowingViewportShrink = false
                 scrollState.beginUserDrag()
                 thread.scroll.dragged()
             } else {
@@ -963,6 +970,14 @@ struct ThreadView: View, Equatable {
                 Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
             }
             thread.scroll.clear(token)
+        }
+    }
+
+    private func followViewportShrinkAfterLayout() {
+        Task { @MainActor in
+            await Task.yield()
+            guard place.isFollowingViewportShrink, place.phase != .interacting else { return }
+            place.scrollToBottom(animated: false)
         }
     }
 
