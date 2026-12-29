@@ -16,13 +16,14 @@ public enum HostBackupCustodyResult: Equatable, Sendable {
 /// Phone-only host backup custody: enforces pairing generation before storage and before acknowledgment,
 /// exact read-back via `BackupKeys.keep`, key-ID-verified `POST /backup/key-saved`, and bounded lost-response
 /// reconciliation via `GET /backup`.
+@preconcurrency
 @MainActor
 public enum HostBackupCustody {
     public static func startAndKeep(
         in folder: HostBackup.Folder,
         deviceName: String,
         canKeepOnDevice: Bool,
-        currentGeneration: () -> UUID?,
+        currentGeneration: () -> Int?,
         api: any LifeAPI,
         keepKey: (_ key: String, _ place: String) -> Bool
     ) async -> HostBackupCustodyResult {
@@ -63,10 +64,10 @@ public enum HostBackupCustody {
     /// and retries confirmation once if still pending under the same pairing generation.
     public static func confirmSavedKey(
         keyId: String,
-        expectedGeneration: UUID?,
+        expectedGeneration: Int?,
         deviceName: String,
         canKeepOnDevice: Bool,
-        currentGeneration: () -> UUID?,
+        currentGeneration: () -> Int?,
         api: any LifeAPI
     ) async -> HostBackupCustodyResult {
         guard canKeepOnDevice else {
@@ -109,9 +110,9 @@ public enum HostBackupCustody {
 
     private static func reconcileLostAck(
         keyId: String,
-        expectedGeneration: UUID,
+        expectedGeneration: Int,
         deviceName: String,
-        currentGeneration: () -> UUID?,
+        currentGeneration: () -> Int?,
         api: any LifeAPI,
         firstError: any Error
     ) async -> HostBackupCustodyResult {
