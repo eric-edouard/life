@@ -41,6 +41,9 @@ describe("pendingDeletionAskOf", () => {
     expect(serialized).not.toContain(secretSaid);
     expect(serialized).not.toContain(secretCut);
     expect(serialized).not.toContain("Project Falcon");
+    expect(ask.context).toContain(
+      "Restoring an older backup can bring them back."
+    );
     expect(ask.title).toBe("Delete from memory");
     expect(ask.options.map((o) => o.id)).toEqual(["allow", "deny"]);
   });

@@ -280,7 +280,7 @@ struct MoveStep: View {
             Part(at: 1) { Question("Move your Life here") }
             Part(at: 2) {
                 Lead(
-                    "Life brings back your memory, archive and voice recordings from your encrypted backup, then walks you through only what belongs to this Mac."
+                    "Life restores your memory, archive and recordings on this Mac. Choose the newest verified backup that includes your changes. Items you removed after that backup can return."
                 )
             }
             if isRestoring {

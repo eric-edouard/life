@@ -128,7 +128,7 @@ export function pendingDeletionAskOf(request: DeletionRequest, now: Date) {
   const summaryLines = [
     "A connected assistant asked to delete from your memory.",
     ...(parts.length > 0 ? [`Scope: ${parts.join(" and ")}.`] : []),
-    "Originals in your apps and backups are not affected.",
+    "Life hides the selected items. Originals, history and backups can keep copies. Restoring an older backup can bring them back.",
   ];
   return {
     ask: "Confirm memory deletion",

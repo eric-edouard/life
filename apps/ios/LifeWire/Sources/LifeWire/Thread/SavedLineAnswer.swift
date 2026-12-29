@@ -48,7 +48,7 @@ public struct SavedLinePreview: Decodable, Equatable, Sendable {
     public var message: String {
         let cards = reaches.cards.count
         return [
-            "Life forgets this and the facts it took from it.",
+            "Life hides this line and the facts it learned from it. History and backups keep copies. Restoring an older backup can bring it back.",
             saidAloud ? "You said this aloud. The recording stays, so Life can still learn from it." : nil,
             cards == 0 ? nil : "This also withdraws \(cards) \(cards == 1 ? "card" : "cards").",
             Self.goes(matters.count, "matter"), Self.goes(todos, "to-do"),

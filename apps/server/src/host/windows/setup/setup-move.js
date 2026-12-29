@@ -370,7 +370,7 @@ export function movePageHtml(S) {
     selected.trim().length > 0 && (S.moveKey ?? "").trim().length > 0;
 
   return `${mark()}<h2 class="q">Move your Life here</h2>
-    <p class="lead">Life brings back your memory, archive and voice recordings from your encrypted backup, then walks you through only what belongs to this PC.</p>
+    <p class="lead">Life restores your memory, archive and recordings on this PC. Choose the newest verified backup that includes your changes. Items you removed after that backup can return.</p>
     ${busy ? `${movePictureHtml("arrive", pct)}${stageListHtml(ARRIVE_STAGES, stage, S.moveStageDetail)}` : sourceCards}
     ${
       busy

@@ -729,7 +729,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     named,
     preview: {
       askAgain:
-        "nothing is deleted yet: repeat the same call with `confirm` to write it",
+        "Nothing is deleted yet. Life hides the selected items. History and backups can keep copies. Restoring an older backup can bring them back. Repeat the same call with `confirm` to write it.",
       confirm,
       copies,
       cuts: cuts.map(({ from, ref, to }) => ({ from, ref, to })),
