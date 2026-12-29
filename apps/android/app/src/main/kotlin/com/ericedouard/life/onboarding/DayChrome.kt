@@ -382,10 +382,14 @@ private fun CommunityInvitation(api: () -> LifeAPI?, pairing: String?, finish: (
                     BasicText("Both carry the app version, the system and a random ID, a different one for each switch.", style = small(brand.muted))
                     BasicText("Never names, accounts, searches, answers or error text.", style = small(brand.muted))
                 }
-                val timing = if (usage || errors) "Reports start when you open Life." else "No reports are sent."
+                val timing = when {
+                    failed -> "Check your saved choices in Settings → Privacy."
+                    usage || errors -> "Reports start when you open Life."
+                    else -> "No reports are sent."
+                }
                 BasicText("One choice for your phones and computer. $timing", style = small(brand.muted))
-                BasicText("Change anytime in Settings → Privacy.", style = small(brand.muted))
-                if (failed) BasicText("Your computer didn’t answer. Your choice may not be saved.", style = small(brand.muted))
+                if (!failed) BasicText("Change anytime in Settings → Privacy.", style = small(brand.muted))
+                if (failed) BasicText("Your computer didn’t answer. Your choice may not be saved.", style = small(brand.flag))
             }
         },
     ) {

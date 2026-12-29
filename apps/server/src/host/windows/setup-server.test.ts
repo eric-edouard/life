@@ -98,8 +98,10 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   const app = SetupAppJson.parse(await (await read("/app")).json());
   expect(Object.keys(app).toSorted()).toEqual([
     "aiOverview",
+    "analyticsSince",
     "backupKeyUnsaved",
     "connectorAddress",
+    "diagnosticsSince",
     "fullDiskAccess",
     "gatewayCommand",
     "gatewayFingerprint",

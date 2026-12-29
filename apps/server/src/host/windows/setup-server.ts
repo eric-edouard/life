@@ -771,6 +771,11 @@ export function serveSetup(
         return text("Life is still updating its data. Try again shortly.", 503);
       }
       await next();
+      if (c.req.path === "/status/overview") {
+        const consent = settings().reporting?.diagnostics;
+        if (Array.isArray(consent))
+          c.header("Life-Diagnostics-Since", String(consent[1]));
+      }
       return undefined;
     })
     // What the page asks is small. An upload counts its own bytes (`whatsapp-import.ts`, `export-upload.ts`).

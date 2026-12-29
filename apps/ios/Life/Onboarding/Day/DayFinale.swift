@@ -259,12 +259,14 @@ private struct CommunityInvitation: View {
             }
             VStack(spacing: Metrics.Spacing.xs) {
                 Text("One choice for your phones and computer.")
-                if usage || errors {
+                if failed {
+                    Text("Check your saved choices in Settings → Privacy.")
+                } else if usage || errors {
                     Text("Reports start when you open Life.")
                 } else {
                     Text("No reports are sent.")
                 }
-                Text("Change anytime in Settings → Privacy.")
+                if !failed { Text("Change anytime in Settings → Privacy.") }
             }
         }
         .font(.line).foregroundStyle(Palette.muted)
@@ -297,6 +299,7 @@ private struct CommunityInvitation: View {
                 Text(detail)
             }
         }
+        .padding(.trailing, Metrics.Spacing.xs)
     }
 }
 

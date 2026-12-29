@@ -144,6 +144,7 @@ More controls live under **People and services**.
 
 | Setting | What it changes |
 | --- | --- |
+| **Recent AI activity** | Shows up to 50 direct AI requests Life tried to send or blocked on your computer |
 | **Data sources** | Sets each source to **In memory**, **Hidden from memory**, or **Off** |
 | **History** | How far back Life reads when importing history |
 | **Photo descriptions** | Date from which Life generates local photo descriptions |
@@ -162,6 +163,10 @@ More controls live under **People and services**.
 | **Setup progress** | Sends setup step events to PostHog, in the EU, under random IDs |
 
 All three reporting switches start off. Earlier versions turned them on automatically. Your existing settings stay as they were.
+
+**Share setup progress** covers setup from **Start** until your phone pairs. At the end of setup, you can choose separately whether to share feature usage and error reports. Leave both off and tap **Open Life** to decline. The first answer applies to your phones and computer. You can change it in **Privacy**, **Usage and diagnostics**.
+
+**Recent AI activity** starts over when Life restarts on your computer. **Attempted** means Life tried to send the request. It cannot confirm delivery. **Blocked** means Life stopped before sending. The list leaves out agents, speech and AI subscriptions. An empty list cannot tell you whether any requests were made.
 
 ## Security
 

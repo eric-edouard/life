@@ -10,7 +10,7 @@ import Testing
 @MainActor
 @Suite(.serialized)
 internal struct SetupBlockersRenderedUITests {
-    @Test("rendered-share-progress-line-follows-the-switch-and-the-retry-names-its-direction")
+    @Test("rendered-share-progress-explains-start-and-the-retry-names-its-direction")
     internal func shareProgress() async throws {
         let helper: FakeHelper = .init()
         let progress: SetupProgress = .init { args in
@@ -20,23 +20,24 @@ internal struct SetupBlockersRenderedUITests {
         let page: Page = try .init(info: ["started": false], step: .computer, progress: progress)
         defer { page.close() }
         await page.show { progress.isReady }
-        #expect(page.says("Until your phone is paired, Life sends"))
+        let disclosure = "Runs from Start until your phone is paired."
+        #expect(progress.isOn && page.says(disclosure))
 
         progress.set(false)
         await page.settle { !progress.isSaving }
-        #expect(!page.says("Until your phone is paired, Life sends") && page.says("When on, Life sends"))
+        #expect(!progress.isOn && page.says(disclosure))
         try await page.capture("mac-1-sharing-off")
 
         progress.set(true)
         await page.settle { progress.isOn }
         #expect(!progress.failed)
-        #expect(progress.isOn && page.says("Until your phone is paired, Life sends"))
+        #expect(progress.isOn && page.says(disclosure))
 
         helper.refuses = true
         progress.set(false)
         await page.settle { progress.failed }
         #expect(page.button("Turn off") != nil && page.says("Sharing is paused."))
-        #expect(!page.says("Until your phone is paired, Life sends"))
+        #expect(!progress.isOn && page.says(disclosure))
         try await page.capture("mac-1-turn-off-failed")
     }
 

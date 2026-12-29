@@ -125,6 +125,7 @@ private struct RecentAIActivity: View {
             .frame(maxWidth: .infinity, minHeight: Metrics.Settings.row, alignment: .leading)
             .contentShape(.rect)
             .onTapGesture { expanded.toggle() }
+            .accessibilityAddTraits(.isButton)
         }
         .onChange(of: expanded) { if !expanded { all = false } }
     }
