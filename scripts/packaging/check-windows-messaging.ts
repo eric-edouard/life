@@ -15,6 +15,10 @@ import { join, resolve } from "node:path";
 
 import { z } from "zod";
 
+import {
+  isPortalJoinGateOpen,
+  readPortalJoins,
+} from "../../apps/server/src/host/bridges/portal-joins";
 import { NETWORKS } from "../../apps/server/src/sources/shared/networks";
 import { parseScriptArgs } from "../shared/script-cli";
 import { vpkArgs } from "./windows";
@@ -598,6 +602,11 @@ await check(
         `${CLIENT}${path}?user_id=${encodeURIComponent(user)}`,
         body
       );
+    const runningStamp = () => {
+      const file = join(bridges, "restart.running");
+      return existsSync(file) ? readFileSync(file, "utf-8") : "";
+    };
+    const beforeProofRestart = runningStamp();
     await call(Done, registration.as_token, "POST", `${CLIENT}/register`, {
       type: "m.login.application_service",
       username: friend,
@@ -619,7 +628,17 @@ await check(
     await until("the archive's copy", 3 * MIN, () =>
       Promise.resolve(archivedWords() === 1)
     );
-    return "copied once by the installed app";
+    // This first invited portal room triggers chat-sync's automatic one-room join proof and its one-time healBridges()
+    // restart; let that restart finish before the next check removes a bridge and asserts a quiet runner.
+    const portalJoinsPath = join(machine, "state", "portal-joins.json");
+    await until("automatic portal join proof and bridge heal", 3 * MIN, () =>
+      Promise.resolve(
+        isPortalJoinGateOpen(readPortalJoins(portalJoinsPath)) &&
+          runningStamp() !== beforeProofRestart
+      )
+    );
+    await oneSet(2 * MIN);
+    return "copied once by the installed app, and automatic portal join proof settled";
   }
 );
 
