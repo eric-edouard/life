@@ -1,5 +1,14 @@
-import { describe, expect, mock, test } from "bun:test";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { afterEach, describe, expect, mock, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -9,15 +18,24 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
-import { SIGN_IN_FILES } from "../../core/paths";
+import { AGENT_SERVICE_STORE, SIGN_IN_FILES } from "../../core/paths";
+import { SECRETS } from "../../core/secret";
 import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { undoAnswer } from "../../host/owner-requests/answer-undo";
+import {
+  keptProfiles,
+  listRetainedSessions,
+  readKeptSite,
+  revokeRetainedSession,
+} from "../../host/site-sign-in/kept-sign-ins";
 import type { SiteRead } from "../../host/site-sign-in/sign-in-by-his-word";
 import {
+  closeSignInSession,
   readSignedInSite,
   signInByHisWord,
 } from "../../host/site-sign-in/sign-in-by-his-word";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
@@ -78,6 +96,31 @@ mock.module("../../host/site-sign-in/site-sign-in", () => ({
         },
       },
       why: "made up",
+    });
+  },
+}));
+
+/** The folders of the browsers opened on a kept sign-in, and how many of them closed. */
+const keptOpened: (string | undefined)[] = [];
+let keptClosed = 0;
+void mock.module("../../host/site-sign-in/site-browser", () => ({
+  closeSiteBrowsers: (): Promise<void> => Promise.resolve(),
+  launchSiteBrowser: (
+    _origin: string,
+    { profileDir }: { profileDir?: string }
+  ): Promise<unknown> => {
+    keptOpened.push(profileDir);
+    let isClosed = false;
+    return Promise.resolve({
+      answerNextPageBlank: (): Promise<void> => Promise.resolve(),
+      close: (): Promise<void> => {
+        keptClosed += isClosed ? 0 : 1;
+        isClosed = true;
+        return Promise.resolve();
+      },
+      isClosed: (): boolean => isClosed,
+      send: (): Promise<unknown> => Promise.resolve({}),
+      session: "made-up-kept",
     });
   },
 }));
@@ -155,6 +198,11 @@ const VIEWS = [
   "nine",
   "ten",
   "eleven",
+  "keeps",
+  "again",
+  "declines",
+  "stranger",
+  "codes",
 ].map((k: string): unknown => matterView(`mat_site_${k}`, [`obs_site_${k}`]));
 
 interface Asked {
@@ -212,10 +260,15 @@ const askedSignIn = async (
 };
 
 /** His sign-in on card `id`, through his form's own path. */
-const signIn = (id: string): Promise<unknown> =>
+const signIn = (id: string, staySignedIn?: boolean): Promise<unknown> =>
   withMatters(VIEWS, async (): Promise<unknown> => {
     const { cardVersion } = await readOpenRequestForOwner(id);
-    return await signInByHisWord({ cardVersion, password: PASSWORD, ref: id });
+    return await signInByHisWord({
+      cardVersion,
+      password: PASSWORD,
+      ref: id,
+      staySignedIn,
+    });
   });
 
 type Turn = Pick<TurnRow, "agent_id" | "assignment_id">;
@@ -230,6 +283,14 @@ const Saved = z.object({
   type: z.string(),
 });
 
+/** A use the tool sent, which names a card. */
+const cardUseOf = (u: SiteRead | { assignment: string }): SiteRead => {
+  if (!("ref" in u)) {
+    throw new Error("no card was named");
+  }
+  return u;
+};
+
 /** The worker's call, through the gateway's own checks (no socket). */
 const use = (
   { agentService, id, worker }: Asked,
@@ -243,8 +304,8 @@ const use = (
       s,
       turn,
       { requestId: id, ...more },
-      async (u: SiteRead): Promise<Record<string, unknown>> => ({
-        ...(await readSignedInSite(u)),
+      async (u): Promise<Record<string, unknown>> => ({
+        ...(await readSignedInSite(cardUseOf(u))),
       })
     )
   );
@@ -428,8 +489,8 @@ describe("the worker's use of his signed-in site", () => {
           readOnly.worker,
           turnOn(readOnly.worker),
           { act: { kind: "click", ref: "e1" }, requestId: readOnly.id },
-          async (u: SiteRead): Promise<Record<string, unknown>> => ({
-            ...(await readSignedInSite(u)),
+          async (u): Promise<Record<string, unknown>> => ({
+            ...(await readSignedInSite(cardUseOf(u))),
           })
         )
       )
@@ -454,8 +515,8 @@ describe("the worker's use of his signed-in site", () => {
         interactive.worker,
         turnOn(interactive.worker),
         { act: { kind: "click", ref: "e1" }, requestId: interactive.id },
-        async (u: SiteRead): Promise<Record<string, unknown>> => ({
-          ...(await readSignedInSite(u)),
+        async (u): Promise<Record<string, unknown>> => ({
+          ...(await readSignedInSite(cardUseOf(u))),
         })
       )
     );
@@ -497,5 +558,239 @@ describe("the worker's use of his signed-in site", () => {
     expect(actTool?.allowedAgentRoles).toStrictEqual(["worker"]);
     expect(actTool?.access).toBe("write");
     expect(actTool?.turnRules?.isActOf?.({})).toBe(true);
+  });
+});
+
+describe("a sign-in he chose to keep", () => {
+  /** What the gateway reads of the outside: this store's assignments, and a paired Mac app or none. */
+  const gatewaySees = (agentService: AgentService, isPaired = true): void => {
+    mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+    mkdirSync(dirname(SECRETS.oauth), { recursive: true });
+    rmSync(AGENT_SERVICE_STORE, { force: true });
+    using store = new Database(agentService.db.filename);
+    store.run("vacuum into ?", [AGENT_SERVICE_STORE]);
+    writeFileSync(
+      SECRETS.oauth,
+      JSON.stringify({
+        clients: isPaired
+          ? { desk: { macApp: true, name: "Desk", redirects: [] } }
+          : {},
+        refresh: isPaired
+          ? { made_up: { client: "desk", expires: Date.now() + DAY } }
+          : {},
+      })
+    );
+  };
+  /** The worker's read with no card, through the gateway's own checks. */
+  const readKept = (
+    { agentService, worker }: Asked,
+    more: { account?: string; open?: string; save?: string },
+    waitMs = 0
+  ): Promise<unknown> =>
+    withMatters(VIEWS, () =>
+      readSignedInSiteInTurn(
+        agentService,
+        worker,
+        turnOn(worker),
+        more,
+        async (u): Promise<Record<string, unknown>> => {
+          if ("ref" in u) {
+            throw new Error("a card was named");
+          }
+          return { ...(await readKeptSite(u, { waitMs })) };
+        }
+      )
+    );
+  afterEach(async () => {
+    for (const { id } of await listRetainedSessions()) {
+      await revokeRetainedSession(id);
+    }
+    rmSync(AGENT_SERVICE_STORE, { force: true });
+    rmSync(SECRETS.oauth, { force: true });
+  });
+
+  test("its card's browser closes at once, and any full work reads the site again with no card until he signs out", async () => {
+    const asked = await askedSignIn("keeps");
+    gatewaySees(asked.agentService);
+    const before = closed.length;
+    await signIn(asked.id, true);
+    expect(closed).toHaveLength(before + 1);
+    const [profile] = await listRetainedSessions();
+    expect(profile).toMatchObject({
+      account: "rowan@example.com",
+      origin: SITE,
+      state: "active",
+    });
+    // Its own card's read opens where the sign-in landed.
+    expect(await use(asked, turnOn(asked.worker))).toMatchObject({
+      url: `${SITE}/home`,
+    });
+
+    const other = await askedSignIn("again");
+    gatewaySees(other.agentService);
+    const read = await readKept(other, { open: `${SITE}/bills` });
+    const saved = Saved.parse(
+      await readKept(other, { save: `${SITE}/bills/1.pdf` })
+    );
+    expect(read).toMatchObject({ text: "Invoice", url: `${SITE}/bills` });
+    expect(saved.path.startsWith(join(SIGN_IN_FILES, profile?.id ?? ""))).toBe(
+      true
+    );
+    expect(new Set(keptOpened)).toEqual(
+      new Set([keptProfiles.profileDir(profile?.id ?? "")])
+    );
+    expect(keptClosed).toBe(keptOpened.length);
+
+    const elsewhere = await refusalOf(
+      readKept(other, { open: "https://other.example.net/x" })
+    );
+    expect(elsewhere).toContain(`Kept now: ${SITE} (rowan@example.com)`);
+    expect(
+      await refusalOf(
+        readKept(other, { account: "sam@example.com", open: `${SITE}/bills` })
+      )
+    ).toContain("ask him with a `signin` card");
+    expect(await refusalOf(readKept(other, {}))).toContain("give `open`");
+
+    const lease = await keptProfiles.acquireLease(profile?.id ?? "");
+    expect(
+      await refusalOf(readKept(other, { open: `${SITE}/bills` }))
+    ).toContain("other work has this sign-in open now");
+    await lease.release();
+
+    await revokeRetainedSession(profile?.id ?? "");
+    expect(existsSync(saved.path)).toBe(false);
+    expect(
+      await refusalOf(readKept(other, { open: `${SITE}/bills` }))
+    ).toContain("Kept now: none");
+  });
+
+  test("a sign-out during a read hands nothing over", async () => {
+    const asked = await askedSignIn("keeps");
+    gatewaySees(asked.agentService);
+    await signIn(asked.id, true);
+    const [profile] = await listRetainedSessions();
+    let release = (): void => undefined;
+    gate = new Promise<void>((resolve: () => void): void => {
+      release = resolve;
+    });
+    const count = opened.length;
+    const reading = refusalOf(readKept(asked, { open: `${SITE}/bills` }));
+    while (opened.length === count) {
+      await Bun.sleep(1);
+    }
+    await revokeRetainedSession(profile?.id ?? "");
+    release();
+    gate = undefined;
+    expect(await reading).toContain("he signed out of it meanwhile");
+  });
+
+  test("work closed while it waited opens no browser; a sign-out during the last check hands nothing over", async () => {
+    const asked = await askedSignIn("keeps");
+    gatewaySees(asked.agentService);
+    await signIn(asked.id, true);
+    const [profile] = await listRetainedSessions();
+    const id = profile?.id ?? "";
+    /** Reads with `onCheck` run at each of the read's checks of the work: before the lease, with it, before the answer. */
+    const readWith = (
+      onCheck: (n: number) => Promise<"closed" | "open">
+    ): Promise<string> => {
+      let checks = 0;
+      return refusalOf(
+        readKeptSite(
+          { assignment: "asg_made_up", save: `${SITE}/bill.pdf` },
+          {
+            hasOwnerApp: () => true,
+            readWork: async () => {
+              checks += 1;
+              return (await onCheck(checks)) === "open"
+                ? { matter: undefined, power: "full" }
+                : undefined;
+            },
+          }
+        )
+      );
+    };
+    const count = keptOpened.length;
+    expect(
+      await readWith((n) => Promise.resolve(n === 2 ? "closed" : "open"))
+    ).toContain("closed");
+    expect(keptOpened.length).toBe(count);
+
+    expect(
+      await readWith(async (n) => {
+        if (n === 3) {
+          await revokeRetainedSession(id);
+        }
+        return "open";
+      })
+    ).toContain("he signed out of it meanwhile");
+    expect(keptOpened.length).toBe(count + 1);
+  });
+
+  test("refused for work he declined that site for, a stranger's work, closed work, and with no app of his paired", async () => {
+    const asked = await askedSignIn("keeps");
+    gatewaySees(asked.agentService);
+    await signIn(asked.id, true);
+    const open = `${SITE}/bills`;
+    const count = keptOpened.length;
+
+    gatewaySees(asked.agentService, false);
+    expect(await refusalOf(readKept(asked, { open }))).toContain(
+      "no phone or Mac app is paired"
+    );
+
+    const declined = await askedSignIn("declines");
+    await withMatters(VIEWS, async () => {
+      const card = await readOpenRequestForOwner(declined.id);
+      await answerRequestForOwner(
+        card,
+        { cardVersion: card.cardVersion, options: ["skip"] },
+        "connector"
+      );
+    });
+    gatewaySees(declined.agentService);
+    expect(await refusalOf(readKept(declined, { open }))).toContain(
+      "he declined signing in"
+    );
+
+    const stranger = await askedSignIn("stranger", "agent_service");
+    gatewaySees(stranger.agentService);
+    expect(await refusalOf(readKept(stranger, { open }))).toContain(
+      "read-only"
+    );
+    // The gateway asks too, whatever the caller checked.
+    expect(
+      await refusalOf(readKeptSite({ assignment: stranger.worker.id, open }))
+    ).toContain("read-only");
+    expect(
+      await refusalOf(readKeptSite({ assignment: "asg_none", open }))
+    ).toContain("closed");
+    expect(keptOpened).toHaveLength(count);
+  });
+
+  test("his Undo of the card signs it out", async () => {
+    const asked = await askedSignIn("keeps");
+    gatewaySees(asked.agentService);
+    await signIn(asked.id, true);
+    expect(await listRetainedSessions()).toHaveLength(1);
+    await withMatters(VIEWS, () => undoAnswer(asked.id));
+    expect(await listRetainedSessions()).toEqual([]);
+  });
+
+  test("an interactive card keeps its browser open, and its sign-in once that closes", async () => {
+    const asked = await askedSignIn("codes", "owner", true);
+    gatewaySees(asked.agentService);
+    const before = closed.length;
+    await signIn(asked.id, true);
+    expect(closed).toHaveLength(before);
+    expect(await listRetainedSessions()).toHaveLength(1);
+    expect(
+      await refusalOf(readKept(asked, { open: `${SITE}/bills` }))
+    ).toContain("other work has this sign-in open now");
+    await closeSignInSession(asked.id);
+    expect(await readKept(asked, { open: `${SITE}/bills` })).toMatchObject({
+      text: "Invoice",
+    });
   });
 });

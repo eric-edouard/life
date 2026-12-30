@@ -53,6 +53,7 @@ import {
   provePairing as provePairingWithProof,
 } from "./oauth";
 import {
+  hasPairedOwnerApp,
   hasPairedPhone,
   pairPhone,
   exportMoveOAuthHandoff,
@@ -914,6 +915,7 @@ test("hasPairedPhone requires a usable non-agent OAuth refresh for the same phon
 
     await signIn(await registered("Browser without phone proof"), pair());
     expect(hasPairedPhone()).toBe(false);
+    expect(hasPairedOwnerApp()).toBe(false);
 
     // An agent sign-in issues an agent-scoped refresh token: still not a paired phone sign-in.
     const agentReg = await call("/auth/oauth2/register", {
@@ -948,6 +950,7 @@ test("hasPairedPhone requires a usable non-agent OAuth refresh for the same phon
     );
     expect(phoneTokens).toHaveProperty("refresh_token");
     expect(hasPairedPhone()).toBe(true);
+    expect(hasPairedOwnerApp()).toBe(true);
 
     // Expired refresh tokens no longer count as a usable phone pairing.
     expect(hasPairedPhone(Date.now() + 91 * DAY)).toBe(false);

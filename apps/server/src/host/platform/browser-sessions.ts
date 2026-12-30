@@ -306,7 +306,7 @@ export const runBrowserUse = async (
   } catch (error) {
     if (error instanceof Error && TIMED_OUT.test(error.message)) {
       throw notDone(
-        `${error.message}. The page may hang: look again, or close this browser and start a new one.`
+        `${error.message}. The page may hang: start a new browser.`
       );
     }
     throw error;

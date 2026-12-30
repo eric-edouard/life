@@ -60,7 +60,7 @@ describe("developer reporting", (): void => {
       ["matter.sweep", "matter_failed"],
       ["unlock.start", "unlock_failed"],
       ["admin.run", "admin_failed"],
-      ["sign-in-browser.left", "sign_in_failed"],
+      ["site-browser.keep", "sign_in_failed"],
       ["draft.send-files", "draft_send_failed"],
       ["email.sent", "email_failed"],
       ["rule-matches", "agent_cycle_failed"],

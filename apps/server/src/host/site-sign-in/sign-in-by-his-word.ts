@@ -1,11 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-
-import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { SIGN_IN_FILES } from "../../core/paths";
 import { notDone } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
@@ -16,11 +10,8 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
-import type {
-  BrowserProfileRecord,
-  ProfileLease,
-} from "../platform/browser-profiles";
-import { BrowserProfileStore } from "../platform/browser-profiles";
+import type { ProfileLease } from "../platform/browser-profiles";
+import { keptProfiles, readWithKept, signOutOfCard } from "./kept-sign-ins";
 import type { OpRunner, SignInMatch } from "./one-password-op";
 import { defaultOpRunner, scrubOpText } from "./one-password-op";
 import type { OnePasswordStatus } from "./one-password-vault";
@@ -31,6 +22,8 @@ import {
   listOnePasswordMatchesForOrigin,
   onePasswordGeneration,
 } from "./one-password-vault";
+import type { SavedFile } from "./sign-in-files";
+import { forgetSignInFiles, keepFile } from "./sign-in-files";
 import type { ShownPage, SiteAct } from "./signed-in-page";
 import {
   actOnSite,
@@ -48,8 +41,10 @@ import { signInOnSite } from "./site-sign-in";
 // log or a model. One sign-in per card at a time. His card is answered with its `signsIn` option only once the site
 // showed him signed in, on the version his form showed; a refused password, an unknown page or a code asked leave the card
 // open for his next try. The signed-in browser stays in this process for the card's task until its deadline, and is
-// forgotten the moment it closes; his Undo, or a card no longer open, closes it. The asking worker's reads of that site
-// (`readSignedInSite`, by the agent tool server over the local route `POST /sign-in/use`) check the card again here.
+// forgotten the moment it closes; his Undo, or a card no longer open, closes it. With "Stay signed in" the sign-in is
+// kept instead (`kept-sign-ins.ts`): a read-only card's browser closes at once and each read opens it again, so one card
+// never holds it from other work. The asking worker's reads of that site (`readSignedInSite`, by the agent tool server
+// over the local route `POST /sign-in/use`) check the card again here.
 
 /** His form's sign-in: the card, its version as his form showed it, his account if he changed it, his password. */
 interface SignInByHisWord {
@@ -78,20 +73,19 @@ interface OnePasswordSignInByHisWord {
   vaultId: string;
 }
 
-/** How a sign-in session began: his card's own form, or a saved login from 1Password. */
-type SignInSource = "1password" | "form";
-
 /** Cards whose sign-in is running now: a second submit waits for the first's outcome. */
 const running = new Set<string>();
-/** Default store for explicitly opted-in retained browser profiles (`LIFE_STATE_DIR/browser-profiles/`). */
-const profileStore = new BrowserProfileStore();
 
-/** A signed-in (or code-waiting) browser, with the card's version and how it began. */
+/** A signed-in (or code-waiting) browser, with the card's version. */
 interface HeldSession {
   cardVersion: string;
-  connectionGeneration?: number | undefined;
+  /** The 1Password connection it began under; none from his form. */
+  connectionGeneration: number | undefined;
+  /** The card lets its worker act on the site, not only read it. */
+  isInteractive: boolean;
+  /** The profile he keeps it in, when he chose to stay signed in. */
+  keptIn: string | undefined;
   session: SiteSession;
-  source: SignInSource;
   state: "codeNeeded" | "signedIn";
 }
 /** Signed-in (or code-waiting) browsers, by card; one leaves the moment its browser closes. */
@@ -100,65 +94,39 @@ const sessions = new Map<string, HeldSession>();
 /** Cards whose browser a worker is using now: one use at a time. */
 const using = new Set<string>();
 
-/** Deletes card `ref`'s saved files, or every card's with none. */
-const forgetSignInFiles = async (ref?: string): Promise<void> => {
-  await rm(ref === undefined ? SIGN_IN_FILES : join(SIGN_IN_FILES, ref), {
-    force: true,
-    recursive: true,
-  });
-};
+/** Where each kept card's sign-in landed: its first read when it names no page. */
+const landedAt = new Map<string, string>();
 
-/** Closes and forgets card `ref`'s browser, if any: his Undo of a sign-in, or a sign-in that came to nothing. */
+/** Closes and forgets card `ref`'s browser, if any; `signOut` also wipes what it kept: his Undo of a sign-in, or one that came to nothing. */
 const closeSignInSession = async (
   ref: string,
-  options: { revokeNewRetention?: boolean } = {}
+  options: { signOut?: boolean } = {}
 ): Promise<void> => {
   const held = sessions.get(ref);
   sessions.delete(ref);
   await held?.session.close();
-  if (options.revokeNewRetention === true) {
-    await profileStore.revokeByCreatedRef(ref);
+  if (options.signOut === true) {
+    landedAt.delete(ref);
+    await signOutOfCard(ref);
   }
   await forgetSignInFiles(ref);
 };
 
-/** Lists all opted-in retained browser sessions on this computer (opaque metadata only; zero cookies or paths). */
-const listRetainedSessions = (
-  store: BrowserProfileStore = profileStore
-): Promise<BrowserProfileRecord[]> => store.list();
-
-/** Revokes one retained browser session: closes any active browser, denies new leases, and wipes the folder. */
-const revokeRetainedSession = async (
-  profileId: string,
-  store: BrowserProfileStore = profileStore
-): Promise<"pending" | "revoked"> => {
-  const result = await store.revoke(profileId);
-  return result.pending ? "pending" : "revoked";
-};
-
-/** Sweeps any abandoned `"pending"` or `"revoking"` retained browser profiles left by a previous gateway run. */
-const sweepRetainedSessions = (
-  store: BrowserProfileStore = profileStore
-): Promise<number> => store.sweepPendingRevocations();
-
-const logSignInCleanupError = (step: string, error: unknown): void => {
-  log("run.error", { ...errorOf(error), step });
-};
-
-/** Closes every 1Password-started sign-in session (Disconnect or a new Connect); form sessions stay open. */
+/** Closes every open browser 1Password signed in (Disconnect or a new Connect); his form's stay open, and so does a finished sign-in he chose to keep, until he signs out of it. */
 const closeOnePasswordSessions = async (): Promise<void> => {
-  const entries: { ref: string; revokeNewRetention: boolean }[] = [];
-  for (const [ref, held] of sessions.entries()) {
-    if (held.source === "1password") {
-      entries.push({ ref, revokeNewRetention: held.state === "codeNeeded" });
-    }
-  }
   await Promise.all(
-    entries.map(({ ref, revokeNewRetention }): Promise<void> =>
-      closeSignInSession(ref, { revokeNewRetention })
-    )
+    [...sessions]
+      .filter(([, held]) => held.connectionGeneration !== undefined)
+      .map(([ref, held]) =>
+        closeSignInSession(ref, { signOut: held.state === "codeNeeded" })
+      )
   );
 };
+
+/** Whether 1Password was disconnected or connected anew since a sign-in under `generation` began; never for his form's. */
+const isDisconnectedSince = (generation: number | undefined): boolean =>
+  generation !== undefined && generation !== onePasswordGeneration();
+const DISCONNECTED = "1Password was disconnected during sign-in.";
 
 /** Answers card `ref` with its `signsIn` option, the site having shown him signed in, on the version his form showed. */
 const answerSignedIn = async (
@@ -180,46 +148,29 @@ const answerSignedIn = async (
   );
 };
 
-/** Holds `session` for card `ref` as `state`, or closes it when the sign-in came to nothing. */
-const keepOrClose = async (
-  ref: string,
-  cardVersion: string,
-  result: SiteSignInResult & { session?: SiteSession },
-  originMeta: {
-    connectionGeneration?: number | undefined;
-    createdRetention?: boolean | undefined;
-    source: SignInSource;
-  }
-): Promise<void> => {
-  const { outcome, session } = result;
-  if (
-    session !== undefined &&
-    (outcome === "signedIn" || outcome === "codeNeeded")
-  ) {
-    sessions.set(ref, {
-      cardVersion,
-      connectionGeneration: originMeta.connectionGeneration,
-      session,
-      source: originMeta.source,
-      state: outcome,
-    });
-  } else {
-    await session?.close();
-    if (originMeta.createdRetention === true) {
-      await profileStore.revokeByCreatedRef(ref);
-    }
-  }
-};
-
-/** Answers card `ref` once signed in; a card he answered or that closed meanwhile closes its browser, and the refusal stands. */
-const answerOrClose = async (
-  ref: string,
-  cardVersion: string
-): Promise<void> => {
+/**
+ * Answers card `ref` once signed in as `held`, and keeps the sign-in he chose to; a card he answered or that closed
+ * meanwhile closes its browser, and the refusal stands.
+ */
+const finishSignIn = async (ref: string, held: HeldSession): Promise<void> => {
+  const { cardVersion, isInteractive, keptIn, session } = held;
   try {
+    if (keptIn !== undefined && !isInteractive) {
+      // Its site's first page serves when this one can't be read.
+      try {
+        landedAt.set(ref, (await readShown(session.page)).url);
+      } catch (error: unknown) {
+        log("run.error", { ...errorOf(error), step: "sign-in.landed" });
+      }
+      sessions.delete(ref);
+      await session.close();
+    }
     await answerSignedIn(ref, cardVersion);
+    if (keptIn !== undefined) {
+      await keptProfiles.activate(keptIn);
+    }
   } catch (error: unknown) {
-    await closeSignInSession(ref, { revokeNewRetention: true });
+    await closeSignInSession(ref, { signOut: true });
     throw error;
   }
 };
@@ -232,7 +183,12 @@ const readWorkerSignInCard = async (
   ref: string
 ): Promise<{
   card: Awaited<ReturnType<typeof readOpenRequestForOwner>>;
-  need: { account?: string | undefined; kind: "signin"; url: string };
+  need: {
+    account?: string | undefined;
+    interactive?: boolean | undefined;
+    kind: "signin";
+    url: string;
+  };
   origin: string;
 }> => {
   const card = await readOpenRequestForOwner(ref);
@@ -293,25 +249,108 @@ const scrubbedErrorOf = (error: unknown, secrets: readonly string[]): Error => {
   return notDone("sign-in failed.");
 };
 
-const acquireOptionalRetention = async (
-  staySignedIn: boolean | undefined,
+/** A login for card `ref`, from his form or 1Password (`generation`, the connection it came from). */
+interface CardLogin {
+  account: string | undefined;
+  generation?: number;
+  password: string;
+  staySignedIn: boolean | undefined;
+}
+
+/** A new profile to keep card `ref`'s sign-in in. */
+const leaseNewProfile = async (
   origin: string,
   account: string | undefined,
   ref: string
-): Promise<{ created: boolean; lease: ProfileLease } | undefined> => {
-  if (staySignedIn !== true) {
-    return undefined;
-  }
+): Promise<ProfileLease> => {
   if (account === undefined || account.trim() === "") {
     throw notDone(
       "an account name is needed to stay signed in on this computer."
     );
   }
-  const existing = await profileStore.findActive(origin, account);
-  const record =
-    existing ?? (await profileStore.enroll(origin, account, ref, "pending"));
-  const lease = await profileStore.acquireLease(record.id);
-  return { created: existing === undefined, lease };
+  const { id } = await keptProfiles.enroll(origin, account, ref);
+  return await keptProfiles.acquireLease(id);
+};
+
+/** Signs in on card `ref` with `login`, holds its browser for a code or the task, and answers the card once signed in. */
+const signInOnCard = async (
+  ref: string,
+  { card, need, origin }: Awaited<ReturnType<typeof readWorkerSignInCard>>,
+  { account, generation, password, staySignedIn }: CardLogin
+): Promise<SiteSignInResult> => {
+  // Checked before the browser starts and again as soon as it returns, before it is kept for a code or answers the card.
+  if (isDisconnectedSince(generation)) {
+    throw notDone(DISCONNECTED);
+  }
+  await closeSignInSession(ref, { signOut: true });
+  let lease: ProfileLease | undefined;
+  let session: SiteSession | undefined;
+  const release = async (): Promise<void> => {
+    await lease?.release();
+  };
+  const onClosed = async (): Promise<void> => {
+    const held = sessions.get(ref);
+    if (session !== undefined && held?.session === session) {
+      sessions.delete(ref);
+    }
+    await release();
+    await (held?.session === session && held?.state === "codeNeeded"
+      ? closeSignInSession(ref, { signOut: true })
+      : forgetSignInFiles(ref));
+  };
+  try {
+    if (staySignedIn === true) {
+      lease = await leaseNewProfile(origin, account, ref);
+    }
+    const { session: opened, ...result } = await signInOnSite({
+      account,
+      onBrowserLaunched: (close): void => {
+        lease?.setRevoker(close);
+      },
+      onClosed: (): void => {
+        onClosed().catch((error: unknown): void => {
+          log("run.error", { ...errorOf(error), step: "sign-in.closed" });
+        });
+      },
+      password,
+      profileDir: lease?.dir,
+      shouldAbort: (): boolean => lease?.isRevoked() === true,
+      url: need.url,
+    });
+    session = opened;
+    if (lease?.isRevoked() === true) {
+      throw notDone("sign-in session was revoked.");
+    }
+    if (isDisconnectedSince(generation)) {
+      throw notDone(DISCONNECTED);
+    }
+    if (
+      session === undefined ||
+      (result.outcome !== "signedIn" && result.outcome !== "codeNeeded")
+    ) {
+      await session?.close();
+      await signOutOfCard(ref);
+      return result;
+    }
+    const held: HeldSession = {
+      cardVersion: card.cardVersion,
+      connectionGeneration: generation,
+      isInteractive: need.interactive === true,
+      keptIn: lease?.profile.id,
+      session,
+      state: result.outcome,
+    };
+    sessions.set(ref, held);
+    if (held.state === "signedIn") {
+      await finishSignIn(ref, held);
+    }
+    return result;
+  } catch (error: unknown) {
+    await session?.close();
+    await release();
+    await signOutOfCard(ref);
+    throw error;
+  }
 };
 
 /**
@@ -325,81 +364,13 @@ const signInByHisWord = ({
   ref,
   staySignedIn,
 }: SignInByHisWord): Promise<SiteSignInResult> =>
-  withCardSignInLock(ref, cardVersion, async ({ need, origin }) => {
-    await closeSignInSession(ref, { revokeNewRetention: true });
-    const effectiveAccount = account ?? need.account;
-    const retained = await acquireOptionalRetention(
+  withCardSignInLock(ref, cardVersion, (ctx) =>
+    signInOnCard(ref, ctx, {
+      account: account ?? ctx.need.account,
+      password,
       staySignedIn,
-      origin,
-      effectiveAccount,
-      ref
-    );
-    let session: SiteSession | undefined;
-    let released = false;
-    const releaseLease = (): void => {
-      if (!released) {
-        released = true;
-        if (retained !== undefined) {
-          retained.lease.release().catch((error: unknown): void => {
-            logSignInCleanupError("sign-in.release-lease", error);
-          });
-        }
-      }
-    };
-    try {
-      const result = await signInOnSite({
-        account: effectiveAccount,
-        keepProfile: retained !== undefined,
-        onBrowserLaunched: (close): void => {
-          retained?.lease.setRevoker(close);
-        },
-        onClosed: (): void => {
-          const wasCodeNeeded = sessions.get(ref)?.state === "codeNeeded";
-          if (session !== undefined && sessions.get(ref)?.session === session) {
-            sessions.delete(ref);
-          }
-          releaseLease();
-          if (wasCodeNeeded && retained?.created === true) {
-            profileStore
-              .revokeByCreatedRef(ref)
-              .catch((error: unknown): void => {
-                logSignInCleanupError("sign-in.revoke-pending", error);
-              });
-          }
-          forgetSignInFiles(ref).catch((error: unknown): void => {
-            logSignInCleanupError("sign-in.forget-files", error);
-          });
-        },
-        password,
-        profileDir: retained?.lease.dir,
-        reusedProfile: retained !== undefined && !retained.created,
-        shouldAbort: (): boolean => retained?.lease.isRevoked() === true,
-        url: need.url,
-      });
-      ({ session } = result);
-      if (retained?.lease.isRevoked() === true) {
-        await session?.close();
-        throw notDone("sign-in session was revoked.");
-      }
-      await keepOrClose(ref, cardVersion, result, {
-        createdRetention: retained?.created,
-        source: "form",
-      });
-      if (result.outcome === "signedIn") {
-        await answerOrClose(ref, cardVersion);
-        if (retained !== undefined) {
-          await profileStore.activate(retained.lease.profile.id);
-        }
-      }
-      return { outcome: result.outcome, why: result.why };
-    } catch (error: unknown) {
-      releaseLease();
-      if (retained?.created === true) {
-        await profileStore.revokeByCreatedRef(ref);
-      }
-      throw error;
-    }
-  });
+    })
+  );
 
 /**
  * Lists saved logins matching open, worker-asked sign-in card `ref`'s exact HTTPS origin as read on the server.
@@ -428,102 +399,24 @@ const signInWithOnePasswordByHisWord = (
   }: OnePasswordSignInByHisWord,
   runner: OpRunner = defaultOpRunner
 ): Promise<SiteSignInResult> =>
-  withCardSignInLock(ref, cardVersion, async ({ need, origin }) => {
+  withCardSignInLock(ref, cardVersion, async (ctx) => {
     const fetched = await fetchOnePasswordLogin({
-      cardAccount: need.account,
+      cardAccount: ctx.need.account,
       itemId,
       itemVersion,
-      origin,
+      origin: ctx.origin,
       runner,
       vaultId,
     });
-    let retained: { created: boolean; lease: ProfileLease } | undefined;
-    let released = false;
-    const releaseLease = (): void => {
-      if (!released) {
-        released = true;
-        if (retained !== undefined) {
-          retained.lease.release().catch((error: unknown): void => {
-            logSignInCleanupError("sign-in.release-lease", error);
-          });
-        }
-      }
-    };
     try {
-      // Checkpoint 1: before Chrome starts.
-      if (onePasswordGeneration() !== fetched.generation) {
-        throw notDone("1Password was disconnected during sign-in.");
-      }
-      await closeSignInSession(ref, { revokeNewRetention: true });
-      retained = await acquireOptionalRetention(
-        staySignedIn,
-        origin,
-        fetched.account,
-        ref
-      );
-      let session: SiteSession | undefined;
-      const result = await signInOnSite({
+      const { outcome, why } = await signInOnCard(ref, ctx, {
         account: fetched.account,
-        keepProfile: retained !== undefined,
-        onBrowserLaunched: (close): void => {
-          retained?.lease.setRevoker(close);
-        },
-        onClosed: (): void => {
-          const wasCodeNeeded = sessions.get(ref)?.state === "codeNeeded";
-          if (session !== undefined && sessions.get(ref)?.session === session) {
-            sessions.delete(ref);
-          }
-          releaseLease();
-          if (wasCodeNeeded && retained?.created === true) {
-            profileStore
-              .revokeByCreatedRef(ref)
-              .catch((error: unknown): void => {
-                logSignInCleanupError("sign-in.revoke-pending", error);
-              });
-          }
-          forgetSignInFiles(ref).catch((error: unknown): void => {
-            logSignInCleanupError("sign-in.forget-files", error);
-          });
-        },
+        generation: fetched.generation,
         password: fetched.password,
-        profileDir: retained?.lease.dir,
-        reusedProfile: retained !== undefined && !retained.created,
-        shouldAbort: (): boolean => retained?.lease.isRevoked() === true,
-        url: need.url,
+        staySignedIn,
       });
-      ({ session } = result);
-      if (retained?.lease.isRevoked() === true) {
-        await session?.close();
-        throw notDone("sign-in session was revoked.");
-      }
-      // Checkpoint 2: as soon as Chrome returns, before any browser is kept for a code or answered.
-      if (onePasswordGeneration() !== fetched.generation) {
-        await session?.close();
-        if (retained?.created === true) {
-          await profileStore.revokeByCreatedRef(ref);
-        }
-        throw notDone("1Password was disconnected during sign-in.");
-      }
-      await keepOrClose(ref, cardVersion, result, {
-        connectionGeneration: fetched.generation,
-        createdRetention: retained?.created,
-        source: "1password",
-      });
-      if (result.outcome === "signedIn") {
-        await answerOrClose(ref, cardVersion);
-        if (retained !== undefined) {
-          await profileStore.activate(retained.lease.profile.id);
-        }
-      }
-      return {
-        outcome: result.outcome,
-        why: scrubOpText(result.why, fetched.secrets),
-      };
+      return { outcome, why: scrubOpText(why, fetched.secrets) };
     } catch (error: unknown) {
-      releaseLease();
-      if (retained?.created === true) {
-        await profileStore.revokeByCreatedRef(ref);
-      }
       throw scrubbedErrorOf(error, fetched.secrets);
     }
   });
@@ -561,42 +454,36 @@ const enterCodeByHisWord = async ({
   }
   running.add(ref);
   try {
-    if (
-      held.source === "1password" &&
-      held.connectionGeneration !== onePasswordGeneration()
-    ) {
-      await closeSignInSession(ref, { revokeNewRetention: true });
-      throw notDone("1Password was disconnected during sign-in.");
+    if (isDisconnectedSince(held.connectionGeneration)) {
+      await closeSignInSession(ref, { signOut: true });
+      throw notDone(DISCONNECTED);
     }
     // A card he answered another way, or that closed, since the password step takes no code: its browser closes.
     const card = await readOpenRequestForOwner(ref).catch(
       async (error: unknown): Promise<never> => {
-        await closeSignInSession(ref, { revokeNewRetention: true });
+        await closeSignInSession(ref, { signOut: true });
         throw error;
       }
     );
     // A card changed since his form showed it spends no code of his: its browser closes, he opens it again.
     if (card.cardVersion !== held.cardVersion) {
-      await closeSignInSession(ref, { revokeNewRetention: true });
+      await closeSignInSession(ref, { signOut: true });
       throw notDone(
         "the card changed since his form showed it: open it again."
       );
     }
     const result = await held.session.enterCode(code);
     // Checkpoint 3: after a code is entered, before the card is answered or kept.
-    if (
-      held.source === "1password" &&
-      held.connectionGeneration !== onePasswordGeneration()
-    ) {
-      await closeSignInSession(ref, { revokeNewRetention: true });
-      throw notDone("1Password was disconnected during sign-in.");
+    if (isDisconnectedSince(held.connectionGeneration)) {
+      await closeSignInSession(ref, { signOut: true });
+      throw notDone(DISCONNECTED);
     }
     if (result.outcome === "signedIn") {
-      sessions.set(ref, { ...held, state: "signedIn" });
-      await answerOrClose(ref, held.cardVersion);
-      await profileStore.activateByCreatedRef(ref);
+      const signedIn: HeldSession = { ...held, state: "signedIn" };
+      sessions.set(ref, signedIn);
+      await finishSignIn(ref, signedIn);
     } else if (result.outcome !== "codeNeeded") {
-      await closeSignInSession(ref, { revokeNewRetention: true });
+      await closeSignInSession(ref, { signOut: true });
     }
     return result;
   } finally {
@@ -612,28 +499,10 @@ interface SiteRead {
   save?: string | undefined;
 }
 
-/** A file saved from the site, where it waits until the browser closes. */
-interface SavedFile {
-  path: string;
-  size: number;
-  type: string;
-}
-
-/** File name endings by type; anything else is `.bin`. */
-const ENDINGS: Record<string, string> = {
-  "application/json": "json",
-  "application/pdf": "pdf",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "text/csv": "csv",
-  "text/html": "html",
-  "text/plain": "txt",
-};
-
 /** Why card `ref` no longer lends its browser, or whether it granted interactive actions (read from the stored card alone). */
 const cardCheckOf = (
   ref: string
-): { error: string } | { interactive: boolean } => {
+): { error: string } | { assignment?: string; interactive: boolean } => {
   const card = readSubmittedRequestById(ref);
   if (card === undefined || isHiddenByDeletion(deletionsNow().refs, card)) {
     return { error: "this card is gone." };
@@ -644,23 +513,10 @@ const cardCheckOf = (
   const interactive =
     card.needs?.some((n) => n.kind === "signin" && n.interactive === true) ===
     true;
-  return { interactive };
-};
-
-/** Writes `bytes` as card `ref`'s next saved file, readable by his user alone. */
-const keepFile = async (
-  ref: string,
-  { bytes, type }: { bytes: Uint8Array; type: string }
-): Promise<SavedFile> => {
-  const folder = join(SIGN_IN_FILES, ref);
-  await mkdir(folder, { mode: 0o700, recursive: true });
-  const bare = type.split(";")[0]?.trim().toLowerCase() ?? "";
-  const path = join(
-    folder,
-    `file-${clock().getTime().toString(36)}-${randomUUID().slice(0, 8)}.${ENDINGS[bare] ?? "bin"}`
-  );
-  await writeFile(path, bytes, { mode: 0o600 });
-  return { path, size: bytes.length, type: bare };
+  return {
+    ...(card.assignment === undefined ? {} : { assignment: card.assignment }),
+    interactive,
+  };
 };
 
 /** Runs `use` on card `ref`'s held browser; a page found off the card's site closes it. */
@@ -699,8 +555,28 @@ const readSignedInSite = async ({
   ref,
   save,
 }: SiteRead): Promise<SavedFile | ShownPage> => {
+  if ([act, open, save].filter((v) => v !== undefined).length > 1) {
+    throw notDone("at most one of open, save, or act.");
+  }
   const held = sessions.get(ref);
   if (held?.state !== "signedIn" || held.session.page.isClosed()) {
+    const kept = await keptProfiles.readByCreatedRef(ref);
+    const check = cardCheckOf(ref);
+    if (
+      kept !== undefined &&
+      act === undefined &&
+      "assignment" in check &&
+      check.assignment !== undefined
+    ) {
+      const target = open ?? save ?? landedAt.get(ref) ?? kept.origin;
+      if (!isOnOrigin(target, kept.origin)) {
+        throw notDone(`only pages of ${kept.origin} itself.`);
+      }
+      return await readWithKept(kept, {
+        assignment: check.assignment,
+        ...(save === undefined ? { open: target } : { save }),
+      });
+    }
     throw notDone(
       "no signed-in browser for this card now: it closed (his Undo, the 30 minutes, or a failure)."
     );
@@ -715,17 +591,11 @@ const readSignedInSite = async ({
       await closeSignInSession(ref);
       throw notDone(check.error);
     }
-    if (
-      held.source === "1password" &&
-      held.connectionGeneration !== onePasswordGeneration()
-    ) {
+    if (isDisconnectedSince(held.connectionGeneration)) {
       await closeSignInSession(ref);
       throw notDone("1Password was disconnected, so Life closed this browser.");
     }
     const { page } = held.session;
-    if ([act, open, save].filter((v) => v !== undefined).length > 1) {
-      throw notDone("at most one of open, save, or act.");
-    }
     if (act !== undefined && !check.interactive) {
       throw notDone(
         "this sign-in card is read-only: it does not allow acting on the site."
@@ -757,19 +627,15 @@ const readSignedInSite = async ({
   }
 };
 
-export type { OnePasswordSignInByHisWord, SavedFile, SignInSource, SiteRead };
+export type { OnePasswordSignInByHisWord, SiteRead };
 export {
   closeOnePasswordSessions,
   closeSignInSession,
   connectOnePasswordByHisWord,
   disconnectOnePasswordByHisWord,
   enterCodeByHisWord,
-  forgetSignInFiles,
-  listRetainedSessions,
   listSignInMatchesByHisWord,
   readSignedInSite,
-  revokeRetainedSession,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
-  sweepRetainedSessions,
 };

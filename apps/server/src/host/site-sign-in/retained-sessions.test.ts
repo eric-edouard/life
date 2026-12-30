@@ -9,11 +9,7 @@ import { Hono } from "hono";
 import type { Admitted } from "../http/auth";
 import { signInRoutes } from "../http/sign-in-routes";
 import { BrowserProfileStore } from "../platform/browser-profiles";
-import { isRetainedSessionSignedIn } from "./retained-session-check";
-import {
-  listRetainedSessions,
-  revokeRetainedSession,
-} from "./sign-in-by-his-word";
+import { listRetainedSessions, revokeRetainedSession } from "./kept-sign-ins";
 
 describe("D05 retained sign-in sessions", () => {
   test("listRetainedSessions and revokeRetainedSession expose opaque metadata and wipe the profile directory", async () => {
@@ -25,6 +21,7 @@ describe("D05 retained sign-in sessions", () => {
         "alex@example.com",
         "req_1"
       );
+      await store.activate(record.id);
       const lease = await store.acquireLease(record.id);
       await writeFile(join(lease.dir, "Cookies"), "synthetic-cookie-data");
       await lease.release();
@@ -53,6 +50,7 @@ describe("D05 retained sign-in sessions", () => {
         store.enroll("https://alpha.example.com", "a@example.com", "req_a"),
         store.enroll("https://beta.example.com", "b@example.com", "req_b"),
       ]);
+      await Promise.all([store.activate(a.id), store.activate(b.id)]);
       const listed = await store.list();
       expect(listed.map((p) => p.id).toSorted()).toEqual(
         [a.id, b.id].toSorted()
@@ -95,8 +93,7 @@ describe("D05 retained sign-in sessions", () => {
       const record = await store.enroll(
         "https://portal.example.com",
         "alex@example.com",
-        "req_launching",
-        "pending"
+        "req_launching"
       );
       const lease = await store.acquireLease(record.id);
       // Revoke happens BEFORE setRevoker (e.g. during publisher verification).
@@ -121,8 +118,7 @@ describe("D05 retained sign-in sessions", () => {
       const pending = await store.enroll(
         "https://portal.example.com",
         "alex@example.com",
-        "req_code",
-        "pending"
+        "req_code"
       );
       // Incomplete codeNeeded sign-in never appears in GET /sign-in/sessions.
       expect(await store.list()).toEqual([]);
@@ -135,10 +131,9 @@ describe("D05 retained sign-in sessions", () => {
       const completed = await store.enroll(
         "https://portal.example.com",
         "alex@example.com",
-        "req_ok",
-        "pending"
+        "req_ok"
       );
-      expect(await store.activateByCreatedRef("req_ok")).toBe(1);
+      expect(await store.activate(completed.id)).toBe(true);
       expect((await store.list()).map((p) => p.id)).toEqual([completed.id]);
     } finally {
       await rm(baseDir, { force: true, recursive: true });
@@ -159,8 +154,7 @@ describe("D05 retained sign-in sessions", () => {
 
       // Fresh store simulates gateway restart; Undo revokes by creating card ref.
       const store2 = new BrowserProfileStore({ baseDir });
-      const count = await store2.revokeByCreatedRef("req_undo");
-      expect(count).toBe(1);
+      expect(await store2.revokeByCreatedRef("req_undo")).toEqual([record.id]);
       expect(existsSync(dir)).toBe(false);
       expect(await store2.list()).toEqual([]);
     } finally {
@@ -206,73 +200,5 @@ describe("D05 retained sign-in sessions", () => {
       method: "POST",
     });
     expect(badId.status).toBe(400);
-  });
-
-  test("isRetainedSessionSignedIn accepts redirected <400 page with cookies and rejects landing, 503, empty-cookie, and login-form pages", async () => {
-    const origin = "https://portal.example.com";
-    const startUrl = `${origin}/login`;
-    const withCookie = {
-      guard: { status: 200 },
-      send: () => Promise.resolve({ cookies: [{ name: "sid", value: "ok" }] }),
-      session: "s1",
-    };
-    const noCookie = {
-      guard: { status: 200 },
-      send: () => Promise.resolve({ cookies: [] }),
-      session: "s1",
-    };
-    // Redirected from /login to /home with <400 and session cookie -> signed in.
-    expect(
-      await isRetainedSessionSignedIn(withCookie, origin, startUrl, {
-        code: false,
-        password: false,
-        ready: true,
-        url: `${origin}/home`,
-      })
-    ).toBe(true);
-    // Landing page staying on /login with no password field -> false (no false positive).
-    expect(
-      await isRetainedSessionSignedIn(withCookie, origin, startUrl, {
-        code: false,
-        password: false,
-        ready: true,
-        url: `${origin}/login`,
-      })
-    ).toBe(false);
-    // 503 error page even if path differs -> false.
-    expect(
-      await isRetainedSessionSignedIn(
-        { ...withCookie, guard: { status: 503 } },
-        origin,
-        startUrl,
-        { code: false, password: false, ready: true, url: `${origin}/home` }
-      )
-    ).toBe(false);
-    // No session cookie -> false.
-    expect(
-      await isRetainedSessionSignedIn(noCookie, origin, startUrl, {
-        code: false,
-        password: false,
-        ready: true,
-        url: `${origin}/home`,
-      })
-    ).toBe(false);
-    // Refused host or password field visible -> false.
-    expect(
-      await isRetainedSessionSignedIn(
-        { ...withCookie, guard: { blockedHost: "evil.test", status: 200 } },
-        origin,
-        startUrl,
-        { code: false, password: false, ready: true, url: `${origin}/home` }
-      )
-    ).toBe(false);
-    expect(
-      await isRetainedSessionSignedIn(withCookie, origin, startUrl, {
-        code: false,
-        password: true,
-        ready: true,
-        url: `${origin}/home`,
-      })
-    ).toBe(false);
   });
 });

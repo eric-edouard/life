@@ -39,7 +39,7 @@ This is Life's editable default skill for web tasks. It is only a default: if th
 
 ### B. Authenticated Sites & Life Vault
 
-1. **Use the access you already have first (full turns only):** a browser already signed in to the site, the service's own CLI or API, or a login you can reach in the owner's password manager. Pass a password straight from the password manager into the sign-in: never print it, put it in a command's arguments, or save it to a file. If one works, do not ask the owner to sign in. An outward act still needs the owner's yes on a card; ask for that alone.
+1. **Use the access you already have first (full turns only):** a sign-in the owner kept on this computer (`read_signed_in_site` with `open` and no `requestId`, reads only), a browser already signed in to the site, the service's own CLI or API, or a login you can reach in the owner's password manager. Pass a password straight from the password manager into the sign-in: never print it, put it in a command's arguments, or save it to a file. If one works, do not ask the owner to sign in. An outward act still needs the owner's yes on a card; ask for that alone.
 2. **No access of your own works, or the site needs the owner in person (HTTPS sites):**
    - Submit **Life's native Vault `signin` card** (`fetch("ask/signin")`): call `submit_request_for_owner` with `needs: [{ kind: "signin", url, account?, interactive? }]` and one option marked `signsIn: true`.
    - Set `interactive: true` only when the task needs you to click, fill non-password fields, select options, or submit on that exact origin (`act_on_signed_in_site`); omit it for read-only tasks (`read_signed_in_site`).

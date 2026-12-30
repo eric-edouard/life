@@ -72,6 +72,7 @@ import {
 } from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import { readKeptSite } from "../site-sign-in/kept-sign-ins";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
 import { SiteUse } from "../site-sign-in/signed-in-site-call";
 import {
@@ -212,6 +213,7 @@ export function createStatusReads(
     readEmbedder?: typeof readEmbedderModelStatus;
     readIntegrations?: typeof integrationsNow;
     readOverview?: ReturnType<typeof createOverview>;
+    readKept?: typeof readKeptSite;
     readSite?: typeof readSignedInSite;
     signIn?: typeof signInToNetwork;
     toggleEmbedder?: (enabled: boolean) => Promise<void>;
@@ -226,6 +228,7 @@ export function createStatusReads(
     readEmbedder = readEmbedderModelStatus,
     readIntegrations = integrationsNow,
     readOverview = createOverview(webAddressStatus),
+    readKept = readKeptSite,
     readSite = readSignedInSite,
     signIn = signInToNetwork,
     toggleEmbedder = async (enabled: boolean) => {
@@ -543,7 +546,11 @@ export function createStatusReads(
       }
       try {
         return Response.json(
-          { page: await readSite(use.data) },
+          {
+            page: await ("ref" in use.data
+              ? readSite(use.data)
+              : readKept(use.data)),
+          },
           { headers: HEADERS }
         );
       } catch (e) {

@@ -527,6 +527,20 @@ export function hasPairedPhone(
   );
 }
 
+/** Whether an owner app (his phone, or the Mac app) can still reach this computer: the only places that list and sign out his kept sign-ins. */
+export function hasPairedOwnerApp(
+  now = clock().getTime(),
+  oauthPath = SECRETS.oauth
+) {
+  const s = readOAuthStateAt(oauthPath);
+  return Object.values(s.refresh).some(
+    (r) =>
+      r.agent === undefined &&
+      isUsableRefresh(r, now) &&
+      (isPhoneClient(s, r.client) || s.clients[r.client]?.macApp === true)
+  );
+}
+
 /** An app's name as he reads it: the one it registered under, else its metadata document's host, else its id. */
 const appNameOf = (s: Stored, id: string) =>
   s.clients[id]?.name ?? (URL.canParse(id) ? new URL(id).host : id);

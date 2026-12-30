@@ -13,7 +13,8 @@ import { untilAnswers } from "../../core/proc";
 // The profile of a browser that keeps nothing: a folder of its own in the temporary one, deleted once its browser is
 // stopped. What a Life that was stopped or crashed left goes at the gateway's next start (`forgetLeftProfiles`).
 
-const PROFILE = /^life-(?:browser|signin)-/u;
+/** `sign-in` too: what site sign-ins left before they marked theirs. */
+const PROFILE = /^life-(?:browser|sign-?in)-/u;
 /** In a profile, the pid of the Life that made it, read as a lock (`held`). */
 const MADE_BY = "life.pid";
 

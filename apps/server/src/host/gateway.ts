@@ -12,10 +12,9 @@ import type { ServeOptions, ServedGateway } from "./http/server";
 import { closeBrowserSessions } from "./platform/browser-sessions";
 import { forgetLeftProfiles } from "./platform/throwaway-profile";
 import { untilNewCodeOrSources } from "./processes/running-code";
-import {
-  forgetSignInFiles,
-  sweepRetainedSessions,
-} from "./site-sign-in/sign-in-by-his-word";
+import { sweepRetainedSessions } from "./site-sign-in/kept-sign-ins";
+import { forgetSignInFiles } from "./site-sign-in/sign-in-files";
+import { closeSiteBrowsers } from "./site-sign-in/site-browser";
 import { runStartupAdmission } from "./updates/startup-admission";
 
 // `bun life gateway` (kept running by the app): Life's path in for the phone, Claude, ChatGPT and the app — the connector, the Mac link, the voice server's
@@ -96,7 +95,7 @@ export async function gateway(
   void forgetLeftProfiles();
   await startGateway.perform(onEvent);
   await untilNewCodeOrSources(code, LIFE_CODE_DIR);
-  await closeBrowserSessions();
+  await Promise.all([closeBrowserSessions(), closeSiteBrowsers()]);
   onEvent({ at: clock().toISOString(), kind: "restarting" });
   return { state: "restarting" as const };
 }
