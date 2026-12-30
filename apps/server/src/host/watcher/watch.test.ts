@@ -254,10 +254,18 @@ test("each poll's hearing ends a marked wake whose words failed as one wordless 
   }
 });
 
-for (const [name, lateBy, isNewSpeech, expected] of [
+for (const [name, lateBy, isNewSpeech, expected, isRestarted = false] of [
   ["credited to him days later is no new ask", 6 * 24 * HOUR, false, 1],
   ["credited to him minutes later still is one", 5 * MIN, false, 2],
   ["that only arrives days later still is one", 6 * 24 * HOUR, true, 2],
+  [
+    "credited to him just after a restart is no new ask",
+    6 * 24 * HOUR,
+    false,
+    1,
+    true,
+  ],
+  ["that arrived before an outage still is one", 12 * SECOND, true, 2, true],
 ] as const) {
   test(`speech right after his wake ${name}`, async (): Promise<void> => {
     const store = voiceStore();
@@ -282,8 +290,11 @@ for (const [name, lateBy, isNewSpeech, expected] of [
       "/transcription-jobs/job-2/transcript": () => ({
         turns: [{ speakerId: "p-me", text: "and water the ferns" }],
       }),
+      "/transcription-jobs/job-3/transcript": () => ({
+        turns: [{ speakerId: "p-ana", text: "see you" }],
+      }),
     });
-    const pending: Pending = new Map();
+    let pending: Pending = new Map();
     const settle = async (
       from: number,
       owner: { at: string; conversation: string; ref?: string }[]
@@ -312,12 +323,25 @@ for (const [name, lateBy, isNewSpeech, expected] of [
       ]);
       expect(readTasks()).toHaveLength(1);
       const later = start + 12 * SECOND + lateBy;
-      apply(
-        store,
-        pageFixture({ turns: [speechAfter(true)] }),
-        new Date(later).toISOString()
-      );
-      await settle(later, [{ at: at(6), conversation: "c1", ref: "next" }]);
+      const iso = new Date(later).toISOString();
+      if (isRestarted && !isNewSpeech) {
+        // Someone else's fresh words make the restart hear this conversation again.
+        const other = {
+          ...fed(0, at(20), "p-ana", "Ana", "c1"),
+          endAt: at(24),
+          jobId: "job-3",
+        };
+        apply(store, pageFixture({ turns: [other] }), iso);
+        pending = resumed(store, later);
+      }
+      apply(store, pageFixture({ turns: [speechAfter(true)] }), iso);
+      if (isRestarted && isNewSpeech) {
+        // The words arrived, then Life was off for three days: only the restart hears them.
+        pending = resumed(store, later + 3 * 24 * HOUR);
+        await settle(later + 3 * 24 * HOUR, []);
+      } else {
+        await settle(later, [{ at: at(6), conversation: "c1", ref: "next" }]);
+      }
       expect(readTasks()).toHaveLength(expected);
       expect(pending.size).toBe(0);
     } finally {

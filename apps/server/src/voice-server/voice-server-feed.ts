@@ -516,10 +516,10 @@ export const pressRefsBetween = (store: Store, from: string, to: string) =>
 export const lastSeen = (
   store: Store,
   seconds: number
-): { at: string; conversation: string }[] =>
+): { at: string; conversation: string; seen: string }[] =>
   dbOf(store)
-    .query<{ at: string; conversation: string }, [string]>(
-      `select start_at as at, conversation_id as conversation from turns
+    .query<{ at: string; conversation: string; seen: string }, [string]>(
+      `select start_at as at, conversation_id as conversation, seen_at as seen from turns
       where seen_at >= strftime('%Y-%m-%dT%H:%M:%fZ', (select max(seen_at) from turns), ?)`
     )
     .all(`-${seconds} seconds`);

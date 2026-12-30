@@ -18,7 +18,7 @@ export const LATE_NAMING_MS = REPLAY_S * SECOND;
 
 interface Hearing {
   retryAt?: number;
-  /** When the feed's news queued it, kept through its waits and retries. None on a restart's replay. */
+  /** When the feed queued it, kept through its waits and retries. A restart's replay: when its newest words arrived. */
   queuedAt?: number;
   at: number;
   failedSince?: number;
@@ -33,7 +33,7 @@ export const fold = (
   pending: Pending,
   turns: { at: string; conversation: string; unnamed?: boolean }[],
   now: number,
-  isNews = false
+  queuedAt?: number
 ) => {
   // Do not replay old imports.
   const recent = turns.filter((t) => now - Date.parse(t.at) < RECENT_MS);
@@ -48,7 +48,7 @@ export const fold = (
     const p = pending.get(t.conversation);
     pending.set(t.conversation, {
       ...p,
-      ...(!p && isNews && { queuedAt: now }),
+      ...(!p && queuedAt !== undefined && { queuedAt }),
       ...(t.unnamed === true && {
         retryAt: Math.min(p?.retryAt ?? Infinity, now + NAMING_MS),
       }),
@@ -138,6 +138,9 @@ export const resumed = (store: Store, now: number) => {
   const pending: Pending = new Map(
     readJson<[string, Hearing][]>(checkpoint(store))
   );
-  fold(pending, lastSeen(store, REPLAY_S), now);
+  const replayed = lastSeen(store, REPLAY_S);
+  // Never `now`: after an outage, words that arrived just before it would count as held for its whole length.
+  const newest = Math.max(...replayed.map((t) => Date.parse(t.seen)));
+  fold(pending, replayed, now, newest);
   return pending;
 };

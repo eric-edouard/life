@@ -52,7 +52,7 @@ Settled by the independent plan review (30 Dec):
 
 On 30 Dec, teaching his voice credited week-old recordings to him. The watcher heard that conversation again and asked words said after a wake of 23 Dec as its follow-up. The follow-up was tied to the right old wake; the fault was asking it a week late. The new tap teaches his voice too, so it could cause the same.
 
-- A queued hearing remembers when the feed queued it (`queuedAt`), through waits, retries and restarts. `hear` asks no unasked span whose newest words Life first got more than 10 minutes before that (`LATE_NAMING_MS`, as far back as a restart hears).
+- A queued hearing remembers when the feed queued it (`queuedAt`), through waits and retries; a restart counts from when its newest words arrived. `hear` asks no unasked span whose newest words Life first got more than 10 minutes before that (`LATE_NAMING_MS`, as far back as a restart hears).
 - Unchanged: a late upload, an outage, a failed transcript and a restart still ask, however old the words. A name that comes within 10 minutes still asks.
 - The confirmed wake is asked by its own path, so this never holds it back.
 

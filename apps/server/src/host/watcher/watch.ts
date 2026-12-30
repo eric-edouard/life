@@ -543,7 +543,7 @@ export async function hearPage(
       unnamed: t.ref === undefined || t.ref === "",
     })),
     clock().getTime(),
-    true
+    clock().getTime()
   );
   if (page.owner.length) {
     saveHearings(store, pending);
