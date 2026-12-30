@@ -668,7 +668,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     const prior = agent.previousWorkerSession;
     if (prior === null && agent.isolated) throw uncertain();
     if (
-      prior != null &&
+      typeof prior === "string" &&
       prior.startsWith("life-isolated-") !== !!agent.isolated
     ) {
       try {

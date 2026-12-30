@@ -202,7 +202,7 @@ test("D06b rev 3: live TurnCredentialGrant.isolated skips nudge even without lif
     power: "full",
     subjectId: "mat_grant_1",
     turnId: turn,
-  } as Parameters<typeof issueTurnCredential>[1]);
+  });
 
   try {
     const closed = await settleAgentTurn(agentService, turn, {
@@ -521,8 +521,8 @@ test("D06b rev 5: canonical matter.woke deadline events (why: until) are consume
   trackActiveTurn(agentService.db, turn, {
     isReminding: false,
     isWatched: true,
-    step: () => 2,
-    stepRefusal: { at: clock().getTime(), step: 2 },
+    step: () => "step-2",
+    stepRefusal: { at: clock().getTime(), step: "step-2" },
   });
 
   // 6. Changed revision: event row has newer received_at than turn_input.ref -> NOT consumed.

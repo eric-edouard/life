@@ -189,10 +189,10 @@ describe("D06a agentAccess schema, wire row, and downgrade safety", () => {
     const def = settingDefinitionOf("agentAccess");
     if (!def) throw new Error("missing definition");
     expect(def).toBeDefined();
-    expect(def?.label).toBe("Access for new agent work");
-    expect(def?.default).toBe("full");
-    expect(def?.rules).toEqual([]);
-    expect(def?.choices).toEqual([
+    expect(def.label).toBe("Access for new agent work");
+    expect(def.default).toBe("full");
+    expect(def.rules).toEqual([]);
+    expect(def.choices).toEqual([
       { label: "Full Access", value: "full" },
       { label: "Isolated", value: "isolated" },
     ]);

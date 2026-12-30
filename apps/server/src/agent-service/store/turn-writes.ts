@@ -146,7 +146,11 @@ export function recordTurnUsage(
       usage.delegatedUsd ?? null,
     ]
   );
-  if (typeof usage.contextFirst === "number" && sessionRef) {
+  if (
+    typeof usage.contextFirst === "number" &&
+    sessionRef !== null &&
+    sessionRef !== ""
+  ) {
     runWrite(
       db,
       "update session set context_at_first_call = ? where ref = ? and context_at_first_call is null",
@@ -223,7 +227,7 @@ export function closeTurn(
     recordTurnUsage(db, t.turnId, t.session, t.usage);
   }
   if (t.outcome !== "cut") {
-    if (t.consumeMatterDeadlines) {
+    if (t.consumeMatterDeadlines === true) {
       runWrite(
         db,
         `update event set consumed_at = ?1 where assignment_id = ?2 and consumed_at is null and dropped_at is null and name = ?5 and case when json_valid(payload) and json_type(payload) = 'object' then json_type(payload, '$.why') = 'text' and json_extract(payload, '$.why') = 'until' else 0 end and ${eventRefOf("event")} in (select ref from turn_input where turn_id = ?3 and source = 'event' and applied_at is not null and (?4 is null or applied_at < ?4))`,

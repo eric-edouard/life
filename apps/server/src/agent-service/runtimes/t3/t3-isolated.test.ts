@@ -120,13 +120,10 @@ test("an unresolved peer blocks only the affected continuation across restart an
         : await runtime
             .start(resumed, "retry")
             .catch((error: unknown) => error);
-    expect(retry).toEqual(
-      status === "completed"
-        ? undefined
-        : expect.objectContaining({
-            refusal: { reason: "previous_work_unconfirmed" },
-          })
-    );
+    const held = expect.objectContaining({
+      refusal: { reason: "previous_work_unconfirmed" },
+    });
+    expect(retry).toEqual(status === "completed" ? undefined : held);
     const run = await runtime.start(
       status === "completed" ? resumed : { ...agent, assignmentId: "other" },
       "fresh"
