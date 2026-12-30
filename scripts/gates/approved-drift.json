@@ -261,10 +261,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": null,
+    "after": ["30"],
     "before": ["150", "600"],
     "key": "const:MAX_SECONDS",
-    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): added MAX_SECONDS = 30 in core/notification-sounds.ts (Apple's 30 s limit for custom notification sounds)."
   },
   {
     "after": null,
@@ -2033,10 +2033,10 @@
     "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the refusal now also names filter, the fourth scope."
   },
   {
-    "after": ["sha256:289f4cb94623d70f"],
+    "after": ["sha256:2f4462ef2cd574cb"],
     "before": ["sha256:ed8480cdf7deb057"],
     "key": "tool:change_local_chat_state",
-    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 exposes per-chat notification controls to CLI and agents. Then 29 Dec 2026 (#6443, abd59c5566): workers acting on quoted owner words get full local chat state controls."
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 exposes per-chat notification controls to CLI and agents. Then 29 Dec 2026 (#6443, abd59c5566): workers acting on quoted owner words get full local chat state controls. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): notification sounds join chat, person and network marks."
   },
   {
     "after": ["sha256:9b325b961f63bc69"],
@@ -3729,10 +3729,16 @@
     "ruling": "Owner, 24 Dec 2026, asked \"cut GitHub\" or \"keep it\" about the send guard's GitHub block: \"cut\"."
   },
   {
-    "after": ["33"],
+    "after": ["34"],
     "before": ["3"],
     "key": "const:STORE_VERSION",
-    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns` (#6232 exported it as `VOICE_STORE_VERSION`, leaving `const:STORE_VERSION` at `[\"32\"]`). Then 28 Dec 2026 (PR #6288, nightly report by email from his own Google account; Resend leaves Life): stepped the agent service store to 33 (`renamed-mail-setting-block`) to migrate stored `life:settings` blocks from retired `mail` to `nightlyReportAccount`."
+    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns` (#6232 exported it as `VOICE_STORE_VERSION`, leaving `const:STORE_VERSION` at `[\"32\"]`). Then 28 Dec 2026 (PR #6288, nightly report by email from his own Google account; Resend leaves Life): stepped the agent service store to 33 (`renamed-mail-setting-block`) to migrate stored `life:settings` blocks from retired `mail` to `nightlyReportAccount`. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): stepped the agent service store to 34 (`reminder-sound`) to add nullable `sound` column on `reminder`."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: Marks are per chat; a person or a network takes only notify.",
+    "ruling": "Owner request 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): a person or a network mark now also takes `sound` alongside `notify`."
   },
   {
     "after": ["\"memory-extract.v12\""],

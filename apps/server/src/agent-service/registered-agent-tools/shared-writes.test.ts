@@ -314,6 +314,7 @@ test("send-on-his-ask: `sendNow` is the main session's alone, on his words of th
 const settingCaller = (isHisPhone: boolean, word: "his" | "agent" = "his") =>
   ({
     acted: () => undefined,
+    askedVia: { via: "connector", why: "test" },
     can: { word },
     hisWords: (said?: string) => said ?? "",
     isHisPhone,
