@@ -29,3 +29,34 @@ test("a browser that never opened its page is closed, and an unknown one is refu
     runBrowserUse({ id: "web_0123456789abcdef", kind: "look" })
   ).rejects.toThrow("start again");
 });
+
+test("a browser that starts too late is refused, and closed once it is there", async () => {
+  const closed = Promise.withResolvers<string>();
+  const launched = Promise.withResolvers<{
+    browser: {
+      context: {
+        activePage: () => Promise<never>;
+        pages: () => Promise<never>;
+      };
+    };
+    close: () => Promise<void>;
+    takeDialogs: () => string[];
+  }>();
+  await expect(
+    runBrowserUse(
+      { kind: "start", url: "https://example.com/" },
+      () => launched.promise,
+      20
+    )
+  ).rejects.toThrow("start again");
+  const never = () => Promise.reject(new Error("never used"));
+  launched.resolve({
+    browser: { context: { activePage: never, pages: never } },
+    close: () => {
+      closed.resolve("closed");
+      return Promise.resolve();
+    },
+    takeDialogs: () => [],
+  });
+  expect(await closed.promise).toBe("closed");
+});

@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -12,11 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isMac, WINDOWS } from "../../core/platform";
-import {
-  forgetLeftSignIns,
-  openingCalls,
-  signInWithChrome,
-} from "./sign-in-browser";
+import { openingCalls, signInWithChrome } from "./sign-in-browser";
 
 /** Only macOS has codesign: on Linux the check can't finish, and Chrome is refused all the same. */
 const REFUSED = isMac
@@ -122,30 +117,4 @@ test("a browser that can't start leaves no profile", async () => {
       verify: () => Promise.resolve(),
     })
   ).rejects.toThrow();
-});
-
-test("what a gone Life left is deleted; a sign-in under way and other folders stay", async () => {
-  const parent = mkdtempSync(join(tmpdir(), "life-bridge-signin-"));
-  temps.push(parent);
-  const gone = Bun.spawn([process.execPath, "--version"], { stdout: "ignore" });
-  await gone.exited;
-  const profile = (name: string, madeBy: number) => {
-    const dir = join(parent, name);
-    mkdirSync(dir);
-    writeFileSync(join(dir, "life.pid"), String(madeBy));
-    return dir;
-  };
-  const left = [
-    profile("life-signin-one", gone.pid),
-    profile("life-signin-two", gone.pid),
-  ];
-  const kept = [
-    profile("life-signin-ours", process.pid),
-    profile("another-folder", gone.pid),
-  ];
-
-  await forgetLeftSignIns(parent);
-
-  expect(left.filter((dir) => existsSync(dir))).toEqual([]);
-  expect(kept.filter((dir) => existsSync(dir))).toEqual(kept);
 });

@@ -1,12 +1,18 @@
 // The real isolated browser, launched as Life launches it and driven as an agent drives it, on made-up local pages.
 // Run: bun run e2e:browser-sessions <absolute path of Life's Chrome for Testing>.
 import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   launchIsolatedBrowser,
   provePageLoads,
 } from "../../../apps/server/src/host/platform/browser-broker";
-import { runBrowserUse } from "../../../apps/server/src/host/platform/browser-sessions";
+import {
+  closeBrowserSessions,
+  runBrowserUse,
+} from "../../../apps/server/src/host/platform/browser-sessions";
 import { parseScriptArgs } from "../../shared/script-cli";
 
 const { positionals } = parseScriptArgs({
@@ -25,6 +31,7 @@ const PAGES: Record<string, string> = {
     <a href="/late">Late</a> <a href="/popup" target="_blank">Popup</a>
     <button onclick="this.remove()">Vanish</button><button onclick="document.title='said '+confirm('Delete it?')">Ask</button>`,
   "/found": "<title>Found</title><h1>Results</h1>",
+  "/hangs": `<title>Hangs</title><button onclick="setTimeout(()=>{while(true){}},50)">Hang</button>`,
   "/late": `<title>Late</title><p>shell</p><script>setTimeout(()=>{document.body.innerHTML="<button>Ready</button>"},200)</script>`,
   "/long": `<title>Long</title>${Array.from({ length: 1500 }, (_, i) => `<p>Row ${i}</p>`).join("")}`,
   "/moves": `<title>Moves</title><button>Same</button><script>if(!location.hash)setTimeout(()=>{location.href="/moves?again#x"},1500)</script>`,
@@ -123,6 +130,26 @@ try {
   assert.deepEqual([first.status, second.status], ["fulfilled", "rejected"]);
   assert.equal(await words({ id, kind: "close" }), "Closed.");
   await assert.rejects(words({ id, kind: "look" }), /start again/u);
+  // A page that never answers again can't hold the close, nor the gateway's own stop.
+  page = await words({ kind: "start", url: at("/hangs") });
+  const hung = /session: (\S+)/u.exec(page)?.[1] ?? "";
+  words({
+    id: hung,
+    kind: "click",
+    ref: refOf(page, "button: Hang"),
+  }).catch(() => undefined);
+  await Bun.sleep(1000);
+  const closing = Date.now();
+  await closeBrowserSessions();
+  assert.ok(Date.now() - closing < 15_000, "a hung page held the close");
+  const isLeft = readdirSync(tmpdir()).some(
+    (name) =>
+      name.startsWith("life-browser-") &&
+      existsSync(join(tmpdir(), name, "life.pid")) &&
+      readFileSync(join(tmpdir(), name, "life.pid"), "utf8") ===
+        String(process.pid)
+  );
+  assert.equal(isLeft, false);
   process.stdout.write("Isolated browser sessions: passed.\n");
 } finally {
   await server.stop(true);

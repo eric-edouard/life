@@ -1,9 +1,5 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import {
   chromeEnvOf,
@@ -13,13 +9,16 @@ import {
 } from "../../core/chrome";
 import type { SignInBrowser } from "../../core/chrome";
 import { SECOND } from "../../core/clock";
-import { held } from "../../core/lock";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
 import { sleepAbortable, untilAnswers } from "../../core/proc";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix-service";
 import { attachToPage, pipeOf } from "../platform/browser-pipe";
+import {
+  deleteThrowawayProfile,
+  forgetLeftProfiles,
+  makeThrowawayProfile,
+  stopBrowser,
+} from "../platform/throwaway-profile";
 
 // A sign-in browser for a bridge's cookie step (`bun life bridge link`): verified desktop Google Chrome (Edge
 // on a PC without it) in a fresh profile of its own, driven over its own pipe (`host/platform/browser-pipe.ts`), sent to
@@ -27,15 +26,12 @@ import { attachToPage, pipeOf } from "../platform/browser-pipe";
 // field names (a cookie, a header or body of the page's own requests, local storage, the step's `extract_js`) and,
 // once every required field has a value and the page reached `wait_for_url_pattern`, closes the window. The
 // browser is stopped and its profile deleted on every path, Ctrl-C and his quitting it included; what a Life that crashed
-// left goes at the next sign-in or the gateway's next start (`forgetLeftSignIns`).
+// left goes at the next sign-in or the gateway's next start (`forgetLeftProfiles`).
 
 export const hasSignInBrowser = () => findSignInBrowser() !== undefined;
 
 const LEADING_DOT = /^\./;
 const SIGN_IN_WAIT_MS = 10 * 60_000;
-const PROFILE = "life-signin-";
-/** In a profile, the pid of the Life that made it, read as a lock (`held`). */
-const MADE_BY = "life.pid";
 const CLOSED = "The sign-in window was closed before the sign-in finished";
 
 type Field = NonNullable<CookieStep["fields"]>[number];
@@ -128,57 +124,6 @@ export const openingCalls = (
 };
 
 /**
- * Deletes a profile whose browser was stopped. The browser's last processes let go of its files a moment after it, so it is
- * asked again for 10 s; what still can't go is logged and left to `forgetLeftSignIns`, never a sign-in's failure.
- */
-async function deleteProfile(profile: string) {
-  try {
-    // First, so that a later look takes this profile for a left one.
-    rmSync(join(profile, MADE_BY), { force: true });
-    await untilAnswers(
-      async () => {
-        await rm(profile, { force: true, recursive: true });
-        return true;
-      },
-      "The sign-in window's folder",
-      10 * SECOND,
-      250
-    );
-  } catch (error) {
-    log("run.error", { ...errorOf(error), step: "sign-in-browser.profile" });
-  }
-}
-
-/** Deletes the profile of each sign-in whose Life is gone: its browser closed with Life's end of the pipe. Never throws. */
-export async function forgetLeftSignIns(parent = tmpdir()): Promise<void> {
-  try {
-    const profiles = (await readdir(parent))
-      .filter((name) => name.startsWith(PROFILE))
-      .map((name) => join(parent, name))
-      .filter((profile) => held(join(profile, MADE_BY)) === null);
-    for (const profile of profiles) {
-      await deleteProfile(profile);
-    }
-  } catch (error) {
-    log("run.error", { ...errorOf(error), step: "sign-in-browser.left" });
-  }
-}
-
-/** Stops the browser: asked first, killed when it is still there after 5 s. */
-async function stop(browser: ChildProcess, exited: Promise<void>) {
-  for (const how of ["SIGTERM", "SIGKILL"] as const) {
-    browser.kill(how);
-    const isGone = await Promise.race([
-      exited.then(() => true),
-      Bun.sleep(5 * SECOND).then(() => false),
-    ]);
-    if (isGone) {
-      return;
-    }
-  }
-}
-
-/**
  * Opens `step.url` for him to sign in; resolves to each field's value once the required ones are there. His cancel, his
  * closing the window and 10 minutes each end it, whatever it waits for then.
  */
@@ -196,7 +141,7 @@ export async function signInWithChrome(
     throw new Error(NO_SIGN_IN_BROWSER);
   }
   // Beside the sign-in, never before it.
-  void forgetLeftSignIns();
+  void forgetLeftProfiles();
   await (options.verify ?? verifyChrome)(found.path, { name: found.name });
   signal.throwIfAborted();
   const over = new AbortController();
@@ -206,11 +151,10 @@ export async function signInWithChrome(
     () => over.abort(new Error("not signed in within 10 minutes")),
     options.waitMs ?? SIGN_IN_WAIT_MS
   );
-  const profile = mkdtempSync(join(tmpdir(), PROFILE));
+  const profile = makeThrowawayProfile("signin");
   let browser: ChildProcess | undefined;
   let exited = Promise.resolve();
   try {
-    writeFileSync(join(profile, MADE_BY), String(process.pid));
     const opened = spawn(
       found.path,
       [
@@ -253,9 +197,9 @@ export async function signInWithChrome(
     signal.removeEventListener("abort", cancel);
     // Stopped first, then its profile deleted: a browser still closing writes its cookies back.
     if (browser) {
-      await stop(browser, exited);
+      await stopBrowser(browser, exited);
     }
-    await deleteProfile(profile);
+    await deleteThrowawayProfile(profile);
   }
 }
 

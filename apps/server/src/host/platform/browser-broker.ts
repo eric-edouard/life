@@ -1,9 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -23,6 +21,11 @@ import { pipeOf } from "./browser-pipe";
 import { isolatedBrowserEnvOf, lockProfileDir } from "./browser-platform";
 import type { PipeBroker } from "./pipe-broker";
 import { createPipeBroker } from "./pipe-broker";
+import {
+  deleteThrowawayProfile,
+  makeThrowawayProfile,
+  stopBrowser,
+} from "./throwaway-profile";
 
 export type { PipeBroker } from "./pipe-broker";
 export { createPipeBroker } from "./pipe-broker";
@@ -39,10 +42,8 @@ const Dialog = z.object({ message: z.string(), type: z.string() });
 /** A yes to these goes on with what the page was doing; any other dialog asks something and is dismissed. */
 const ACCEPTED_DIALOGS = new Set(["alert", "beforeunload"]);
 
-const KILL_WAIT_MS = 3_000;
 const EXTENSION_READY_MS = 10_000;
 const EXTENSION_POLL_MS = 100;
-const CLEANUP_RETRIES = 5;
 
 export interface LaunchIsolatedBrowserOptions {
   /** Override executable path (still passes publisher verification). */
@@ -97,17 +98,14 @@ export async function launchIsolatedBrowser(
     throw new Error("Stagehand’s bundled browser extension is missing.");
   }
 
-  const makeTempDir =
-    options.makeTempDir ?? (() => mkdtemp(join(tmpdir(), "life-browser-")));
-  const dir = await makeTempDir();
+  const dir =
+    (await options.makeTempDir?.()) ?? makeThrowawayProfile("browser");
   const profileDir = join(dir, "profile");
 
   let child: ChildProcess | undefined;
   let exited: Promise<void> | undefined;
   let spawnErrored = false;
   let broker: PipeBroker | undefined;
-  let browser: Awaited<ReturnType<typeof localBrowser.connect>> | undefined;
-  let stagehand: Stagehand | undefined;
   let closed = false;
   const dialogs: string[] = [];
 
@@ -122,50 +120,12 @@ export async function launchIsolatedBrowser(
       return;
     }
     closed = true;
-    if (stagehand !== undefined) {
-      try {
-        await stagehand.close();
-      } catch (error) {
-        warnClose("stagehand", error);
-      }
+    // Chrome first, asked for nothing: the SDK's own close waits without a limit on a page that hangs.
+    if (child !== undefined && exited !== undefined) {
+      await stopBrowser(child, exited);
     }
-    if (browser !== undefined) {
-      try {
-        await browser.disconnect();
-      } catch (error) {
-        warnClose("browser", error);
-      }
-    }
-    if (broker !== undefined) {
-      try {
-        await broker.close();
-      } catch (error) {
-        warnClose("broker", error);
-      }
-    }
-    if (child !== undefined && !isGone()) {
-      child.kill();
-      const waitExit = exited ?? Promise.resolve();
-      await Promise.race([
-        waitExit,
-        delay(KILL_WAIT_MS).then(() => {
-          if (child !== undefined && !isGone()) {
-            child.kill("SIGKILL");
-          }
-        }),
-      ]);
-      await waitExit;
-    }
-    try {
-      await rm(dir, {
-        force: true,
-        maxRetries: CLEANUP_RETRIES,
-        recursive: true,
-        retryDelay: 200,
-      });
-    } catch (error) {
-      warnClose("profile", error);
-    }
+    await deleteThrowawayProfile(dir);
+    broker?.close().catch((error: unknown) => warnClose("broker", error));
   };
 
   try {
@@ -243,11 +203,11 @@ export async function launchIsolatedBrowser(
       );
     }
 
-    browser = await localBrowser.connect({
+    const browser = await localBrowser.connect({
       cdpUrl: broker.cdpUrl,
       extensionCdpUrl: broker.extensionCdpUrl,
     });
-    stagehand = await Stagehand.create({
+    const stagehand = await Stagehand.create({
       browser,
       // Each page would log the refused `WebMCP` beside the command's answer.
       logging: { level: "off" },

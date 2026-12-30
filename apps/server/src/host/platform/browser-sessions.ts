@@ -24,6 +24,7 @@ const POLL_MS = 250;
 const TREE_CHARS = 20_000;
 /** Chrome's own page for an address that didn't load. */
 const ERROR_PAGE = "chrome-error:";
+const TIMED_OUT = /timed out/iu;
 
 /** What a session needs of the browser it keeps. */
 type KeptBrowser = Pick<IsolatedBrowserSession, "close" | "takeDialogs"> & {
@@ -220,39 +221,68 @@ const runUse = async (
   return await viewOf(id, session);
 };
 
-/** Runs `task`, or closes session `id` when it takes too long: a stuck browser helps no one. */
-const withinLimit = async <T>(id: string, task: Promise<T>): Promise<T> => {
+/** Runs `task`, or closes its browser when it takes too long: a stuck browser helps no one. */
+const withinLimit = async <T>(
+  task: Promise<T>,
+  closeIt: () => Promise<void>,
+  limitMs = USE_LIMIT_MS
+): Promise<T> => {
   const limit = new AbortController();
   try {
     return await Promise.race([
       task,
-      delay(USE_LIMIT_MS, undefined, { signal: limit.signal }).then(
-        async () => {
-          await closeSession(id);
-          throw notDone("the page stopped answering, so Life closed it.");
-        }
-      ),
+      delay(limitMs, undefined, { signal: limit.signal }).then(async () => {
+        await closeIt();
+        throw notDone(
+          "the browser stopped answering, so Life closed it: start again."
+        );
+      }),
     ]);
   } finally {
     limit.abort();
   }
 };
 
-/** One use of an agent's open browser (`life browser start`, `click`, …), one at a time per session. */
-export const runBrowserUse = async (
-  use: BrowserUse,
-  launch: () => Promise<KeptBrowser> = launchIsolatedBrowser
+/** A new browser on `url`, all of it within the limit: one that comes too late is closed, since no one knows its id. */
+const startSession = async (
+  url: string,
+  launch: () => Promise<KeptBrowser>,
+  limitMs?: number
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
-  if (use.kind === "start") {
-    const id = `web_${randomBytes(8).toString("hex")}`;
+  const id = `web_${randomBytes(8).toString("hex")}`;
+  let isLate = false;
+  const start = async () => {
     const browser = await launch();
+    if (isLate) {
+      await browser.close();
+      throw notDone("the browser came too late.");
+    }
     open.set(id, { browser, idle: idleTimerOf(id), isBusy: false });
     try {
-      return await runBrowserUse({ id, kind: "goto", url: use.url });
+      return await runBrowserUse({ id, kind: "goto", url });
     } catch (error) {
       await closeSession(id);
       throw error;
     }
+  };
+  return await withinLimit(
+    start(),
+    async () => {
+      isLate = true;
+      await closeSession(id);
+    },
+    limitMs
+  );
+};
+
+/** One use of an agent's open browser (`life browser start`, `click`, …), one at a time per session. */
+export const runBrowserUse = async (
+  use: BrowserUse,
+  launch: () => Promise<KeptBrowser> = launchIsolatedBrowser,
+  startLimitMs?: number
+): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
+  if (use.kind === "start") {
+    return await startSession(use.url, launch, startLimitMs);
   }
   const session = open.get(use.id);
   if (use.kind === "close") {
@@ -270,7 +300,16 @@ export const runBrowserUse = async (
   session.isBusy = true;
   clearTimeout(session.idle);
   try {
-    return await withinLimit(use.id, runUse(use.id, session, use));
+    return await withinLimit(runUse(use.id, session, use), () =>
+      closeSession(use.id)
+    );
+  } catch (error) {
+    if (error instanceof Error && TIMED_OUT.test(error.message)) {
+      throw notDone(
+        `${error.message}. The page may hang: look again, or close this browser and start a new one.`
+      );
+    }
+    throw error;
   } finally {
     session.isBusy = false;
     if (open.has(use.id)) {
