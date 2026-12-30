@@ -3215,7 +3215,7 @@ What follows, if anything, is the end of {{owner}}'s chat with Life, so this is 
 |---|---|
 | File | [prompts/main-session.v45.md](../prompts/main-session.v45.md), v45 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 84/84 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026). v45: chief of staff role, one agent per outcome, two sending lines (plan/2026-12-29-main-session-chief-of-staff.md) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 85/85 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026). v45: chief of staff role, one agent per outcome, two sending lines (plan/2026-12-29-main-session-chief-of-staff.md) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/main-brief-prompt.ts](../apps/server/src/agent-service/assignments/main-brief-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
