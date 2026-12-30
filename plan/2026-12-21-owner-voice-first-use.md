@@ -95,7 +95,7 @@ Runs the real pipeline: pendant, phone wake detection, computer transcription, s
 
 ### 3. When Life couldn't verify you (recovery in the moment)
 
-The refused entry keeps its line, adds one action: [**That was me**]. It plays the clip, then confirms. Effect: the turn becomes owner evidence (existing route). It never runs the request: the approved rule is no tap to run unverified speech. After the tap: **Thanks. Life will know your voice better next time. Say "Hey Life" again to ask.**
+The refused entry keeps its line, adds one action: [**That was me**]. It plays the clip, then confirms. Effect: the turn becomes owner evidence (existing route). It never runs the request: the approved rule is no tap to run unverified speech (replaced on 30 Dec 2026: `2026-12-30-confirmed-wake-runs.md`). After the tap: **Thanks. Life will know your voice better next time. Say "Hey Life" again to ask.**
 
 While the owner has fewer than the ready number of samples, the line reads: **Life is still learning your voice, so it didn't act on this. Say "Hey Life" again to ask.**
 
@@ -218,7 +218,7 @@ Guards: only clips the owner heard and confirmed become evidence; recognized tur
 
 Review verdict RESHAPE: direction kept, these decisions replace anything above that conflicts.
 
-1. **No confirmation releases a request.** A held span can still dispatch if its turn becomes the owner's during the hold. Every confirmation surface (sheet, "That was me", "That's me") refuses turns that ended less than 2 minutes ago and turns in a span without a recorded final outcome, checked on the voice server, not only in the UI. A silent marked-wake end is final: a later owner answer never re-credits it (`spoken-and-told-ask-intake.ts:120`). Tests: correction during the hold, after a refusal, after a silent end.
+1. **No confirmation releases a request** (replaced on 30 Dec 2026 for "That was me" in the phone's thread: `2026-12-30-confirmed-wake-runs.md`). A held span can still dispatch if its turn becomes the owner's during the hold. Every confirmation surface (sheet, "That was me", "That's me") refuses turns that ended less than 2 minutes ago and turns in a span without a recorded final outcome, checked on the voice server, not only in the UI. A silent marked-wake end is final: a later owner answer never re-credits it (`spoken-and-told-ask-intake.ts:120`). Tests: correction during the hold, after a refusal, after a silent end.
 2. **History refs come from what the ledger really holds.** Ordinary refusals store `span.ref` and conversation-relative turns; only silent marked ends store `turnRefs`. Recover first-turn refs with `parseTurnRef`, deduplicate by wake start, drop continuations and superseded ends. From now on every refusal stores its exact `turnRefs`. A refusal is a candidate, never proof of whose voice it was.
 3. **A confirmation either adds evidence or says why not.** One shared voice-server implementation: revalidate (clean single-speaker turn of at least 3 s via `sampleRange`, not media, not a quiet range, audio playable, current model, not already answered), embed from the stored Ogg through `/embed-ranges` when the sample expired, then the existing owner answer and evidence path, then `upkeep.soon()`. A job with no conversation is its own exemplar group. Candidates are ranked by recency and length, not likeness (expired turns have no vector).
 4. **"Not me" writes nothing.** It only hides the clip. "Don't know" is a negative reference against everyone and overstates a familiar guest.

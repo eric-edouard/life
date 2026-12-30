@@ -100,7 +100,7 @@ Models return JSON that zod validates; every quote is checked against its source
   app or his words.
 - Whose voice is his: setup's "That's me" on a clip he played (`confirmOwnerVoice`, `life voice owner-confirm`, one of
   `OWNER_WRITES`: never an agent, which could save another person's voice as his) or his iPhone app. Finding and
-  playing clips save nothing.
+  playing clips save nothing. On a refused wake in the thread that answer goes as `ask_life` `confirmVoice` and also runs its request (30 Dec 2026).
 - Unlocking his Mac (his yes of 23 Dec 2026; `plan/2026-12-23-unlock-options.md`, `plan/2026-12-25-unlock-daemon.md`): `POST /unlock/start` starts
   `life-unlock`, which checks the lock screen and answers with a key made for this try; Touch ID or Face ID on the phone opens the
   kept password, which goes sealed to that key in `POST /unlock/finish`; the helper types it, submits once and says how it
@@ -268,7 +268,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   first and refused when closed, deleted or changed since; no turn, no push, no act; with `reminder` alone, either owner app for Done,
   Later, Stop and Undo on one (`{id, revision, ring, answer}`, Later with `at` or `minutes`, an hour without; Undo with the `answeredAt` it saw, a newer answer never taken back), once, safe to repeat, no turn,
   answered with the reminder as it now stands; with `due` (a ring his phone sounded itself) it is first rung here if it
-  was not; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
+  was not; with `confirmVoice: { entry, start, end }` alone, his phone app only (`isHisPhone`): "That was me" on that refused wake, which teaches his voice and records its request once (`confirmRefusedWake`), answered `{ state, reason }`; with `ringing` alone, his phone only: which rings it holds and its push token, kept in `reminder-phones.json`, answered with the next ones to set (`reminder-ringing.ts`); no memory write, no turn, no send
 - `change_directory_entry`; `delete_from_memory` (his own phone or Mac app, or the main session or a worker through the agent tool server on his words: preview, then the write on its digest; a connected assistant may preview, while its confirm submits a plain confirmation card answered only in his own phone or Mac app; an instruction by its `ins_…`; a saved line on his phone's token only). Plugin install/enable approvals and plugin action cards are answered only in his own phone or Mac app (`isOwnersApp`), never by a connected assistant or agent.
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session or a worker through the agent tool server on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)

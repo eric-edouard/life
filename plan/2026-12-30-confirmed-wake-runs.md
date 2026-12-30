@@ -1,4 +1,4 @@
-# A confirmed "That was me" runs its request; Live voice settings [DRAFTING]
+# A confirmed "That was me" runs its request; Live voice settings [IMPLEMENTING]
 Created: 2026-12-30
 Updated: 2026-12-30
 Branch: t3/fix-voice-settings-and-wakes
@@ -22,7 +22,7 @@ Two outcomes the owner asked for on 30 Dec 2026:
 - It always runs with `isPartlyUnconfirmed`, so a message it asks for waits for his Send. The prompt says it was refused first and confirmed later, so the main session can see he already repeated it.
 - Already asked by a press, his tap in the bubble or the twin recording: nothing is asked. The twin check also reads confirmed ids, so the other recording can't ask it later.
 - Pendant "Maybe you", the voices page, setup and the command line still teach only. A late name alone still releases nothing.
-- Answer: `{ state: "added" | "refused", reason, asked }`. The voice server slow to catch up: a retryable error, and the phone goes back to its pill, since the same tap is safe to repeat.
+- Answer: `{ state: "added" | "refused", reason }`; it never claims the request ran, since a crash between the two is healed by the next tap. The voice server slow to catch up: a retryable error, and the phone goes back to its pill, since the same tap is safe to repeat.
 - Phones: the thread's control uses this call; same "Is this you?", "Me", "Voice updated"; then the thread is read again and the request shows as an ordinary pendant bubble. Kept for iPhone and Android. The Mac app has no confirm control (its voice access is read-only).
 
 | Input | Result |
@@ -36,10 +36,16 @@ Two outcomes the owner asked for on 30 Dec 2026:
 | Refused follow-up words (continuation) | run once as a continuation |
 | Mac app, connected assistant, agent | refused |
 
+Settled by the independent plan review (30 Dec):
+
+- A `voiceUnknown` silent end can be confirmed too: the drop of asks that follow a shown end exempts `ownerConfirmed`.
+- Every reader of an ask by its turn finds the confirmed line over its refusal in the one shared lookup (`readAsksForRefs`). Hey Life readiness still counts the refusal as missed.
+- Whose turns go in: the wake turn must be his now; his other turns, recognized or answered, go in; an unknown voice goes in under `wake` and refuses under `everything`; anyone else's stay out.
+
 ## 2. Live voice settings
 
-- Genders on the ChatGPT voices, from evidence (OpenAI's words or measured pitch). A chip shows only when a voice in the chosen language matches it, on iPhone, Mac and Android, so no plugin can offer a filter that finds nothing. With no voice naming a language, the language button goes: it can only say "Any language".
-- Accent: ChatGPT's blue, checked for contrast in light and dark.
+- Genders on the ChatGPT voices. OpenAI publishes none, so they are judged from the pitch of its own samples (Ballad, Verse and Shimmer are the least certain). A chip shows only when it finds some of the chosen language's voices and leaves some out, on iPhone, Mac and Android, so no plugin can offer a filter that finds nothing. With no voice naming a language, the language button goes: it can only say "Any language".
+- Accent: ChatGPT's blue (`#0285FF`, from its own stylesheet).
 - Liquid Glass chips and controls, Life's spinner while voices load, animated filter, list and selection changes, Reduce Motion. Existing components only.
 
 ## Checks
@@ -49,8 +55,8 @@ Two outcomes the owner asked for on 30 Dec 2026:
 - One look at the changed page on iPhone. No real send, no replay of the owner's own request.
 
 ## Milestones
-- [ ] Release · A confirmed refusal runs once
-- [ ] Phones · iPhone and Android use the one tap
-- [ ] Voices · Filters, blue and polish
-- [ ] Rules · Docs, glossary and the dated ruling
+- [x] Release · A confirmed refusal runs once
+- [x] Phones · iPhone and Android use the one tap
+- [x] Voices · Filters, blue and polish
+- [x] Rules · Docs, glossary and the dated ruling
 - [ ] Land · Review, gates, merge
