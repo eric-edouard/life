@@ -10,6 +10,8 @@ import {
   QUESTION_WAIT,
   readAssignmentQuestion,
 } from "../main-session/main-questions";
+import { askAgent } from "../main-session/main-session-handed-work";
+import { turnsIn } from "../main-session/main-session-turn-state";
 import { react } from "../main-session/thread-entries";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
@@ -72,7 +74,8 @@ test("the main session's question wakes its agent at once; its turn ends only on
   if ("error" in late) {
     throw new Error(late.error);
   }
-  advance(QUESTION_WAIT + 1000);
+  expect(QUESTION_WAIT).toBe(0);
+  advance(1000);
   expect(
     refusalOf(
       agentService,
@@ -278,6 +281,73 @@ test("wait_seconds: the main session's wait for a reply is its choice, up to 120
       said: "how is it going?",
       wait_seconds: seconds,
     }).success;
+  expect(ask(0)).toBe(true);
   expect(ask(120)).toBe(true);
   expect(ask(121)).toBe(false);
+});
+
+test("askAgent: omitting wait_seconds returns immediately and delivers the reply asynchronously on the owner's thread", async () => {
+  const { agent, agentService } = setupWorker();
+  const s = on(agentService, agent);
+  seeding(agentService.db).run(
+    "insert into thread_entry (id, asked_at, words) values (7, ?, 'Status?')",
+    [new Date().toISOString()]
+  );
+  turnsIn(agentService.db).set(1, { entry: 7 } as never);
+  const receipt = await askAgent(agentService, agent, "Status?", 1, s.id);
+  expect(receipt).toMatchObject({
+    assignment: s.id,
+    delivery: "owner_thread",
+    reply: null,
+    waiting: false,
+  });
+  expect("question" in receipt && typeof receipt.question === "string").toBe(
+    true
+  );
+  const questionId = "question" in receipt ? (receipt.question as string) : "";
+  expect(
+    await answerAssignmentQuestion(
+      agentService,
+      s,
+      questionId,
+      "Quote arrives Thursday."
+    )
+  ).toEqual({ answered: questionId, late: true });
+  expect(
+    agentService.db
+      .query(
+        "select answer, follows from thread_entry where follows is not null"
+      )
+      .all()
+  ).toEqual([{ answer: "Quote arrives Thursday.", follows: 7 }]);
+  setSystemTime();
+});
+
+test("askAgent: passing explicit wait_seconds waits synchronously and returns the reply inline if it arrives in time", async () => {
+  const { agent, agentService } = setupWorker();
+  const s = on(agentService, agent);
+  const pending = askAgent(
+    agentService,
+    agent,
+    "Status?",
+    undefined,
+    s.id,
+    undefined,
+    5000
+  );
+  const row = agentService.db
+    .query<{ id: string }, [string]>(
+      "select id from main_question where assignment_id = ?"
+    )
+    .get(s.id);
+  expect(row).not.toBeNull();
+  const answered = await answerAssignmentQuestion(
+    agentService,
+    s,
+    row?.id ?? "",
+    "All green."
+  );
+  expect(answered).toEqual({ answered: row?.id });
+  expect(await pending).toEqual({ assignment: s.id, reply: "All green." });
+  setSystemTime();
 });

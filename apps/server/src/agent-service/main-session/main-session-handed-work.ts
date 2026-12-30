@@ -362,9 +362,10 @@ function handOn(
 
 /**
  * His question `said` (found in his ask) to agent `agent` about its work, from the main session's `forward_owner_ask_to_agent` with kind
- * `question` on its turn `turn`: asked of its assignment (`placeOf`, `askAssignment`); its reply, read as data, once the
- * agent answers within `waitMs` (the main session's choice, `QUESTION_WAIT` by default), else none: the main session answers from the record, and the reply lands later
- * as an entry following his ask. None either when he deleted his ask meanwhile: the question is withdrawn.
+ * `question` on its turn `turn`: asked of its assignment (`placeOf`, `askAssignment`). With `waitMs <= 0` (the default,
+ * `QUESTION_WAIT`), returns an immediate receipt (`waiting: false`, `delivery: "owner_thread"`) and delivers the reply
+ * later as an entry following his ask; with a positive `waitMs`, waits up to that bound and returns the reply inline
+ * if it arrives in time. Returns `reply: null` if he deleted his ask meanwhile: the question is withdrawn.
  */
 export async function askAgent(
   agentService: AgentService,
@@ -399,6 +400,17 @@ export async function askAgent(
   if ("error" in asked) {
     return asked;
   }
+  if (waitMs <= 0) {
+    asked.late();
+    return {
+      assignment: place,
+      delivery: "owner_thread",
+      question: asked.id,
+      reply: null,
+      waiting: false,
+      why: "Asked asynchronously: don't sleep or poll. Answer from its record (`read_assignment`) if needed and say its agent's reply will follow on the owner's thread.",
+    };
+  }
   const reply = await Promise.race([
     asked.reply,
     Bun.sleep(waitMs).then(() => undefined),
@@ -416,8 +428,11 @@ export async function askAgent(
   asked.late();
   return {
     assignment: place,
+    delivery: "owner_thread",
+    question: asked.id,
     reply: null,
-    why: "No reply within the wait: answer from its record (`read_assignment`) and say its agent's reply will follow.",
+    waiting: false,
+    why: "No reply within the wait: don't sleep or poll. Answer from its record (`read_assignment`) and say its agent's reply will follow on the owner's thread.",
   };
 }
 

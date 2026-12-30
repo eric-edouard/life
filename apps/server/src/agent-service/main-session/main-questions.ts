@@ -31,8 +31,8 @@ import { followEntry } from "./thread-entries";
 // session answered from the record, lands in his thread as an entry that follows his ask (`follows`, v4.1); a question
 // stays answerable until a turn of its assignment that began after it ends, in the store across a restart of the helper.
 
-/** How long the main session waits for a question's reply unless it names its own wait (`wait_seconds`): past it, it answers from the record and the reply comes later. */
-export { MIN as QUESTION_WAIT } from "../../core/clock";
+/** How long the main session waits for a question's reply unless it names its own wait (`wait_seconds`): 0 returns an immediate receipt and delivers the reply on the owner's thread. */
+export const QUESTION_WAIT = 0;
 
 interface QuestionRow {
   asked_at: string;
