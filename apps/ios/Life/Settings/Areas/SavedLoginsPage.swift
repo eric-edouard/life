@@ -4,6 +4,7 @@ import LifeUI
 import LifeWire
 import MacLink
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The sign-ins Life may use: the logins kept on this phone, listed after Face ID and never with a password, and the one
 /// 1Password vault he granted.
@@ -17,6 +18,9 @@ struct SavedLoginsPage: View {
     @State private var isReading = true
     /// The paired computer's password is kept here: its one row, to delete it.
     @State private var isPasswordKept = false
+    @State private var showsImportPicker = false
+    @State private var importParseResult: ImportParseResult?
+    @State private var importStatusLine: String?
 
     var body: some View {
         let count = shown?.count ?? life.savedLogins.list().count
@@ -40,6 +44,15 @@ struct SavedLoginsPage: View {
                     Button(showWords, action: show).buttonStyle(.pill(.filled))
                 }
             }
+            Button("Import logins") {
+                importStatusLine = nil
+                showsImportPicker = true
+            }
+            .buttonStyle(.pill(.quiet))
+            .padding(.top, Metrics.Spacing.s)
+            if let importStatusLine {
+                SettingsNoteLine(text: importStatusLine)
+            }
             SettingsRowButton(
                 title: "1Password", detail: onePassword,
                 tile: ProductTile(product: .onePassword, name: "1Password", isOn: status?.connected != false),
@@ -55,6 +68,43 @@ struct SavedLoginsPage: View {
         .task(id: door.isSettingsUncovered) { if door.isSettingsUncovered { await read() } }
         .onAppear { isPasswordKept = life.isMacPasswordKept }
         .onDisappear { shown = nil }
+        .fileImporter(isPresented: $showsImportPicker, allowedContentTypes: [.commaSeparatedText]) { result in
+            if case .success(let url) = result {
+                do {
+                    let data = try readBoundedImportFile(at: url)
+                    let parsed = LoginImport.parseGooglePasswordCsv(data)
+                    if parsed.candidates.isEmpty {
+                        importStatusLine =
+                            parsed.truncated
+                            ? "That file is too large to import."
+                            : "No website logins were found in that file."
+                    } else {
+                        importParseResult = parsed
+                    }
+                } catch {
+                    importStatusLine = "Life couldn’t read that file."
+                }
+            }
+        }
+        .sheet(isPresented: Binding(get: { importParseResult != nil }, set: { if !$0 { importParseResult = nil } })) {
+            if let parsed = importParseResult {
+                LoginImportReviewSheet(parsed: parsed) { outcome in
+                    importParseResult = nil
+                    let written = outcome.saved + outcome.updated
+                    if written > 0 {
+                        importStatusLine =
+                            written == 1
+                            ? "1 login saved on this \(DestinationCopy.device). Life hasn’t signed in anywhere."
+                            : "\(written) logins saved on this \(DestinationCopy.device). Life hasn’t signed in anywhere."
+                    } else if outcome.failed > 0 {
+                        importStatusLine = "\(outcome.failed) couldn’t be saved."
+                    } else {
+                        importStatusLine = "Nothing was saved."
+                    }
+                    if shown != nil { shown = life.savedLogins.list() }
+                }
+            }
+        }
     }
 
     private var showWords: String {

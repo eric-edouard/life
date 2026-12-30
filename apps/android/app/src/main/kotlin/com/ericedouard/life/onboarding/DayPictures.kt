@@ -1038,6 +1038,7 @@ fun DayMomentPicture(
                 voices = if (isOn) KeptVoices.MyConversations else KeptVoices.Everyone,
                 audio = KeptAudio.AudioAndWords,
             )
+            SetupPage.Logins -> DayLockPicture(isOn = isOn)
             SetupPage.Chats -> ChatsPicture(
                 apps = walk.chatApps.filter { if (isOn) it.setup == Integration.Setup.Connected else it.setup != Integration.Setup.Off },
             )

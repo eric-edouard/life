@@ -65,6 +65,7 @@ public struct SetupWalk: Equatable, Sendable {
         case .google: of("google")
         case .voice: voice
         case .recordingPrivacy: recordingPrivacy
+        case .logins: onPhone("logins")
         case .chats: chats
         case .health: onPhone("health")
         case .notifications: onPhone("notifications")

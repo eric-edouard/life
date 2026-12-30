@@ -71,8 +71,9 @@ class SetupWalkTest {
     @Test fun noUnlockStepExists() {
         assertFalse(SetupPage.entries.any { it.id == "unlock" })
         assertNull(SetupPage.of("unlock"))
-        assertEquals(13, SetupPage.entries.size)
+        assertEquals(14, SetupPage.entries.size)
         assertEquals(SetupPage.entries.indexOf(SetupPage.Voice) + 1, SetupPage.entries.indexOf(SetupPage.RecordingPrivacy))
+        assertEquals(SetupPage.entries.indexOf(SetupPage.RecordingPrivacy) + 1, SetupPage.entries.indexOf(SetupPage.Logins))
     }
 
     @Test fun recordingPrivacyOpensOnlyAfterVoiceIsTaughtWhenComputerSupportsItAndDefaultsStand() {
@@ -114,6 +115,25 @@ class SetupWalkTest {
             walk(steps(), myConversationsNeeds = MyConversationsNeeds.Nothing, hasAnsweredRecordingPrivacy = true)
                 .standing(SetupPage.RecordingPrivacy),
         )
+    }
+
+    @Test fun loginsStepSitsRightAfterRecordingPrivacyAndSkipsCleanly() {
+        val openLogins = walk(
+            steps(),
+            phone = mapOf("health" to true, "notifications" to true, "location" to true, "logins" to false),
+            myConversationsNeeds = MyConversationsNeeds.Nothing,
+            hasAnsweredRecordingPrivacy = true,
+        )
+        assertEquals(SetupWalk.Standing.Open, openLogins.standing(SetupPage.Logins))
+        assertEquals(SetupPage.Logins, openLogins.next(after = SetupPage.RecordingPrivacy, later = emptySet()))
+        assertNull(openLogins.next(after = SetupPage.RecordingPrivacy, later = setOf(SetupPage.Logins)))
+        assertTrue(SetupPage.Logins in openLogins.phoneDayPages)
+
+        val savedLogins = walk(
+            steps(),
+            phone = mapOf("health" to true, "notifications" to true, "location" to true, "logins" to true),
+        )
+        assertEquals(SetupWalk.Standing.Lit, savedLogins.standing(SetupPage.Logins))
     }
 
     @Test fun nothingDoneAtTheComputerIsAskedAgain() {

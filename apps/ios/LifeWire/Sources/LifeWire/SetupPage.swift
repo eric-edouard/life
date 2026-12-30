@@ -2,10 +2,13 @@
 public enum SetupPage: String, CaseIterable, Hashable, Sendable {
     case awake, backup, past, answers, health, notifications, google, place, pendant, voice
     case recordingPrivacy = "recording_privacy"
+    case logins
     case chats, plate
 
     /// The pages the phone's own setup drives; computer moments stay read-only status at the end.
-    public static let phonePages: [SetupPage] = [.health, .notifications, .place, .pendant, .voice, .recordingPrivacy]
+    public static let phonePages: [SetupPage] = [
+        .health, .notifications, .place, .pendant, .voice, .recordingPrivacy, .logins,
+    ]
 
     /// Whether this page belongs to the phone's setup walk.
     public var isPhonePage: Bool { Self.phonePages.contains(self) }
@@ -24,6 +27,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
         case .pendant: "11:00"
         case .voice: "11:30"
         case .recordingPrivacy: "11:45"
+        case .logins: "12:10"
         case .chats: "13:00"
         case .plate: "18:30"
         }
@@ -44,6 +48,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
         case .pendant: "Pendant"
         case .voice: "Your voice"
         case .recordingPrivacy: "Recording privacy"
+        case .logins: "Saved logins"
         case .chats: "Chats"
         case .plate: "Off your plate"
         }
@@ -63,6 +68,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
         case .pendant: "Your pendant hears it, so you don’t take notes."
         case .voice: "Life knows your voice from the others."
         case .recordingPrivacy: "Your recording privacy choice is saved."
+        case .logins: "Your logins are kept on this phone."
         case .chats: "Replies are drafted, waiting for your OK."
         case .plate: "One thing less to think about."
         }
@@ -82,6 +88,7 @@ public enum SetupPage: String, CaseIterable, Hashable, Sendable {
         case .pendant: "Life doesn’t hear your day."
         case .voice: "Life doesn’t know which voice is yours."
         case .recordingPrivacy: "Everything your pendant hears is kept."
+        case .logins: "No logins saved on this phone yet."
         case .chats: "Life doesn’t see your messages."
         case .plate: "Tell Life what’s going on, whenever you like."
         }

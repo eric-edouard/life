@@ -375,6 +375,7 @@ fun SetupScreen(app: App) {
                                             SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
                                             SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
                                             SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
+                                            SetupPage.Logins -> DayLoginsPage(app, isLit = isLit, leave = onLeave)
                                             else -> Unit
                                         }
                                     }
@@ -461,6 +462,10 @@ private fun buildWalk(
     ) is ReportedPendant.Place.Elsewhere
     val hasLocationStep = app.setup.has(LocationStep)
     val hasHealthStep = app.setup.has(HealthStep)
+    var hasSavedLogins by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        hasSavedLogins = app.store.savedLogins.list().isNotEmpty()
+    }
     val application = app.getApplication<Application>()
     val healthAvailability = HealthConnectReader.availability(application)
     // Interview runs in the thread once setup finishes.
@@ -471,6 +476,7 @@ private fun buildWalk(
             put("health", hasHealthStep)
         }
         put("location", hasLocationStep)
+        put("logins", hasSavedLogins)
     }
     return SetupWalk(
         list = list,
