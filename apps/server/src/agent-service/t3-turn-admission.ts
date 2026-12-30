@@ -40,6 +40,7 @@ import {
   READS_THREAD,
 } from "./runtimes/tool-guard";
 import type { AgentService } from "./store/agent-service-writes";
+import { holdTurnSession } from "./store/agent-session-writes";
 
 // Native T3 owner-turn admission (`POST /t3/claim-and-arm`, `POST /t3/release-claim`) on `AGENT_TOOL_PORT`.
 // Authenticated strictly by the per-launch shared bearer secret registered with embedded T3 via
@@ -75,6 +76,7 @@ const ModelSelectionSchema = z.object({
 
 const ClaimAndArmBody = z.object({
   commandId: z.string().min(1),
+  deliveryIntent: z.enum(["auto", "steer", "restart"]).optional(),
   dispatchMode: DispatchModeSchema,
   messageId: z.string().min(1),
   modelSelection: ModelSelectionSchema.optional(),
@@ -95,27 +97,43 @@ const isRefusedNativeThread = (threadId: string) =>
   threadId.startsWith(ISOLATED_PREFIX);
 
 const isLoopbackHost = (hostHeader: string | null): boolean => {
-  if (!hostHeader) return false;
+  if (hostHeader === null || hostHeader === "") return false;
   if (hostHeader.startsWith("[")) {
     const end = hostHeader.indexOf("]");
     return end > 0 && LOOPBACK_HOSTS.has(hostHeader.slice(0, end + 1));
   }
   const colon = hostHeader.lastIndexOf(":");
-  const hostname = colon >= 0 ? hostHeader.slice(0, colon) : hostHeader;
+  const hostname = colon !== -1 ? hostHeader.slice(0, colon) : hostHeader;
   return LOOPBACK_HOSTS.has(hostname.toLowerCase());
 };
 
 const jsonError = (error: string, status: number) =>
   Response.json({ error, ok: false }, { status });
 
-const isFollowUpMode = (type: string) =>
+const isFollowUpMode = (
+  type: string,
+  deliveryIntent: "auto" | "steer" | "restart" | undefined
+) =>
   type === "steer_active" ||
+  type === "queue_after_active" ||
   type === "queue_follow_up" ||
   type === "follow_up" ||
-  type === "queue";
+  type === "queue" ||
+  (type === "start_immediately" && deliveryIntent !== undefined);
+
+const requestFingerprintOf = (parsed: z.infer<typeof ClaimAndArmBody>) =>
+  JSON.stringify({
+    deliveryIntent: parsed.deliveryIntent ?? null,
+    dispatchMode: parsed.dispatchMode,
+    messageId: parsed.messageId,
+    modelSelection: parsed.modelSelection ?? null,
+    targetRunId: parsed.targetRunId ?? parsed.dispatchMode.targetRunId ?? null,
+    threadId: parsed.threadId,
+  });
 
 interface DedupEntry {
   at: number;
+  fingerprint: string;
   promise: Promise<Response>;
 }
 
@@ -204,7 +222,12 @@ function admissionRefusal(
     return text("Forbidden", 403);
   }
   const auth = req.headers.get("authorization");
-  if (!secret || !auth?.startsWith("Bearer ")) {
+  if (
+    secret === undefined ||
+    secret === "" ||
+    auth === null ||
+    !auth.startsWith("Bearer ")
+  ) {
     return text("Unauthorized", 401);
   }
   const token = auth.slice("Bearer ".length).trim();
@@ -235,6 +258,25 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
     }
   };
 
+  const pruneClaims = () => {
+    for (const [id, entry] of claims) {
+      if (
+        entry.kind === "steered" &&
+        runtimes.activeTurn(entry.threadId) !== entry.active
+      ) {
+        claims.delete(id);
+      }
+    }
+  };
+
+  const clearSteeredForThread = (threadId: string) => {
+    for (const [id, entry] of claims) {
+      if (entry.kind === "steered" && entry.threadId === threadId) {
+        claims.delete(id);
+      }
+    }
+  };
+
   const releaseIdleClaim = async (
     commandId: string,
     claim: Extract<TrackedClaim, { kind: "idle" }>,
@@ -253,6 +295,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
       claim.timer = undefined;
     }
     claims.delete(commandId);
+    dedup.delete(commandId);
     await claim.handle.release(reason);
     const rolledBack = rollbackUnstartedTurn(agentService.db, claim.turn);
     if (!rolledBack) {
@@ -289,8 +332,14 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
       return jsonError("Matter scope is unavailable.", 503);
     }
 
-    const effectiveInstanceId =
-      parsed.modelSelection?.instanceId ?? agent.runtime;
+    const effectiveSelection = parsed.modelSelection;
+    if (scope.length > 0 && effectiveSelection === undefined) {
+      return jsonError(
+        "Effective model selection is required for a scoped Matter.",
+        403
+      );
+    }
+    const effectiveInstanceId = effectiveSelection?.instanceId ?? agent.runtime;
     const outOfScope = scopeRefusalOf(scope, effectiveInstanceId);
     if (outOfScope !== undefined) {
       return jsonError(outOfScope, 403);
@@ -309,7 +358,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
           409
         );
       }
-      if (!isFollowUpMode(dispatchMode.type)) {
+      if (!isFollowUpMode(dispatchMode.type, parsed.deliveryIntent)) {
         return jsonError("A turn is already active on this thread.", 409);
       }
       const runningId = existing.runId();
@@ -330,7 +379,11 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
       });
       return Response.json({
         messageId,
-        mode: dispatchMode.type === "steer_active" ? "steered" : "queued",
+        mode:
+          dispatchMode.type === "steer_active" ||
+          parsed.deliveryIntent === "steer"
+            ? "steered"
+            : "queued",
         ok: true,
         threadId,
       });
@@ -379,6 +432,10 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
         return jsonError("Read-only assignments refuse native turns.", 403);
       }
       setTurnCredentialPower(db, turn, power);
+      if (!holdTurnSession(db, agent.id, threadId)) {
+        rollbackUnstartedTurn(db, turn);
+        return jsonError("No open turn to bind native session.", 409);
+      }
 
       const sessionAgent = sessionAgentFor(db, agent, {
         assignmentId: assignment.id,
@@ -452,7 +509,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
             );
           })();
         }, adoptionTimeoutMs);
-        timer.unref?.();
+        timer.unref();
         claim.timer = timer;
       }
 
@@ -463,6 +520,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
           claim.timer = undefined;
         }
         claims.delete(commandId);
+        clearSteeredForThread(threadId);
         if (claim.released) {
           return;
         }
@@ -514,12 +572,20 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
     }
     const now = clock().getTime();
     pruneDedup(now);
+    pruneClaims();
+    const fingerprint = requestFingerprintOf(parsed.data);
     const existing = dedup.get(parsed.data.commandId);
     if (existing) {
+      if (existing.fingerprint !== fingerprint) {
+        return jsonError(
+          "Command ID was already used with a different payload.",
+          409
+        );
+      }
       return (await existing.promise).clone();
     }
     const promise = executeClaimAndArm(agentService, parsed.data);
-    dedup.set(parsed.data.commandId, { at: now, promise });
+    dedup.set(parsed.data.commandId, { at: now, fingerprint, promise });
     return (await promise).clone();
   };
 
@@ -536,6 +602,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
     if (!parsed.success) {
       return jsonError("Invalid release-claim payload.", 400);
     }
+    pruneClaims();
     const claim = claims.get(parsed.data.commandId);
     if (!claim) {
       return Response.json({ ok: true, released: false });
@@ -545,6 +612,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
     }
     if (claim.kind === "steered") {
       claims.delete(parsed.data.commandId);
+      dedup.delete(parsed.data.commandId);
       claim.active.dropSteered(claim.messageId);
       return Response.json({ ok: true, released: true });
     }
@@ -557,7 +625,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
     return Response.json({ ok: true, released });
   };
 
-  return { claimAndArm, releaseClaim };
+  return { claimAndArm, claimCount: () => claims.size, releaseClaim };
 }
 
 export const {

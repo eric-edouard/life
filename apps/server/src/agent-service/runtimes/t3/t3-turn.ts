@@ -23,9 +23,8 @@ import {
   resolveT3ThreadId,
 } from "./t3-turn-lifecycle";
 import { createMainSessionStatusTracker } from "./t3-turn-status";
-import type { T3StreamItem, T3Subagent } from "./t3-wire";
+import type { T3Projection, T3StreamItem, T3Subagent } from "./t3-wire";
 import { IS_RUN_END, T3Run, t3RowsOf } from "./t3-wire";
-import type { T3Projection } from "./t3-wire";
 
 // One Life turn executed on an embedded T3 thread: run & delegated-task stream following, queued steer run
 // replay, spending-stop steering, and finish/cleanup coordination. Host setup/teardown lives in
@@ -854,7 +853,7 @@ async function startT3TurnCore(
         return;
       }
       isEnded = true;
-      unfollow?.();
+      unfollow();
       tasks.close();
       tasks.unlink();
       active.delete(threadId);

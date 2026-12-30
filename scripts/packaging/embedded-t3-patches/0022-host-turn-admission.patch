@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/auth/RpcAuthorization.ts b/apps/server/src/auth/RpcAuthorization.ts
-index 192d4d7..b66eb12 100644
+index 192d4d704..b66eb1269 100644
 --- a/apps/server/src/auth/RpcAuthorization.ts
 +++ b/apps/server/src/auth/RpcAuthorization.ts
 @@ -231,6 +231,7 @@ export const RPC_REQUIRED_SCOPES = {
@@ -11,7 +11,7 @@ index 192d4d7..b66eb12 100644
    [WS_METHODS.subscribeVcsBranch]: AuthOrchestrationReadScope,
    [WS_METHODS.vcsRefreshBranch]: AuthOrchestrationReadScope,
 diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
-index 73f0f6a..00014f4 100644
+index 73f0f6a50..00014f413 100644
 --- a/apps/server/src/observability/RpcInstrumentation.ts
 +++ b/apps/server/src/observability/RpcInstrumentation.ts
 @@ -244,6 +244,7 @@ const RPC_AGGREGATES = {
@@ -24,10 +24,10 @@ index 73f0f6a..00014f4 100644
    [WS_METHODS.subscribeVcsBranch]: "vcs",
 diff --git a/apps/server/src/orchestration-v2/HostTurnAdmission.ts b/apps/server/src/orchestration-v2/HostTurnAdmission.ts
 new file mode 100644
-index 0000000..294505e
+index 000000000..ced78bd24
 --- /dev/null
 +++ b/apps/server/src/orchestration-v2/HostTurnAdmission.ts
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,157 @@
 +import * as Context from "effect/Context";
 +import * as Effect from "effect/Effect";
 +import * as Layer from "effect/Layer";
@@ -42,6 +42,7 @@ index 0000000..294505e
 +  readonly commandId: string;
 +  readonly threadId: string;
 +  readonly messageId: string;
++  readonly deliveryIntent?: "auto" | "steer" | "restart" | undefined;
 +  readonly dispatchMode: {
 +    readonly type: string;
 +    readonly targetRunId?: string | undefined;
@@ -115,11 +116,14 @@ index 0000000..294505e
 +      Effect.suspend(() => {
 +        const current = registration;
 +        if (current === undefined) {
-+          return Effect.succeed(false);
++          return Effect.fail("Host turn admission is not registered.");
 +        }
 +        const targetRunId = input.targetRunId ?? input.dispatchMode.targetRunId;
 +        const body = JSON.stringify({
 +          commandId: input.commandId,
++          ...(input.deliveryIntent === undefined
++            ? {}
++            : { deliveryIntent: input.deliveryIntent }),
 +          dispatchMode: input.dispatchMode,
 +          messageId: input.messageId,
 +          ...(targetRunId === undefined ? {} : { targetRunId }),
@@ -182,7 +186,7 @@ index 0000000..294505e
 +  });
 +});
 diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
-index c49f635..9b5fc6e 100644
+index c49f635c4..9b5fc6ed3 100644
 --- a/apps/server/src/server.ts
 +++ b/apps/server/src/server.ts
 @@ -261,6 +261,7 @@ import * as UsageService from "./usage/UsageService.ts";
@@ -203,7 +207,7 @@ index c49f635..9b5fc6e 100644
    ),
    Layer.provideMerge(
 diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
-index d8551ca..f4172aa 100644
+index d8551ca74..ebf9bb77a 100644
 --- a/apps/server/src/ws.ts
 +++ b/apps/server/src/ws.ts
 @@ -164,6 +164,7 @@ import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -214,15 +218,18 @@ index d8551ca..f4172aa 100644
  import * as McpGateway from "./mcp/McpGateway.ts";
  import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
  import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
-@@ -3183,6 +3184,7 @@ export const layerOrchestrationDispatchWsRpc = (options: {
+@@ -3181,8 +3182,10 @@ export const layerOrchestrationDispatchWsRpc = (options: {
+         | ServerSettings.ServerSettingsService
+         | DocumentText.DocumentText
        >();
++      const threadManagement = yield* ThreadManagementService.ThreadManagementService;
        const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
        const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
 +      const hostTurnAdmission = yield* HostTurnAdmission.HostTurnAdmission;
        const analytics = yield* AnalyticsService.AnalyticsService;
        const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
          const usage = commandFeatureUsage(command);
-@@ -3221,47 +3223,76 @@ export const layerOrchestrationDispatchWsRpc = (options: {
+@@ -3221,47 +3224,98 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                : {}),
            }).pipe(
              Effect.andThen(
@@ -241,28 +248,49 @@ index d8551ca..f4172aa 100644
 -                          managesProviders:
 -                            currentSession.scopes.includes(AuthProvidersManageScope),
 -                        },
--                      )
++              Effect.gen(function* () {
++                const shouldAdmit =
++                  command.type === "message.dispatch" &&
++                  currentSession.subject !== "desktop-bootstrap";
++                const effectiveModelSelection =
++                  shouldAdmit && command.modelSelection === undefined
++                    ? yield* threadManagement.getThreadShell(command.threadId).pipe(
++                        Effect.map((shell) => shell?.modelSelection),
++                        Effect.catch(() => Effect.succeed(undefined)),
+                       )
 -                  ).pipe(
 -                    Effect.provide(intakeContext),
 -                    Effect.provideService(
 -                      CanRememberProjectApproval,
 -                      currentSession.scopes.includes(AuthSettingsWriteScope),
-+              Effect.gen(function* () {
-+                const shouldAdmit =
-+                  command.type === "message.dispatch" &&
-+                  currentSession.subject !== "desktop-bootstrap";
++                    : command.type === "message.dispatch"
++                      ? command.modelSelection
++                      : undefined;
 +                const admitted = shouldAdmit
-+                  ? yield* hostTurnAdmission.admitMessageDispatch(command).pipe(
-+                      Effect.mapError(
-+                        (detail) =>
-+                          new OrchestrationV2DispatchCommandError({
-+                            commandId: command.commandId,
-+                            commandType: command.type,
-+                            message: detail,
-+                            detail,
-+                          }),
-+                      ),
-+                    )
++                  ? yield* hostTurnAdmission
++                      .admitMessageDispatch({
++                        commandId: command.commandId,
++                        threadId: command.threadId,
++                        messageId: command.messageId,
++                        dispatchMode: command.dispatchMode,
++                        ...(command.deliveryIntent === undefined
++                          ? {}
++                          : { deliveryIntent: command.deliveryIntent }),
++                        ...(effectiveModelSelection === undefined
++                          ? {}
++                          : { modelSelection: effectiveModelSelection }),
++                      })
++                      .pipe(
++                        Effect.mapError(
++                          (detail) =>
++                            new OrchestrationV2DispatchCommandError({
++                              commandId: command.commandId,
++                              commandType: command.type,
++                              message: detail,
++                              detail,
++                            }),
++                        ),
++                      )
 +                  : false;
 +                return yield* startup
 +                  .enqueueCommand(
@@ -339,7 +367,7 @@ index d8551ca..f4172aa 100644
              ),
            ),
        });
-@@ -3391,6 +3422,7 @@ const layerWsRpc = (
+@@ -3391,6 +3445,7 @@ const layerWsRpc = (
          const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
          const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
          const hostThreadInstructions = yield* HostThreadInstructions.HostThreadInstructions;
@@ -347,7 +375,7 @@ index d8551ca..f4172aa 100644
          const mcpGateway = yield* McpGateway.McpGateway;
          const requireHost = HostThreadInstructions.requireHost(currentSession);
          const mcpSignIn = yield* McpSignIn.McpSignIn;
-@@ -4199,6 +4231,21 @@ const layerWsRpc = (
+@@ -4199,6 +4254,21 @@ const layerWsRpc = (
                ),
                Effect.as({ ok: true as const }),
              ),
@@ -370,7 +398,7 @@ index d8551ca..f4172aa 100644
            [WS_METHODS.providerMcpSignInComplete]: (input) => mcpSignIn.complete(input),
            [WS_METHODS.mcpGatewayServers]: (input) => mcpSignIn.gatewayServers(input),
 diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
-index ab8ee27..e62819b 100644
+index ab8ee271d..e62819b01 100644
 --- a/packages/contracts/src/rpc.ts
 +++ b/packages/contracts/src/rpc.ts
 @@ -581,6 +581,7 @@ export const WS_METHODS = {

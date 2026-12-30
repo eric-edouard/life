@@ -463,12 +463,23 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       });
       const secret = randomBytes(32).toString("hex");
       currentAdmissionSecret = secret;
-      if (client.registerTurnAdmission) {
-        await client.registerTurnAdmission({
-          claimUrl: `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_CLAIM_AND_ARM_PATH}`,
-          releaseUrl: `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_RELEASE_CLAIM_PATH}`,
-          secret,
-        });
+      try {
+        if (client.registerTurnAdmission) {
+          await client.registerTurnAdmission({
+            claimUrl: `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_CLAIM_AND_ARM_PATH}`,
+            releaseUrl: `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_RELEASE_CLAIM_PATH}`,
+            secret,
+          });
+        }
+      } catch (error) {
+        if (currentAdmissionSecret === secret) {
+          currentAdmissionSecret = undefined;
+        }
+        client.close();
+        await server
+          .stop()
+          .catch(observed("stop after failed admission registration"));
+        throw error;
       }
       const r: RunningT3 = {
         client,

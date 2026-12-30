@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { openTurn, turnOf } from "../agent-service-reads/agent-service-read";
 import { SCHEMA } from "../agent-service-reads/agent-service-schema";
 import { readSettings, setSettings } from "../core/settings";
@@ -13,6 +15,7 @@ import {
   T3_RELEASE_CLAIM_PATH,
 } from "../host/connector/connector-http";
 import { appendMatterEvent } from "../memory/matters/matter-writer";
+import { stopOpenRun } from "./assignments/assignment-writes";
 import { activeTurnCredentialOf } from "./runtimes/session-tool-credentials";
 import type { ActiveT3Turn, NativeT3TurnHandle } from "./runtimes/t3/t3-turn";
 import { attachNativeT3Turn } from "./runtimes/t3/t3-turn";
@@ -27,12 +30,16 @@ import {
 } from "./test-support/t3-runtime-harness";
 
 const SECRET = "test-admission-secret-1234";
+const TurnIdBody = z.object({ turnId: z.number() });
+const turnIdOf = async (res: Response) =>
+  TurnIdBody.parse(await res.json()).turnId;
+
 const dirs: string[] = [];
 
 afterEach(() => {
   while (dirs.length > 0) {
     const dir = dirs.pop();
-    if (dir) rmSync(dir, { force: true, recursive: true });
+    if (dir !== undefined) rmSync(dir, { force: true, recursive: true });
   }
 });
 
@@ -138,7 +145,7 @@ function makeDeps(
   } = {}
 ): TurnAdmissionDeps {
   return {
-    adoptionTimeoutMs: overrides.adoptionTimeoutMs ?? 500,
+    adoptionTimeoutMs: overrides.adoptionTimeoutMs ?? 60_000,
     runtimes: {
       activeTurn: overrides.activeTurn ?? (() => undefined),
       admissionSecret: overrides.admissionSecret ?? (() => SECRET),
@@ -329,11 +336,11 @@ describe("native T3 turn admission", () => {
     expect(r2.status).toBe(200);
     expect(r3.status).toBe(200);
     expect(attachCalls).toBe(1);
-    const j1 = (await r1.json()) as { turnId: number };
-    const j2 = (await r2.json()) as { turnId: number };
-    const j3 = (await r3.json()) as { turnId: number };
-    expect(j1.turnId).toBe(j2.turnId);
-    expect(j1.turnId).toBe(j3.turnId);
+    const j1 = await turnIdOf(r1);
+    const j2 = await turnIdOf(r2);
+    const j3 = await turnIdOf(r3);
+    expect(j1).toBe(j2);
+    expect(j1).toBe(j3);
   });
 
   test("busy turn tracks steer_active and queued follow-ups, drops on release-claim, and refuses conflicting assignment", async () => {
@@ -349,9 +356,13 @@ describe("native T3 turn admission", () => {
     const active: ActiveT3Turn = {
       agentId: "agt_worker_1",
       cut: () => undefined,
-      dropSteered: (id) => dropped.push(id),
+      dropSteered: (id) => {
+        dropped.push(id);
+      },
       isWaiting: () => false,
-      noteSteered: (id) => steered.push(id),
+      noteSteered: (id) => {
+        steered.push(id);
+      },
       runId: () => "run_active_1",
       starting: () => () => undefined,
       stopping: () => undefined,
@@ -373,7 +384,7 @@ describe("native T3 turn admission", () => {
       }
     );
     expect(steerRes.status).toBe(200);
-    expect((await steerRes.json()) as { mode: string }).toMatchObject({
+    expect(await steerRes.json()).toMatchObject({
       mode: "steered",
     });
     expect(steered).toEqual(["msg_steer"]);
@@ -403,7 +414,7 @@ describe("native T3 turn admission", () => {
       }
     );
     expect(queueRes.status).toBe(200);
-    expect((await queueRes.json()) as { mode: string }).toMatchObject({
+    expect(await queueRes.json()).toMatchObject({
       mode: "queued",
     });
     expect(steered).toContain("msg_queue");
@@ -465,7 +476,9 @@ describe("native T3 turn admission", () => {
       }
     );
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { mode: string; turnId: number };
+    const body = z
+      .object({ mode: z.string(), turnId: z.number() })
+      .parse(await res.json());
     expect(body.mode).toBe("claimed");
     expect(sawMessageId).toBe("msg_native_1");
     expect(activeTurnCredentialOf(db, body.turnId)?.power).toBe("full");
@@ -481,8 +494,7 @@ describe("native T3 turn admission", () => {
 
   test("attachNativeT3Turn arms doors with empty armedRuns before returning, syncs armedRuns on run adoption, and disarms on run.ended", async () => {
     const f = fakeT3();
-    const armCalls: Array<{ armedRuns?: string[]; updateRunsOnly?: boolean }> =
-      [];
+    const armCalls: { armedRuns?: string[]; updateRunsOnly?: boolean }[] = [];
     const disarmCalls: string[] = [];
     f.client.armMcpDoors = (input) => {
       armCalls.push({
@@ -515,7 +527,9 @@ describe("native T3 turn admission", () => {
           projects: new Set(["proj_1"]),
           server: {
             bootstrapSecret: "s",
-            exited: new Promise(() => undefined),
+            exited: new Promise(() => {
+              // Stays alive for test duration.
+            }),
             stop: () => Promise.resolve(),
             url: "http://127.0.0.1:1",
           },
@@ -595,7 +609,7 @@ describe("native T3 turn admission", () => {
       }
     );
     expect(res.status).toBe(200);
-    const { turnId } = (await res.json()) as { turnId: number };
+    const turnId = await turnIdOf(res);
     expect(openTurn(db, "agt_worker_1")?.id).toBe(turnId);
 
     const rel = await post(
@@ -609,7 +623,7 @@ describe("native T3 turn admission", () => {
       }
     );
     expect(rel.status).toBe(200);
-    expect((await rel.json()) as { released: boolean }).toMatchObject({
+    expect(await rel.json()).toMatchObject({
       released: true,
     });
     expect(fake.releasedReason()).toBe("dispatch threw");
@@ -648,7 +662,7 @@ describe("native T3 turn admission", () => {
       }
     );
     expect(res.status).toBe(200);
-    const { turnId } = (await res.json()) as { turnId: number };
+    const turnId = await turnIdOf(res);
     await Bun.sleep(90);
 
     expect(fake.releasedReason()).toBe("native launch adoption timeout");
@@ -697,7 +711,7 @@ describe("native T3 turn admission", () => {
       }
     );
     expect(res.status).toBe(200);
-    const { turnId } = (await res.json()) as { turnId: number };
+    const turnId = await turnIdOf(res);
     await Bun.sleep(90);
 
     expect(fake.snapshotsFed()).toBe(1);
@@ -776,8 +790,336 @@ describe("native T3 turn admission", () => {
     expect(patch).toContain("WS_METHODS.hostRegisterTurnAdmission");
     expect(patch).toContain("requireHost.pipe(");
     expect(patch).toContain('currentSession.subject !== "desktop-bootstrap"');
-    expect(patch).toContain("hostTurnAdmission.admitMessageDispatch(command)");
+    expect(patch).toContain(".admitMessageDispatch({");
     expect(patch).toContain("hostTurnAdmission.releaseClaim(");
     expect(patch).toContain("if (!response.ok)");
+    expect(patch).toContain(
+      'Effect.fail("Host turn admission is not registered.")'
+    );
+    expect(patch).not.toContain("return Effect.succeed(false);");
+    expect(patch).toContain(
+      "threadManagement.getThreadShell(command.threadId)"
+    );
+    expect(patch).toContain("deliveryIntent: command.deliveryIntent");
+  });
+
+  test("mismatched payload on same commandId returns 409, and retry after release-claim or timeout re-claims instead of reusing stale approval", async () => {
+    const { db, service } = makeService();
+    seedWorker(db);
+    let attachCalls = 0;
+    const handles: ReturnType<typeof fakeNativeHandle>[] = [];
+    const handlers = createTurnAdmissionHandlers(
+      makeDeps({
+        adoptionTimeoutMs: 30,
+        attachNativeTurn: () => {
+          attachCalls += 1;
+          const h = fakeNativeHandle("thread_worker_1");
+          handles.push(h);
+          return Promise.resolve(h.handle);
+        },
+        projectionOf: () =>
+          Promise.resolve({
+            messages: [],
+            providerThreads: [],
+            providerTurns: [],
+            runs: [],
+            turnItems: [],
+          }),
+      })
+    );
+    const body = {
+      commandId: "cmd_reuse",
+      dispatchMode: { type: "start_immediately" },
+      messageId: "msg_reuse_1",
+      threadId: "thread_worker_1",
+    };
+
+    const first = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      body
+    );
+    expect(first.status).toBe(200);
+    const firstTurnId = await turnIdOf(first);
+
+    // Different payload on same commandId must be refused with 409.
+    const mismatch = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      { ...body, messageId: "msg_reuse_other" }
+    );
+    expect(mismatch.status).toBe(409);
+
+    // Release the first claim, then retry the exact same commandId: must re-claim a new turn.
+    const released = await post(
+      handlers.releaseClaim,
+      service,
+      T3_RELEASE_CLAIM_PATH,
+      {
+        commandId: "cmd_reuse",
+        reason: "dispatch rejected",
+        threadId: "thread_worker_1",
+      }
+    );
+    expect(released.status).toBe(200);
+
+    const retryAfterRelease = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      body
+    );
+    expect(retryAfterRelease.status).toBe(200);
+    const secondTurnId = await turnIdOf(retryAfterRelease);
+    expect(secondTurnId).toBeGreaterThan(0);
+    expect(handles[0]?.releasedReason()).toBe("dispatch rejected");
+    expect(attachCalls).toBe(2);
+
+    // Wait for adoption timeout to roll back the second claim, then retry again: must re-claim.
+    await Bun.sleep(90);
+    expect(handles[1]?.releasedReason()).toBe("native launch adoption timeout");
+    const retryAfterTimeout = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      body
+    );
+    expect(retryAfterTimeout.status).toBe(200);
+    const thirdTurnId = await turnIdOf(retryAfterTimeout);
+    expect(thirdTurnId).toBeGreaterThan(0);
+    expect(attachCalls).toBe(3);
+
+    // Cleanly settle the third claim before temp dir teardown.
+    handles[2]?.adopt();
+    handles[2]?.begun.resolve();
+    handles[2]?.ended.resolve({ ok: true });
+    await Bun.sleep(10);
+    expect(firstTurnId).toBeGreaterThan(0);
+  });
+
+  test("omitted modelSelection on a scoped Matter fails closed with 403", async () => {
+    const { db, service } = makeService();
+    const matterId = "matter_00000000beef";
+    const at = "2026-12-30T10:00:00.000Z";
+    appendMatterEvent({
+      at,
+      by: "owner",
+      goal: "Scoped omitted modelSelection test",
+      kind: "opened",
+      matterId,
+      origin: "ask",
+      people: [],
+      primary: { at, ref: "msg:whatsapp|scoped-omitted-1" },
+      projects: ["made-up-scoped-omitted"],
+    });
+    seedWorker(db, {
+      agentId: "agt_scoped_omitted",
+      assignmentId: "asg_scoped_omitted",
+      session: "thread_scoped_omitted",
+    });
+    db.query("update assignment set matter_id = ? where id = ?").run(
+      matterId,
+      "asg_scoped_omitted"
+    );
+    const prev = readSettings().agentService;
+    setSettings({
+      agentService: {
+        ...prev,
+        scopes: {
+          "project:made-up-scoped-omitted": {
+            allowed: ["codex"],
+          },
+        },
+      },
+    });
+    try {
+      const handlers = createTurnAdmissionHandlers(makeDeps());
+      const res = await post(
+        handlers.claimAndArm,
+        service,
+        T3_CLAIM_AND_ARM_PATH,
+        {
+          commandId: "cmd_scope_omitted",
+          dispatchMode: { type: "start_immediately" },
+          messageId: "msg_scope_omitted",
+          threadId: "thread_scoped_omitted",
+        }
+      );
+      expect(res.status).toBe(403);
+      expect(openTurn(db, "agt_scoped_omitted")).toBeNull();
+    } finally {
+      setSettings({ agentService: prev ?? null });
+    }
+  });
+
+  test("adopting a native turn binds turn.session so stopOpenRun stops the T3 thread", async () => {
+    const stoppedSessions: string[] = [];
+    const rt = fakeRuntime();
+    const origStop = rt.runtime.stop.bind(rt.runtime);
+    rt.runtime.stop = async (ref) => {
+      stoppedSessions.push(ref);
+      await origStop(ref);
+    };
+    const { db } = makeService();
+    const service: AgentService = { db, runtimes: { codex: rt.runtime } };
+    seedWorker(db);
+    const fake = fakeNativeHandle("thread_worker_1");
+    const handlers = createTurnAdmissionHandlers(
+      makeDeps({ attachNativeTurn: () => Promise.resolve(fake.handle) })
+    );
+
+    const res = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      {
+        commandId: "cmd_stop_native",
+        dispatchMode: { type: "start_immediately" },
+        messageId: "msg_stop_native",
+        threadId: "thread_worker_1",
+      }
+    );
+    expect(res.status).toBe(200);
+    const turnId = await turnIdOf(res);
+    expect(turnOf(db, turnId)?.session).toBe("thread_worker_1");
+
+    await stopOpenRun(service, "agt_worker_1");
+    expect(stoppedSessions).toEqual(["thread_worker_1"]);
+  });
+
+  test("accepts production busy-thread payloads: queue_after_active and start_immediately with deliveryIntent", async () => {
+    const { db, service } = makeService();
+    seedWorker(db);
+    db.query(
+      `insert into turn (agent_id, assignment_id, cause, started_at)
+       values ('agt_worker_1', 'asg_1', 'answer', '2026-12-30T10:00:00.000Z')`
+    ).run();
+
+    const steered: string[] = [];
+    const active: ActiveT3Turn = {
+      agentId: "agt_worker_1",
+      cut: () => undefined,
+      dropSteered: () => undefined,
+      isWaiting: () => false,
+      noteSteered: (id) => {
+        steered.push(id);
+      },
+      runId: () => "run_busy_1",
+      starting: () => () => undefined,
+      stopping: () => undefined,
+    };
+    const handlers = createTurnAdmissionHandlers(
+      makeDeps({ activeTurn: () => active })
+    );
+
+    const queuedAfter = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      {
+        commandId: "cmd_qaa",
+        dispatchMode: { type: "queue_after_active" },
+        messageId: "msg_qaa",
+        threadId: "thread_worker_1",
+      }
+    );
+    expect(queuedAfter.status).toBe(200);
+    expect(await queuedAfter.json()).toMatchObject({ mode: "queued" });
+
+    const autoIntent = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      {
+        commandId: "cmd_auto",
+        deliveryIntent: "auto",
+        dispatchMode: { type: "start_immediately" },
+        messageId: "msg_auto",
+        threadId: "thread_worker_1",
+      }
+    );
+    expect(autoIntent.status).toBe(200);
+    expect(await autoIntent.json()).toMatchObject({ mode: "queued" });
+
+    const steerIntent = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      {
+        commandId: "cmd_steer_intent",
+        deliveryIntent: "steer",
+        dispatchMode: { type: "start_immediately" },
+        messageId: "msg_steer_intent",
+        threadId: "thread_worker_1",
+      }
+    );
+    expect(steerIntent.status).toBe(200);
+    expect(await steerIntent.json()).toMatchObject({ mode: "steered" });
+    expect(steered).toEqual(["msg_qaa", "msg_auto", "msg_steer_intent"]);
+  });
+
+  test("repeated successful steers leave zero retained entries in claims after turn completion", async () => {
+    const { db, service } = makeService();
+    seedWorker(db);
+    const fake = fakeNativeHandle("thread_worker_1");
+    let currentActive: ActiveT3Turn | undefined;
+    const handlers = createTurnAdmissionHandlers(
+      makeDeps({
+        activeTurn: () => currentActive,
+        attachNativeTurn: () => {
+          currentActive = {
+            agentId: "agt_worker_1",
+            cut: () => undefined,
+            dropSteered: () => undefined,
+            isWaiting: () => false,
+            noteSteered: () => undefined,
+            runId: () => "run_live_1",
+            starting: () => () => undefined,
+            stopping: () => undefined,
+          };
+          return Promise.resolve(fake.handle);
+        },
+      })
+    );
+
+    const idle = await post(
+      handlers.claimAndArm,
+      service,
+      T3_CLAIM_AND_ARM_PATH,
+      {
+        commandId: "cmd_idle_steered",
+        dispatchMode: { type: "start_immediately" },
+        messageId: "msg_idle_steered",
+        threadId: "thread_worker_1",
+      }
+    );
+    expect(idle.status).toBe(200);
+
+    for (const i of [1, 2, 3]) {
+      const steer = await post(
+        handlers.claimAndArm,
+        service,
+        T3_CLAIM_AND_ARM_PATH,
+        {
+          commandId: `cmd_steer_${i}`,
+          deliveryIntent: "steer",
+          dispatchMode: { type: "start_immediately" },
+          messageId: `msg_steer_${i}`,
+          threadId: "thread_worker_1",
+        }
+      );
+      expect(steer.status).toBe(200);
+    }
+    expect(handlers.claimCount()).toBe(4);
+
+    currentActive = undefined;
+    fake.adopt();
+    fake.begun.resolve();
+    fake.ended.resolve({ ok: true });
+    await Bun.sleep(25);
+
+    expect(handlers.claimCount()).toBe(0);
   });
 });
