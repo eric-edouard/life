@@ -1,0 +1,417 @@
+diff --git a/apps/server/src/auth/RpcAuthorization.ts b/apps/server/src/auth/RpcAuthorization.ts
+index 192d4d7..b66eb12 100644
+--- a/apps/server/src/auth/RpcAuthorization.ts
++++ b/apps/server/src/auth/RpcAuthorization.ts
+@@ -231,6 +231,7 @@ export const RPC_REQUIRED_SCOPES = {
+   [WS_METHODS.hostArmMcpDoors]: AuthOrchestrationOperateScope,
+   [WS_METHODS.hostDisarmMcpDoors]: AuthOrchestrationOperateScope,
+   [WS_METHODS.hostUnloadThread]: AuthOrchestrationOperateScope,
++  [WS_METHODS.hostRegisterTurnAdmission]: AuthOrchestrationOperateScope,
+   [WS_METHODS.subscribeVcsStatus]: AuthOrchestrationReadScope,
+   [WS_METHODS.subscribeVcsBranch]: AuthOrchestrationReadScope,
+   [WS_METHODS.vcsRefreshBranch]: AuthOrchestrationReadScope,
+diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
+index 73f0f6a..00014f4 100644
+--- a/apps/server/src/observability/RpcInstrumentation.ts
++++ b/apps/server/src/observability/RpcInstrumentation.ts
+@@ -244,6 +244,7 @@ const RPC_AGGREGATES = {
+   [WS_METHODS.hostArmMcpDoors]: "provider",
+   [WS_METHODS.hostDisarmMcpDoors]: "provider",
+   [WS_METHODS.hostUnloadThread]: "provider",
++  [WS_METHODS.hostRegisterTurnAdmission]: "provider",
+   [WS_METHODS.mcpAppsReadResource]: "provider",
+   [WS_METHODS.subscribeVcsStatus]: "vcs",
+   [WS_METHODS.subscribeVcsBranch]: "vcs",
+diff --git a/apps/server/src/orchestration-v2/HostTurnAdmission.ts b/apps/server/src/orchestration-v2/HostTurnAdmission.ts
+new file mode 100644
+index 0000000..294505e
+--- /dev/null
++++ b/apps/server/src/orchestration-v2/HostTurnAdmission.ts
+@@ -0,0 +1,153 @@
++import * as Context from "effect/Context";
++import * as Effect from "effect/Effect";
++import * as Layer from "effect/Layer";
++
++export interface HostTurnAdmissionRegistration {
++  readonly claimUrl: string;
++  readonly releaseUrl: string;
++  readonly secret: string;
++}
++
++export interface HostTurnAdmissionDispatchInput {
++  readonly commandId: string;
++  readonly threadId: string;
++  readonly messageId: string;
++  readonly dispatchMode: {
++    readonly type: string;
++    readonly targetRunId?: string | undefined;
++  };
++  readonly targetRunId?: string | undefined;
++  readonly modelSelection?: unknown;
++}
++
++const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
++const ADMISSION_TIMEOUT_MS = 15_000;
++const RELEASE_TIMEOUT_MS = 5_000;
++
++function isLoopbackUrl(raw: string): boolean {
++  let parsed: URL;
++  try {
++    parsed = new URL(raw);
++  } catch {
++    return false;
++  }
++  return (
++    parsed.protocol === "http:" &&
++    LOOPBACK_HOSTNAMES.has(parsed.hostname.toLowerCase()) &&
++    parsed.username === "" &&
++    parsed.password === ""
++  );
++}
++
++/**
++ * Host-gated loopback admission hook registered by Life on startup (`host.registerTurnAdmission`).
++ * Non-host `message.dispatch` calls claim and arm through Life before entering orchestration.
++ * Fails closed on timeout, transport failure, or non-2xx responses.
++ */
++export class HostTurnAdmission extends Context.Service<
++  HostTurnAdmission,
++  {
++    readonly register: (
++      input: HostTurnAdmissionRegistration,
++    ) => Effect.Effect<void, string>;
++    readonly admitMessageDispatch: (
++      input: HostTurnAdmissionDispatchInput,
++    ) => Effect.Effect<boolean, string>;
++    readonly releaseClaim: (input: {
++      readonly commandId: string;
++      readonly threadId: string;
++      readonly reason: string;
++    }) => Effect.Effect<void>;
++  }
++>()("t3/orchestration-v2/HostTurnAdmission") {}
++
++export const layer = Layer.sync(HostTurnAdmission, () => {
++  let registration: HostTurnAdmissionRegistration | undefined;
++
++  return HostTurnAdmission.of({
++    register: (input) =>
++      Effect.suspend(() => {
++        if (!isLoopbackUrl(input.claimUrl) || !isLoopbackUrl(input.releaseUrl)) {
++          return Effect.fail("Turn admission URLs must be loopback HTTP URLs.");
++        }
++        if (input.secret.trim().length === 0) {
++          return Effect.fail("Turn admission secret must be non-empty.");
++        }
++        registration = {
++          claimUrl: input.claimUrl,
++          releaseUrl: input.releaseUrl,
++          secret: input.secret,
++        };
++        return Effect.void;
++      }),
++
++    admitMessageDispatch: (input) =>
++      Effect.suspend(() => {
++        const current = registration;
++        if (current === undefined) {
++          return Effect.succeed(false);
++        }
++        const targetRunId = input.targetRunId ?? input.dispatchMode.targetRunId;
++        const body = JSON.stringify({
++          commandId: input.commandId,
++          dispatchMode: input.dispatchMode,
++          messageId: input.messageId,
++          ...(targetRunId === undefined ? {} : { targetRunId }),
++          ...(input.modelSelection === undefined
++            ? {}
++            : { modelSelection: input.modelSelection }),
++          threadId: input.threadId,
++        });
++        return Effect.tryPromise({
++          try: async () => {
++            const response = await fetch(current.claimUrl, {
++              body,
++              headers: {
++                authorization: `Bearer ${current.secret}`,
++                "content-type": "application/json",
++              },
++              method: "POST",
++              signal: AbortSignal.timeout(ADMISSION_TIMEOUT_MS),
++            });
++            if (!response.ok) {
++              let detail = `Host refused turn admission (${response.status})`;
++              try {
++                const payload = (await response.json()) as { error?: unknown };
++                if (typeof payload.error === "string" && payload.error.length > 0) {
++                  detail = payload.error;
++                }
++              } catch {
++                // Keep HTTP status fallback.
++              }
++              throw new Error(detail);
++            }
++            return true;
++          },
++          catch: (error) =>
++            error instanceof Error ? error.message : "Host turn admission failed.",
++        });
++      }),
++
++    releaseClaim: (input) =>
++      Effect.suspend(() => {
++        const current = registration;
++        if (current === undefined) {
++          return Effect.void;
++        }
++        return Effect.tryPromise({
++          try: async () => {
++            await fetch(current.releaseUrl, {
++              body: JSON.stringify(input),
++              headers: {
++                authorization: `Bearer ${current.secret}`,
++                "content-type": "application/json",
++              },
++              method: "POST",
++              signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
++            });
++          },
++          catch: () => undefined,
++        }).pipe(Effect.ignore);
++      }),
++  });
++});
+diff --git a/apps/server/src/server.ts b/apps/server/src/server.ts
+index c49f635..9b5fc6e 100644
+--- a/apps/server/src/server.ts
++++ b/apps/server/src/server.ts
+@@ -261,6 +261,7 @@ import * as UsageService from "./usage/UsageService.ts";
+ import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
+ import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
+ import * as HostThreadInstructions from "./orchestration-v2/HostThreadInstructions.ts";
++import * as HostTurnAdmission from "./orchestration-v2/HostTurnAdmission.ts";
+ import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
+ import * as WorkflowForge from "./workflows/WorkflowForge.ts";
+ import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
+@@ -918,6 +919,8 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
+       McpProviderSessions.layer,
+       // The same reference as the runtime layer's, so turns read what the host sets.
+       HostThreadInstructions.layer,
++      // Memoized host-gated turn admission callback registered by Life.
++      HostTurnAdmission.layer,
+     ),
+   ),
+   Layer.provideMerge(
+diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
+index d8551ca..f4172aa 100644
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -164,6 +164,7 @@ import * as ExternalLauncher from "./process/externalLauncher.ts";
+ import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
+ import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
+ import * as HostThreadInstructions from "./orchestration-v2/HostThreadInstructions.ts";
++import * as HostTurnAdmission from "./orchestration-v2/HostTurnAdmission.ts";
+ import * as McpGateway from "./mcp/McpGateway.ts";
+ import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
+ import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
+@@ -3183,6 +3184,7 @@ export const layerOrchestrationDispatchWsRpc = (options: {
+       >();
+       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
+       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
++      const hostTurnAdmission = yield* HostTurnAdmission.HostTurnAdmission;
+       const analytics = yield* AnalyticsService.AnalyticsService;
+       const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
+         const usage = commandFeatureUsage(command);
+@@ -3221,47 +3223,76 @@ export const layerOrchestrationDispatchWsRpc = (options: {
+               : {}),
+           }).pipe(
+             Effect.andThen(
+-              startup
+-                .enqueueCommand(
+-                  (command.type === "prepared-run.retry"
+-                    ? threadLaunch.retryPreparation(command)
+-                    : ThreadMessageIntake.dispatchCommand(
+-                        ThreadManagementService.withCreationProvenance(command, {
+-                          createdBy: "user",
+-                          creationSource:
+-                            ("creationSource" in command ? command.creationSource : undefined) ??
+-                            "web",
+-                        }),
+-                        {
+-                          managesProviders:
+-                            currentSession.scopes.includes(AuthProvidersManageScope),
+-                        },
+-                      )
+-                  ).pipe(
+-                    Effect.provide(intakeContext),
+-                    Effect.provideService(
+-                      CanRememberProjectApproval,
+-                      currentSession.scopes.includes(AuthSettingsWriteScope),
++              Effect.gen(function* () {
++                const shouldAdmit =
++                  command.type === "message.dispatch" &&
++                  currentSession.subject !== "desktop-bootstrap";
++                const admitted = shouldAdmit
++                  ? yield* hostTurnAdmission.admitMessageDispatch(command).pipe(
++                      Effect.mapError(
++                        (detail) =>
++                          new OrchestrationV2DispatchCommandError({
++                            commandId: command.commandId,
++                            commandType: command.type,
++                            message: detail,
++                            detail,
++                          }),
++                      ),
++                    )
++                  : false;
++                return yield* startup
++                  .enqueueCommand(
++                    (command.type === "prepared-run.retry"
++                      ? threadLaunch.retryPreparation(command)
++                      : ThreadMessageIntake.dispatchCommand(
++                          ThreadManagementService.withCreationProvenance(command, {
++                            createdBy: "user",
++                            creationSource:
++                              ("creationSource" in command ? command.creationSource : undefined) ??
++                              "web",
++                          }),
++                          {
++                            managesProviders:
++                              currentSession.scopes.includes(AuthProvidersManageScope),
++                          },
++                        )
++                    ).pipe(
++                      Effect.provide(intakeContext),
++                      Effect.provideService(
++                        CanRememberProjectApproval,
++                        currentSession.scopes.includes(AuthSettingsWriteScope),
++                      ),
+                     ),
+-                  ),
+-                )
+-                .pipe(
+-                  Effect.tap((result) =>
+-                    result.replayed ? Effect.void : recordClientCommandAnalytics(command),
+-                  ),
+-                  Effect.map((result) => ({ sequence: result.sequence })),
+-                  Effect.mapError((cause) => {
+-                    if (cause._tag === "EnvironmentAuthorizationError") return cause;
+-                    const detail = userFacingDispatchErrorMessage(cause);
+-                    return new OrchestrationV2DispatchCommandError({
+-                      commandId: command.commandId,
+-                      commandType: command.type,
+-                      message: detail ?? "Failed to dispatch orchestration V2 command",
+-                      ...(detail === undefined ? {} : { detail }),
+-                      cause,
+-                    });
+-                  }),
+-                ),
++                  )
++                  .pipe(
++                    Effect.tapError((cause) =>
++                      admitted && command.type === "message.dispatch"
++                        ? hostTurnAdmission.releaseClaim({
++                            commandId: command.commandId,
++                            threadId: command.threadId,
++                            reason:
++                              userFacingDispatchErrorMessage(cause) ??
++                              "Failed to dispatch orchestration V2 command",
++                          })
++                        : Effect.void,
++                    ),
++                    Effect.tap((result) =>
++                      result.replayed ? Effect.void : recordClientCommandAnalytics(command),
++                    ),
++                    Effect.map((result) => ({ sequence: result.sequence })),
++                    Effect.mapError((cause) => {
++                      if (cause._tag === "EnvironmentAuthorizationError") return cause;
++                      const detail = userFacingDispatchErrorMessage(cause);
++                      return new OrchestrationV2DispatchCommandError({
++                        commandId: command.commandId,
++                        commandType: command.type,
++                        message: detail ?? "Failed to dispatch orchestration V2 command",
++                        ...(detail === undefined ? {} : { detail }),
++                        cause,
++                      });
++                    }),
++                  );
++              }),
+             ),
+           ),
+       });
+@@ -3391,6 +3422,7 @@ const layerWsRpc = (
+         const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
+         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
+         const hostThreadInstructions = yield* HostThreadInstructions.HostThreadInstructions;
++        const hostTurnAdmission = yield* HostTurnAdmission.HostTurnAdmission;
+         const mcpGateway = yield* McpGateway.McpGateway;
+         const requireHost = HostThreadInstructions.requireHost(currentSession);
+         const mcpSignIn = yield* McpSignIn.McpSignIn;
+@@ -4199,6 +4231,21 @@ const layerWsRpc = (
+               ),
+               Effect.as({ ok: true as const }),
+             ),
++          [WS_METHODS.hostRegisterTurnAdmission]: (input) =>
++            requireHost.pipe(
++              Effect.andThen(
++                hostTurnAdmission.register(input).pipe(
++                  Effect.mapError(
++                    (detail) =>
++                      new HostThreadInstructionsError({
++                        reason: "invalid",
++                        detail,
++                      }),
++                  ),
++                ),
++              ),
++              Effect.as({ ok: true as const }),
++            ),
+           [WS_METHODS.providerMcpSignInStart]: (input) => mcpSignIn.start(input),
+           [WS_METHODS.providerMcpSignInComplete]: (input) => mcpSignIn.complete(input),
+           [WS_METHODS.mcpGatewayServers]: (input) => mcpSignIn.gatewayServers(input),
+diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
+index ab8ee27..e62819b 100644
+--- a/packages/contracts/src/rpc.ts
++++ b/packages/contracts/src/rpc.ts
+@@ -581,6 +581,7 @@ export const WS_METHODS = {
+   hostArmMcpDoors: "host.armMcpDoors",
+   hostDisarmMcpDoors: "host.disarmMcpDoors",
+   hostUnloadThread: "host.unloadThread",
++  hostRegisterTurnAdmission: "host.registerTurnAdmission",
+ 
+   providerUploadFeedback: "provider.uploadFeedback",
+   providerMcpSignInStart: "provider.mcpSignIn.start",
+@@ -2059,6 +2060,12 @@ const HostUnloadThreadInput = Schema.Struct({
+   threadId: ThreadId,
+ });
+ 
++const HostRegisterTurnAdmissionInput = Schema.Struct({
++  claimUrl: Schema.String,
++  releaseUrl: Schema.String,
++  secret: Schema.String,
++});
++
+ const WsHostArmMcpDoorsRpc = Rpc.make(WS_METHODS.hostArmMcpDoors, {
+   payload: HostArmMcpDoorsInput,
+   success: Schema.Struct({ ok: Schema.Literal(true) }),
+@@ -2077,6 +2084,12 @@ const WsHostUnloadThreadRpc = Rpc.make(WS_METHODS.hostUnloadThread, {
+   error: Schema.Union([HostThreadInstructionsError, EnvironmentAuthorizationError]),
+ });
+ 
++const WsHostRegisterTurnAdmissionRpc = Rpc.make(WS_METHODS.hostRegisterTurnAdmission, {
++  payload: HostRegisterTurnAdmissionInput,
++  success: Schema.Struct({ ok: Schema.Literal(true) }),
++  error: Schema.Union([HostThreadInstructionsError, EnvironmentAuthorizationError]),
++});
++
+ const WsMcpAppsReadResourceRpc = Rpc.make(WS_METHODS.mcpAppsReadResource, {
+   payload: McpAppReadResourceInput,
+   success: McpAppReadResourceResult,
+@@ -3041,6 +3054,7 @@ export const WsRpcGroup = RpcGroup.make(
+   WsHostArmMcpDoorsRpc,
+   WsHostDisarmMcpDoorsRpc,
+   WsHostUnloadThreadRpc,
++  WsHostRegisterTurnAdmissionRpc,
+   WsProviderUploadFeedbackRpc,
+   WsProviderMcpSignInStartRpc,
+   WsProviderMcpSignInCompleteRpc,

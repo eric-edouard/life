@@ -20,6 +20,8 @@ export const T3_METHODS = {
   armMcpDoors: "host.armMcpDoors",
   disarmMcpDoors: "host.disarmMcpDoors",
   unloadThread: "host.unloadThread",
+  /** Life's patch 0022: host-gated registration of Life's native turn claim-and-arm callback. */
+  registerTurnAdmission: "host.registerTurnAdmission",
   subscribePromptSuggestion: "orchestration.subscribePromptSuggestion",
   subscribeThread: "orchestration.subscribeThread",
 } as const;

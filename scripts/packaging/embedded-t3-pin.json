@@ -137,6 +137,11 @@
       "file": "0021-isolated-pi-session.patch",
       "purpose": "Bind Pi to the live host grant and refuse cross-session reuse. Remove when the upstream session manager supports per-run confinement.",
       "sha256": "379db85a5dd621f8bb992fa4b1b71cc7b4540e4ff819ef1609f6129b3b63597b"
+    },
+    {
+      "file": "0022-host-turn-admission.patch",
+      "purpose": "Add host-gated host.registerTurnAdmission RPC and intercept non-host message.dispatch calls through Life's loopback claim-and-arm hook (bypassing desktop-bootstrap), failing closed on errors and sending best-effort release-claim if dispatch fails after arming. Remove when upstream T3 supports host-gated pre-dispatch turn admission.",
+      "sha256": "9c389ebfd2c7cf91caf93a282f898b34a0eb4894fa85019eab4113e95af25f13"
     }
   ],
   "production": {

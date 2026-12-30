@@ -25,6 +25,7 @@ import {
 import { createMainSessionStatusTracker } from "./t3-turn-status";
 import type { T3StreamItem, T3Subagent } from "./t3-wire";
 import { IS_RUN_END, T3Run, t3RowsOf } from "./t3-wire";
+import type { T3Projection } from "./t3-wire";
 
 // One Life turn executed on an embedded T3 thread: run & delegated-task stream following, queued steer run
 // replay, spending-stop steering, and finish/cleanup coordination. Host setup/teardown lives in
@@ -128,6 +129,26 @@ export interface T3TurnInput {
   signal: AbortSignal | undefined;
 }
 
+export interface NativeT3TurnInput {
+  agent: Agent;
+  messageId: string;
+  modelSelection: ModelSelection;
+  onAdopted?: (runId: string) => void;
+  onUpdate: (u: Update) => void;
+  threadId: string;
+}
+
+export interface NativeT3TurnHandle extends Run {
+  /** Feeds a fetched projection snapshot into the watcher (used by the adoption-timeout check). */
+  feedSnapshot: (projection: T3Projection) => void;
+  /** True once a run for `messageId` has been observed or begun. */
+  hasAdopted: () => boolean;
+  link: string;
+  ref: string;
+  /** Releases an unbegun claim: stops watching, disarms MCP doors, and leaves rollback to the caller. */
+  release: (reason: string) => Promise<void>;
+}
+
 /**
  * What a delegated task's usage costs: at the T3 instance (else driver) that ran it and the model it ran; an unpriced
  * one at the dearest row (`runningUsdOf`, never free).
@@ -148,20 +169,87 @@ export async function runT3Turn(
   ctx: T3TurnContext,
   input: T3TurnInput
 ): Promise<Run & { link: string; ref: string }> {
+  const { ref, isNew, agent } = input;
+  const threadId = resolveT3ThreadId(agent, ref, isNew, ctx.deps.newId);
+  const handle = await startT3TurnCore(ctx, {
+    agent,
+    isNew,
+    message: input.message,
+    messageId: agent.pluginChat?.messageId ?? ctx.deps.newId(),
+    modelSelection: input.modelSelection,
+    native: false,
+    onPromptSuggestion: input.onPromptSuggestion,
+    onUpdate: input.onUpdate,
+    ref,
+    signal: input.signal,
+    threadId,
+  });
+  return {
+    begun: handle.begun,
+    ended: handle.ended,
+    link: handle.link,
+    ref: handle.ref,
+  };
+}
+
+/**
+ * Prepares host instructions + pre-armed root MCP doors (`armedRuns: []`) and attaches the run watcher for a native
+ * T3 owner turn using `input.messageId` *before* returning so T3 can safely dispatch the owner's turn natively.
+ */
+export async function attachNativeT3Turn(
+  ctx: T3TurnContext,
+  input: NativeT3TurnInput
+): Promise<NativeT3TurnHandle> {
+  return await startT3TurnCore(ctx, {
+    agent: input.agent,
+    isNew: false,
+    message: "",
+    messageId: input.messageId,
+    modelSelection: input.modelSelection,
+    native: true,
+    onAdopted: input.onAdopted,
+    onPromptSuggestion: undefined,
+    onUpdate: input.onUpdate,
+    ref: input.threadId,
+    signal: undefined,
+    threadId: input.threadId,
+  });
+}
+
+async function startT3TurnCore(
+  ctx: T3TurnContext,
+  input: {
+    agent: Agent;
+    isNew: boolean | undefined;
+    message: string;
+    messageId: string;
+    modelSelection: ModelSelection;
+    native: boolean;
+    onAdopted?: (runId: string) => void;
+    onPromptSuggestion: ((suggestion: string) => void) | undefined;
+    onUpdate: (u: Update) => void;
+    ref: string | null;
+    signal: AbortSignal | undefined;
+    threadId: string;
+  }
+): Promise<NativeT3TurnHandle> {
   const { active, deps, observed, r, suggestionAborts, unload, unloading } =
     ctx;
   const {
     agent,
     isNew,
     message,
+    messageId,
     modelSelection,
+    native,
+    onAdopted,
     onPromptSuggestion,
     onUpdate,
     ref,
     signal,
+    threadId,
   } = input;
 
-  const threadId = resolveT3ThreadId(agent, ref, isNew, deps.newId);
   if (active.has(threadId)) {
     throw new SessionLive(`session ${threadId} runs a turn`);
   }
@@ -206,7 +294,6 @@ export async function runT3Turn(
     throw error;
   });
 
-  const messageId = agent.pluginChat?.messageId ?? deps.newId();
   const begun = Promise.withResolvers<void>();
   const ended = Promise.withResolvers<RunEnd>();
   // A run that ends before its model answers rejects `begun`; its caller reads `ended` for why.
@@ -598,45 +685,48 @@ export async function runT3Turn(
     },
   });
 
-  try {
-    await dispatchT3TurnMessage(
-      {
-        client: r.client,
-        projectId: ctx.projectId,
-        projectTitle: ctx.projectTitle,
-        projects: r.projects,
-        retitle: ctx.retitle,
-        title: ctx.title,
-        titles: ctx.titles,
-      },
-      {
-        stillAllowed: () =>
-          agent.isAccessCurrent?.() !== false &&
-          agent.pluginChat?.stillAllowed() !== false &&
-          signal?.aborted !== true,
-        agentFolder: agent.folder,
-        attachments: agent.pluginChat?.attachments,
-        messageId,
-        modelSelection,
-        ref,
-        text: message,
-        threadId,
-      }
-    );
-  } catch (error) {
-    active.delete(threadId);
-    if (access) await cleanup();
-    else void r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
-    ctx.dirtyThreads.add(threadId);
-    isEnded = true;
-    // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
-    if (error instanceof T3CallFailed && error.kind === "refused") {
-      throw new PrePromptCancelled(
-        `the embedded T3 server refused the turn: ${error.message}`
+  let adopted = false;
+  if (!native) {
+    try {
+      await dispatchT3TurnMessage(
+        {
+          client: r.client,
+          projectId: ctx.projectId,
+          projectTitle: ctx.projectTitle,
+          projects: r.projects,
+          retitle: ctx.retitle,
+          title: ctx.title,
+          titles: ctx.titles,
+        },
+        {
+          stillAllowed: () =>
+            agent.isAccessCurrent?.() !== false &&
+            agent.pluginChat?.stillAllowed() !== false &&
+            signal?.aborted !== true,
+          agentFolder: agent.folder,
+          attachments: agent.pluginChat?.attachments,
+          messageId,
+          modelSelection,
+          ref,
+          text: message,
+          threadId,
+        }
       );
+    } catch (error) {
+      active.delete(threadId);
+      if (access) await cleanup();
+      else void r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
+      ctx.dirtyThreads.add(threadId);
+      isEnded = true;
+      // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
+      if (error instanceof T3CallFailed && error.kind === "refused") {
+        throw new PrePromptCancelled(
+          `the embedded T3 server refused the turn: ${error.message}`
+        );
+      }
+      if (!access) void unload(r.client, threadId);
+      throw error;
     }
-    if (!access) void unload(r.client, threadId);
-    throw error;
   }
 
   /** The runs of the turn's own message the item being heard names, before its followers hear it. */
@@ -710,6 +800,11 @@ export async function runT3Turn(
       const afterRuns = followers.flatMap((f) =>
         f.runId !== undefined ? [f.runId] : []
       );
+      if (afterRuns.length > 0 && !adopted) {
+        adopted = true;
+        const firstRun = afterRuns[0];
+        if (firstRun !== undefined) onAdopted?.(firstRun);
+      }
       if (
         !access &&
         hostDoors !== undefined &&
@@ -746,5 +841,28 @@ export async function runT3Turn(
     });
   }
   const run: Run = { begun: begun.promise, ended: ended.promise };
-  return { ...run, link: linkOf(threadId), ref: threadId };
+  return {
+    ...run,
+    feedSnapshot: (projection) => {
+      onStreamItem({ kind: "snapshot", projection, sequence: 0 });
+    },
+    hasAdopted: () => adopted,
+    link: linkOf(threadId),
+    ref: threadId,
+    release: async (reason) => {
+      if (isEnded || adopted) {
+        return;
+      }
+      isEnded = true;
+      unfollow?.();
+      tasks.close();
+      tasks.unlink();
+      active.delete(threadId);
+      ctx.dirtyThreads.add(threadId);
+      begun.reject(new Error(reason));
+      await r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
+      deps.holdRecipients(threadId, undefined);
+      void unload(r.client, threadId);
+    },
+  };
 }
