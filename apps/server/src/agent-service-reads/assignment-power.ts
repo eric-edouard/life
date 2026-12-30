@@ -20,7 +20,11 @@ import { readPeople, withWakingSenders } from "../memory/people/read-people";
 import { parseRef } from "../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import { messageSenderOf } from "../memory/units/message-by-id";
-import type { AssignmentRow, SelectedEvent } from "./agent-service-read";
+import type {
+  AgentRow,
+  AssignmentRow,
+  SelectedEvent,
+} from "./agent-service-read";
 import { agentOf, assignmentOf } from "./agent-service-read";
 import {
   isStandingAskEvent,
@@ -137,28 +141,22 @@ const isLastWordStrangers = (
   });
 
 /**
- * Synchronous power decision when it needs no disk read: `reads` for no assignment, a judged reminder, or a read-only
+ * Power decision from what a turn already holds, `role` being the assignment's agent's, so it costs no query: `reads` for no assignment, a judged reminder, or a read-only
  * role (`peers`, `plugin_chat`, `host_update`); `full` for ordinary work the owner opened; `undefined` when
  * `readAssignmentPower` must read the matter and people.
  */
 export const knownAssignmentPowerOf = (
-  db: Database,
   s:
     | (Pick<AssignmentRow, "opened_by"> &
-        Partial<Pick<AssignmentRow, "agent_id" | "reminder_id">>)
+        Partial<Pick<AssignmentRow, "reminder_id">>)
     | null
-    | undefined
+    | undefined,
+  role: AgentRow["role"] | undefined
 ): AgentPower | undefined => {
   if (s === null || s === undefined || typeof s.reminder_id === "string") {
     return "reads";
   }
-  const agentRole =
-    typeof s.agent_id === "string" ? agentOf(db, s.agent_id)?.role : undefined;
-  if (
-    agentRole === "peers" ||
-    agentRole === "plugin_chat" ||
-    agentRole === "host_update"
-  ) {
+  if (role === "peers" || role === "plugin_chat" || role === "host_update") {
     return "reads";
   }
   return s.opened_by === "owner" ? "full" : undefined;
@@ -179,7 +177,10 @@ export const readAssignmentPower = async (
     | undefined,
   events: readonly Pick<SelectedEvent, "name" | "payload">[] = []
 ): Promise<AgentPower> => {
-  const known = knownAssignmentPowerOf(db, s);
+  const known = knownAssignmentPowerOf(
+    s,
+    typeof s?.agent_id === "string" ? agentOf(db, s.agent_id)?.role : undefined
+  );
   if (known !== undefined) {
     return known;
   }

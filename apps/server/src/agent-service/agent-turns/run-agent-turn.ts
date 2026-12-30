@@ -527,7 +527,7 @@ export async function runAgentTurn(
     setTurnCredentialPower(
       db,
       turn,
-      knownAssignmentPowerOf(db, held) ??
+      knownAssignmentPowerOf(held, options.agent.role) ??
         (await readAssignmentPower(db, held, handedEventsOf(context)))
     );
     if (controller.signal.aborted) {

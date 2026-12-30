@@ -378,7 +378,7 @@ export function createTurnAdmissionHandlers(deps: TurnAdmissionDeps = {}) {
     let handle: Awaited<ReturnType<typeof T3_RUNTIMES.attachNativeTurn>>;
     try {
       const power =
-        knownAssignmentPowerOf(db, assignment) ??
+        knownAssignmentPowerOf(assignment, agent.role) ??
         (await readAssignmentPower(db, assignment, []));
       if (power !== "full") {
         rollbackUnstartedTurn(db, turn);
