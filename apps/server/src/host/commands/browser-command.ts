@@ -2,7 +2,11 @@ import { writeFile } from "node:fs/promises";
 
 import { Command } from "commander";
 
-import { launchIsolatedBrowser } from "../platform/browser-broker";
+import { errorOf } from "../../core/log-line";
+import {
+  launchIsolatedBrowser,
+  provePageLoads,
+} from "../platform/browser-broker";
 import { checkBrowserReadiness } from "../platform/browser-probe";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
@@ -92,7 +96,19 @@ export function buildBrowserCommand(slot: ExitSlot): Command {
   const cmd = new Command("browser");
   addSub(cmd, "status", slot, async () => {
     const readiness = await checkBrowserReadiness({ useCache: false });
-    process.stdout.write(`${JSON.stringify({ readiness })}\n`);
+    if (readiness !== "idle") {
+      process.stdout.write(`${JSON.stringify({ readiness })}\n`);
+      return 0;
+    }
+    try {
+      await provePageLoads();
+    } catch (error) {
+      process.stdout.write(
+        `${JSON.stringify({ readiness: "unavailable", reason: errorOf(error).error })}\n`
+      );
+      return 1;
+    }
+    process.stdout.write(`${JSON.stringify({ readiness: "ready" })}\n`);
     return 0;
   });
   addSub(cmd, "open <url>", slot, (url: string) => openPublicPage(url));

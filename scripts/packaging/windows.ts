@@ -23,6 +23,7 @@ import {
 } from "@life/server/src/core/pinned";
 import { resticBinaryPath, WINDOWS } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
+import { provePageLoads } from "@life/server/src/host/platform/browser-broker";
 import {
   DEFAULT_VERSION,
   FEED_FILE,
@@ -600,6 +601,13 @@ async function build(version: string) {
     buildServer(join(resources, "voice-server")),
   ]);
 
+  if (isWindows) {
+    await provePageLoads({
+      executablePath: join(resources, "browser", "chrome.exe"),
+      // Its files were checked against their pinned digests as they were staged.
+      verify: () => Promise.resolve(),
+    });
+  }
   if ((process.env.LIFE_WINDOWS_T3_BUNDLE ?? "") !== "") {
     const dir = join(APP, "t3");
     await stageProjectTools(dir, true);

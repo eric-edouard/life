@@ -38,6 +38,7 @@ const chrome = spawn(
     `--user-data-dir=${join(dir, "profile")}`,
     `--load-extension=${extension}`,
     `--disable-extensions-except=${extension}`,
+    "--use-mock-keychain",
     "--no-first-run",
     "--disable-sync",
     "--disable-background-networking",
