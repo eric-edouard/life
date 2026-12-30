@@ -10,16 +10,16 @@ const CARD = /\b(?:\d[ -]?){13,19}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g;
 // Source labels, never an inventory of matches. Require a value or assignment for ambiguous prose.
 const CREDENTIAL =
-  /(?:\b|_)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|recovery[_-]?key|password|passwd|passphrase|recovery[_-]?phrase|seed[_-]?phrase)\b["']?[ \t]*[:=]|\b(?:private key|passphrase|wifi key|wi-fi key|clé wi-?fi|mot de passe|mnemonic phrase|digicode|(?:door|gate|entry|access|building|wi-?fi) code|safe combination|code (?:d['’]accès|de la porte|du coffre|wi-?fi))\b[ \t]*(?:[:=]|(?:is |est )?[*#]?\d)|\b(?:wi-?fi key|passphrase|private key|mnemonic phrase) (?:is|est)\b/i;
+  /(?:\b|_)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|recovery[_-]?key|password|passwd|passphrase|recovery[_-]?phrase|seed[_-]?phrase)\b["']?[\t\p{Zs}]*[:=]|\b(?:private key|passphrase|wifi key|wi-fi key|clé wi-?fi|mot de passe|mnemonic phrase|digicode|(?:door|gate|entry|access|building|wi-?fi) code|safe combination|code (?:d['’]accès|de la porte|du coffre|wi-?fi))\b[\t\p{Zs}]*(?:[:=]|(?:(?:is|est)[\t\p{Zs}]+)?[*#]?\d)|\b(?:wi-?fi key|passphrase|private key|mnemonic phrase)[\t\p{Zs}]+(?:is|est)\b/iu;
 const VERIFICATION =
   /\b(?:(?:verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code de (?:vérification|confirmation|sécurité)|otp|2fa code)\b/i;
-const CODE_LINE = /^[ \t]*(?:\d[ \t-]?){4,8}[ \t]*$/gm;
+const CODE_LINE = /^[\t\p{Zs}]*(?:\d[\t\p{Zs}-]?){4,8}[\t\p{Zs}]*$/gmu;
 const WIFI_QR =
   /\bWIFI:(?=(?:[TSHP]:))(?:\\[^\r\n]|[^\\;\r\n]|;(?!;))*(?:;;|$)/gim;
 export const SECRET_LINE =
   /^.*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b.*$/gim;
 const SECRET_LABEL_NEXT_LINE =
-  /^[^\r\n]*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b[^\r\n]*:[ \t]*\r?\n[ \t]*\S[^\r\n]*$/gim;
+  /^[^\r\n]*\b(?:password|passwd|mot de passe|mdp|pin|cvv|cvc|code secret|otp|passcode|api[ _-]?key|token|seed phrase|recovery (?:key|phrase))\b[^\r\n]*:[\t\p{Zs}]*\r?\n[\t\p{Zs}]*\S[^\r\n]*$/gimu;
 const PREFIXED_SECRET =
   /(?<![A-Za-z0-9_-])(?:[rs]k_(?:live|test)_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{20,}|npm_[A-Za-z0-9]{36}|ops_[A-Za-z0-9_-]{40,}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|sk-(?:ant-|proj-|or-v1-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}\b|AKIA[0-9A-Z]{16}\b|xox[baprs]-[A-Za-z0-9-]{20,}\b)|\b[Bb]earer[ \t]+[A-Za-z0-9._~+/=-]{16,}|https?:\/\/[^/\s:@]+:[^/\s@]+@/g;
 /** What stands for a line removed as a secret. */
@@ -27,8 +27,8 @@ export const SECRET_LINE_REMOVED = "[line removed: looked like a secret]";
 
 const PHRASE = /(?:\b|_)(?:seed|recovery|mnemonic)[ _-]phrase\b/i;
 const WORD_LIST = /^[a-z]+(?:[ \t]+[a-z]+){2,}$/;
-const CODE_DIGITS = /\d{2}|\d[ -]\d/;
-const BARE_ASSIGNMENT = /[:=][ \t]*\r?$/;
+const CODE_DIGITS = /\d{2}|\d[\t\p{Zs}-]\d/u;
+const BARE_ASSIGNMENT = /[:=][\t\p{Zs}]*\r?$/u;
 
 function redactCredentials(text: string) {
   const hasCode = VERIFICATION.test(text);
@@ -104,18 +104,18 @@ export function parseIban(text: string) {
 // Speech arrives before JSON encoding. Only replace bounded values here: PIN and token are ordinary words too.
 const HIDDEN = "[secret removed]";
 const SPOKEN_CODE =
-  /\b(?:pin|otp|passcode|cvv|cvc|digicode|code secret|safe combination|(?:2fa|door|gate|entry|access|building|wi-?fi|verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code (?:d['’]accès|de la porte|du coffre|wi-?fi|de vérification|de confirmation|de sécurité))\b[ \t]*(?:(?:is|est)\b[ \t]*)?(?:[:=][ \t]*)?/i;
-const CODE_VALUE = /[*#]?\d(?:[ -]?\d)*[*#]?/;
+  /\b(?:pin|otp|passcode|cvv|cvc|digicode|code secret|safe combination|(?:2fa|door|gate|entry|access|building|wi-?fi|verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code (?:d['’]accès|de la porte|du coffre|wi-?fi|de vérification|de confirmation|de sécurité))\b[\t\p{Zs}]*(?:(?:is|est)\b[\t\p{Zs}]*)?(?:[:=][\t\p{Zs}]*)?/iu;
+const CODE_VALUE = /[*#]?\d(?:[\t\p{Zs}-]?\d)*[*#]?/u;
 const INLINE_CODE = new RegExp(
   `(${SPOKEN_CODE.source})${CODE_VALUE.source}`,
-  "gi"
+  "giu"
 );
-const LEADING_CODE = new RegExp(`^(\\s*)${CODE_VALUE.source}`);
-const CODE_PROMPT = new RegExp(`${SPOKEN_CODE.source}$`, "i");
+const LEADING_CODE = new RegExp(`^(\\s*)${CODE_VALUE.source}`, "u");
+const CODE_PROMPT = new RegExp(`${SPOKEN_CODE.source}$`, "iu");
 const SPOKEN_PASSWORD =
-  /(?:\b|_)(?:password|passwd|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|private[ _-]key|recovery[ _-]key|api[ _-]?key|token|client[ _-]?secret|secret[ _-]?key|wi-?fi key)\b["']?[ \t]*(?:[:=]|(?:is|est)\b(?:[ \t]*[:=])?)[ \t]*/i;
+  /(?:\b|_)(?:password|passwd|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|private[ _-]key|recovery[ _-]key|api[ _-]?key|token|client[ _-]?secret|secret[ _-]?key|wi-?fi key)\b["']?[\t\p{Zs}]*(?:[:=]|(?:is|est)\b(?:[\t\p{Zs}]*[:=])?)[\t\p{Zs}]*/iu;
 const CARD_LABEL =
-  /\b(?:card|carte|iban)(?: number)?[ \t]*(?:is|est|[:=])?[ \t]*$/i;
+  /\b(?:card|carte|iban)(?: number)?[\t\p{Zs}]*(?:is|est|[:=])?[\t\p{Zs}]*$/iu;
 
 function isCard(value: string) {
   // Luhn distinguishes likely cards from long order numbers in otherwise unlabelled speech.
