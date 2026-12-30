@@ -226,7 +226,7 @@ export function registeredAgentToolServer(
           args,
           at.s,
           at.turn,
-          agentToolCallerOf(agentService, a, at.s, at.turn, call, grant?.power)
+          agentToolCallerOf(agentService, a, at.s, at.turn, call, grant.power)
         );
         return refusedOrAnswerOf(r) ?? "Done.";
       },
