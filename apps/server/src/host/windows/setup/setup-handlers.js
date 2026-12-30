@@ -66,7 +66,7 @@ import {
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
  *   savingOpenRouterKey?: boolean,
- *   settings: { reporting?: { setup?: false | [string, number] } },
+ *   settings: { reporting?: { setup?: boolean | [string, number] } },
  *   isCloudForOthers: boolean,
  *   speechChoice: string,
  *   speechProgress: string,
@@ -674,7 +674,7 @@ export function createSetupHandlers(rawCtx) {
       const result = await runCommand(
         ["settings", "set", "reporting.setup", String(on), "--setup"],
         undefined,
-        () => {},
+        () => undefined,
         AbortSignal.timeout(20000)
       );
       S.reportFailed = result.code !== 0;
@@ -683,9 +683,10 @@ export function createSetupHandlers(rawCtx) {
     } finally {
       S.reportSaving = false;
     }
-    if (on && !S.reportFailed) {
+    if (!S.reportFailed) {
+      S.settings.reporting = { ...S.settings.reporting, setup: on };
       S.reportWanted = null;
-      reportStep("computer", true);
+      if (on) reportStep("computer", true);
     }
     if (stepNow() === "computer") draw();
   }

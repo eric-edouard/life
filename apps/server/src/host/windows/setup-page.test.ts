@@ -4402,18 +4402,23 @@ test.skipIf(!browser)(
     if (!browser) return;
     const save = Promise.withResolvers<string>();
     const writes: string[] = [];
+    const settings = { reporting: { setup: false } };
     const page = await openOver(
       browser,
-      "computer",
-      { app: { started: false } },
-      async (args) => {
+      "",
+      { app: { started: false }, settings },
+      (args) => {
         if (args[0] === "computer")
-          return '{"capable":true,"line":"Sample PC"}\nexit: 0';
+          return Promise.resolve(
+            '{"capable":true,"line":"Sample PC"}\nexit: 0'
+          );
         if (args[2] === "reporting.setup") {
           writes.push(args[3] ?? "");
-          return save.promise;
+          if (writes.length === 1) return save.promise;
+          settings.reporting.setup = args[3] === "true";
+          return Promise.resolve("exit: 0");
         }
-        return undefined;
+        return Promise.resolve(undefined);
       }
     );
     try {
@@ -4423,8 +4428,13 @@ test.skipIf(!browser)(
       await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
       expect(writes).toEqual(["true"]);
       save.resolve("exit: 1");
-      await page.waitForLoadState("networkidle");
-      expect(await page.locator("h2.q").innerText()).toBe("Is this you?");
+      await page.locator("#back").click();
+      await page.locator("[data-retry-report]").click();
+      await page.locator("[data-setup-report]:checked:enabled").waitFor();
+      expect(writes).toEqual(["true", "true"]);
+      await page.locator("[data-setup-report]").uncheck();
+      await page.locator("[data-setup-report]:enabled").waitFor();
+      expect(writes).toEqual(["true", "true", "false"]);
     } finally {
       save.resolve("exit: 1");
       await page.close();

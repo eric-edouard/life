@@ -147,10 +147,14 @@ export function stopQueuedReports() {
  * @param {string} step
  * @param {boolean} [isStart] */
 export function reportStep(step, isStart = false) {
+  const reporting =
+    /** @type {{ reportSaving: boolean, reportFailed: boolean, reportWanted: boolean | null }} */ (
+      /** @type {unknown} */ (S)
+    );
   if (
-    S.reportSaving ||
-    S.reportFailed ||
-    S.reportWanted === false ||
+    reporting.reportSaving ||
+    reporting.reportFailed ||
+    reporting.reportWanted !== null ||
     (step === "computer" && !isStart)
   ) {
     return;

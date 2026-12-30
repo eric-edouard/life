@@ -205,6 +205,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
           }
           const result = await changeSetting(changes, "setup", "setup", {
             by: "tap",
+            onSetupStarted: (id) => createSetupReporter().started(id),
           });
           return printJson(result);
         }

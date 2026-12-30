@@ -73,7 +73,6 @@ import {
 } from "../processes/embedder-model";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { createSetupReporter } from "../setup/setup-reporting";
 import { clearDisplayProbes } from "./display-probes";
 import {
   automationPartsNow,
@@ -95,6 +94,9 @@ export const SettingConfirmed = z
   })
   .strict();
 export type SettingConfirmed = z.infer<typeof SettingConfirmed>;
+type Confirmation = SettingConfirmed & {
+  onSetupStarted?: (id: string) => void;
+};
 
 export function reportingUnanswered({ reporting }: Settings) {
   return (
@@ -606,7 +608,7 @@ export async function changeSettingOf(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
-  confirmed?: SettingConfirmed,
+  confirmed?: Confirmation,
   setupChoice?: EngineChoice,
   acceptsRetention?: string,
   /** His tap on his paired phone, proved by its own token: what he keeps of recordings changes no other way. */
@@ -733,7 +735,7 @@ async function changePartsOf(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
-  confirmed?: SettingConfirmed,
+  confirmed?: Confirmation,
   setupChoice?: EngineChoice,
   restored?: AutomationUndo["agentService"],
   acceptsRetention?: string,
@@ -908,7 +910,8 @@ async function changePartsOf(
           from === "setup" &&
           !Array.isArray(now.reporting?.setup) &&
           isObject(next.reporting) &&
-          Array.isArray(next.reporting.setup)
+          Array.isArray(next.reporting.setup) &&
+          typeof next.reporting.setup[0] === "string"
         ) {
           startedSetup = next.reporting.setup[0];
         }
@@ -965,7 +968,7 @@ async function changePartsOf(
       await putLedgerBack(inLedger, error);
       throw refusalOfZod(error);
     }
-    if (startedSetup) createSetupReporter().started(startedSetup);
+    if (startedSetup !== undefined) confirmed?.onSetupStarted?.(startedSetup);
     saved = settings();
     if (inFile.some(({ def }) => def.key === "updateChecks")) {
       writeUpdateChecksPolicy(saved.updateChecks !== false);
