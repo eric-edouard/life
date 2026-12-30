@@ -112,9 +112,9 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
     why: "snapshot of Contacts app entries, not captured messages",
   },
   "people-inferred.jsonl": {
-    file: "memory/needs-owner/owner-request-model.ts",
+    file: "memory/needs-owner/owner-request-sentences.ts",
     mechanism: "atRead",
-    why: "drops quotes whose unit is gone or whose quote no longer stands in its unit after deletions (`deletedQuotesOf`), and hides guess cards/descriptions when all evidence is gone",
+    why: "drops evidence quotes whose unit is gone or whose quote no longer stands in its reached unit (`deletedQuotesOf`, also called by `memory/reads/changes.ts` and `host/agents/registered-agents.ts`); hides guess cards, descriptions and agent rows when all evidence is gone",
   },
   "personas/*": {
     file: "personal/personas.ts",
@@ -159,9 +159,9 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
     why: "incremental cursor and day-cell bookkeeping only, no content shown",
   },
   "supersessions.jsonl": {
-    file: "memory/matters/matters.ts",
+    file: "memory/index/memory-reads.ts",
     mechanism: "atRead",
-    why: "blanks `why` when either observation is deleted via shared `whyNow` (also used by `memory/reads/changes.ts`)",
+    why: "blanks `why` in `hydrateObservationsInDb` (including `extraObs`) when either observation is deleted via `whyNow`; `memory/matters/matters.ts` does the same for local retirements and `memory/reads/changes.ts` for feed items",
   },
   "told-life.jsonl": {
     file: "memory/units/sources.ts",
@@ -171,12 +171,12 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
   "unresolved.jsonl": {
     file: "memory/people/read-people.ts",
     mechanism: "atRead",
-    why: "filters unresolved rows whose unit or observation is gone, or whose words were cut (`isGone`/`isDeleted` and `oldHashes`)",
+    why: "drops unresolved rows whose unit or observation is gone (`isGone`/`isDeleted`) or, without an observation, whose unit was reached (`readReachedUnits`); fails closed when there is no index",
   },
   "verdicts.jsonl": {
     file: "memory/units/unit-verdicts.ts",
     mechanism: "atRead",
-    why: "drops verdicts of deleted units or oldHashes in `readVerdicts`/`verdictOf` (and `memory/reads/read-area-page.ts` filters `unit_topics`)",
+    why: "`readVerdicts` drops deleted units and `oldHashes` (and `memory/reads/read-area-page.ts` excludes them from `unit_topics` in SQL before reindex); `readVerdictsRaw` stays unfiltered for cache checks in `episodes.ts` and `observations/extract.ts`",
   },
   "zones.jsonl": {
     mechanism: "none",
@@ -208,7 +208,7 @@ const DERIVED_COVERAGE: Record<string, Coverage> = {
   mentions: {
     file: "memory/people/mentions.ts",
     mechanism: "atRead",
-    why: "drops mentions whose unit is deleted (`isGone`) or whose quote no longer stands in its unit after deletions (`deletedQuotesOf`)",
+    why: "drops mentions whose unit is deleted (`isGone`) or whose whole `line` (falling back to `quote` when empty) no longer stands in its reached unit (`deletedQuotesOf`)",
   },
   passages: {
     file: "memory/units/passages.ts",

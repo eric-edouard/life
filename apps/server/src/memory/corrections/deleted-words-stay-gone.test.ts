@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
+import type { Observation } from "../../records/observation";
 import type { Unit } from "../../records/unit";
 import { Unresolved } from "../../records/unresolved";
 import { Verdict } from "../../records/verdict";
@@ -17,6 +18,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { apply } from "../../voice-server/voice-server-feed";
 import * as voiceStores from "../../voice-server/voice-store";
+import { hydrateObservationsInDb } from "../index/memory-reads";
 import { openMemoryStore } from "../index/memory-store";
 import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import { MentionsFile, readMentions, readMentionsOn } from "../people/mentions";
@@ -24,6 +26,7 @@ import { readUnresolvedPeople } from "../people/read-people";
 import { topicsOf } from "../reads/read-area-page";
 import {
   CORRECTIONS,
+  EXTRACTED,
   INDEX,
   MENTIONS,
   mentionsPath,
@@ -31,9 +34,14 @@ import {
   UNRESOLVED,
   VERDICTS,
 } from "../store/memory-paths";
+import * as appendedReads from "../store/appended-reads";
 import * as buildUnits from "../units/build-units";
 import { TOLD_LIFE, ToldLife } from "../units/told-life";
-import { deletedQuotesOf, quoteKeyOf } from "../units/unit-lines";
+import {
+  deletedQuotesOf,
+  quoteKeyOf,
+  readReachedUnits,
+} from "../units/unit-lines";
 import {
   readVerdicts,
   readVerdictsRaw,
@@ -568,4 +576,238 @@ test("unreached: with an unrelated deletion present, an unreached chat unit's wo
   } finally {
     buildSpy.mockRestore();
   }
+});
+
+// --- Review-fix regressions ---
+
+test("item 1 regression: hydrateObservationsInDb blanks `why` when r.by is only in extraObs and deleted by its message", () => {
+  const { db } = openMemoryStore(INDEX);
+  try {
+    const oOld: Observation = {
+      at: "2026-10-14T09:00:00.000Z",
+      confidence: 0.9,
+      date: "2026-10-14",
+      id: "obs_00000000old1",
+      importance: 3,
+      madeBy: {
+        at: "2026-10-14T09:05:00.000Z",
+        prompt: "p",
+        run: "r1",
+        unitHash: "1111111111111111",
+      },
+      quote: "old fact quote",
+      schemaVersion: 2,
+      source: { channel: "whatsapp", ref: "msg:whatsapp|old-1" },
+      speaker: "person:owner",
+      subjects: ["person:owner"],
+      text: "Old fact",
+      type: "news",
+      unit: "unit_00000000old1",
+    };
+    const oBy = {
+      ...oOld,
+      at: "2026-10-14T10:00:00.000Z",
+      id: "obs_00000000by01",
+      quote: "secret replacement quote",
+      source: { channel: "whatsapp", ref: "msg:whatsapp|secret-by" },
+      text: "Secret replacement",
+      unit: "unit_00000000by01",
+    };
+    db.run(
+      "insert into unit_lines (id, date, source, is_drop, raw_json) values (?, '2026-10-14', 'whatsapp', 0, '{}')",
+      [oOld.unit]
+    );
+    db.run(
+      "insert into unit_lines (id, date, source, is_drop, raw_json) values (?, '2026-10-14', 'whatsapp', 0, '{}')",
+      [oBy.unit]
+    );
+    db.run(
+      "insert into observation_lines (id, month, unit, date, at, channel, type, source_ref, importance, when_day, made_run, made_hash, raw_json) values (?, '2026-10', ?, '2026-10-14', ?, 'whatsapp', 'news', ?, 3, null, 'r1', ?, ?)",
+      [
+        oBy.id,
+        oBy.unit,
+        oBy.at,
+        oBy.source.ref,
+        oBy.madeBy.unitHash,
+        JSON.stringify(oBy),
+      ]
+    );
+    db.run(
+      "insert into supersession_lines (obs_id, by_id, raw_json) values (?, ?, ?)",
+      [
+        oOld.id,
+        oBy.id,
+        JSON.stringify({
+          at: oBy.at,
+          by: oBy.id,
+          madeBy: oBy.madeBy,
+          observation: oOld.id,
+          schemaVersion: 1,
+          validTo: "2026-10-14",
+          why: "replaced by secret replacement",
+        }),
+      ]
+    );
+    const hydrated = hydrateObservationsInDb(db, [oOld], {
+      corrections: [delCorrection({ refs: [oBy.source.ref] })],
+    });
+    expect(hydrated.statusInputs.retired.get(oOld.id)?.why).toBeNull();
+  } finally {
+    db.close();
+  }
+});
+
+test("item 2 regression: readReachedUnits uses extracted_lines in the index instead of scanning extracted.jsonl", async () => {
+  const { db } = openMemoryStore(INDEX);
+  const oldHash = "deadbeef00001111";
+  try {
+    db.run(
+      "insert into extracted_lines (unit, at, run, unit_hash, continues, raw_json) values ('unit_00000000ext1', '2026-10-14T10:00:00.000Z', 'r1', ?, 0, '{}')",
+      [oldHash]
+    );
+  } finally {
+    db.close();
+  }
+  const spy = spyOn(appendedReads, "readAppendedList");
+  try {
+    const d = writeDeletion({
+      oldHashes: [oldHash],
+      refs: ["msg:whatsapp|unrelated"],
+    });
+    const reached = await readReachedUnits(
+      ["unit_00000000ext1", "unit_00000000ext2"],
+      d
+    );
+    expect(reached.has("unit_00000000ext1")).toBe(true);
+    expect(reached.has("unit_00000000ext2")).toBe(false);
+    expect(spy.mock.calls.filter((c) => c[0] === EXTRACTED)).toHaveLength(0);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("item 3 regression: readUnresolvedPeople fails closed without an index, drops voice speaker rows, and handles observation ''", async () => {
+  rmSync(INDEX, { force: true });
+  appendJsonl(UNRESOLVED, Unresolved, [
+    {
+      at: "2026-10-14T10:00:00.000Z",
+      date: "2026-10-14",
+      nameAsWritten: "MaybeDeleted",
+      observation: "obs_live",
+      schemaVersion: 1,
+      unit: "unit_live",
+      via: "model",
+    },
+  ]);
+  appendJsonl(CORRECTIONS, Correction, [
+    delCorrection({ refs: ["unit_unrelated"] }),
+  ]);
+  expect(await readUnresolvedPeople()).toEqual([]);
+
+  // Now with an index and a voice chapter holding a deleted turn, speaker and empty-observation rows drop.
+  rmSync(UNRESOLVED, { force: true });
+  const { db } = openMemoryStore(INDEX);
+  const chapter = unitFixture({
+    date: "2026-10-14",
+    end: "2026-10-14T10:10:00.000Z",
+    id: "unit_000000000001",
+    key: "c-sp",
+    start: "2026-10-14T10:00:00.000Z",
+  });
+  try {
+    db.run(
+      "insert into unit_lines (id, date, source, is_drop, raw_json) values (?, '2026-10-14', 'voice', 0, ?)",
+      [chapter.id, JSON.stringify(chapter)]
+    );
+    db.run(
+      "insert into units (id, date, source, title, importance, type, area, topics, items, chat) values (?, '2026-10-14', 'voice', 'Chapter', 3, 'conversation', 'personal', '', 1, ?)",
+      [chapter.id, chapter.key]
+    );
+  } finally {
+    db.close();
+  }
+  mkdirSync(UNITS, { recursive: true });
+  writeFileSync(
+    join(UNITS, "2026-10-14.jsonl"),
+    `${JSON.stringify(chapter)}\n`
+  );
+  appendJsonl(UNRESOLVED, Unresolved, [
+    {
+      at: "2026-10-14T10:02:00.000Z",
+      date: "2026-10-14",
+      nameAsWritten: "SpeakerGhost",
+      schemaVersion: 1,
+      unit: chapter.id,
+      via: "speaker",
+    },
+    {
+      at: "2026-10-14T10:03:00.000Z",
+      date: "2026-10-14",
+      nameAsWritten: "EmptyObsGhost",
+      observation: "",
+      schemaVersion: 1,
+      unit: chapter.id,
+      via: "model",
+    },
+    {
+      at: "2026-10-14T10:04:00.000Z",
+      date: "2026-10-14",
+      nameAsWritten: "KeptSpeaker",
+      schemaVersion: 1,
+      unit: "unit_00000000oksp",
+      via: "speaker",
+    },
+  ]);
+  const s = voiceStore();
+  apply(
+    s,
+    pageFixture({
+      conversations: [conversation("c-sp")],
+      turns: [turnFixture(0, "2026-10-14T10:02:00.000Z", null, null, "c-sp")],
+    })
+  );
+  const storeSpy = spyOn(voiceStores, "withCaughtUpStore").mockImplementation(
+    (r) => Promise.resolve(r(s))
+  );
+  try {
+    rmSync(CORRECTIONS, { force: true });
+    writeDeletion({ refs: ["job-1:0@2026-10-14T10:02:00.000Z"] });
+    const rows = await readUnresolvedPeople();
+    expect(rows.map((r) => r.nameAsWritten)).toEqual(["KeptSpeaker"]);
+  } finally {
+    storeSpy.mockRestore();
+    s.close();
+  }
+});
+
+test("item 4 regression: readMentions drops a mention when its quote stands but another part of its line was cut", async () => {
+  seedToldLifeUnit();
+  mkdirSync(MENTIONS, { recursive: true });
+  writeFileSync(
+    mentionsPath("2026-10"),
+    JSON.stringify(
+      MentionsFile.parse({
+        built: "2026-10-15T00:00:00.000Z",
+        days: {
+          "2026-10-14": [
+            {
+              at: M1_AT,
+              by: "person:owner",
+              line: M1_TEXT,
+              quote: "Sam the lantern maker",
+              unit: toldUnit.id,
+              who: "Sam",
+            },
+          ],
+        },
+      })
+    )
+  );
+  // Cut a different part of M1_TEXT ("at dawn" instead of "Sam the lantern maker").
+  const from = M1_TEXT.indexOf("at dawn");
+  const d = writeDeletion({
+    cuts: [cutOf(M1_REF, M1_TEXT, from, from + "at dawn".length)],
+    oldHashes: [toldUnit.hash],
+  });
+  expect(await readMentionsOn("2026-10-14", d)).toEqual([]);
 });

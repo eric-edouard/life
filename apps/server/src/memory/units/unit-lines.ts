@@ -7,9 +7,10 @@ import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone } from "../corrections/deletions";
 import { readAppendedList } from "../store/appended-reads";
 import { EXTRACTED } from "../store/memory-paths";
+import { readIndex } from "../store/read-index";
 import { readBuiltFor } from "./build-units";
 import { isQuoteInTexts } from "./quote-check";
-import { readUnit, readUnitsFor } from "./read-units";
+import { readUnit, readUnitHashesByIds, readUnitsFor } from "./read-units";
 import { kindOf } from "./sources";
 import { chatLines, readEach, spokenLines, turnsOnUnitDay } from "./unit-words";
 
@@ -125,10 +126,34 @@ export async function readReachedUnits(
       }
     }
   }
-  if (d.oldHashes.size > 0 && wanted.size > 0) {
-    for (const r of readAppendedList(EXTRACTED, Extracted)) {
-      if (wanted.has(r.unit) && d.oldHashes.has(r.unitHash)) {
-        reached.add(r.unit);
+  if (d.oldHashes.size > 0 && liveIds.length > 0) {
+    const hashes = readUnitHashesByIds(liveIds);
+    if (hashes) {
+      for (const [id, hash] of hashes) {
+        if (d.oldHashes.has(hash)) {
+          reached.add(id);
+        }
+      }
+    }
+    const staleFromIndex = readIndex((db) =>
+      db
+        .query<{ unit: string }, [string, string]>(
+          `select distinct unit from extracted_lines
+           where unit in (select value from json_each(?))
+             and unit_hash in (select value from json_each(?))`
+        )
+        .all(JSON.stringify(liveIds), JSON.stringify([...d.oldHashes]))
+        .map((r) => r.unit)
+    );
+    if (staleFromIndex) {
+      for (const id of staleFromIndex) {
+        reached.add(id);
+      }
+    } else {
+      for (const r of readAppendedList(EXTRACTED, Extracted)) {
+        if (wanted.has(r.unit) && d.oldHashes.has(r.unitHash)) {
+          reached.add(r.unit);
+        }
       }
     }
   }

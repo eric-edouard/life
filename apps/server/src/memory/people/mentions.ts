@@ -113,17 +113,18 @@ export async function readMentions(
   const all = Object.values(days).flat();
   const goneByUnit = all.filter((m) => isGone(m.unit, d));
   const live = all.filter((m) => !isGone(m.unit, d));
+  const checkText = (m: Mention) => m.line || m.quote;
   const missing =
     live.length > 0
       ? await deletedQuotesOf(
-          live.map((m) => ({ quote: m.quote || m.line, unit: m.unit })),
+          live.map((m) => ({ quote: checkText(m), unit: m.unit })),
           resolve,
           await loadTruth(),
           d
         )
       : new Set<string>();
   const dropped = new Set([
-    ...goneByUnit.map((m) => quoteKeyOf(m.unit, m.quote || m.line)),
+    ...goneByUnit.map((m) => quoteKeyOf(m.unit, checkText(m))),
     ...missing,
   ]);
   if (dropped.size === 0) {
@@ -132,7 +133,7 @@ export async function readMentions(
   const filtered: Record<string, Mention[]> = {};
   for (const [day, list] of Object.entries(days)) {
     const kept = list.filter(
-      (m) => !dropped.has(quoteKeyOf(m.unit, m.quote || m.line))
+      (m) => !dropped.has(quoteKeyOf(m.unit, checkText(m)))
     );
     if (kept.length > 0) {
       filtered[day] = kept;
