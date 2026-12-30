@@ -6,7 +6,7 @@
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live claude/claude-opus-5-6, fabricated inputs, 29 Dec 2026), inside main-session.v44",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026), inside main-session.v45",
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e"
   },
   "ask-access-page.v3.md": {
@@ -123,7 +123,7 @@
   },
   "main-session.v45.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: pending v45 run",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 84/84 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026). v45: chief of staff role, one agent per outcome, two sending lines (plan/2026-12-29-main-session-chief-of-staff.md)",
     "sha256": "048e1f79b522b81abb5d390a09e9437f5e38e154ea54ffb8a533cffaa64ee242"
   },
   "matter-briefing.v2.md": {
