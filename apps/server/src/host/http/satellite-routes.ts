@@ -21,13 +21,17 @@ import {
   SatellitePhotosBatch,
   upsertSatellitePhotos,
 } from "../../sources/photos/photos-satellite";
+import {
+  RemoteSatelliteConfig,
+  SatelliteHeartbeat,
+  SatelliteHeartbeatReply,
+} from "../../wire/host-computer";
 import { HEADERS } from "../connector/connector-http";
 import { detectFriendlyComputerName } from "../connector/satellite-pair-key";
 import {
   readSatelliteDesiredPaused,
   readSatelliteStatus,
   SATELLITE_STATUS_FILE,
-  SatelliteHeartbeat,
   touchSatelliteSynced,
   writeSatelliteHeartbeat,
 } from "../connector/satellite-status";
@@ -187,7 +191,7 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
           enabled: screenEnabled,
           excludedApps: s.screen?.excludedApps ?? [],
         },
-      },
+      } satisfies RemoteSatelliteConfig,
       200,
       HEADERS
     );
@@ -295,15 +299,14 @@ export function satelliteRoutes(deps: SatelliteRouteDeps = {}) {
     const clientId = c.get("auth").clientId;
     writeSatelliteHeartbeat(clientId, parsed.data, nowOf(), statusFile);
     // The helper updates itself to this version, from the feed set on that Mac, and only while this host's own update checks are on.
-    return c.json(
-      {
-        ok: true,
-        updates: (deps.updatesAllowed ?? isUpdateChecksAllowed)(),
-        version: process.env.LIFE_VERSION,
-      },
-      200,
-      HEADERS
-    );
+    const reply: Omit<SatelliteHeartbeatReply, "version"> & {
+      version: string | undefined;
+    } = {
+      ok: true,
+      updates: (deps.updatesAllowed ?? isUpdateChecksAllowed)(),
+      version: process.env.LIFE_VERSION,
+    };
+    return c.json(reply, 200, HEADERS);
   });
 
   app.post("/satellite/unpair", async (c) => {
