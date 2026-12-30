@@ -5,6 +5,7 @@ import { parentPort } from "node:worker_threads";
 import { clock } from "../../core/clock";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { runAheadOfOtherWork } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { readPeople } from "../../memory/people/read-people";
 import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
@@ -158,6 +159,7 @@ async function phoneRespellingFor(query: string) {
 // Only search, his phone's own and the running matters are read here; no watcher, connector, or memory writer.
 const port = parentPort;
 if (port) {
+  runAheadOfOtherWork();
   // Load owner-installed local plugins at worker boot so worker-backed search sees plugin sources.
   const pluginsReady = loadPlugins();
   port.on("close", closePlugins);

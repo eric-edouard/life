@@ -13,6 +13,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { appMachineDir } from "@life/server/src/core/helper-environment";
+import { behindOtherWork } from "@life/server/src/core/platform";
 import {
   interpretResticBackup,
   isLocalRepository,
@@ -156,11 +157,14 @@ export function resticFor(
     timeoutMs = DEFAULT_RESTIC_TIMEOUT_MS
   ) => {
     const { BUN_BE_BUN: _bunBeBun, ...childEnv } = env;
-    const proc = Bun.spawn([RESTIC_BINARY, ...args, "--json"], {
-      env: childEnv,
-      stderr: "pipe",
-      stdout: "pipe",
-    });
+    const proc = Bun.spawn(
+      behindOtherWork([RESTIC_BINARY, ...args, "--json"]),
+      {
+        env: childEnv,
+        stderr: "pipe",
+        stdout: "pipe",
+      }
+    );
     const state = { timedOut: false };
     const timer = setTimeout(() => {
       state.timedOut = true;

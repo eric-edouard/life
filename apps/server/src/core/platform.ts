@@ -49,6 +49,27 @@ const readSystemDirectory = (): string => {
 /** Windows' system folder, asked once. */
 export const WINDOWS_SYSTEM = readSystemDirectory();
 
+/**
+ * Runs the calling thread ahead of ordinary work: what answers the owner. A worker is a thread of its own and calls it
+ * itself; what it spawns stays ordinary. macOS schedules by quality of service, never by `nice`: 40 ms of work took
+ * 210 ms beside 36 busy threads at nice 20, and 35 with this or 42 with `behindOtherWork` on them (30 Dec 2026).
+ */
+export const runAheadOfOtherWork = (): void => {
+  if (isMac) {
+    const userInitiated = 0x19; // QOS_CLASS_USER_INITIATED
+    dlopen("/usr/lib/libSystem.B.dylib", {
+      pthread_set_qos_class_self_np: {
+        args: [FFIType.u32, FFIType.i32],
+        returns: FFIType.i32,
+      },
+    }).symbols.pthread_set_qos_class_self_np(userInitiated, 0);
+  }
+};
+
+/** `cmd` run behind ordinary work, with everything it starts: heavy work nobody waits on. */
+export const behindOtherWork = (cmd: string[]): string[] =>
+  isMac ? ["/usr/sbin/taskpolicy", "-c", "utility", ...cmd] : cmd;
+
 /** Whether a file can be deleted while a process holds it open: Windows deletes none, so a store kept open would block its rebuild. */
 export const canDeleteOpenFiles = !WINDOWS;
 /** Path passed to SQLite `ATTACH`: Linux bun:sqlite builds without SQLITE_USE_URI reject `file:...?mode=ro`. */

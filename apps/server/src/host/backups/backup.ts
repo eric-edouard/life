@@ -23,7 +23,12 @@ import {
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { isOn } from "../../core/outputs";
-import { HOME, MACHINE_DIR, resticBinaryPath } from "../../core/platform";
+import {
+  behindOtherWork,
+  HOME,
+  MACHINE_DIR,
+  resticBinaryPath,
+} from "../../core/platform";
 import { exec } from "../../core/proc";
 import {
   interpretResticBackup,
@@ -549,7 +554,11 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
   return inBackupTurn(async () => {
     const started = performance.now();
     const staging = deps.staging ?? BACKUP_STAGING;
-    const runExec = resticExecutor(expandedRepo, deps.exec);
+    // Nobody waits on the night's backup, unlike a move or a restore.
+    const runExec = resticExecutor(
+      expandedRepo,
+      deps.exec ?? ((cmd, options) => exec(behindOtherWork(cmd), options))
+    );
     const runStage = deps.stage ?? stage;
     const env = {
       ...process.env,
