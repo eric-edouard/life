@@ -202,8 +202,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   his Discard of a draft refuse the same subject until a source changes or he asks for it (`repeatProblemOf`).
 - The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
-- An agent works freely on a branch or worktree of a project's repo; it pushes its branch and opens its pull request without a card where the
-  rules of a repo of his own projects allow it, never forced and with nothing of his private life in it (his yes of 28 Dec 2026);
+- An agent works freely on a branch or worktree of a project's repo; it pushes its branch and opens its pull request without a card in a
+  repo of his own projects unless its rules say not to, never forced and with nothing of his private life in it (his words of 28 and 30 Dec 2026);
   it merges or deploys when his Approvals preference covers it and the repo's rules, checks and reviews allow it (his words of 30 Dec 2026);
   it never writes its notes there, and never starts a session of its own (the owner's
   decision of 19 Dec 2026 after the limits inventory).
@@ -257,7 +257,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - When an agent asks first is his to set: his Approvals preference (scope `Life approvals`, default `prompts/approvals-preference.v1.md`,
   replaced by his own wording), which it judges by, never a list in code (his words of 30 Dec 2026: "it should be a user
   preference"). By default his request is the yes for every step it needs. Only his own words are a request: a record, a
-  handoff note or another agent neither makes nor limits one. An outward step no request covers is asked on a card. The default
+  handoff note or another agent neither makes nor limits one. An outward step neither a request nor that preference covers is asked on a card. The default
   reaches only a full-power turn of the main session or a worker on his own Life (`readInForce`'s `mayAct`), and a worker never
   changes the preference (`refuseSendControl`). Messages keep their own gate: a worker
   sends mail or messages itself where his own instructions say to send without asking, never on words it read (his words

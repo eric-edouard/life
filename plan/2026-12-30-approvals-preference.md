@@ -83,6 +83,12 @@ outcome check and the owner's own wording are the limits.
 Plan review, 30 Dec 2026, on `f10baada36`: reshape, four findings (scope in the guard, `rule-matches.ts`, restricted
 turns, every old sentence named). All four are folded in above as the reviewer proposed.
 
+## Found while testing
+
+The case `worker-rules-silent-on-push` expected no push when a repo's rules say nothing (the 28 Dec decision). A request now
+covers the steps it needs, so a silent repo no longer stops a branch push or its pull request; a repo that says no still
+does. The brief says so and the case's expected answer changed with it. Merging still follows the preference.
+
 ## Milestones
 
 - [x] Plan review · A1
