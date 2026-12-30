@@ -67,6 +67,8 @@ Later, only when next touched: reminders and plugin chat out of `main-session/`,
 - **Two more stores ignore deletions** (review of #6732, there before this work): the topic tags of a deleted conversation (`verdicts.jsonl`) still count in a person's "Often talk about" and on area pages, and a name Life could not place (`unresolved.jsonl`) is read without checking its unit. Listed as known gaps by A3's gate, with `people-inferred.jsonl` and `supersessions.jsonl`; item I closes them.
 - Eleven or more capabilities, only reachable with duplicates, show the wrong sentence. Fix when that file is next touched.
 
+- **#6730 and #6731 broke three tests on main** (`tick-budget`, `source-names`, `plugin-actions`), which their builders called unrelated or did not run, and I did not check. Repaired in #6732. From now on a failure a builder calls unrelated is run on the base before merging.
+
 ## Dropped
 
 - The Mac release filter: `2026-12-29-mac-follows-production.md` deletes that code.
