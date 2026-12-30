@@ -11,11 +11,11 @@ import { fileURLToPath } from "node:url";
 import { localBrowser, Stagehand } from "@browserbasehq/stagehand";
 import { z } from "zod";
 
-import { createPipeBroker } from "../../../apps/server/src/host/browser/pipe-broker";
 import {
   attachToPage,
   pipeOf,
 } from "../../../apps/server/src/host/platform/browser-pipe";
+import { createPipeBroker } from "../../../apps/server/src/host/platform/pipe-broker";
 import { parseScriptArgs } from "../../shared/script-cli";
 import { checkSetup, Paused } from "./setup";
 

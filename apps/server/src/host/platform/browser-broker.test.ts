@@ -6,8 +6,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import type { Listen, Send } from "../platform/browser-pipe";
 import { createPipeBroker, launchIsolatedBrowser } from "./browser-broker";
+import type { Listen, Send } from "./browser-pipe";
 
 const ReplySchema = z.object({
   error: z.object({ code: z.number(), message: z.string() }).optional(),

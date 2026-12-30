@@ -5,7 +5,7 @@ import type { IncomingMessage } from "node:http";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 
-import type { Listen, Send } from "../platform/browser-pipe";
+import type { Listen, Send } from "./browser-pipe";
 
 // Node- and Bun-compatible loopback WebSocket broker over a private CDP pipe (`--remote-debugging-pipe`).
 // Mints exactly two single-use UUID endpoints (`cdpUrl`, `extensionCdpUrl`), refuses HTTP discovery (426),

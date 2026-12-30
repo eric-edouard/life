@@ -1,15 +1,13 @@
-import { existsSync } from "node:fs";
-import { join, posix, win32 } from "node:path";
-import { fileURLToPath } from "node:url";
+import { chmod } from "node:fs/promises";
+import { posix, win32 } from "node:path";
 
 import { chromeEnvOf } from "../../core/chrome";
-import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { HOME, WINDOWS } from "../../core/platform";
 import { powershellCommandOf } from "../../core/windows-powershell";
 
-// Verified isolated browser discovery for Life's Stagehand runtime.
-// Separate from `core/chrome.ts` (which handles messaging bridge sign-in).
-// Never resolves unsigned caches; verifies publisher signatures asynchronously before launch.
+// OS-specific discovery, publisher signature verification, and isolated launch environment
+// for Life's isolated Stagehand browser (lives under `host/platform/` per `platform-questions.test.ts`).
 
 const MAC_BRAVE_REQUIREMENT =
   '=anchor apple generic and identifier "com.brave.Browser" and certificate leaf[subject.OU] = KL8N8XSYF4';
@@ -29,6 +27,15 @@ export interface FindLifeBrowserOptions {
   exists?: (path: string) => boolean;
   home?: string;
   stateDir?: string;
+  windows?: boolean;
+}
+
+export interface VerifyLifeBrowserOptions {
+  run?: (
+    file: string,
+    args: readonly string[],
+    env?: Record<string, string>
+  ) => Promise<number | null> | number | null;
   windows?: boolean;
 }
 
@@ -93,25 +100,6 @@ export function lifeBrowserCandidatesOf(
   ];
 }
 
-/** First existing isolated browser executable, or undefined when none is installed. Not yet signature-verified. */
-export function findLifeBrowser(
-  options: FindLifeBrowserOptions = {}
-): string | undefined {
-  const exists = options.exists ?? existsSync;
-  return lifeBrowserCandidatesOf(options).find((candidate) =>
-    exists(candidate)
-  );
-}
-
-export interface VerifyLifeBrowserOptions {
-  run?: (
-    file: string,
-    args: readonly string[],
-    env?: Record<string, string>
-  ) => Promise<number | null> | number | null;
-  windows?: boolean;
-}
-
 const defaultRun = async (
   file: string,
   args: readonly string[],
@@ -169,43 +157,28 @@ export async function verifyLifeBrowserOutcome(
   return status === 0 ? "ok" : "invalid";
 }
 
-/** Verifies the isolated browser executable is signed by its publisher before launching it. Fails closed on timeout or bad signature. */
-export async function verifyLifeBrowser(
-  executablePath: string,
-  options: VerifyLifeBrowserOptions = {}
-): Promise<void> {
-  const outcome = await verifyLifeBrowserOutcome(executablePath, options);
-  if (outcome === "timeout") {
-    throw new Error(
-      "Life couldn’t finish verifying its browser signature, so it didn’t open it. Try again."
-    );
+/** Minimal isolated environment for launching Life's disposable browser without personal profile or Life secrets. */
+export function isolatedBrowserEnvOf(dir: string): Record<string, string> {
+  if (!WINDOWS) {
+    return { HOME: dir, TMPDIR: dir };
   }
-  if (outcome === "invalid") {
-    throw new Error(
-      "Life’s browser isn’t signed by its expected publisher, so it didn’t open it."
-    );
-  }
+  const systemRoot = process.env.SystemRoot;
+  const winDir = process.env.WINDIR;
+  return {
+    LOCALAPPDATA: dir,
+    TEMP: dir,
+    TMP: dir,
+    USERPROFILE: dir,
+    ...(systemRoot !== undefined && systemRoot !== ""
+      ? { SystemRoot: systemRoot }
+      : {}),
+    ...(winDir !== undefined && winDir !== "" ? { WINDIR: winDir } : {}),
+  };
 }
 
-/**
- * Resolves Life's bundled Stagehand extension directory.
- * Checks packaged `LIFE_CODE_DIR/assets/stagehand-extension` first (works inside compiled binaries),
- * then falls back to `import.meta.resolve("@browserbasehq/stagehand")` for dev checkouts.
- */
-export function stagehandExtensionDir(
-  exists: (path: string) => boolean = existsSync,
-  codeDir: string = LIFE_CODE_DIR
-): string | undefined {
-  const packaged = join(codeDir, "assets", "stagehand-extension");
-  if (exists(join(packaged, "manifest.json"))) {
-    return packaged;
-  }
-  try {
-    const dir = fileURLToPath(
-      new URL("extension", import.meta.resolve("@browserbasehq/stagehand"))
-    );
-    return exists(join(dir, "manifest.json")) ? dir : undefined;
-  } catch {
-    return undefined;
+/** Locks down a disposable browser profile directory on POSIX hosts (no-op on Windows). */
+export async function lockProfileDir(dir: string): Promise<void> {
+  if (!WINDOWS) {
+    await chmod(dir, 0o700);
   }
 }
