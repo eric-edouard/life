@@ -64,20 +64,32 @@ class ChatPageModelTest {
                 else -> exchange.answer(413, "Encrypted saves are full", "text/plain")
             }
         }
+        val prompts = java.util.concurrent.atomic.AtomicInteger()
         fun controller() = OwnerCodes(this, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
             deviceKey = { if (it.startsWith("copies.")) copies else linked },
             newSession = { pairing ->
-                VaultSession(this, pairing, api, MessageVault(folder, pairing, linked) { true }, VaultSession.Visit({ 1L }) { true })
+                val visit = VaultSession.Visit({ 1L }) { prompts.incrementAndGet(); true }
+                VaultSession(this, pairing, api, MessageVault(folder, pairing, linked, visit::approve), visit)
             })
         val codes = controller()
         val restarted = controller()
         try {
             vault.enable()
-            vault.capture(page, checkNotNull(vault.ticket()))
+            fun wire(messages: List<ChatMessage>) = """{"chat":""" + Json.encodeToString(header) + ""","messages":""" + Json.encodeToString(messages) + "}"
+            val reference = secret.copy(id = "msg:whatsapp|whatsapp:test/2",
+                text = "Recovery phrase: alpha beta gamma delta one two three four five six seven eight")
+            vault.capture(page.copy(messages = listOf(secret, reference)), checkNotNull(vault.ticket()))
             val hidden = setOf("person:test")
             codes.updateHidden(hidden)
             codes.pair()
-            assertEquals(1, codes.items.size)
+            assertEquals(2, codes.items.size)
+            life.answer = { wire(listOf(reference)) }
+            val sensitive = codes.items.single { it.sensitive }
+            codes.open(sensitive)
+            assertTrue(codes.hasSource && codes.revealed?.value == null)
+            assertEquals(1, prompts.get())
+            codes.open(sensitive)
+            assertEquals(2, prompts.get())
             codes.updateHidden(hidden)
             assertTrue(codes.items.isEmpty())
             codes.open()
@@ -95,7 +107,6 @@ class ChatPageModelTest {
             assertNull(label(listOf(chatRow), setOf(secret.chat)))
             assertNull(label(listOf(chatRow.copy(marks = ChatRow.Marks(hiddenInLife = true)))))
             assertNull(label(listOf(chatRow, chatRow.copy(name = "Other"))))
-            fun wire(messages: List<ChatMessage>) = """{"chat":""" + Json.encodeToString(header) + ""","messages":""" + Json.encodeToString(messages) + "}"
             life.answer = { wire(listOf(secret)) }
             codes.open(saved)
             assertEquals("syntheticviolet", codes.revealed?.value)

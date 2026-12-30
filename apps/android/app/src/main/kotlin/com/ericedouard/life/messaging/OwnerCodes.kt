@@ -316,8 +316,11 @@ internal class OwnerCodes(
             writer.withLock {
                 check(token == generation)
                 val fresh = item?.sensitive == true || remove || showKey
-                session.authenticate(showKey || remove || (fresh && item?.record != null && !save))
-                checkVisit()
+                // Opening a linked reference already requires a fresh check inside MessageVault.
+                if (refused || item?.sensitive != true || item.record != null || save || showKey || remove) {
+                    session.authenticate(showKey || remove || (fresh && item?.record != null && !save))
+                    checkVisit()
+                }
                 if (fresh || expiry?.isActive != true) {
                     expiry?.cancel()
                     expiry = scope.launch { delay(30_000); lock() }

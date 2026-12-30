@@ -55,11 +55,11 @@ public final class OwnerCodes {
 
     private let visit: VaultVisit
     private let directory: URL
-    private let deviceKey: (String) -> any VaultKey
+    private let deviceKey: @Sendable (String) -> any VaultKey
 
     init(
         directory: URL = .applicationSupportDirectory, visit: VaultVisit = VaultVisit(),
-        deviceKey: ((String) -> any VaultKey)? = nil
+        deviceKey: (@Sendable (String) -> any VaultKey)? = nil
     ) {
         self.directory = directory
         self.visit = visit
@@ -140,7 +140,7 @@ public final class OwnerCodes {
         if let life, let client = life.target.clientID {
             do {
                 vault = try MessageVault(
-                    root: root, origin: life.target.origin.absoluteString, client: client, visit: visit)
+                    root: root, origin: life.target.origin.absoluteString, client: client, deviceKey: deviceKey)
             } catch { failure = "Couldn’t open the codes on this device." }
         }
         let next = vault
@@ -353,8 +353,10 @@ public final class OwnerCodes {
             try check(token)
             showing = item.id
             value = opened.message.value
-            source = opened.message.id
-            chat = opened.message.chat
+            if opened.offlineVerified == nil {
+                source = opened.message.id
+                chat = opened.message.chat
+            }
             lastVerified = opened.offlineVerified
         }
     }

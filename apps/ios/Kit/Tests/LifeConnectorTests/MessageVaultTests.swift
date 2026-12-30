@@ -75,7 +75,7 @@ private func vaultJSON(
     defer { try? FileManager.default.removeItem(at: root) }
     let key = SyntheticKey()
     func make(_ client: String) throws -> MessageVault {
-        try MessageVault(root: root, origin: "loopback", client: client, testingKey: key)
+        try MessageVault(root: root, origin: "loopback", client: client) { _ in key }
     }
     let vault = try make("one")
     #expect(await vault.ticket() == nil)
@@ -217,7 +217,7 @@ private func vaultJSON(
 @Test @MainActor func messageVaultOpenPageOnly() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    let vault = try MessageVault(root: root, origin: "loopback", client: "app", testingKey: SyntheticKey())
+    let vault = try MessageVault(root: root, origin: "loopback", client: "app") { _ in SyntheticKey() }
     try await vault.enable(reason: "enable")
     let ticket = try #require(await vault.ticket())
     let life = FakeLife()
@@ -256,8 +256,8 @@ private func vaultJSON(
 @Test func messageVaultInterruptedPairingCleanup() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    let old = try MessageVault(root: root, origin: "loopback", client: "former", testingKey: SyntheticKey())
-    let active = try MessageVault(root: root, origin: "loopback", client: "active", testingKey: SyntheticKey())
+    let old = try MessageVault(root: root, origin: "loopback", client: "former") { _ in SyntheticKey() }
+    let active = try MessageVault(root: root, origin: "loopback", client: "active") { _ in SyntheticKey() }
     try await old.enable(reason: "enable")
     try await active.enable(reason: "enable")
     var removed: [String] = []
@@ -349,7 +349,7 @@ private func vaultJSON(
         Issue.record("An exact readback must not repost")
     }
     #expect(restarted.pending == nil)
-    let vault = try MessageVault(root: root, origin: "loopback", client: "app", testingKey: device)
+    let vault = try MessageVault(root: root, origin: "loopback", client: "app") { _ in device }
     let label = vault.row(message, person: nil)
     restarted.labels = [record.id: label]
     try restarted.write(to: file)
@@ -410,7 +410,8 @@ private func vaultJSON(
     let first = try #require(page.messages.first)
     let message = try #require(VaultMessage.read(first, in: page))
     let vault = try MessageVault(
-        root: FileManager.default.temporaryDirectory, origin: "loopback", client: "test", testingKey: SyntheticKey())
+        root: FileManager.default.temporaryDirectory, origin: "loopback", client: "test"
+    ) { _ in SyntheticKey() }
     let row = vault.row(message, person: nil)
     let items = [OwnerCodes.Item(row: row, record: nil)]
     for name in ["Beach house", "Inês", "Paulo’s garage", "Jean-Luc", "京都"] {
@@ -475,7 +476,8 @@ private func vaultJSON(
     api.codeWrite = { _ in throw MCPError.failed("Encrypted saves are full") }
     let linked = try MessageVault(
         root: directory.appendingPathComponent("message-vault"),
-        origin: lifeA.absoluteString, client: "test", testingKey: device)
+        origin: lifeA.absoluteString, client: "test"
+    ) { _ in device }
     try await linked.enable(reason: "enable")
     let ticket = try #require(await linked.ticket())
     try await linked.capture(page, ticket: ticket)
@@ -486,7 +488,15 @@ private func vaultJSON(
     let hidden: Set<String> = ["person:test"]
     await codes.updateHidden(hidden)
     await codes.pair(life, messaging: messaging, api: api).value
-    #expect(codes.items.count == 1)
+    let sourceItem = try #require(codes.items.first)
+    #expect(!sourceItem.saved)
+    api.paged = { _ in try vaultJSON("Password: syntheticviolet") }
+    await codes.show(sourceItem)
+    #expect(codes.source == first.id && codes.chat == first.chat)
+    api.paged = { _ in throw MCPError.unreachable }
+    await codes.show(sourceItem)
+    #expect(codes.source == nil && codes.chat == nil && codes.lastVerified != nil)
+    #expect(codes.value == "syntheticviolet")
     await codes.updateHidden(hidden)
     #expect(codes.items.isEmpty)
     await codes.unlock()

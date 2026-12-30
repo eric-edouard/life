@@ -50,12 +50,11 @@ actor MessageVault {
         }
     }
 
-    init(root: URL, origin: String, client: String, testingKey: (any VaultKey)? = nil, visit: VaultVisit? = nil) throws
-    {
+    init(root: URL, origin: String, client: String, deviceKey: @Sendable (String) -> any VaultKey) throws {
         guard !origin.isEmpty, !client.isEmpty else { throw VaultFailure.unavailable }
         scope = Self.digest("\(origin.utf8.count):\(origin)\(client)")
         directory = root.appendingPathComponent(scope, isDirectory: true)
-        key = testingKey ?? EnclaveVaultKey(scope: scope, visit: visit)
+        key = deviceKey(scope)
     }
 
     func resume() throws {
