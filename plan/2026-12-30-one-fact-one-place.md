@@ -62,6 +62,7 @@ Later, only when next touched: reminders and plugin chat out of `main-session/`,
 ## Found on the way
 
 - **A plugin edited after approval keeps its approval** (there before this work). `plugins/state.json` remembers an install id, not what was approved, so a changed `capabilities` or `permissions.memoryRead` takes effect at the plugin's next start with no new card. Not started: asking again is a new approval rule, so it is the owner's to choose.
+- **`mentions` keeps message text after a deletion** (`memory/people/mentions.ts`, there before this work). Its readers use only who was mentioned and counts, so no deleted words were found to reach a screen or a model; a deleted message can still count as a mention. A3 lists it as a known gap.
 - Eleven or more capabilities, only reachable with duplicates, show the wrong sentence. Fix when that file is next touched.
 
 ## Dropped
@@ -77,7 +78,7 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 ## Milestones
 
 - [x] Plan review · M0
-- [ ] Memory survives a gone plugin · A
+- [ ] Memory survives a gone plugin · A (#6732, in review)
 - [x] Plugins declare · B (#6731, merged as `e6e5d79d97`)
 - [x] Agent facts · C (#6730, merged as `1377983b24`)
 - [ ] Phones say what is true · D
