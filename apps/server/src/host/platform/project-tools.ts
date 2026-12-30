@@ -1,20 +1,17 @@
 import { access, constants, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { findChrome } from "../../core/chrome";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { LIFE_SKILLS, lifeSkillFileOf } from "../../core/paths";
 import { embeddedT3Dir, WINDOWS, WINDOWS_SYSTEM } from "../../core/platform";
 import { exec } from "../../core/proc";
+import type { BrowserReadiness } from "../browser/browser-probe";
+import { checkBrowserReadiness } from "../browser/browser-probe";
 import { bundledBunPath } from "./host-platform";
 
-export type ToolHealth =
-  | "ok"
-  | "unknown"
-  | "project"
-  | "web"
-  | "desktop"
-  | "skills";
+export type { BrowserReadiness };
+
+export type ToolHealth = "ok" | "unknown" | "project" | "desktop" | "skills";
 
 interface ToolSpec {
   readonly bundledTool?: boolean;
@@ -30,7 +27,6 @@ const tools: readonly ToolSpec[] = [
   { name: "npm", problem: "project", script: true },
   { name: "npx", problem: "project", script: true },
   { name: "pnpm", problem: "project", script: true },
-  { name: "playwriter", problem: "web", script: true },
   { name: "agent-desktop", problem: "desktop" },
 ];
 
@@ -46,7 +42,6 @@ export async function checkProjectTools(
     DO_NOT_TRACK: "1",
     LIFE_BUN: helper,
     PATH: WINDOWS ? `${bin};${WINDOWS_SYSTEM}` : `${bin}:/usr/bin:/bin`,
-    PLAYWRITER_TELEMETRY: "0",
     npm_config_offline: "true",
     npm_config_update_notifier: "false",
     ...(WINDOWS && { SystemRoot: process.env.SystemRoot }),
@@ -122,100 +117,11 @@ export function installedToolHealth(): Promise<ToolHealth> | ToolHealth {
     : "project";
 }
 
-export type BrowserConnection =
-  | "connected"
-  | "disconnected"
-  | "not_applicable"
-  | "unknown";
-
-const stripAnsi = (value: string) => Bun.stripANSI(value);
-
-/** Parses `playwriter browser list` stdout: only real attached browser rows (`extension` / `direct`) count as connected. */
-export function parseBrowserListOutput(
-  stdout: string
-): "connected" | "disconnected" {
-  const lines = stripAnsi(stdout).split(/\r?\n/u);
-  let inTable = false;
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (line === "") {
-      inTable = false;
-      continue;
-    }
-    if (/^KEY\s+TYPE\s+BROWSER\b/u.test(line)) {
-      inTable = true;
-      continue;
-    }
-    if (!inTable) {
-      continue;
-    }
-    const type = line.split(/\s+/u)[1]?.toLowerCase();
-    if (type === "extension" || type === "direct" || type === "--direct") {
-      return "connected";
-    }
-  }
-  return "disconnected";
-}
-
-/** Layer 4 check: whether Chrome is attached to Life's Playwriter relay (distinct from Playwriter being installed). */
-export async function checkBrowserConnection(
-  dir: string,
-  helper: string,
-  timeout = 3500,
-  hasChrome: () => boolean = () => findChrome() !== undefined
-): Promise<BrowserConnection> {
-  if (!hasChrome()) {
-    return "not_applicable";
-  }
-  const bin = join(dir, "bin");
-  const env: Record<string, string | undefined> = {
-    DO_NOT_TRACK: "1",
-    HOME: process.env.HOME,
-    LIFE_BUN: helper,
-    NO_COLOR: "1",
-    PATH: WINDOWS ? `${bin};${WINDOWS_SYSTEM}` : `${bin}:/usr/bin:/bin`,
-    PLAYWRITER_TELEMETRY: "0",
-    TMPDIR: process.env.TMPDIR,
-    ...(WINDOWS && {
-      APPDATA: process.env.APPDATA,
-      LOCALAPPDATA: process.env.LOCALAPPDATA,
-      SystemRoot: process.env.SystemRoot,
-      TEMP: process.env.TEMP,
-      TMP: process.env.TMP,
-      USERPROFILE: process.env.USERPROFILE,
-    }),
-  };
-  const cmd = WINDOWS
-    ? [
-        join(WINDOWS_SYSTEM, "cmd.exe"),
-        "/d",
-        "/c",
-        "playwriter.cmd",
-        "browser",
-        "list",
-      ]
-    : [join(bin, "playwriter"), "browser", "list"];
-  const result = await exec(cmd, { cwd: bin, env, timeout });
-  if (result.timedOut) {
-    const combined = stripAnsi(`${result.stdout}\n${result.stderr}`);
-    return /waiting for extension/iu.test(combined)
-      ? "disconnected"
-      : "unknown";
-  }
-  if (result.code !== 0) {
-    return "disconnected";
-  }
-  return parseBrowserListOutput(result.stdout);
-}
-
-export function installedBrowserConnection():
-  | Promise<BrowserConnection>
-  | BrowserConnection {
+export function installedBrowserReadiness():
+  | Promise<BrowserReadiness>
+  | BrowserReadiness {
   if (!IS_COMPILED_HELPER) {
-    return "not_applicable";
+    return "idle";
   }
-  const dir = embeddedT3Dir();
-  return dir !== undefined
-    ? checkBrowserConnection(dir, bundledBunPath())
-    : "not_applicable";
+  return checkBrowserReadiness();
 }

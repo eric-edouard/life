@@ -3,7 +3,7 @@ import { providerStatusOf } from "../../models/llm";
 import { formatLocalReset, isActiveReset } from "../../wire/main-session-wire";
 import type { OverviewNode } from "../../wire/overview";
 import { backupProblemOf } from "../health/backup-status";
-import type { BrowserConnection, ToolHealth } from "../platform/project-tools";
+import type { BrowserReadiness, ToolHealth } from "../platform/project-tools";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import {
   clockOf,
@@ -203,8 +203,8 @@ export interface UnreadyAgent {
 }
 
 export interface AgentsRead {
-  /** Layer 4: whether Chrome is attached to Life's Playwriter relay. */
-  browserConnection?: BrowserConnection;
+  /** Readiness of Life's isolated Stagehand browser (idle is normal). */
+  browserReadiness?: BrowserReadiness;
   /** Structured unready agent/Ask Life provider, distinguishing missing CLI binary from unsigned-in/unready provider. */
   unreadyAgent?: UnreadyAgent;
   tools?: ToolHealth;
@@ -243,7 +243,6 @@ const toolProblems = {
   desktop: "Life can’t control apps on this computer.",
   project: "Some tools for building projects aren’t working.",
   skills: "Life can’t read all its built-in skills.",
-  web: "Life’s browser tool isn’t working.",
   unknown: "Life couldn’t check all its agent tools just now.",
 };
 
@@ -286,23 +285,22 @@ export function agentsNodeOf(r: AgentsRead): OverviewNode {
       status: toolProblems[r.tools],
     };
   }
-  if (r.work?.state === "on" && r.browserConnection === "disconnected") {
+  if (r.work?.state === "on" && r.browserReadiness === "unavailable") {
     return {
       ...node,
       action: null,
       health: "broken",
-      line: "Connect Chrome",
-      status:
-        "Chrome isn’t connected to Life. Open Chrome and turn on Playwriter.",
+      line: "Browser missing",
+      status: "Life’s isolated browser isn’t installed yet.",
     };
   }
-  if (r.work?.state === "on" && r.browserConnection === "unknown") {
+  if (r.work?.state === "on" && r.browserReadiness === "unknown") {
     return {
       ...node,
       action: null,
       health: "unknown",
       line: "Not checked",
-      status: "Life couldn’t check whether Chrome is connected just now.",
+      status: "Life couldn’t check its browser just now.",
     };
   }
   return node;

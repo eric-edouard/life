@@ -7,7 +7,7 @@ import { powershellCommandOf } from "./windows-powershell";
 
 // Verified Google Chrome discovery and minimal spawn environment for credential-bearing sign-in browsers
 // (`host/site-sign-in/site-sign-in.ts` and `host/bridges/sign-in-browser.ts`). Never resolves unsigned
-// caches such as `~/.playwriter/browsers/`, and verifies the publisher's signature asynchronously before launch. On a PC
+// browser caches, and verifies the publisher's signature asynchronously before launch. On a PC
 // without Chrome, a bridge's sign-in uses Microsoft Edge under the same check.
 
 const MAC_CHROME_REQUIREMENT =
@@ -59,7 +59,7 @@ const windowsCandidatesOf = (
   ];
 };
 
-/** Genuine desktop Google Chrome install paths, checked in priority order. Never includes Playwriter caches. */
+/** Genuine desktop Google Chrome install paths, checked in priority order. Never includes unsigned browser caches. */
 export function chromeCandidatesOf(options: FindChromeOptions = {}): string[] {
   if (options.windows ?? WINDOWS) {
     return windowsCandidatesOf("Chrome", options.env);

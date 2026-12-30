@@ -19,7 +19,6 @@ const scripts = {
   npm: "npm/bin/npm-cli.js",
   npx: "npm/bin/npx-cli.js",
   pnpm: "pnpm/bin/pnpm.cjs",
-  playwriter: "playwriter/bin.js",
 };
 
 // Windows needs both shells. Claude runs Git Bash, which doesn't resolve PATHEXT.
@@ -107,7 +106,6 @@ export async function smokeProjectTools(dir: string, helper: string) {
     PATH: WINDOWS
       ? [bin, join(git, "usr", "bin"), WINDOWS_SYSTEM].join(";")
       : `${bin}:/usr/bin:/bin`,
-    PLAYWRITER_TELEMETRY: "0",
     ...(WINDOWS && {
       SystemRoot: process.env.SystemRoot,
       PATHEXT: ".EXE;.CMD",
