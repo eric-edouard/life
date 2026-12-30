@@ -260,8 +260,7 @@ in its final message, and the thread settles.
 
 Check here before telling the owner something is in place. Delete a line when it is live.
 
-- **The packaged Mac check asked for again in its own run** (28 Dec): built, not yet seen on a real promotion. It works
-  once a promotion has brought it to production, whose code the promoter runs.
+Nothing now.
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.
