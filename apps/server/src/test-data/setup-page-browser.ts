@@ -1,15 +1,19 @@
 import "./only-in-tests";
 // Setup's page in a test browser: its 3-second reads come ten times sooner, every other timer keeps its length.
-import type { Browser, BrowserContextOptions, Page } from "playwright-core";
+import type {
+  TestBrowser,
+  TestBrowserContextOptions,
+  TestPage,
+} from "./test-browser";
 
 /** Long enough for one of the page's reads to come due, with room for a slow machine. */
 export const PAST_ONE_READ_MS = 900;
 
 export const newSetupPage = async (
-  browser: Browser,
-  options?: BrowserContextOptions,
+  browser: TestBrowser,
+  options?: TestBrowserContextOptions,
   initialStep: string | null = null
-): Promise<Page> => {
+): Promise<TestPage> => {
   const page = await browser.newPage(options);
   // Each browser stands for a separate computer. Preserve its cursor across page reloads.
   let step = initialStep;

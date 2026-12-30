@@ -4,12 +4,16 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Browser, Locator, Page } from "playwright-core";
-import { chromium } from "playwright-core";
 import { z } from "zod";
 
 import { WINDOWS } from "../../../core/platform";
 import { settings, setSettings } from "../../../core/settings";
+import type {
+  TestBrowser as Browser,
+  TestLocator as Locator,
+  TestPage as Page,
+} from "../../../test-data/test-browser";
+import { launchTestBrowser } from "../../../test-data/test-browser";
 import type { OverviewAction } from "../../../wire/overview";
 import {
   ActivityPage,
@@ -292,9 +296,7 @@ const setup = serveSetup(
 );
 const origin = new URL(setup.url).origin;
 const authorization = `Bearer ${localKey()}`;
-const browser: Browser | null = await chromium
-  .launch({ channel: "chrome", headless: true })
-  .catch(() => null);
+const browser: Browser | null = await launchTestBrowser();
 afterAll(async () => {
   await browser?.close();
   setup.close();

@@ -104,7 +104,7 @@ of my data leak?"), not less.
   `Contents/Helpers` (voice server, restic, uv, codex, git, gog, bridges).
 - T3's server needs **Node** (`engines.node` `^22.16 || ^23.11 || >=24.10`; root pins `26.13.1`), not Bun. Its SEA
   build "still resolves native packages from a node_modules tree beside it" (`apps/server/scripts/cli.ts` line 185).
-- Native deps: `node-pty`, `ffi-rs`, `transcribe-cpp`, `@ff-labs/fff-node`, `playwright-core`, plus
+- Native deps: `node-pty`, `ffi-rs`, `transcribe-cpp`, `@ff-labs/fff-node`, `Stagehand browser driver`, plus
   `@anthropic-ai/claude-agent-sdk`, `@cursor/sdk`, `@muse-code/sdk`.
 - Size: the installed T3 app's `Resources` hold a 255 MB `app.asar` (web UI included), 22 MB unpacked natives,
   10 MB `node_modules`, 11 MB compile cache. Headless and stripped, expect well over 100 MB more for Life.app

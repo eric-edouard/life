@@ -9,7 +9,7 @@ Work-Outcome: Unify Life's default `web-automation` skill with Life's native Vau
 
 ### 1. Verified Desktop Chrome Discovery & Windows Guard (`apps/server/src/core/chrome.ts`)
 - Add a pure helper `apps/server/src/core/chrome.ts` (in `core/`, respecting one-way import boundaries) exporting:
-  - `findChrome(options?)`: checks genuine desktop Google Chrome locations only (never unsigned `~/.playwriter/browsers/`):
+  - `findChrome(options?)`: checks genuine desktop Google Chrome locations only (never unsigned `~/.Stagehand browser/browsers/`):
     - **macOS:** `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, then `<HOME>/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`.
     - **Windows:** `%ProgramFiles%\Google\Chrome\Application\chrome.exe`, `%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe`, `%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe`.
   - `verifyChrome(chromePath, options?)`: verifies publisher authenticity **before** spawning Chrome with credentials (used by BOTH `site-sign-in.ts` and `sign-in-browser.ts`!):
@@ -30,7 +30,7 @@ Work-Outcome: Unify Life's default `web-automation` skill with Life's native Vau
   - `apps/server/src/memory/owner-requests/owner-request-problems.ts:356`: platform-accurate copy (`"Life can't sign in to websites on this computer yet..."`).
   - `scripts/e2e/site-sign-in.ts`: use `findChrome()` and support `LIFE_E2E_CHROME` override so we prove the `~/Applications` fallback path directly on this Mac without `/Applications` masking it.
 - Tests:
-  - `apps/server/src/core/chrome.test.ts`: macOS `/Applications` vs `~/Applications` priority, Windows install priority, ignoring `~/.playwriter/browsers/`, `chromeEnvOf()` excluding Life secrets, real macOS `verifyChrome()` rejecting an unsigned temp binary and a non-Chrome binary (`/bin/sh`), and Windows Authenticode verifier stub accepting valid Google LLC and rejecting unsigned/wrong-publisher.
+  - `apps/server/src/core/chrome.test.ts`: macOS `/Applications` vs `~/Applications` priority, Windows install priority, ignoring `~/.Stagehand browser/browsers/`, `chromeEnvOf()` excluding Life secrets, real macOS `verifyChrome()` rejecting an unsigned temp binary and a non-Chrome binary (`/bin/sh`), and Windows Authenticode verifier stub accepting valid Google LLC and rejecting unsigned/wrong-publisher.
   - `apps/server/src/host/owner-requests/site-sign-in.test.ts`: `launch()` refuses on Windows, and refuses an unsigned substitute before spawning.
   - `apps/server/src/host/messaging/sign-in-browser.test.ts`: `signInWithChrome()` refuses an unverified/unsigned substitute before spawning.
 
@@ -53,11 +53,11 @@ Work-Outcome: Unify Life's default `web-automation` skill with Life's native Vau
       - **Verify actual login success** on the returned page: Life only saw the login form disappear—a lockout, CAPTCHA, or error page means sign-in failed.
       - **Ask Life vs Worker rule:** `signin` cards are worker-only (`read_signed_in_site` wakes the asking worker's assignment). From Ask Life (main session), hand the task to a worker via `forward_owner_ask_to_agent`.
     - **Interactive actions, cross-origin SSO/OAuth, passkeys, or CAPTCHAs (where `read_signed_in_site` cannot act):**
-      - Use the owner's real Chrome (Playwriter) or Safari.
+      - Use the owner's real Chrome (Stagehand browser) or Safari.
       - Clarify explicitly: a `{ kind: "link", url, vendor }` card opens on the owner's **phone** and does **not** authenticate desktop Chrome or Safari—use `link` when the owner should finish the step themselves on their phone, and ask them once on their computer when desktop Chrome/Safari needs their sign-in/CAPTCHA/passkey.
-    - **Hard boundaries everywhere:** never ask for passwords or 2FA codes in chat or a card `note`; preserve task-wide sign-in declines across every browser (Chrome, Safari, other accounts, resets); describe the send guard accurately as matching **known messaging URLs** in any shell command's text (including `playwriter` and `osascript`), while not inspecting already-open Chrome/Safari tabs or dynamically constructed URLs.
+    - **Hard boundaries everywhere:** never ask for passwords or 2FA codes in chat or a card `note`; preserve task-wide sign-in declines across every browser (Chrome, Safari, other accounts, resets); describe the send guard accurately as matching **known messaging URLs** in any shell command's text (including `Stagehand browser` and `osascript`), while not inspecting already-open Chrome/Safari tabs or dynamically constructed URLs.
 - **Docs (`SECURITY.md:649`, `.claude/rules/agent-service.md:177`):**
-  - Mirror the accurate send-guard wording (known messaging URLs in any shell command's text), document hash-safe fast-forward of untouched seeded `web-automation` files, note `verifyChrome` publisher verification on Chrome launch, and fix `Safari/Playwriter` → `Playwriter` in `.claude/rules/agent-service.md`.
+  - Mirror the accurate send-guard wording (known messaging URLs in any shell command's text), document hash-safe fast-forward of untouched seeded `web-automation` files, note `verifyChrome` publisher verification on Chrome launch, and fix `Safari/Stagehand browser` → `Stagehand browser` in `.claude/rules/agent-service.md`.
 
 ### 3. iPhone Sign-In Card Saved-Login Interaction & Regression Proof (`life-design`)
 - Add a pure, testable interaction controller/model on `SiteSignIn` (`apps/ios/Kit/Sources/LifeTransport/SiteSignIn.swift`): `SiteSignIn.Flow` (used directly by `SignInForm` and `AskActionsSection`, zero duplicated state logic!):

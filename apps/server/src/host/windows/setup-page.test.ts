@@ -1,10 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
 
-import type { Browser, Page, Route } from "playwright-core";
-import { chromium } from "playwright-core";
-
 import { isObject } from "../../core/settings";
 import { newSetupPage } from "../../test-data/setup-page-browser";
+import type {
+  TestBrowser as Browser,
+  TestPage as Page,
+  TestRoute as Route,
+} from "../../test-data/test-browser";
+import { launchTestBrowser } from "../../test-data/test-browser";
 import { setupPageUrlOf } from "../platform/children";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { serveSetup } from "./setup-server";
@@ -87,15 +90,9 @@ const setup = serveSetup(
     write: () => undefined,
   })
 );
-const browser: Browser | null = await chromium
-  .launch({ channel: "chrome", headless: true })
-  .catch((error: unknown) => {
-    // Hosted CI has Chrome: a page nobody opened there would pass unseen.
-    if (process.env.GITHUB_ACTIONS === "true") {
-      throw error;
-    }
-    return null;
-  });
+const browser: Browser | null = await launchTestBrowser({
+  throwOnMissing: process.env.GITHUB_ACTIONS === "true",
+});
 afterAll(async () => {
   await browser?.close();
   setup.close();

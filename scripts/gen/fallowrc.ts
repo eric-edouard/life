@@ -438,7 +438,6 @@ const config = {
     "fallow",
     "ultracite",
     "lucide-static",
-    "playwright-core",
     "svgpath",
   ],
   ignorePatterns: [".claude/**", "docs/design/**", "docs/handoff/*.html"],

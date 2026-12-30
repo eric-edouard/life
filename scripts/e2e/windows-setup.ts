@@ -3,9 +3,12 @@ import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { setupPageUrlOf } from "@life/server/src/host/platform/children";
+import type {
+  TestBrowser as Browser,
+  TestPage as Page,
+  TestResponse as Response,
+} from "@life/server/src/test-data/test-browser";
 import jsQR from "jsqr";
-import type { Browser, Page, Response } from "playwright-core";
-import { chromium } from "playwright-core";
 import { z } from "zod";
 
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
@@ -389,7 +392,7 @@ interface WindowsSetupMetrics {
   pairToFirstStatusReadMs: number | null;
   /** Actual count of first-run user UI submissions performed during this run. */
   userInterventions: number;
-  /** Observed browser tabs/popups opened during the run (monitored via Playwright `context.on("page")`). */
+  /** Observed browser tabs/popups opened during the run (monitored via `context.on("page")`). */
   windowSwitches: number;
 }
 
@@ -492,10 +495,15 @@ const pairStep = async (
 
 await mkdir(shots, { recursive: true });
 const address: string = (await readFile(urlFile, "utf-8")).trim();
-const browser: Browser = await chromium.launch({
-  channel: "chrome",
-  headless: true,
+process.env.NODE_ENV ??= "test";
+const { launchTestBrowser } =
+  await import("@life/server/src/test-data/test-browser");
+const browser: Browser | null = await launchTestBrowser({
+  throwOnMissing: true,
 });
+if (browser === null) {
+  throw new Error("No Chromium browser installed for windows-setup E2E");
+}
 const tab: Page = await browser.newPage({ viewport: SMALL });
 tab.context().on("page", () => {
   metrics.windowSwitches += 1;
