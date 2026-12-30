@@ -187,6 +187,54 @@ class DraftComposerTest {
         }
     }
 
+    /** A Send he spoke for, then the editor opened before the words came: they land in his composer and are not sent. */
+    @Test fun openingTheEditorStopsASpokenSend() = runBlocking {
+        val own = "chat:whatsapp|nora"
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val words = CompletableDeferred<Dictation.Written>()
+            val engine = Dictation(
+                scope = scope, begin = { DictationRun(level = { 0f }, finish = { byteArrayOf(1, 2, 3) }) },
+                transcribe = { words.await() }, isPermissionRefused = { false }, sampleEveryMs = Long.MAX_VALUE,
+            )
+            DictationHost(engine, scope) {}.focus(ComposerOwner.Chat(own), own, own)
+            engine.start()
+            engine.send(own)
+            engine.disarmSend()
+            words.complete(Dictation.Written("On my way", isUnsure = false))
+            var typed = ""
+            var isSent = false
+            applyLandedText(engine, engine.state.value.landed!!, own, typed, onApply = { typed = it }, onAutoSend = { isSent = true })
+            assertEquals("On my way", typed)
+            assertFalse(isSent)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** The draft's page over its chat's: one composer going leaves the other its dictation; the last one going ends it. */
+    @Test fun leavingADraftsPageKeepsItsChatsDictation() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val engine = Dictation(
+                scope = scope, begin = { DictationRun(level = { 0f }, finish = { byteArrayOf(1) }) },
+                transcribe = { Dictation.Written("", isUnsure = false) }, isPermissionRefused = { false }, sampleEveryMs = Long.MAX_VALUE,
+            )
+            val host = DictationHost(engine, scope) {}
+            val chat = ComposerOwner.Chat("chat:whatsapp|nora")
+            repeat(2) {
+                host.mount(chat)
+                host.focus(chat, "chat:whatsapp|nora", "chat:whatsapp|nora")
+            }
+            host.unmount(chat)
+            assertEquals(chat, host.owner)
+            host.unmount(chat)
+            assertEquals(ComposerOwner.Thread, host.owner)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun hisComposerNamesWhomItGoesTo() {
         assertEquals("Message Nora", composerPrompt("Nora Lind", isGroup = false, isLargeText = false))
         assertEquals("Message Climbing Friday", composerPrompt("Climbing Friday", isGroup = true, isLargeText = false))

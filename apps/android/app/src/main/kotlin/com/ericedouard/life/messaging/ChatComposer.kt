@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -185,7 +186,8 @@ internal fun ChatComposer(
         app.dictationHost.focus(chatOwner, recoveryTarget = fileSubject, destination = fileSubject)
     }
     DisposableEffect(chatOwner) {
-        onDispose { app.dictationHost.leave(chatOwner) }
+        app.dictationHost.mount(chatOwner)
+        onDispose { app.dictationHost.unmount(chatOwner) }
     }
 
     // Lock `begunIn` when writing or attaching starts; release only when both text slot and tray are empty.
@@ -261,7 +263,13 @@ internal fun ChatComposer(
             if (ask == null) sends.stopHolding()
         }
     }
-    LaunchedEffect(isEditingDraft) { if (isEditingDraft) typing.stop() }
+    // A Send he spoke for stops here: his own words land behind the editor, and wait for his Send.
+    LaunchedEffect(isEditingDraft) {
+        if (isEditingDraft) {
+            typing.stop()
+            dictation.disarmSend()
+        }
+    }
 
     /** After his Send on a draft's own page: where it goes, fails or waits for Try again. */
     fun showWhereItGoes() {
@@ -366,6 +374,7 @@ internal fun ChatComposer(
 
     val landedWords = rememberLandedWords(slot.text)
     val fadesWords = !isReducedMotion
+    val isEditorOpen by rememberUpdatedState(isEditingDraft)
     LaunchedEffect(dictationState.landed?.id) {
         val landed = dictationState.landed ?: return@LaunchedEffect
         if (app.dictationHost.owner != chatOwner) return@LaunchedEffect
@@ -386,7 +395,7 @@ internal fun ChatComposer(
                 typing.changed(words)
             },
             onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
-            onAutoSend = { sendSlot(appliedSlot ?: app.chats.composers[pageTarget]) },
+            onAutoSend = { if (!isEditorOpen) sendSlot(appliedSlot ?: app.chats.composers[pageTarget]) },
         )
     }
 

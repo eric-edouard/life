@@ -3,7 +3,7 @@
 Created: 2026-12-30
 Updated: 2026-12-30
 Branch: t3/draft-composer-ux-options
-PRs: (none yet)
+PRs: #6750
 
 ## Goal
 

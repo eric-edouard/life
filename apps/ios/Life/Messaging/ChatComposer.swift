@@ -159,7 +159,11 @@ struct ChatComposer: View {
                 }
             }
             .task(id: [isTopLayer, isRead, life.isOutOfReach]) {
-                if ask != nil, isTopLayer, !isRead { await messaging.prepareToSend(in: target) }
+                // Read again until it is: a read that failed once must not leave his Send off.
+                while ask != nil, isTopLayer, !isRead, !life.isOutOfReach, !Task.isCancelled {
+                    await messaging.prepareToSend(in: target)
+                    if !isRead { try? await Task.sleep(for: .seconds(5)) }
+                }
             }
             .onChange(of: isTypingShown, initial: true) { _, isShown in typing?.isAllowed = isShown }
             // Nothing waits on reach: held Sends go back to the field, never asked later on their own.

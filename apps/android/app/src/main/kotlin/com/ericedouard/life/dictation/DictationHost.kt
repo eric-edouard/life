@@ -29,6 +29,7 @@ class DictationHost(
     private val defaultEntry = Entry(ComposerOwner.Thread, "thread", "thread")
     private val stack = ArrayDeque<Entry>()
     private var restoreJob: Job? = null
+    private val mounted = mutableMapOf<ComposerOwner, Int>()
 
     private val _owner = MutableStateFlow<ComposerOwner>(ComposerOwner.Thread)
     val ownerFlow: StateFlow<ComposerOwner> = _owner.asStateFlow()
@@ -81,6 +82,17 @@ class DictationHost(
         if (restored.owner.keepsDictationRecovery) {
             dictation.recoveryStore?.let { scheduleRestore(it, restored.recoveryTarget) }
         }
+    }
+
+    /** One more composer on screen for `owner`: a chat's page and its draft's page overlap as one gives way to the other. */
+    fun mount(owner: ComposerOwner) {
+        mounted[owner] = (mounted[owner] ?: 0) + 1
+    }
+
+    /** One fewer; the last one leaves. */
+    fun unmount(owner: ComposerOwner) {
+        val left = (mounted.remove(owner) ?: return) - 1
+        if (left > 0) mounted[owner] = left else leave(owner)
     }
 
     private fun scheduleRestore(recoveryStore: DictationRecoveryStore, target: String) {
