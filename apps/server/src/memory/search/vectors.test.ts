@@ -303,6 +303,28 @@ test("one scan ranks each section independently, including shared hashes", async
   });
 });
 
+test("equal scores keep stored order even when lookup keys arrive reversed", async () => {
+  await embedNew(
+    {
+      embed: () =>
+        Promise.resolve([
+          [1, 0],
+          [1, 0],
+        ]),
+      model: EMBEDDER_MODEL,
+    },
+    searched([
+      { at: "2026-01-02", text: "first" },
+      { at: "2026-01-01", text: "second" },
+    ])
+  );
+  const items = [
+    { id: "b", text: "second" },
+    { id: "a", text: "first" },
+  ];
+  expect(readNearest([1, 0], () => items)).toEqual(["a", "b"]);
+});
+
 test("vector-lookup-boundary: ordered lookups and partition scans rank the same hits", async () => {
   const vectors = [
     [1, 0],
