@@ -1,5 +1,5 @@
 import { chmod } from "node:fs/promises";
-import { posix, win32 } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 
 import { sha256Of } from "../../core/hash";
 import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
@@ -25,8 +25,8 @@ export interface FindLifeBrowserOptions {
 }
 
 export interface VerifyLifeBrowserOptions {
-  /** Expected lowercase hex SHA-256 of the Windows `chrome.exe` binary (fail-closed when absent). */
-  expectedWindowsSha256?: string;
+  /** Expected lowercase hex SHA-256 map for Windows CfT files (`chrome.exe`, `chrome.dll`). Empty fails closed. */
+  expectedWindowsFiles?: Readonly<Record<string, string>>;
   /** Override SHA-256 file reader in tests. */
   hashFile?: (path: string) => Promise<string | null>;
   run?: (
@@ -38,10 +38,15 @@ export interface VerifyLifeBrowserOptions {
 }
 
 /**
- * Pinned lowercase hex SHA-256 for Windows `chrome.exe` (populated when the Windows CfT release asset is pinned).
- * Empty string fails closed until populated so Windows never accepts an unverified executable.
+ * Pinned lowercase hex SHA-256 digests for Chrome for Testing 159.0.8154.112 (`win64`) core binaries.
+ * Covers both the launcher (`chrome.exe`) and browser engine (`chrome.dll`) beside it.
  */
-export const PINNED_WINDOWS_CFT_SHA256 = "";
+export const PINNED_WINDOWS_CFT_FILES: Readonly<Record<string, string>> = {
+  "chrome.dll":
+    "da802f416f2f3c071c20bd88bd6ee583fde9026fecb674e7f09a2a19f7e43290",
+  "chrome.exe":
+    "4b1329067f1aff5e187ddee67383f26281951f6435569cd5129659b7b429d521",
+};
 
 /** Life's self-signed Chrome for Testing executable candidates (bundled app copy first, then managed state dir). */
 export function lifeBrowserCandidatesOf(
@@ -125,18 +130,29 @@ export async function verifyLifeBrowserOutcome(
 ): Promise<VerifyBrowserOutcome> {
   const windows = options.windows ?? WINDOWS;
   if (windows) {
-    const expected = (
-      options.expectedWindowsSha256 ?? PINNED_WINDOWS_CFT_SHA256
-    ).toLowerCase();
-    if (!/^[0-9a-f]{64}$/u.test(expected)) {
+    const expectedFiles =
+      options.expectedWindowsFiles ?? PINNED_WINDOWS_CFT_FILES;
+    const entries = Object.entries(expectedFiles);
+    if (entries.length === 0) {
       return "invalid";
     }
     const hashFile = options.hashFile ?? defaultHashFile;
-    const actual = await hashFile(executablePath);
-    if (actual === null) {
-      return "invalid";
+    const browserDir = dirname(executablePath);
+    for (const [fileName, rawExpected] of entries) {
+      const expected = rawExpected.toLowerCase();
+      if (!/^[0-9a-f]{64}$/u.test(expected)) {
+        return "invalid";
+      }
+      const targetPath =
+        fileName.toLowerCase() === "chrome.exe"
+          ? executablePath
+          : join(browserDir, fileName);
+      const actual = await hashFile(targetPath);
+      if (actual === null || actual.toLowerCase() !== expected) {
+        return "invalid";
+      }
     }
-    return actual.toLowerCase() === expected ? "ok" : "invalid";
+    return "ok";
   }
 
   const run = options.run ?? defaultRun;

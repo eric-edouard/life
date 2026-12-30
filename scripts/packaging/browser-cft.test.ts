@@ -8,7 +8,9 @@ import {
   CFT_ENTITLEMENTS_PLIST,
   CFT_VERSION,
   cftDownloadUrlOf,
+  cftPinOf,
   macSignOrderOf,
+  stageChromeForTestingWindows,
   stripProprietaryComponents,
 } from "./browser-cft";
 
@@ -68,4 +70,31 @@ test("CFT_ENTITLEMENTS_PLIST includes required Chromium hardened-runtime entitle
   expect(CFT_ENTITLEMENTS_PLIST).toContain(
     "com.apple.security.cs.disable-library-validation"
   );
+});
+
+test("cftPinOf returns pinned SHA-256 digests for all three platforms", () => {
+  for (const platform of ["mac-arm64", "mac-x64", "win64"] as const) {
+    const pin = cftPinOf(platform);
+    expect(pin.url).toBe(cftDownloadUrlOf(platform));
+    expect(pin.sha256).toMatch(/^[0-9a-f]{64}$/u);
+  }
+});
+
+test("stageChromeForTestingWindows unpacks, strips Widevine, and verifies chrome.exe + chrome.dll", async () => {
+  const root = await mkdtemp(join(tmpdir(), "life-cft-win-stage-"));
+  const dest = join(root, "browser");
+  try {
+    await stageChromeForTestingWindows(dest, async (_pin, staging) => {
+      const unpacked = join(staging, "chrome-win64");
+      await mkdir(join(unpacked, "WidevineCdm"), { recursive: true });
+      await writeFile(join(unpacked, "WidevineCdm", "LICENSE"), "proprietary");
+      await writeFile(join(unpacked, "chrome.exe"), "exe");
+      await writeFile(join(unpacked, "chrome.dll"), "dll");
+    });
+    expect(existsSync(join(dest, "chrome.exe"))).toBe(true);
+    expect(existsSync(join(dest, "chrome.dll"))).toBe(true);
+    expect(existsSync(join(dest, "WidevineCdm"))).toBe(false);
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
 });

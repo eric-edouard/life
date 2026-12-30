@@ -1,8 +1,11 @@
 import { existsSync, realpathSync } from "node:fs";
-import { readdir, rm } from "node:fs/promises";
+import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { basename, join, sep } from "node:path";
 
+import type { Pin } from "@life/server/src/core/pinned";
+import { cachedDownload } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
+import { PINNED_WINDOWS_CFT_FILES } from "@life/server/src/host/platform/browser-platform";
 
 import { isMachOFile } from "./bundled-tools";
 
@@ -15,12 +18,28 @@ export const CFT_VERSION = "159.0.8154.112";
 
 export type CftPlatform = "mac-arm64" | "mac-x64" | "win64";
 
+/** Verified SHA-256 digests for official Chrome for Testing `159.0.8154.112` archives. */
+export const CFT_SHA256: Readonly<Record<CftPlatform, string>> = {
+  "mac-arm64":
+    "5e17989f49537c43cc79c976d395f59fdae24d3e5c819922fd7ead662d9ad743",
+  "mac-x64": "01d22a50096e9d46979845ec0b71ae54c2bc13334a474575ef7c7bd3f6c3a2dd",
+  win64: "15213afbf51b58d415731ad42d53fac7e2151b534c4325c2b14c5899e9ca9f31",
+};
+
 /** Official Google Chrome for Testing download URL for a pinned platform. */
 export function cftDownloadUrlOf(
   platform: CftPlatform,
   version: string = CFT_VERSION
 ): string {
   return `https://storage.googleapis.com/chrome-for-testing-public/${version}/${platform}/chrome-${platform}.zip`;
+}
+
+/** Pinned download descriptor (URL + SHA-256) for `cachedDownload`. */
+export function cftPinOf(platform: CftPlatform): Pin {
+  return {
+    sha256: CFT_SHA256[platform],
+    url: cftDownloadUrlOf(platform),
+  };
 }
 
 /** Minimal hardened-runtime entitlements required for Chromium V8 JIT and renderer processes on macOS. */
@@ -196,4 +215,78 @@ export async function signChromeForTestingMac(
     ]);
   }
   await run(["codesign", "--verify", "--deep", "--strict", appBundlePath]);
+}
+
+/**
+ * Downloads (with SHA-256 pin via `cachedDownload`), unpacks, strips Widevine, and signs Chrome for Testing
+ * into `destDir/Google Chrome for Testing.app` for `Life.app/Contents/Helpers/browser`.
+ */
+export async function stageChromeForTestingMac(options: {
+  arch: "amd64" | "arm64";
+  buildCache: string;
+  destDir: string;
+  entitlementsOut: string;
+  identity: string;
+  run?: SignRunner;
+}): Promise<string> {
+  const run = options.run ?? ((cmd) => execOk(cmd, { timeout: 600_000 }));
+  const platform: CftPlatform =
+    options.arch === "arm64" ? "mac-arm64" : "mac-x64";
+  const zip = await cachedDownload(cftPinOf(platform), options.buildCache);
+  const staging = join(options.destDir, ".cft-staging");
+  const appDest = join(options.destDir, "Google Chrome for Testing.app");
+  await rm(staging, { force: true, recursive: true });
+  await rm(appDest, { force: true, recursive: true });
+  await mkdir(staging, { recursive: true });
+  try {
+    await run(["ditto", "-x", "-k", zip, staging]);
+    const unpackedApp = join(
+      staging,
+      `chrome-${platform}`,
+      "Google Chrome for Testing.app"
+    );
+    if (!existsSync(unpackedApp)) {
+      throw new Error(`mac: CfT archive missing ${unpackedApp}`);
+    }
+    await cp(unpackedApp, appDest, { recursive: true, verbatimSymlinks: true });
+    await writeFile(options.entitlementsOut, CFT_ENTITLEMENTS_PLIST);
+    await signChromeForTestingMac(
+      appDest,
+      options.identity,
+      options.entitlementsOut,
+      run
+    );
+    return appDest;
+  } finally {
+    await rm(staging, { force: true, recursive: true });
+  }
+}
+
+/**
+ * Downloads (with SHA-256 pin), unpacks, strips Widevine, and verifies `chrome.exe` + `chrome.dll`
+ * into `destDir` (`resources/browser` on Windows).
+ */
+export async function stageChromeForTestingWindows(
+  destDir: string,
+  unpack: (pin: Pin, dest: string) => Promise<void>
+): Promise<void> {
+  const staging = join(destDir, "..", ".cft-win-staging");
+  await rm(staging, { force: true, recursive: true });
+  await rm(destDir, { force: true, recursive: true });
+  try {
+    await unpack(cftPinOf("win64"), staging);
+    const unpacked = join(staging, "chrome-win64");
+    if (!existsSync(unpacked)) {
+      throw new Error(`windows: CfT archive missing ${unpacked}`);
+    }
+    await stripProprietaryComponents(unpacked);
+    await cp(unpacked, destDir, { recursive: true });
+    for (const fileName of Object.keys(PINNED_WINDOWS_CFT_FILES)) {
+      if (!existsSync(join(destDir, fileName))) {
+        throw new Error(`windows: staged CfT missing ${fileName}`);
+      }
+    }
+  } finally {
+    await rm(staging, { force: true, recursive: true });
+  }
 }

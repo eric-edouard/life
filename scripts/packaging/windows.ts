@@ -31,6 +31,7 @@ import {
 
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
+import { stageChromeForTestingWindows } from "./browser-cft";
 import { copyReleaseNotes } from "./bundle-release-notes";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS, NATIVE_COMPILE_FLAGS } from "./helper";
@@ -578,6 +579,7 @@ async function build(version: string) {
       await unpackArchive(GOG_WINDOWS, bin);
     })(),
     stageWindowsLlama(APP),
+    stageChromeForTestingWindows(join(resources, "browser"), unpackArchive),
     (async () => {
       await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
       await pruneAndVerifyBundledGit(gitDir);
