@@ -2,6 +2,8 @@ import CryptoKit
 import Foundation
 @testable import LifeMessaging
 import LifeWire
+import LifeReadState
+import LifeTransport
 import Testing
 import Wire
 
@@ -412,4 +414,74 @@ private func vaultPage(
     let visit = VaultVisit()
     visit.close()
     #expect(visit.context == nil)
+}
+
+@MainActor @Test func messageVaultOwnerController() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let api = FakeLife()
+    let messaging = MessagingStore(api: api, generation: PairingGeneration())
+    let life = PairedLife(origin: lifeA, clientID: "test", generation: 1)
+    messaging.pairedLife = { life }
+    let device = SyntheticKey()
+    let recovery = VaultRecovery()
+    let file = directory.appendingPathComponent("code-copies/records")
+    var journal = try VaultCopies.enroll(recovery, key: device, at: file, reason: "enable")
+    let page = try vaultPage("Password: syntheticviolet", merged: true)
+    let first = try #require(page.messages.first)
+    let message = try #require(VaultMessage.read(first, in: page))
+    let record = try recovery.seal(message, verified: Date())
+    let host = CodeSaves(vault: recovery.identity, records: [record], deleted: [])
+    _ = try journal.reconcile(host, using: recovery)
+    try journal.prepare(recovery.seal(message, verified: Date()), replacing: record.id, using: recovery)
+    try journal.write(to: file)
+    api.codeRead = { host }
+    api.codeWrite = { _ in throw MCPError.failed("Encrypted saves are full") }
+    let linked = try MessageVault(
+        root: directory.appendingPathComponent("message-vault"),
+        origin: lifeA.absoluteString, client: "test", testingKey: device)
+    try await linked.enable(reason: "enable")
+    let ticket = try #require(await linked.ticket())
+    try await linked.capture(page, ticket: ticket)
+    func controller() -> OwnerCodes {
+        OwnerCodes(directory: directory, visit: VaultVisit { _, _ in true }, deviceKey: { _ in device })
+    }
+    let codes = controller()
+    let hidden: Set<String> = ["person:test"]
+    await codes.updateHidden(hidden)
+    await codes.pair(life, messaging: messaging, api: api).value
+    #expect(codes.items.count == 1)
+    await codes.updateHidden(hidden)
+    #expect(codes.items.isEmpty)
+    await codes.unlock()
+    #expect(codes.unlocked && codes.pending && codes.failure?.contains("full") == true)
+    let saved = try #require(codes.items.first)
+    await codes.updateHidden(hidden)
+    #expect(codes.unlocked && saved.saved)
+    await codes.show(saved)
+    #expect(codes.value == "syntheticviolet")
+    api.codeRead = { throw MCPError.unreachable }
+    await codes.showRecoveryKey()
+    #expect(codes.recoveryCode != nil)
+    await codes.unlock(acknowledged: true)
+    #expect(codes.recoveryCode == nil)
+    codes.revoke()
+    let restarted = controller()
+    await restarted.pair(life, messaging: messaging, api: api).value
+    await restarted.unlock()
+    #expect(!restarted.unlocked && restarted.items.isEmpty)
+    let other = PairedLife(origin: lifeA, clientID: "new", generation: 2)
+    messaging.pairedLife = { other }
+    await restarted.pair(other, messaging: messaging, api: api).value
+    await restarted.unlock()
+    #expect(restarted.unlocked && restarted.items.isEmpty)
+    api.codeRead = { host }
+    await restarted.unlock()
+    #expect(restarted.pending && restarted.items.count == 1)
+    api.codeRead = { throw MCPError.unreachable }
+    await restarted.remove(nil)
+    #expect(!restarted.pending)
+    await restarted.remove(saved)
+    #expect(restarted.unlocked && restarted.items.isEmpty)
+    restarted.lock()
 }

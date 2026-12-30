@@ -46,7 +46,18 @@ public final class OwnerCodes {
         item.saved && linked.contains { $0.id == item.row.id }
     }
 
-    private let visit = VaultVisit()
+    private let visit: VaultVisit
+    private let directory: URL
+    private let deviceKey: (String) -> any VaultKey
+
+    init(
+        directory: URL = .applicationSupportDirectory, visit: VaultVisit = VaultVisit(),
+        deviceKey: ((String) -> any VaultKey)? = nil
+    ) {
+        self.directory = directory
+        self.visit = visit
+        self.deviceKey = deviceKey ?? { EnclaveVaultKey(scope: $0, visit: visit) }
+    }
     private weak var messaging: MessagingStore?
     private var vault: MessageVault?
     private var pairing: PairedLife?
@@ -54,8 +65,8 @@ public final class OwnerCodes {
     private var expiry: Task<Void, Never>?
     private var generation = UUID()
     private var saved: [Item] = []
-    private var root: URL { URL.applicationSupportDirectory.appendingPathComponent("message-vault") }
-    private var copies: URL { URL.applicationSupportDirectory.appendingPathComponent("code-copies") }
+    private var root: URL { directory.appendingPathComponent("message-vault") }
+    private var copies: URL { directory.appendingPathComponent("code-copies") }
     private var reason: String { "Show codes and passwords" }
 
     public func lock() {
@@ -66,6 +77,11 @@ public final class OwnerCodes {
         hide()
         recoveryCode = nil
         needsKey = false
+    }
+
+    private func matches(_ file: URL, _ id: String) throws -> Bool {
+        guard FileManager.default.fileExists(atPath: file.path) else { return false }
+        return try Data(contentsOf: file) == Data(id.utf8)
     }
 
     private var refusal: URL { root.appendingPathComponent("refused") }
@@ -94,7 +110,10 @@ public final class OwnerCodes {
         lastVerified = nil
     }
 
-    public func pair(_ life: PairedLife?, messaging: MessagingStore, api: any LifeAPI, forget: Bool = false) {
+    @discardableResult
+    public func pair(_ life: PairedLife?, messaging: MessagingStore, api: any LifeAPI, forget: Bool = false) -> Task<
+        Void, Never
+    > {
         lock()
         messaging.bindCodes(capture: nil)
         self.messaging = messaging
@@ -111,26 +130,36 @@ public final class OwnerCodes {
         items = []
         failure = nil
         if let life, let client = life.target.clientID {
-            vault = try? MessageVault(
-                root: root, origin: life.target.origin.absoluteString, client: client, visit: visit)
+            do {
+                vault = try MessageVault(
+                    root: root, origin: life.target.origin.absoluteString, client: client, visit: visit)
+            } catch { failure = "Couldn’t open the codes on this device." }
         }
         let next = vault
         refused = next != nil && FileManager.default.fileExists(atPath: refusal.path)
         let directory = root
-        Task {
+        return Task {
             do {
                 if let old, forget { try await old.disable() }
                 guard pairing == life else { return }
-                if next != nil || forget { try MessageVault.sweep(root: directory, keeping: next) }
+                if next != nil || forget {
+                    try MessageVault.sweep(root: directory, keeping: next) { try deviceKey($0).forget() }
+                    if FileManager.default.fileExists(atPath: refusal.path) {
+                        let stamp = try Data(contentsOf: refusal)
+                        if next.map({ Data($0.identifier("pairing").utf8) }) != stamp {
+                            try FileManager.default.removeItem(at: refusal)
+                            refused = false
+                        }
+                    }
+                }
                 guard let next else { return }
                 try await next.resume()
                 let file = copies.appendingPathComponent("records")
                 if !refused,
-                    (try? Data(contentsOf: copies.appendingPathComponent("pairing")))
-                        == Data(next.identifier("pairing").utf8),
-                    let data = try? Data(contentsOf: file)
+                    try matches(copies.appendingPathComponent("pairing"), next.identifier("pairing")),
+                    FileManager.default.fileExists(atPath: file.path)
                 {
-                    let journal = try JSONDecoder().decode(VaultCopies.self, from: data)
+                    let journal = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: file))
                     guard vault === next else { return }
                     saved = journal.saves.records.compactMap { record in
                         journal.labels[record.id].map { Item(row: $0, record: record) }
@@ -166,13 +195,17 @@ public final class OwnerCodes {
     private var hidden = Set<String>()
 
     public func updateHidden(_ refs: Set<String>) async {
-        let added = refs.subtracting(hidden)
-        hidden = refs
-        await invalidate(added)
+        guard let vault else { return }
+        if await applyHide(refs.subtracting(hidden), to: vault), self.vault === vault { hidden = refs }
     }
 
     public func invalidate(_ refs: Set<String>) async {
-        guard let vault, !refs.isEmpty else { return }
+        guard let vault else { return }
+        _ = await applyHide(refs, to: vault)
+    }
+
+    private func applyHide(_ refs: Set<String>, to vault: MessageVault) async -> Bool {
+        guard !refs.isEmpty else { return true }
         lock()
         messaging?.bindCodes(capture: nil)
         items = saved
@@ -180,7 +213,11 @@ public final class OwnerCodes {
         do {
             try await vault.invalidate(refs)
             try await bind(vault)
-        } catch { failure = "Couldn’t update these codes." }
+            return true
+        } catch {
+            failure = "Couldn’t update these codes."
+            return false
+        }
     }
 
     private func check(_ token: UUID) throws {
@@ -241,7 +278,7 @@ public final class OwnerCodes {
             guard hasRecoveryKey else { throw VaultFailure.stale }
             let local = copies.appendingPathComponent("records")
             let journal = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: local))
-            let key = EnclaveVaultKey(scope: "copies." + journal.saves.vault, visit: visit)
+            let key = deviceKey("copies." + journal.saves.vault)
             let recovered = try journal.unlock(key, reason: reason)
             try check(token)
             recoveryCode = recovered.code
@@ -253,7 +290,7 @@ public final class OwnerCodes {
             let local = copies.appendingPathComponent("records")
             var journal = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: local))
             guard let id = item?.record?.id ?? journal.pending?.save?.id else { throw VaultFailure.stale }
-            let key = EnclaveVaultKey(scope: "copies." + journal.saves.vault, visit: visit)
+            let key = deviceKey("copies." + journal.saves.vault)
             _ = try journal.unlock(key, reason: reason)
             try check(token)
             try journal.remove(id)
@@ -361,7 +398,7 @@ public final class OwnerCodes {
         try check(token)
         let binding = copies.appendingPathComponent("pairing")
         let scope = vault.identifier("pairing")
-        let known = (try? Data(contentsOf: binding)) == Data(scope.utf8)
+        let known = try matches(binding, scope)
         if offline && !known { if item != nil { throw VaultFailure.stale }; return }
         if let journal, let host, journal.saves.vault != host.vault { throw VaultFailure.stale }
         if journal == nil {
@@ -372,11 +409,11 @@ public final class OwnerCodes {
                 guard host.vault == newKey.identity else { throw VaultFailure.stale }
                 for record in host.records { _ = try newKey.restore(record) }
             }
-            let key = EnclaveVaultKey(scope: "copies." + newKey.identity, visit: visit)
+            let key = deviceKey("copies." + newKey.identity)
             journal = try VaultCopies.enroll(newKey, key: key, at: local, reason: reason)
         }
         guard var journal else { throw VaultFailure.stale }
-        let key = EnclaveVaultKey(scope: "copies." + journal.saves.vault, visit: visit)
+        let key = deviceKey("copies." + journal.saves.vault)
         let recovery = try journal.unlock(key, reason: reason)
         try check(token)
         needsKey = false
@@ -391,7 +428,7 @@ public final class OwnerCodes {
             recoveryCode = nil
         }
         if !offline {
-            guard (try? Data(contentsOf: kept)) == Data(recovery.identity.utf8) else {
+            guard try matches(kept, recovery.identity) else {
                 recoveryCode = recovery.code
                 return
             }

@@ -24,6 +24,10 @@ internal class OwnerCodes(
     private val root: File,
     private val prompt: OwnerPrompt,
     private val chats: Chats,
+    private val deviceKey: (String) -> VaultKey = ::KeystoreVaultKey,
+    private val newSession: (String) -> VaultSession = { id ->
+        VaultSession.device(scope, id, api, root, prompt, "Show codes and passwords")
+    },
 ) {
     class Item(val row: MessageVault.Row, val record: CodeSaves.Record? = null) {
         val id get() = record?.id ?: row.id
@@ -79,7 +83,8 @@ internal class OwnerCodes(
         private set
 
     fun revoke() {
-        if (active == null || refused) return
+        val session = active ?: return
+        if (refused) return
         lock()
         refused = true
         chats.vaultSession = null
@@ -89,7 +94,9 @@ internal class OwnerCodes(
         hasRecoveryKey = false
         try {
             refusal.parentFile?.mkdirs()
-            check(refusal.createNewFile() || refusal.isFile)
+            val next = File(root, "message-vault/refused.next")
+            next.writeText(session.identifier("pairing"))
+            java.nio.file.Files.move(next.toPath(), refusal.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
         } catch (_: Exception) {
             failure = "Couldn’t record the pairing change."
         }
@@ -135,16 +142,20 @@ internal class OwnerCodes(
             if (token != generation || api()?.pairingId != id) return
             try {
                 if (id != null || confirmedAbsent) withContext(Dispatchers.IO) {
-                    MessageVault.sweep(File(root, "message-vault"), id)
+                    MessageVault.sweep(File(root, "message-vault"), id, deviceKey)
                 }
                 if (id == null) return
-                val session = VaultSession.device(scope, id, api, root, prompt, "Show codes and passwords")
+                val session = newSession(id)
                 session.start(false)
                 if (generation != token || api()?.pairingId != id) return
                 pairing = id
                 active = session
                 session.onCapture = { if (active === session) refresh(session) }
                 refused = refusal.exists()
+                if (refused && refusal.readText() != session.identifier("pairing")) {
+                    java.nio.file.Files.deleteIfExists(refusal.toPath())
+                    refused = false
+                }
                 if (!refused) {
                     chats.vaultSession = session
                     val journal = withContext(Dispatchers.IO) {
@@ -178,27 +189,31 @@ internal class OwnerCodes(
     private var hidden = emptySet<String>()
 
     suspend fun updateHidden(refs: Set<String>) {
-        val added = refs - hidden
-        hidden = refs
-        invalidate(added)
+        val session = active ?: return
+        if (applyHide(refs - hidden, session) && active === session) hidden = refs
     }
 
     suspend fun invalidate(refs: Set<String>) {
-        val session = active ?: return
-        if (refs.isEmpty()) return
+        applyHide(refs, active ?: return)
+    }
+
+    private suspend fun applyHide(refs: Set<String>, session: VaultSession): Boolean {
+        if (refs.isEmpty()) return true
         lock()
         items = saved
         linked = emptyList()
         try {
             writer.withLock {
-                if (active !== session) return
+                if (active !== session) return false
                 session.invalidate(refs)
                 refresh(session)
             }
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             failure = "Couldn’t update these codes."
+            return false
         }
     }
 
@@ -287,7 +302,7 @@ internal class OwnerCodes(
                         var offline = false
                         if (showKey) {
                             check(hasRecoveryKey && local != null)
-                            val recovery = local.unlock(KeystoreVaultKey("copies." + local.saves.vault))
+                            val recovery = local.unlock(deviceKey("copies." + local.saves.vault))
                             checkVisit()
                             recoveryCode = recovery.code
                             return@withContext
@@ -317,9 +332,9 @@ internal class OwnerCodes(
                                 check(host.vault == recovery.identity)
                                 host.records.forEach { recovery.restore(it.decoded()) }
                             }
-                            VaultCopies.enroll(recovery, KeystoreVaultKey("copies." + recovery.identity), file)
+                            VaultCopies.enroll(recovery, deviceKey("copies." + recovery.identity), file)
                         }
-                        val key = journal.unlock(KeystoreVaultKey("copies." + journal.saves.vault))
+                        val key = journal.unlock(deviceKey("copies." + journal.saves.vault))
                         checkVisit()
                         needsKey = false
                         hasRecoveryKey = true
@@ -331,14 +346,14 @@ internal class OwnerCodes(
                             items = items.filterNot { it.id == item?.id }
                         }
                         pending = journal.pending != null
+                        if (acknowledged || host != null) {
+                            kept.writeText(key.identity)
+                            recoveryCode = null
+                        }
                         if (!offline) {
                             if (host == null && !known && !acknowledged) {
                                 recoveryCode = key.code
                                 return@withContext
-                            }
-                            if (acknowledged || host != null) {
-                                kept.writeText(key.identity)
-                                recoveryCode = null
                             }
                             if (!kept.exists() || kept.readText() != key.identity) {
                                 recoveryCode = key.code

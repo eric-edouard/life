@@ -13,6 +13,16 @@ protocol VaultKey: Sendable {
 }
 
 final class VaultVisit: Sendable {
+    private let evaluate: @Sendable (LAContext, String) async throws -> Bool
+
+    init(
+        evaluate: @escaping @Sendable (LAContext, String) async throws -> Bool = {
+            try await $0.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: $1)
+        }
+    ) {
+        self.evaluate = evaluate
+    }
+
     private let held = OSAllocatedUnfairLock<(LAContext, ContinuousClock.Instant)?>(uncheckedState: nil)
 
     func close() {
@@ -30,7 +40,7 @@ final class VaultVisit: Sendable {
             state?.0.invalidate()
             state = (next, .now)
         }
-        guard try await next.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else {
+        guard try await evaluate(next, reason) else {
             throw VaultFailure.unavailable
         }
         try Task.checkCancellation()

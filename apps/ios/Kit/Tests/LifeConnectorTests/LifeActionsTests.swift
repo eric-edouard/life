@@ -342,8 +342,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
     }
     func runAsAdmin(_: AdminRun.Form, for _: PairingTarget) -> AdminRun.Answer { .init(outcome: .accepted) }
-    func readCodeSaves(for target: PairingTarget) throws -> CodeSaves? { throw MCPError.notPaired }
-    func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) throws { throw MCPError.notPaired }
+    var codeRead: @Sendable () throws -> CodeSaves? = { throw MCPError.notPaired }
+    var codeWrite: @Sendable (CodeSaves.Change) throws -> Void = { _ in throw MCPError.notPaired }
+    func readCodeSaves(for target: PairingTarget) throws -> CodeSaves? { try codeRead() }
+    func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) throws { try codeWrite(change) }
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }

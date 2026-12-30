@@ -19,7 +19,7 @@ struct OwnerCodesPage: View {
             if let failure = codes.failure { SettingsNoteLine(text: failure) }
             if codes.pending {
                 SettingsNoteLine(text: "Waiting for your computer. This save isn’t confirmed.")
-                Button("Cancel pending save") { Task { await codes.remove(nil) } }
+                Button("Cancel pending save") { perform { await codes.remove(nil) } }
             }
             if let recovery = codes.recoveryCode {
                 SettingsNoteLine(
@@ -28,7 +28,7 @@ struct OwnerCodesPage: View {
                 )
                 Text(verbatim: recovery).font(.body.monospaced()).privacySensitive()
                 Button("I’ve kept my recovery key") {
-                    Task {
+                    perform {
                         if let selected {
                             await codes.show(selected, save: true, acknowledged: true)
                         } else {
@@ -43,7 +43,7 @@ struct OwnerCodesPage: View {
                 Button("Use my recovery key") {
                     let entry = key
                     key = ""
-                    Task { await codes.unlock(code: entry) }
+                    perform { await codes.unlock(code: entry) }
                 }.buttonStyle(.pill(.filled))
             } else if codes.unlocked {
                 if codes.items.isEmpty {
@@ -53,26 +53,26 @@ struct OwnerCodesPage: View {
                 if codes.hasRecoveryKey {
                     Button("Show recovery key") {
                         selected = nil
-                        Task { await codes.showRecoveryKey() }
+                        perform { await codes.showRecoveryKey() }
                     }
                 }
                 Button("Lock now") { codes.lock() }
             } else {
                 SettingsNoteLine(text: "\(codes.items.count) on this device · Locked")
-                Button("Show codes and passwords") { Task { await codes.unlock() } }.buttonStyle(.pill(.filled))
+                Button("Show codes and passwords") { perform { await codes.unlock() } }.buttonStyle(.pill(.filled))
             }
             if codes.enabled {
                 SettingsNoteLine(
                     text:
                         "Linked codes go when their messages are deleted. Copies you save separately stay until you delete them here. One-time codes are never kept."
                 )
-                Button("Stop keeping new codes") { Task { await codes.disable() } }
+                Button("Stop keeping new codes") { perform { await codes.disable() } }
             } else {
                 SettingsNoteLine(
                     text:
                         "Keep codes from messages you open on this device. Life only keeps a reference to recovery phrases and private keys unless you save a copy."
                 )
-                Button("Keep them ready") { Task { await codes.enable() } }.buttonStyle(.pill(.filled))
+                Button("Keep them ready") { perform { await codes.enable() } }.buttonStyle(.pill(.filled))
             }
         }
         .disabled(codes.busy)
@@ -85,8 +85,12 @@ struct OwnerCodesPage: View {
                 get: { deleting != nil }, set: { if !$0 { deleting = nil } }
             ), presenting: deleting
         ) { item in
-            Button("Delete saved copy", role: .destructive) { Task { await codes.remove(item) } }
+            Button("Delete saved copy", role: .destructive) { perform { await codes.remove(item) } }
         }
+    }
+
+    private func perform(_ action: @escaping @MainActor () async -> Void) {
+        Task { await action() }
     }
 
     private func clear() {
@@ -121,7 +125,7 @@ struct OwnerCodesPage: View {
                 }
                 Button("Hide") { codes.hide() }
             } else {
-                Button(item.sensitive && !item.saved ? "See source" : "Show") { Task { await codes.show(item) } }
+                Button(item.sensitive && !item.saved ? "See source" : "Show") { perform { await codes.show(item) } }
                     .buttonStyle(.pill(.filled))
             }
             if item.saved {
@@ -133,7 +137,7 @@ struct OwnerCodesPage: View {
                         ? "Anyone with this can take control. This copy stays after the message is deleted."
                         : "This encrypted copy stays even if the message is deleted.")
                 Button(item.saved ? "Replace saved copy" : "Save separately") {
-                    Task { await codes.show(item, save: true) }
+                    perform { await codes.show(item, save: true) }
                 }
                 Button("Cancel") { selected = nil }
             } else if !item.saved || codes.canReplace(item) {

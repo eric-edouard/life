@@ -36,6 +36,85 @@ class ChatPageModelTest {
     private val api = { store.held?.let { LifeAPI(client, it.pairingId) } }
     private val chat = ChatPageModel(api, ChatTarget(chat = CHAT))
 
+    @Test fun codesKeepOnlyConfirmedCopiesThroughHideRevocationAndRestart() = runBlocking {
+        val root = Files.createTempDirectory("vault-controller").toFile()
+        val copies = MessageVaultTest.SyntheticKey()
+        val linked = MessageVaultTest.SyntheticKey()
+        val id = checkNotNull(api()).pairingId
+        val folder = root.resolve("message-vault")
+        val vault = MessageVault(folder, id, linked) { true }
+        val secret = ChatMessage("msg:whatsapp|whatsapp:test/1", "chat:whatsapp|test", Instant.EPOCH, text = "Password: syntheticviolet", cut = false)
+        val header = PageChat(merged = listOf(PageChat.Member(secret.chat, ChatRow.Newest(secret.id, secret.at))),
+            name = "Test", personNotify = PageChat.PersonNotify("person:test"))
+        val page = ChatPageRead(header, listOf(secret), null, null, true, ReadThrough())
+        val recovery = VaultRecovery()
+        val file = root.resolve("code-copies/records")
+        val journal = VaultCopies.enroll(recovery, copies, file)
+        val message = VaultMessage(secret.id, secret.chat, secret.at, null, null, VaultMessage.Kind.Password, "syntheticviolet")
+        val record = recovery.seal(message, Instant.now())
+        val host = CodeSaves(recovery.identity, listOf(CodeSaves.Record(record)), emptyList())
+        journal.reconcile(host, recovery)
+        journal.prepare(recovery.seal(message, Instant.now()), record.id, recovery)
+        journal.write(file)
+        val offline = java.util.concurrent.atomic.AtomicBoolean()
+        life.route("/code-saves") { exchange ->
+            when {
+                offline.get() -> exchange.answer(503)
+                exchange.requestMethod == "GET" -> exchange.answer(200, Json.encodeToString(host))
+                else -> exchange.answer(413, "Encrypted saves are full", "text/plain")
+            }
+        }
+        fun controller() = OwnerCodes(this, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
+            deviceKey = { if (it.startsWith("copies.")) copies else linked },
+            newSession = { pairing ->
+                VaultSession(this, pairing, api, MessageVault(folder, pairing, linked) { true }, VaultSession.Visit({ 1L }) { true })
+            })
+        val codes = controller()
+        val restarted = controller()
+        try {
+            vault.enable()
+            vault.capture(page, checkNotNull(vault.ticket()))
+            val hidden = setOf("person:test")
+            codes.updateHidden(hidden)
+            codes.pair()
+            assertEquals(1, codes.items.size)
+            codes.updateHidden(hidden)
+            assertTrue(codes.items.isEmpty())
+            codes.open()
+            assertTrue(codes.unlocked && codes.pending && codes.failure?.contains("full") == true)
+            val saved = codes.items.single()
+            codes.updateHidden(hidden)
+            assertTrue(codes.unlocked && saved.record != null)
+            codes.open(saved)
+            assertEquals("syntheticviolet", codes.revealed?.value)
+            offline.set(true)
+            codes.open(showKey = true)
+            assertNotNull(codes.recoveryCode)
+            codes.open(acknowledged = true)
+            assertNull(codes.recoveryCode)
+            codes.revoke()
+            restarted.pair()
+            restarted.open()
+            assertTrue(!restarted.unlocked && restarted.items.isEmpty())
+            store.save(checkNotNull(store.held).copy(pairingId = "new"))
+            restarted.pair()
+            restarted.toggle()
+            assertTrue(restarted.enabled && restarted.items.isEmpty())
+            offline.set(false)
+            restarted.open()
+            assertTrue(restarted.pending && restarted.items.size == 1)
+            offline.set(true)
+            restarted.open(remove = true)
+            assertFalse(restarted.pending)
+            restarted.open(saved, remove = true)
+            assertTrue(restarted.unlocked && restarted.items.isEmpty())
+        } finally {
+            codes.lock()
+            restarted.lock()
+            root.deleteRecursively()
+        }
+    }
+
     @After fun stop() = life.close()
 
     private val asked get() = life.bodies.map { Json.parseToJsonElement(it).jsonObject["params"]!!.jsonObject["arguments"]!!.jsonObject }
