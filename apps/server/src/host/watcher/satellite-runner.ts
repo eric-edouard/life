@@ -1067,7 +1067,7 @@ function freshHostVersion({
   root = SATELLITE_ROOT,
 }: HelperVersionOpts): string | undefined {
   const host = pairedHost(root);
-  if (!host?.updates) {
+  if (host?.updates !== true) {
     return undefined;
   }
   const age = now().getTime() - Date.parse(host.at);
