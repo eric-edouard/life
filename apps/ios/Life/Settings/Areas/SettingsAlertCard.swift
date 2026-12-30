@@ -228,7 +228,7 @@ struct SettingsAlertCard: View {
     var body: some View {
         let window = alert.windowWaiting(in: settings.value)
         let backup = settings.value?.setupSteps?.first { $0.id == "backup" }
-        let pendant = capture?.pairedKind ?? .limitless
+        let pendant = capture?.pairedKind ?? CaptureStore.pairedKind
         let words = alert.words(
             lastSeen: requests.readConfirmedAt, window: window, didNotHold: repairs.didNotHold(alert, now: .now),
             backup: backup, pendant: pendant)

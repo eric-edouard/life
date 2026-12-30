@@ -211,7 +211,9 @@ struct CapturePendantScreen: View {
                 .padding(.top, Metrics.Spacing.s)
             }
             ForEach(
-                reading.conditions.map { (text: $0.means(for: capture.pairedKind), condition: $0) }, id: \.text
+                reading.conditions.map {
+                    (text: $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind), condition: $0)
+                }, id: \.text
             ) { text, condition in
                 VStack(spacing: Metrics.Spacing.s) {
                     Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
@@ -246,9 +248,12 @@ struct CapturePendantScreen: View {
             // Below the conditions, so "Reconnected" stays while its condition goes.
             if recovering != nil { TapLine(state: recovered == .saving ? .known : recovered) }
         }
-        .motion(Motion.standard, value: reading.conditions.map { $0.means(for: capture.pairedKind) })
+        .motion(
+            Motion.standard,
+            value: reading.conditions.map { $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind) }
+        )
         // "Still not fixed" holds only while the conditions it was about do.
-        .onChange(of: reading.conditions.map { $0.means(for: capture.pairedKind) }) {
+        .onChange(of: reading.conditions.map { $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind) }) {
             if case .refused = recovered { recovered = .known }
         }
     }
