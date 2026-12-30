@@ -256,8 +256,8 @@ export class TestPage {
     event: "console" | "pageerror" | "request" | "response",
     listener: (...args: never[]) => unknown
   ): void {
-    this.events.on(event, (...args: never[]) => {
-      listener(...args);
+    this.events.on(event, (...args: unknown[]) => {
+      Reflect.apply(listener, undefined, args);
     });
   }
 
