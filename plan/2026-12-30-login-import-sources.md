@@ -55,8 +55,8 @@ Filling passwords in other apps, importing passkeys or codes, syncing with the s
 ## Milestones
 
 - [x] Parsers · L01
-- [ ] iPhone extension and receive · L02
-- [ ] Source choice and guides · L03
-- [ ] Android transfer · L04
+- [x] iPhone extension and receive · L02
+- [x] Source choice and guides · L03
+- [x] Android transfer · L04
 - [ ] Signing, docs, review, landing · L05
 - [ ] Real iPhone proof · L06
