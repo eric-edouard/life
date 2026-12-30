@@ -252,6 +252,19 @@ test("helper-menu-never-passes-host: his own check looks for the host's version,
     expect(satelliteUpdateTo({ now, root })).toBeUndefined();
     expect(satelliteHostVersion(root)).toBe(known.version);
   }
+  writeHostVersion({ ...said, version: "1.7.0" }, root);
+  writeSatelliteToken(
+    {
+      accessToken: "tok",
+      clientId: "c1",
+      expiresAt: 0,
+      refreshToken: "ref",
+      status: "reauth_required",
+    },
+    root
+  );
+  expect(satelliteUpdateTo({ now, root })).toBeUndefined();
+  expect(satelliteHostVersion(root)).toBe("1.7.0");
   writeHostVersion({ ...said, clientId: "c0" }, root);
   expect(satelliteHostVersion(root)).toBeUndefined();
 });
