@@ -32,16 +32,16 @@ nonisolated enum ChatNotificationPicture {
     static func find(
         for payload: ChatMessageNotificationPayload, from api: any LifeAPI, target: PairingTarget
     ) async -> (picture: Data, origin: String) {
-        let drawn = DrawnFace.png(name: payload.name, isGroup: payload.isGroup)
-        guard let id = payload.chatPicture?.oneID, Party.Picture.isID(id) else { return (drawn, "initial") }
+        func drawn() -> Data { DrawnFace.png(name: payload.name, isGroup: payload.isGroup) }
+        guard let id = payload.chatPicture?.oneID, Party.Picture.isID(id) else { return (drawn(), "initial") }
         let kept = FileManager.default.contents(atPath: Party.Picture.file(id, in: AppGroup.pictures).path)
         if let square = kept.flatMap(NotificationFace.square) { return (square, "phone") }
         do {
             let sent = try await api.readPeopleAndOrganizationPictures([id], for: target, timeout: seconds)
                 .pictures.first { $0.id == id }
-            return sent.flatMap { NotificationFace.square($0.data) }.map { ($0, "life") } ?? (drawn, "initial")
+            return sent.flatMap { NotificationFace.square($0.data) }.map { ($0, "life") } ?? (drawn(), "initial")
         } catch {
-            return (drawn, "initial \(MCPError.of(error).kind)")
+            return (drawn(), "initial \(MCPError.of(error).kind)")
         }
     }
     /// How long the picture may go without an answer; a dropped connection is tried once more.

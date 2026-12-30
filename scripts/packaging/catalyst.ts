@@ -190,9 +190,10 @@ export function validateProvisioningProfile(
   }
   return {
     applicationIdentifier: expectedAppId,
-    grantsMessagePictures: entitlements.includes(
-      `<key>${MESSAGE_PICTURES}</key>`
-    ),
+    grantsMessagePictures:
+      /<key>com\.apple\.developer\.usernotifications\.communication<\/key>\s*<true\s*\/>/u.test(
+        entitlements
+      ),
     teamId,
   };
 }

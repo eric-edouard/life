@@ -23,7 +23,7 @@ const MESSAGE_PICTURES = "com.apple.developer.usernotifications.communication";
 
 const makeProfileXml = ({
   appId = `FA22AU429R.${CATALYST_BUNDLE_ID}`,
-  grantsMessagePictures = false,
+  grantsMessagePictures,
   keychainGroups = ["FA22AU429R.*"],
   teamId = "FA22AU429R",
 }: {
@@ -42,7 +42,7 @@ const makeProfileXml = ({
     <array>
       ${keychainGroups.map((g) => `<string>${g}</string>`).join("\n      ")}
     </array>
-    ${grantsMessagePictures ? `<key>${MESSAGE_PICTURES}</key>\n    <true/>` : ""}
+    ${grantsMessagePictures === undefined ? "" : `<key>${MESSAGE_PICTURES}</key>\n    <${grantsMessagePictures}/>`}
   </dict>
 </dict></plist>`;
 
@@ -271,11 +271,17 @@ describe("Mac Catalyst packaging contract", () => {
       ).rejects.toThrow("keychain-access-groups");
 
       // Matching profile succeeds and writes merged Keychain entitlements, claiming message pictures only when granted.
-      for (const grantsMessagePictures of [false, true]) {
+      for (const grantsMessagePictures of [undefined, false, true]) {
         let provisionedEnt = "";
         await signEmbeddedCatalystApp(embedded, {
           decodeProfile: () =>
-            Promise.resolve(makeProfileXml({ grantsMessagePictures })),
+            Promise.resolve(
+              makeProfileXml(
+                grantsMessagePictures === undefined
+                  ? {}
+                  : { grantsMessagePictures }
+              )
+            ),
           entitlementsFile: ent,
           identity: "Developer ID Application: Example Team (FA22AU429R)",
           provisioningProfile: profilePath,
@@ -289,7 +295,9 @@ describe("Mac Catalyst packaging contract", () => {
         const merged = await readFile(provisionedEnt, "utf8");
         expect(merged).toContain(`FA22AU429R.${CATALYST_BUNDLE_ID}`);
         expect(merged).toContain("keychain-access-groups");
-        expect(merged.includes(MESSAGE_PICTURES)).toBe(grantsMessagePictures);
+        expect(merged.includes(MESSAGE_PICTURES)).toBe(
+          grantsMessagePictures === true
+        );
       }
     } finally {
       await rm(dir, { force: true, recursive: true });
