@@ -105,11 +105,13 @@ then nothing is read for this and nothing leaves.
 
 ## Agents
 
-The isolated Pi launcher under `scripts/packaging/isolated-pi` is exercised only by synthetic checks. Life does not yet select it for turns. In the Mac check, Pi gets a fresh writable workspace, read-only runtime files, standard streams and a dedicated private pipe. It gets no host credentials or network exception. This check does not establish protection for ordinary agents or signed packages.
+**Access for new agent work** defaults to **Full Access**. Only an owner tap in a paired app can choose **Isolated** or switch back. Previously started work can continue on this or another computer. Stop it separately and check the other computer if its exit is unknown. A local Stop cannot confirm remote exit.
 
-The pinned Pi RPC hook accepts an in-process launcher only. Its synthetic provider test sends chat requests over the private pipe to a mock outside Pi. The placeholder key grants nothing. Stopping the connection aborts this transport before cleanup. Failure to confirm cleanup is reported separately. No production provider or user setting uses this hook yet.
+In **Isolated**, supported new Ask Life and worker turns use the selected Pi OpenRouter model. Life gives each turn a fresh worker, a private workspace and approved Life lookups. The worker cannot use the ordinary agent tool routes, delegate work, run command plugins or open arbitrary files. Incompatible work waits for a compatible selection or an explicit return to Full Access. Existing permissions still limit what a turn can read.
 
-The Windows check starts Pi suspended in a fresh AppContainer with zero capabilities and a one-process job. The supervisor checks the token and job before resuming the worker. Only the RPC streams and a private pipe reach Pi. A supervisor crash leaves the temporary workspace and profile identity for reconciliation. The test uses synthetic files only. A socket timeout alone cannot establish network isolation. Neither check establishes OS credential-store isolation.
+Life keeps the provider key outside Pi. The embedded T3 server passes requests through a dedicated pipe to a loopback endpoint bound to this turn. Life checks the live grant, selected model, pinned provider and retention permission before each provider request. Messages, tool descriptions and results included in the conversation reach that provider. Isolation does not guarantee zero retention. Stop closes access to new requests and cannot recall data already sent.
+
+On macOS the launcher uses a deny-by-default Seatbelt profile. On Windows the supervisor checks the suspended worker's AppContainer identity, zero capabilities and one-process job before resume. A supervisor crash may leave a temporary workspace and profile pending cleanup. Synthetic file and socket tests do not establish protection for every OS credential store.
 
 The hidden `plugin_chat` agent answers only a message typed in that chat. Its separate Pi instance has no tools unless the owner turns on Access to Life. Then it has Life lookups only, including calendar and payment reads. It cannot act, run commands, delegate, use plugin tools or reach other computers. No other agent can select that instance. Life keeps the words out of Ask Life, search, memory, notifications and activity logs.
 
