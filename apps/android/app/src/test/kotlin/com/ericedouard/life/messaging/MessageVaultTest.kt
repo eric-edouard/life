@@ -1,0 +1,88 @@
+package com.ericedouard.life.messaging
+
+import java.nio.file.Files
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class MessageVaultTest {
+    private class SyntheticKey : VaultKey {
+        private var pair: KeyPair? = null
+        override fun enroll() {
+            check(pair == null)
+            pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        }
+        override fun recipient() = checkNotNull(pair).public
+        override fun decryptor() = vaultDecryptor(checkNotNull(pair).private)
+        override fun forget() { pair = null }
+    }
+
+    @Test fun assignments() {
+        for (text in listOf("OTP: 123456", "Password: 123456", "forgot my password", "API key: a b", "Door code: 1234\nOTP: 5678",
+            "Password: test;OTP:123456", "Card: 4111111111111111", "pin this message")) {
+            assertNull(VaultMessage.assignment(text))
+        }
+        for (text in listOf("Password: violet42", "API_KEY=synthetic42", "Wi-Fi password: lilac!24", "Gate code: 4512")) {
+            assertNotNull(VaultMessage.assignment(text)?.second)
+        }
+    }
+
+    @Test fun lifecycle() = runBlocking {
+        val root = Files.createTempDirectory("vault-test").toFile()
+        val key = SyntheticKey()
+        var allowed = true
+        fun make(id: String) = MessageVault(root, id, key) { allowed }
+        val message = ChatMessage("msg:whatsapp|whatsapp:test/1", "chat:whatsapp|test", Instant.EPOCH, text = "Password: syntheticviolet")
+        val chat = PageChat(ref = message.chat, name = "Test")
+        fun page(item: ChatMessage = message, header: PageChat = chat) =
+            ChatPageRead(header, listOf(item), null, null, true, ReadThrough())
+        try {
+            val vault = make("one")
+            assertNull(vault.ticket())
+            vault.enable()
+            val ticket = checkNotNull(vault.ticket())
+            vault.capture(page(), ticket)
+            val row = vault.rows().single()
+            val file = root.walk().single { it.extension == "sealed" }
+            assertFalse(file.readText().contains("syntheticviolet"))
+            assertFalse(file.readText().contains(message.id))
+            val restarted = make("one")
+            restarted.resume()
+            val current = checkNotNull(restarted.ticket())
+            val other = make("two")
+            other.resume()
+            assertNull(other.ticket())
+            assertTrue(restarted.open(row) { page() }.value == "syntheticviolet")
+            allowed = false
+            var fetched = false
+            assertTrue(runCatching { restarted.open(row) { fetched = true; page() } }.isFailure)
+            assertFalse(fetched)
+            allowed = true
+            val change = page(message.copy(text = "Password: changed42"))
+            for (refused in listOf(change, page(message.copy(hidden = true)), page(message.copy(deleted = ChatMessage.Deleted(Instant.EPOCH))),
+                page(message.copy(unavailable = ChatMessage.Unavailable())), page(header = chat.copy(marks = ChatRow.Marks(hiddenInLife = true))),
+                page(header = chat.copy(personNotify = PageChat.PersonNotify("person:test", hiddenInLife = true))))) {
+                assertTrue(runCatching { restarted.open(row) { refused } }.isFailure)
+                assertNull(VaultMessage.read(refused.messages.single(), refused)?.takeIf { refused !== change })
+            }
+            restarted.capture(change, current)
+            assertEquals(1, restarted.rows().size)
+            val phrase = page(message.copy(text = "Recovery phrase: alpha beta gamma delta one two three four five six seven eight"))
+            restarted.capture(phrase, current)
+            val ref = restarted.rows().single()
+            assertNull(restarted.open(ref, preserve = true) { phrase }.value)
+            restarted.capture(phrase, current)
+            assertEquals(VaultMessage.Kind.PhraseCopy, restarted.rows().single().kind)
+            restarted.disable()
+            restarted.enable()
+            assertTrue(runCatching { restarted.capture(page(), current) }.isFailure)
+            restarted.forget()
+            assertFalse(file.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+}

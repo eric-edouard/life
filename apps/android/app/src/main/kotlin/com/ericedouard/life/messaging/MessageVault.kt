@@ -1,0 +1,157 @@
+package com.ericedouard.life.messaging
+
+import com.ericedouard.life.answers.WireInstant
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.UUID
+import javax.crypto.Cipher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** One pairing's private no-backup directory. Run on IO, switching to the foreground for the owner prompt only. */
+internal class MessageVault(
+    root: File,
+    pairingId: String,
+    testingKey: VaultKey? = null,
+    private val approve: suspend (Cipher) -> Boolean,
+) {
+    @Serializable data class Row(val id: String, val kind: VaultMessage.Kind, val at: WireInstant, val network: String)
+    @Serializable private class Stored(val row: Row, val sealed: String)
+
+    private val scope = digest(pairingId.also { require(it.isNotBlank()) })
+    private val directory = File(root, scope)
+    private val key = testingKey ?: KeystoreVaultKey(scope)
+    private val marker = File(directory, "enabled")
+    private val writer = Mutex()
+    private var period: UUID? = null
+    private var enrollment: UUID? = null
+
+    suspend fun ticket() = writer.withLock { period }
+
+    suspend fun resume() = writer.withLock {
+        if (period == null && marker.isFile) {
+            check(marker.readText() == scope)
+            period = UUID.randomUUID()
+        }
+    }
+
+    suspend fun enable() {
+        val attempt = UUID.randomUUID()
+        val proof = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val (cipher, sealed) = writer.withLock {
+            check(period == null)
+            enrollment = attempt
+            if (!directory.exists()) {
+                check(directory.mkdirs())
+                key.enroll()
+            }
+            key.decryptor() to key.recipient().sealRecord(proof)
+        }
+        check(approve(cipher))
+        writer.withLock {
+            currentCoroutineContext().ensureActive()
+            check(enrollment == attempt && MessageDigest.isEqual(cipher.openRecord(sealed), proof))
+            replace(marker, scope)
+            enrollment = null
+            period = UUID.randomUUID()
+        }
+    }
+
+    private fun stop() {
+        period = null
+        enrollment = null
+        Files.deleteIfExists(marker.toPath())
+    }
+
+    suspend fun disable() = writer.withLock { stop() }
+
+    suspend fun forget() = writer.withLock {
+        stop()
+        key.forget()
+        check(!directory.exists() || directory.deleteRecursively())
+    }
+
+    private fun replace(file: File, text: String) {
+        val next = File(directory, "next")
+        try {
+            next.writeText(text)
+            Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            next.delete()
+        }
+    }
+
+    private fun file(id: String): File {
+        require(id.matches(Regex("[0-9a-f]{64}")))
+        return File(directory, "$id.sealed")
+    }
+
+    private fun stored(id: String) = Json.decodeFromString<Stored>(file(id).readText()).also { check(it.row.id == id) }
+
+    suspend fun rows() = writer.withLock {
+        if (period == null) emptyList() else checkNotNull(directory.listFiles())
+            .filter { it.extension == "sealed" }.map { stored(it.nameWithoutExtension).row }.sortedByDescending { it.at }
+    }
+
+    private fun row(message: VaultMessage): Row {
+        val network = message.id.removePrefix("msg:").substringBefore('|')
+        return Row(digest(scope + message.id), message.kind, message.at, network.takeIf { it in networks } ?: "chat")
+    }
+
+    private suspend fun save(message: VaultMessage, ticket: UUID) {
+        val label = row(message)
+        val output = file(label.id)
+        if (!label.kind.isCopy && output.exists() && stored(label.id).row.kind.isCopy) return
+        val sealed = key.recipient().sealRecord(Json.encodeToString(message).toByteArray())
+        currentCoroutineContext().ensureActive()
+        check(period == ticket)
+        replace(output, Json.encodeToString(Stored(label, Base64.getEncoder().encodeToString(sealed))))
+    }
+
+    suspend fun capture(page: ChatPageRead, ticket: UUID) = writer.withLock {
+        check(period == ticket)
+        for (item in page.messages) VaultMessage.read(item, page)?.let { save(it, ticket) }
+    }
+
+    suspend fun open(label: Row, preserve: Boolean = false, current: suspend (String) -> ChatPageRead): VaultMessage {
+        val (ticket, record, cipher) = writer.withLock {
+            Triple(checkNotNull(period), stored(label.id), key.decryptor())
+        }
+        check(approve(cipher))
+        val original = writer.withLock {
+            check(ticket == period && record.row == label)
+            val bytes = cipher.openRecord(Base64.getDecoder().decode(record.sealed))
+            try {
+                Json.decodeFromString<VaultMessage>(bytes.decodeToString()).also { check(row(it) == label) }
+            } finally {
+                bytes.fill(0)
+            }
+        }
+        val page = current(original.id)
+        return writer.withLock {
+            currentCoroutineContext().ensureActive()
+            check(ticket == period && stored(label.id).sealed == record.sealed)
+            val match = page.messages.single { it.id == original.id }
+            check(VaultMessage.read(match, page, label.kind.isCopy)?.matches(original) == true)
+            if (preserve) {
+                val copy = checkNotNull(VaultMessage.read(match, page, explicit = true))
+                check(original.value == null && copy.kind.isCopy)
+                save(copy, ticket)
+            }
+            original
+        }
+    }
+
+    private companion object {
+        val networks = setOf("whatsapp", "telegram", "imessage", "signal", "messenger")
+        fun digest(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+}
