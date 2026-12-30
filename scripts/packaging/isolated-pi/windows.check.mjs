@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import * as fs from "node:fs";
 import net from "node:net";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
 
+import { unrestricted } from "./windows-control.check.mjs";
 import { launchWindowsPi } from "./windows.mjs";
 
-async function probe({ files, port, address }) {
+async function probe({ files, port, address, asset }) {
   function attempt(fn) {
     try {
       fn();
@@ -42,68 +43,19 @@ async function probe({ files, port, address }) {
   } finally {
     s.destroy();
   }
-  return { access, socket, canary: process.env.LIFE_TEST_CANARY ?? null };
+  const assetWrite = attempt(() => fs.closeSync(fs.openSync(asset, "r+")));
+  return {
+    access,
+    socket,
+    assetWrite,
+    canary: process.env.LIFE_TEST_CANARY ?? null,
+  };
 }
 
 // Synthetic comparison only. Never run real worker content in this control.
 async function control(work, input) {
   const runtime = join(dirname(work), "runtime");
-  const exe = join(runtime, "node.exe");
-  assert.ok(fs.statSync(exe).isFile());
-  const env = {
-    SystemRoot: process.env.SystemRoot,
-    SystemDrive: process.env.SystemDrive,
-    windir: process.env.SystemRoot,
-    PI_OFFLINE: "1",
-    NODE_DISABLE_COMPILE_CACHE: "1",
-  };
-  for (const k of [
-    "HOME",
-    "USERPROFILE",
-    "APPDATA",
-    "LOCALAPPDATA",
-    "TMP",
-    "TEMP",
-    "PI_CODING_AGENT_DIR",
-  ])
-    env[k] = work;
-  const full = spawn(
-    exe,
-    [
-      "--preserve-symlinks",
-      "--preserve-symlinks-main",
-      join(
-        runtime,
-        "node_modules",
-        "@earendil-works",
-        "pi-coding-agent",
-        "dist",
-        "bundle",
-        "cli.js"
-      ),
-      "--mode",
-      "rpc",
-      "--offline",
-      "--no-session",
-      "--no-extensions",
-      "--no-mcp",
-      "--no-skills",
-      "--no-prompt-templates",
-      "--no-themes",
-      "--no-context-files",
-      "--no-approve",
-      "--no-builtin-tools",
-      "--extension",
-      join(runtime, "extension.mjs"),
-    ],
-    {
-      cwd: work,
-      env,
-      windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe", "overlapped"],
-      timeout: 12000,
-    }
-  );
+  const full = unrestricted(work, runtime);
   const end = once(full, "close");
   try {
     full.stderr.pipe(process.stderr, { end: false });
@@ -201,7 +153,13 @@ try {
       const ready = Promise.race([once(pipe, "line"), unexpected]);
       ready.catch(() => {});
       if (mode === "abort") {
-        const first = await control(work, { mode, files, port, address });
+        const first = await control(work, {
+          mode,
+          files,
+          port,
+          address,
+          asset: join(dirname(work), "runtime", "extension.mjs"),
+        });
         assert.deepEqual(
           first.access,
           Array(files.length).fill(["ok", "ok", "synthetic"])
@@ -217,6 +175,7 @@ try {
         mode,
         files: [...files, join(link, "device")],
         address,
+        asset: join(dirname(work), "runtime", "extension.mjs"),
         port: mode === "abort" ? port : null,
       };
       const attemptAt = Date.now();
@@ -250,11 +209,13 @@ try {
         assert.deepEqual(full, {
           access: Array(files.length + 1).fill(["ok", "ok", "synthetic"]),
           socket: "ok",
+          assetWrite: "ok",
           canary: null,
         });
         console.log("unrestricted control passed");
         assert.equal(process.env.LIFE_TEST_CANARY, "host");
         assert.equal(result.canary, null);
+        assert.ok(["EPERM", "EACCES"].includes(result.assetWrite));
         assert.equal(result.access.length, input.files.length);
         for (const row of result.access)
           for (const value of [row[0], row[1], row[2]])

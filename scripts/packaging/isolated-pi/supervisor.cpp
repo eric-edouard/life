@@ -45,7 +45,17 @@ void report(HANDLE control, std::string line) {
 }
 
 int wmain(int argc, wchar_t** argv) {
-  if (argc != 3) return 1;
+  if (argc != 3 && argc != 4) return 1;
+  wstring selection;
+  if (argc == 4) {
+    wstring model(argv[3]);
+    const wstring first = L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const auto slash = model.find(L'/');
+    if (model.size() > 256 || !slash || slash == wstring::npos || slash + 1 >= model.size() ||
+        model.find_last_of(L'/') != slash || model.find_first_not_of(first + L"._-/") != wstring::npos ||
+        first.find(model[0]) == wstring::npos || first.find(model[slash + 1]) == wstring::npos) return 1;
+    selection = L" --provider openrouter --model " + model + L" --api-key local-placeholder";
+  }
   HANDLE control = (HANDLE)_get_osfhandle(4);
   bool created = false;
   try {
@@ -125,7 +135,7 @@ int wmain(int argc, wchar_t** argv) {
     wstring exe = runtime + L"\\node.exe";
     wstring command = L"\"" + exe + L"\" --preserve-symlinks --preserve-symlinks-main \"" + runtime +
       L"\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\bundle\\cli.js\""
-      L" --mode rpc --offline --no-session --no-extensions --no-mcp --no-skills"
+      + selection + L" --mode rpc --offline --no-session --no-extensions --no-mcp --no-skills"
       L" --no-prompt-templates --no-themes --no-context-files --no-approve"
       L" --no-builtin-tools --extension \"" + runtime + L"\\extension.mjs\"";
     require(GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES);

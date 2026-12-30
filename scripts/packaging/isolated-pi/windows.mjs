@@ -13,6 +13,8 @@ import {
 import { rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 
+import { selectionOf } from "./selection.mjs";
+
 function regular(path) {
   if (!isAbsolute(path) || !lstatSync(path).isFile())
     throw Error("Invalid runtime file");
@@ -38,9 +40,16 @@ function stagePackage(modules, target, name) {
   });
 }
 
-export function launchWindowsPi({ modules, extension, supervisor, signal }) {
+export function launchWindowsPi({
+  modules,
+  extension,
+  supervisor,
+  model,
+  signal,
+}) {
   signal?.throwIfAborted();
   if (process.platform !== "win32") throw Error("Windows required");
+  selectionOf(model);
   regular(supervisor);
   const name = "Life.Worker." + randomUUID();
   const root = mkdtempSync(join(process.env.LOCALAPPDATA, "life-worker-"));
@@ -71,12 +80,16 @@ export function launchWindowsPi({ modules, extension, supervisor, signal }) {
       )
     );
     signal?.throwIfAborted();
-    child = spawn(supervisor, [root, name], {
-      cwd: root,
-      windowsHide: true,
-      env: { SystemRoot: process.env.SystemRoot },
-      stdio: ["pipe", "pipe", "pipe", "overlapped", "pipe"],
-    });
+    child = spawn(
+      supervisor,
+      model === undefined ? [root, name] : [root, name, model],
+      {
+        cwd: root,
+        windowsHide: true,
+        env: { SystemRoot: process.env.SystemRoot },
+        stdio: ["pipe", "pipe", "pipe", "overlapped", "pipe"],
+      }
+    );
   } catch (error) {
     rmSync(root, { recursive: true, force: true });
     throw error;

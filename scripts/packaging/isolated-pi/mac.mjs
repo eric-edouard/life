@@ -11,6 +11,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
+import { selectionOf } from "./selection.mjs";
+
 const policy = `
 (version 1)
 (deny default)
@@ -56,9 +58,10 @@ function packageRoot(file, name) {
 }
 
 // Only trusted host paths. Pi receives fresh pipes, never the parent's env or cwd.
-export function launchMacPi({ cli, extension, signal }) {
+export function launchMacPi({ cli, extension, model, signal }) {
   signal?.throwIfAborted();
   if (process.platform !== "darwin") throw new Error("macOS required");
+  const selection = selectionOf(model);
   const entry = canonical(cli);
   const paths = {
     NODE: canonical(process.execPath),
@@ -80,6 +83,7 @@ export function launchMacPi({ cli, extension, signal }) {
         policy,
         paths.NODE,
         entry,
+        ...selection,
         "--mode",
         "rpc",
         "--offline",

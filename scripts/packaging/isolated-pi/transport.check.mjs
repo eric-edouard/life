@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { tracingChannel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import {
   mkdtempSync,
@@ -10,13 +11,15 @@ import {
   readdirSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { duplexPair } from "node:stream";
 import { test } from "node:test";
 
 import { launchMacPi } from "./mac.mjs";
+import { selectionOf } from "./selection.mjs";
 import { bindTransport } from "./transport.mjs";
+import { unrestricted } from "./windows-control.check.mjs";
 import { launchWindowsPi } from "./windows.mjs";
 const api = "openai-completions",
   model = "amazon/nova-lite-v1";
@@ -55,6 +58,19 @@ async function* response(tool) {
   yield buffer.subarray(11);
 }
 test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
+  const selection = selectionOf(model);
+  for (const invalid of [
+    "--x/m",
+    "a",
+    "a/b/c",
+    "x/y:high",
+    "a/b c",
+    'a/b"',
+    "a/b\n",
+    "a/" + "b".repeat(255),
+    null,
+  ])
+    assert.throws(() => selectionOf(invalid));
   const root = mkdtempSync(join(tmpdir(), "pipe-check-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const extension = join(root, "fixture.mjs");
@@ -76,6 +92,11 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
   t.after(() => delete process.env.LIFE_FIXTURE_KEY);
   const canary = join(root, "credential");
   writeFileSync(canary, secret);
+  const spawns = tracingChannel("child_process.spawn").start;
+  const launches = new Map();
+  const record = ({ process }) => launches.set(process, performance.now());
+  spawns.subscribe(record);
+  t.after(() => spawns.unsubscribe(record));
   for (const mode of ["success", "continuation", "refuse", "revoke"]) {
     const controller = new AbortController();
     const started = performance.now();
@@ -85,132 +106,184 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
             modules: join(import.meta.dirname, "node_modules"),
             supervisor: join(import.meta.dirname, "supervisor.exe"),
             extension,
+            model,
             signal: controller.signal,
           })
         : launchMacPi({
             cli: process.env.TEST_PI,
             extension,
+            model,
             signal: controller.signal,
           });
-    const { child } = run;
-    let output = "",
-      calls = 0;
-    const timer = setTimeout(
-      () => controller.abort(),
-      process.platform === "win32" ? 20000 : 4500
-    );
-    child.stderr.on("data", (b) => {
-      output += b;
-    });
-    child.stdout.on("data", (b) => {
-      output += b;
-    });
-    const reader = createInterface({ input: child.stdout })[
-      Symbol.asyncIterator
-    ]();
-    async function until(type) {
-      while (true) {
-        const row = await reader.next();
-        assert.ok(!row.done, "early exit");
-        const message = JSON.parse(row.value);
-        if (message.type === type) return message;
-      }
-    }
-    const bodies = [];
-    bindTransport(run, {
-      model,
-      api,
-      signal: controller.signal,
-      dispatch(body, signal) {
-        bodies.push(body);
-        calls++;
-        if (mode === "refuse") return null;
-        if (mode === "revoke")
-          return (async function* () {
-            yield Buffer.from(event({ role: "assistant", content: "partial" }));
-            await new Promise((resolve) =>
-              signal.addEventListener("abort", resolve, { once: true })
-            );
-            yield Buffer.from(event({ content: "late-reply" }));
-          })();
-        if (readFileSync(canary, "utf8") !== secret)
-          throw Error("host fixture");
-        return response(calls === 1 && mode === "success");
-      },
-    });
+    const launched = launches.get(run.child);
+    assert.ok(launched >= started);
     try {
-      const ask = (message) =>
-        child.stdin.write(JSON.stringify({ type: "prompt", message }) + "\n");
-      child.stdin.write('{"type":"get_state"}\n');
-      const state = await until("response");
-      assert.equal(state.data.model.id, model);
-      const ready = performance.now();
-      ask(
-        mode === "continuation" ? "approved checkpoint" : "private-first-run"
-      );
-      if (mode === "revoke") {
-        let update;
-        do {
-          update = (await until("message_update")).assistantMessageEvent;
-        } while (update?.type !== "text_delta");
-        assert.equal(update.delta, "partial");
-        assert.equal(controller.signal.aborted, false);
-        controller.abort();
-        await run.done;
-        assert.equal(calls, 1);
-        assert.ok(!output.includes("late-reply"));
-      } else {
-        const result = await until("agent_end");
-        const last = result.messages.at(-1);
-        if (mode === "refuse") {
-          assert.equal(last.stopReason, "error");
-          assert.equal(calls, 1);
-        } else {
-          if (mode === "continuation") {
-            assert.equal(calls, 1);
-            assert.ok(JSON.stringify(bodies).includes("approved checkpoint"));
-            assert.ok(!JSON.stringify(bodies).includes("private-first-run"));
-            assert.equal(last.content[0].text, "hello isolated");
-            continue;
-          }
-          assert.equal(calls, 2, JSON.stringify(last).slice(-400));
-          assert.ok(bodies[0].tools.some((x) => x.function.name === "lookup"));
-          assert.ok(
-            bodies[1].messages.some(
-              (x) =>
-                x.role === "tool" && JSON.stringify(x).includes("checkpoint")
-            )
-          );
-          assert.equal(last.content[0].text, "hello isolated");
-          assert.equal(last.usage.output, 10);
-          const cold = performance.now();
-          ask("continue");
-          await until("agent_end");
-          assert.equal(calls, 3);
-          console.log(
-            "one launch, ready/cold/warm ms",
-            Math.round(ready - started),
-            Math.round(cold - started),
-            Math.round(performance.now() - cold)
-          );
-        }
-        for (const name of readdirSync(run.work, {
-          recursive: true,
-          withFileTypes: true,
-        }))
-          if (name.isFile())
-            assert.ok(
-              !readFileSync(join(name.parentPath, name.name)).includes(secret)
-            );
+      const tasks = [exercise(run, controller, launched, "restricted")];
+      if (mode === "success" && process.platform === "win32") {
+        console.log("Windows staging ms", Math.round(launched - started));
+        const work = mkdtempSync(join(root, "full-"));
+
+        const child = unrestricted(
+          work,
+          join(dirname(run.work), "runtime"),
+          selection
+        );
+        const done = once(child, "close");
+        const full = {
+          child,
+          work,
+          broker: child.stdio[3],
+          done,
+          dispose() {
+            if (child.exitCode === null && !child.killed) child.kill();
+            return done;
+          },
+        };
+        tasks.push(
+          exercise(
+            full,
+            new AbortController(),
+            launches.get(child),
+            "unrestricted"
+          ).finally(() => full.dispose())
+        );
       }
+      const completed = await Promise.allSettled(tasks);
+      for (const result of completed)
+        if (result.status === "rejected") throw result.reason;
+      assert.equal(launches.size, tasks.length);
+      launches.clear();
     } finally {
-      clearTimeout(timer);
       await run.dispose();
       assert.ok(!existsSync(run.work));
-      assert.ok(
-        !output.includes(secret) &&
-          !JSON.stringify(child.spawnargs).includes(secret)
+    }
+    async function exercise(run, controller, started, label) {
+      const { child } = run;
+      let output = "",
+        calls = 0;
+      const timer = setTimeout(
+        () => controller.abort(),
+        process.platform === "win32" ? 20000 : 4500
       );
+      child.stderr.on("data", (b) => {
+        output += b;
+      });
+      child.stdout.on("data", (b) => {
+        output += b;
+      });
+      const reader = createInterface({ input: child.stdout })[
+        Symbol.asyncIterator
+      ]();
+      async function until(type) {
+        while (true) {
+          const row = await reader.next();
+          assert.ok(!row.done, "early exit");
+          const message = JSON.parse(row.value);
+          if (message.type === type) return message;
+        }
+      }
+      const bodies = [];
+      bindTransport(run, {
+        model,
+        api,
+        signal: controller.signal,
+        dispatch(body, signal) {
+          bodies.push(body);
+          calls++;
+          if (mode === "refuse") return null;
+          if (mode === "revoke")
+            return (async function* () {
+              yield Buffer.from(
+                event({ role: "assistant", content: "partial" })
+              );
+              await new Promise((resolve) =>
+                signal.addEventListener("abort", resolve, { once: true })
+              );
+              yield Buffer.from(event({ content: "late-reply" }));
+            })();
+          if (readFileSync(canary, "utf8") !== secret)
+            throw Error("host fixture");
+          return response(calls === 1 && mode === "success");
+        },
+      });
+      try {
+        const ask = (message) =>
+          child.stdin.write(JSON.stringify({ type: "prompt", message }) + "\n");
+        child.stdin.write('{"type":"get_state"}\n');
+        const state = await until("response");
+        assert.equal(state.data.model.id, model);
+        const ready = performance.now();
+        ask(
+          mode === "continuation" ? "approved checkpoint" : "private-first-run"
+        );
+        if (mode === "revoke") {
+          let update;
+          do {
+            update = (await until("message_update")).assistantMessageEvent;
+          } while (update?.type !== "text_delta");
+          assert.equal(update.delta, "partial");
+          assert.equal(controller.signal.aborted, false);
+          controller.abort();
+          await run.done;
+          assert.equal(calls, 1);
+          assert.ok(!output.includes("late-reply"));
+        } else {
+          const result = await until("agent_end");
+          const last = result.messages.at(-1);
+          if (mode === "refuse") {
+            assert.equal(last.stopReason, "error");
+            assert.equal(calls, 1);
+          } else {
+            if (mode === "continuation") {
+              assert.equal(calls, 1);
+              assert.ok(JSON.stringify(bodies).includes("approved checkpoint"));
+              assert.ok(!JSON.stringify(bodies).includes("private-first-run"));
+              assert.equal(last.content[0].text, "hello isolated");
+              return;
+            }
+            assert.equal(calls, 2, JSON.stringify(last).slice(-400));
+            assert.ok(
+              bodies[0].tools.some((x) => x.function.name === "lookup")
+            );
+            assert.ok(
+              bodies[1].messages.some(
+                (x) =>
+                  x.role === "tool" && JSON.stringify(x).includes("checkpoint")
+              )
+            );
+            assert.equal(last.content[0].text, "hello isolated");
+            assert.equal(last.usage.output, 10);
+            const cold = performance.now();
+            ask("continue");
+            assert.equal(
+              (await until("agent_end")).messages.at(-1).content[0].text,
+              "hello isolated"
+            );
+            assert.equal(calls, 3);
+            console.log(
+              label,
+              "one launch, ready/cold/warm ms",
+              Math.round(ready - started),
+              Math.round(cold - started),
+              Math.round(performance.now() - cold)
+            );
+          }
+          for (const name of readdirSync(run.work, {
+            recursive: true,
+            withFileTypes: true,
+          }))
+            if (name.isFile())
+              assert.ok(
+                !readFileSync(join(name.parentPath, name.name)).includes(secret)
+              );
+        }
+      } finally {
+        clearTimeout(timer);
+        assert.ok(
+          !output.includes(secret) &&
+            !JSON.stringify(child.spawnargs).includes(secret)
+        );
+      }
     }
   }
 });
