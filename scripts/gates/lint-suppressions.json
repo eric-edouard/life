@@ -4225,7 +4225,7 @@
       "count": 20
     },
     "typescript/no-unsafe-member-access": {
-      "count": 84
+      "count": 80
     },
     "typescript/no-unsafe-return": {
       "count": 1
@@ -4234,7 +4234,7 @@
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 35
+      "count": 33
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {
