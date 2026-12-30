@@ -162,10 +162,10 @@ struct DayLoginsPage: View {
 /// Starts with zero logins selected, never displays passwords, masks accounts, and saves in one authenticated batch.
 struct LoginImportReviewSheet: View {
     let parsed: ImportParseResult
+    let savedLogins: SavedLogins
     let close: () -> Void
     let onComplete: (ImportBatchResult) -> Void
 
-    @Environment(LifeStore.self) private var life
     @State private var query = ""
     @State private var selectedIds: Set<String> = []
     @State private var isSaving = false
@@ -298,7 +298,7 @@ struct LoginImportReviewSheet: View {
         isSaving = true
         let chosen = selectedCandidates
         Task {
-            let outcome = await life.savedLogins.importBatch(
+            let outcome = await savedLogins.importBatch(
                 chosen,
                 conflictPolicy: .keepExisting,
                 reason: "Save imported logins on this \(DestinationCopy.device)")

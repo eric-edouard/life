@@ -27,9 +27,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.onboarding.LoginImportReviewDialog
-import com.ericedouard.life.onboarding.loginImportSummary
-import com.ericedouard.life.onboarding.readAndParseImportCsv
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.AskForChange
 import com.ericedouard.life.settings.PlainRow
@@ -185,7 +182,7 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
     importStatus?.let { Said(it) }
     importParsed?.let { parsed ->
         LoginImportReviewDialog(
-            app = app,
+            savedLogins = saved,
             parsed = parsed,
             onDismiss = { importParsed = null },
             onComplete = { outcome ->
