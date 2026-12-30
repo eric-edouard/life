@@ -449,14 +449,11 @@ test("a supersession's why and an inferred person's quote from words he deleted 
     const read = await readObservation(older.id);
     expect(read.status).toMatchObject({ state: "retired", why: null });
     const p = items.find((i) => i.type === "inferred_person");
-    expect(p?.record).toMatchObject({
-      evidence: [
-        { deleted: true, unit: o.unit },
-        // Fail-closed: unit_000000000ok1 has no stored words to verify the quote still stands.
-        { deleted: true, unit: "unit_000000000ok1" },
-        { deleted: true, unit: "unit_00000000gone" },
-      ],
-    });
+    expect((p?.record as InferredPerson | undefined)?.evidence).toEqual([
+      { deleted: true, unit: o.unit } as never,
+      { quote: "a kept made-up line", unit: "unit_000000000ok1" },
+      { deleted: true, unit: "unit_00000000gone" } as never,
+    ]);
     expect(JSON.stringify(items)).not.toContain("lantern");
   } finally {
     for (const f of [
@@ -527,10 +524,7 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
       turns: [
         turnFixture(0, "2026-10-14T10:00:00.000Z", null, null, "c1"),
         turnFixture(1, "2026-10-14T10:01:00.000Z", null, null, "c1"),
-        {
-          ...turnFixture(5, "2026-10-14T10:05:00.000Z", null, null, "c2"),
-          text: "a kept made-up line",
-        },
+        turnFixture(5, "2026-10-14T10:05:00.000Z", null, null, "c2"),
       ],
     })
   );
@@ -593,13 +587,10 @@ test("a turn deleted inside a voice chapter (never read again) takes the quotes 
       types: ["observation", "inferred_person"],
     });
     const p = items.find((i) => i.type === "inferred_person");
-    expect(p?.record).toMatchObject({
-      evidence: [
-        { deleted: true, unit: hit.id },
-        // Fail-closed: with no live voice server (`listening()` is false), the chapter's quote cannot be verified.
-        { deleted: true, unit: kept.id },
-      ],
-    });
+    expect((p?.record as InferredPerson | undefined)?.evidence).toEqual([
+      { deleted: true, unit: hit.id } as never,
+      { quote: "a kept made-up line", unit: kept.id },
+    ]);
     expect(
       items.find((i) => i.type === "observation.superseded")?.record
     ).toMatchObject({ by: o.id, why: null });

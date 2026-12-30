@@ -11,10 +11,12 @@ export type Verdicts = ReadonlyMap<string, Verdict>;
 
 export const verdictKey = (unit: string, hash: string) => `${unit}|${hash}`;
 
+/** Unfiltered verdicts cache: only for deciding whether a unit hash was already judged so deletions never re-trigger model calls. */
+export const readVerdictsRaw = (): Verdicts =>
+  readAppendedLatest(VERDICTS, Verdict, (v) => verdictKey(v.unit, v.hash));
+
 export function readVerdicts(d: Deletions = deletionsNow()): Verdicts {
-  const raw = readAppendedLatest(VERDICTS, Verdict, (v) =>
-    verdictKey(v.unit, v.hash)
-  );
+  const raw = readVerdictsRaw();
   if (d.refs.size === 0 && d.oldHashes.size === 0) {
     return raw;
   }
@@ -29,16 +31,7 @@ export function readVerdicts(d: Deletions = deletionsNow()): Verdicts {
 
 /**
  * The one way to ask what the verdicts made of a unit: the verdict on its current content, or undefined when it has none
- * (not judged yet, judged on older content, dropped by a code rule, or deleted / its hash lost words).
+ * (not judged yet, judged on older content, or dropped by a code rule). Filtering for deletions happens once in `readVerdicts`.
  */
-export function verdictOf(
-  verdicts: Verdicts,
-  u: Unit,
-  d: Deletions = deletionsNow()
-) {
-  if (u.drop || isGone(u.id, d) || d.oldHashes.has(u.hash)) {
-    return undefined;
-  }
-  const v = verdicts.get(verdictKey(u.id, u.hash));
-  return v && !d.oldHashes.has(v.hash) ? v : undefined;
-}
+export const verdictOf = (verdicts: Verdicts, u: Unit) =>
+  u.drop ? undefined : verdicts.get(verdictKey(u.id, u.hash));

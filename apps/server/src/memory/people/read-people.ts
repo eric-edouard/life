@@ -9,6 +9,7 @@ import type { DirectoryParty } from "../../records/people-file";
 import { ME } from "../../records/people-file";
 import type { Unresolved } from "../../records/unresolved";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
 import { isDeleted, isGone } from "../corrections/deletions";
 import type { PictureIndex } from "../identity/party";
 import { partyOf, pictureChoicesOf, readPictureIndex } from "../identity/party";
@@ -224,98 +225,97 @@ export const readPeopleWithStamp = async (): Promise<
  * agent (the unit's own agent, in an agent unit; the same name anywhere else stays). Reads disk; rewrites nothing, and
  * is not a test of whether a name is an agent's anywhere.
  */
-export async function readUnresolvedPeople() {
-  const raw = await readUnresolved();
-  const d = deletionsNow();
-  const hasDeletions =
-    d.refs.size > 0 || d.cuts.size > 0 || d.oldHashes.size > 0;
-  let unresolved = raw;
-  if (hasDeletions) {
-    const surviving = raw.filter(
-      (u) =>
-        !isGone(u.unit, d) &&
-        (u.observation === undefined || !isGone(u.observation, d))
-    );
-    const obsIds = [
-      ...new Set(
-        surviving.flatMap((u) =>
-          u.observation !== undefined && u.observation !== ""
-            ? [u.observation]
-            : []
-        )
-      ),
-    ];
-    const unitIds = [...new Set(surviving.map((u) => u.unit))];
-    const goneFromIndex = readIndex((db) => {
-      const goneObs = new Set<string>();
-      if (obsIds.length > 0) {
-        const obsRows = db
-          .query<
-            {
-              channel: string;
-              id: string;
-              made_hash: string;
-              source_ref: string;
-              unit: string;
-            },
-            [string]
-          >(
-            `select id, unit, channel, source_ref, made_hash from observation_lines
-             where id in (select value from json_each(?))`
-          )
-          .all(JSON.stringify(obsIds));
-        for (const r of obsRows) {
-          if (
-            isDeleted(
-              {
-                channel: r.channel,
-                id: r.id,
-                ref: r.source_ref,
-                unit: r.unit,
-                unitHash: r.made_hash,
-              },
-              d
-            )
-          ) {
-            goneObs.add(r.id);
-          }
-        }
-      }
-      const oldUnits = new Set<string>();
-      if (d.oldHashes.size > 0 && unitIds.length > 0) {
-        const hashList = JSON.stringify([...d.oldHashes]);
-        const unitList = JSON.stringify(unitIds);
-        for (const r of db
-          .query<{ id: string }, [string, string]>(
-            `select id from unit_lines
-             where id in (select value from json_each(?))
-               and json_extract(raw_json, '$.hash') in (select value from json_each(?))`
-          )
-          .all(unitList, hashList)) {
-          oldUnits.add(r.id);
-        }
-        for (const r of db
-          .query<{ unit: string }, [string, string]>(
-            `select distinct unit from extracted_lines
-             where unit in (select value from json_each(?))
-               and unit_hash in (select value from json_each(?))`
-          )
-          .all(unitList, hashList)) {
-          oldUnits.add(r.unit);
-        }
-      }
-      return { goneObs, oldUnits };
-    });
-    unresolved = surviving.filter((u) => {
-      if (!goneFromIndex) {
-        return true;
-      }
-      if (u.observation !== undefined) {
-        return !goneFromIndex.goneObs.has(u.observation);
-      }
-      return !goneFromIndex.oldUnits.has(u.unit);
-    });
+function liveUnresolvedOf(raw: Unresolved[], d: Deletions): Unresolved[] {
+  if (d.refs.size === 0 && d.cuts.size === 0 && d.oldHashes.size === 0) {
+    return raw;
   }
+  const surviving = raw.filter(
+    (u) =>
+      !isGone(u.unit, d) &&
+      (u.observation === undefined || !isGone(u.observation, d))
+  );
+  const obsIds = [
+    ...new Set(
+      surviving.flatMap((u) =>
+        u.observation !== undefined && u.observation !== ""
+          ? [u.observation]
+          : []
+      )
+    ),
+  ];
+  const unitIds = [...new Set(surviving.map((u) => u.unit))];
+  const goneFromIndex = readIndex((db) => {
+    const goneObs = new Set<string>();
+    if (obsIds.length > 0) {
+      const obsRows = db
+        .query<
+          {
+            channel: string;
+            id: string;
+            made_hash: string;
+            source_ref: string;
+            unit: string;
+          },
+          [string]
+        >(
+          `select id, unit, channel, source_ref, made_hash from observation_lines
+           where id in (select value from json_each(?))`
+        )
+        .all(JSON.stringify(obsIds));
+      for (const r of obsRows) {
+        if (
+          isDeleted(
+            {
+              channel: r.channel,
+              id: r.id,
+              ref: r.source_ref,
+              unit: r.unit,
+              unitHash: r.made_hash,
+            },
+            d
+          )
+        ) {
+          goneObs.add(r.id);
+        }
+      }
+    }
+    const oldUnits = new Set<string>();
+    if (d.oldHashes.size > 0 && unitIds.length > 0) {
+      const hashList = JSON.stringify([...d.oldHashes]);
+      const unitList = JSON.stringify(unitIds);
+      for (const r of db
+        .query<{ id: string }, [string, string]>(
+          `select id from unit_lines
+           where id in (select value from json_each(?))
+             and json_extract(raw_json, '$.hash') in (select value from json_each(?))`
+        )
+        .all(unitList, hashList)) {
+        oldUnits.add(r.id);
+      }
+      for (const r of db
+        .query<{ unit: string }, [string, string]>(
+          `select distinct unit from extracted_lines
+           where unit in (select value from json_each(?))
+             and unit_hash in (select value from json_each(?))`
+        )
+        .all(unitList, hashList)) {
+        oldUnits.add(r.unit);
+      }
+    }
+    return { goneObs, oldUnits };
+  });
+  if (!goneFromIndex) {
+    return surviving;
+  }
+  return surviving.filter((u) =>
+    u.observation !== undefined
+      ? !goneFromIndex.goneObs.has(u.observation)
+      : !goneFromIndex.oldUnits.has(u.unit)
+  );
+}
+
+export async function readUnresolvedPeople() {
+  const unresolved = liveUnresolvedOf(await readUnresolved(), deletionsNow());
   // An agent unit's day is its report's: reports from the day before the oldest unresolved unit on (zones apart) cover them all.
   const [oldest] = unresolved.map((u) => u.date).sort();
   const agentOf = new Map(

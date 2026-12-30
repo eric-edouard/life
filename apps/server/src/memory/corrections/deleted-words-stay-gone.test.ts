@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -8,6 +8,15 @@ import type { Unit } from "../../records/unit";
 import { Unresolved } from "../../records/unresolved";
 import { Verdict } from "../../records/verdict";
 import { inputs } from "../../test-data/owner-requests-test-inputs";
+import { unit as unitFixture } from "../../test-data/record-fixtures";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+  voiceStore,
+} from "../../test-data/store-fixtures";
+import { apply } from "../../voice-server/voice-server-feed";
+import * as voiceStores from "../../voice-server/voice-store";
 import { openMemoryStore } from "../index/memory-store";
 import { requestsForOwnerOf } from "../needs-owner/owner-request-model";
 import { MentionsFile, readMentions, readMentionsOn } from "../people/mentions";
@@ -22,9 +31,15 @@ import {
   UNRESOLVED,
   VERDICTS,
 } from "../store/memory-paths";
+import * as buildUnits from "../units/build-units";
 import { TOLD_LIFE, ToldLife } from "../units/told-life";
 import { deletedQuotesOf, quoteKeyOf } from "../units/unit-lines";
-import { readVerdicts, verdictOf } from "../units/unit-verdicts";
+import {
+  readVerdicts,
+  readVerdictsRaw,
+  verdictOf,
+} from "../units/unit-verdicts";
+import * as unitWords from "../units/unit-words";
 import {
   cutOf,
   deletionsOf,
@@ -300,15 +315,20 @@ test("item 3: readVerdicts and verdictOf drop deleted units and oldHashes", () =
     }),
   ]);
   const vs = readVerdicts(d);
+  const rawVs = readVerdictsRaw();
   expect(
-    verdictOf(vs, { ...toldUnit, hash: "1111111111111111", id: vKept.unit }, d)
+    verdictOf(vs, { ...toldUnit, hash: "1111111111111111", id: vKept.unit })
   ).toBeDefined();
   expect(
-    verdictOf(vs, { ...toldUnit, hash: "2222222222222222", id: vGone.unit }, d)
+    verdictOf(vs, { ...toldUnit, hash: "2222222222222222", id: vGone.unit })
   ).toBeUndefined();
   expect(
-    verdictOf(vs, { ...toldUnit, hash: "3333333333333333", id: vCut.unit }, d)
+    verdictOf(vs, { ...toldUnit, hash: "3333333333333333", id: vCut.unit })
   ).toBeUndefined();
+  // Raw cache keeps the oldHash verdict so episodes never re-judge it on every run.
+  expect(
+    verdictOf(rawVs, { ...toldUnit, hash: "3333333333333333", id: vCut.unit })
+  ).toBeDefined();
 });
 
 test("item 3: topicsOf omits deleted units and units whose hash is in oldHashes", () => {
@@ -464,4 +484,88 @@ test("item 5: readMentions drops deleted units and deleted/cut messages while ke
   expect((await readMentionsOn("2026-10-14", d)).map((m) => m.who)).toEqual([
     "Toolbox",
   ]);
+});
+
+// --- Unreached units must never be read or dropped ---
+
+test("unreached: with an unrelated deletion present, an untouched quote from an unreadable unit stays", async () => {
+  const d = writeDeletion({ refs: ["unit_00000000other"] });
+  const quote = "untouched quote from unreadable unit";
+  const evidence = [{ quote, unit: "unit_00000000nope" }];
+  const deletedEvidence = await deletedQuotesOf(
+    evidence,
+    () => null,
+    emptyTruth,
+    d
+  );
+  expect(deletedEvidence.has(quoteKeyOf("unit_00000000nope", quote))).toBe(
+    false
+  );
+});
+
+test("unreached: with an unrelated deletion present, a voice guess whose quote is a summary (not spoken words) stays", async () => {
+  const chapter = unitFixture({
+    date: "2026-10-14",
+    end: "2026-10-14T10:10:00.000Z",
+    id: "unit_00000000vc01",
+    key: "c-kept",
+    start: "2026-10-14T10:00:00.000Z",
+    summary: "Summary about the quiet garden",
+  });
+  const s = voiceStore();
+  apply(
+    s,
+    pageFixture({
+      conversations: [conversation("c-other"), conversation("c-kept")],
+      turns: [
+        turnFixture(0, "2026-10-14T10:00:00.000Z", null, null, "c-other"),
+        {
+          ...turnFixture(1, "2026-10-14T10:02:00.000Z", null, null, "c-kept"),
+          text: "completely different spoken transcript words",
+        },
+      ],
+    })
+  );
+  const storeSpy = spyOn(voiceStores, "withCaughtUpStore").mockImplementation(
+    (r) => Promise.resolve(r(s))
+  );
+  const spokenSpy = spyOn(unitWords, "spokenLines").mockResolvedValue(
+    new Map()
+  );
+  try {
+    const d = writeDeletion({ refs: ["job-1:0@2026-10-14T10:00:00.000Z"] });
+    const quote = "Summary about the quiet garden";
+    const deletedEvidence = await deletedQuotesOf(
+      [{ quote, unit: chapter.id }],
+      () => null,
+      emptyTruth,
+      d,
+      [chapter]
+    );
+    expect(deletedEvidence.has(quoteKeyOf(chapter.id, quote))).toBe(false);
+    expect(spokenSpy).toHaveBeenCalledTimes(0);
+  } finally {
+    spokenSpy.mockRestore();
+    storeSpy.mockRestore();
+    s.close();
+  }
+});
+
+test("unreached: with an unrelated deletion present, an unreached chat unit's words are never read", async () => {
+  seedToldLifeUnit();
+  const buildSpy = spyOn(buildUnits, "readBuiltFor");
+  try {
+    const d = writeDeletion({ refs: ["msg:whatsapp|unrelated-msg"] });
+    const deletedEvidence = await deletedQuotesOf(
+      [{ quote: M1_TEXT, unit: toldUnit.id }],
+      () => null,
+      emptyTruth,
+      d,
+      [toldUnit]
+    );
+    expect(deletedEvidence.size).toBe(0);
+    expect(buildSpy).toHaveBeenCalledTimes(0);
+  } finally {
+    buildSpy.mockRestore();
+  }
 });
