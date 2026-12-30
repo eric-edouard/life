@@ -394,10 +394,13 @@ describe("draft-send-in-place on the wire", () => {
       to: "Ben",
       translations: [...IN_ENGLISH],
     };
-    const lines = async (): Promise<(string | undefined)[]> =>
-      (await pageNow()).messages
-        .filter((m): boolean => m.fromMe)
-        .map((m): string | undefined => m.translation?.text);
+    // Newest first, as the page reads.
+    const landsAs = async (words: readonly string[]): Promise<void> => {
+      const { messages } = await pageNow();
+      expect(messages.filter((m): boolean => m.fromMe)).toMatchObject(
+        words.map((text) => ({ translation: { text } }))
+      );
+    };
     state.cards = [cardOf({ draft })];
     expectWire("read_messaging_chat_page_draft_translated", await pageNow());
     state.cards = [cardOf({ ...ANSWERED, draft })];
@@ -408,14 +411,14 @@ describe("draft-send-in-place on the wire", () => {
     );
     noteCardPartSent(CARD, draft, ["out1"]);
     lands(1);
-    expect(await lines()).toEqual([IN_ENGLISH[0]]);
+    await landsAs([IN_ENGLISH[0]]);
     expectWire(
       "read_messaging_chat_page_draft_translated_sending_1",
       await pageNow()
     );
     noteCardPartSent(CARD, draft, ["out2"]);
     lands(2);
-    expect(await lines()).toEqual([IN_ENGLISH[1], IN_ENGLISH[0]]);
+    await landsAs([IN_ENGLISH[1], IN_ENGLISH[0]]);
     expectWire(
       "read_messaging_chat_page_draft_translated_sending_2",
       await pageNow()
@@ -425,7 +428,7 @@ describe("draft-send-in-place on the wire", () => {
     lands(SPANISH.length);
     state.cards = [{ ...sentCard(), draft }];
     state.stamp = "d2";
-    expect(await lines()).toEqual(IN_ENGLISH.toReversed());
+    await landsAs(IN_ENGLISH.toReversed());
     expectWire(
       "read_messaging_chat_page_draft_translated_sent",
       await pageNow()
