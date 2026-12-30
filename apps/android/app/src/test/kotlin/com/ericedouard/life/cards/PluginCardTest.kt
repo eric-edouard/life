@@ -61,7 +61,7 @@ class PluginCardTest {
               "appearance": {"symbol": "wave", "accent": {"light": "#1A73E8", "dark": "#8AB4F8"}},
               "facts": [
                 {"icon": "microphone", "title": "Hears you", "detail": "Only while you talk with it"},
-                {"icon": "chat", "title": "Sees your Life chat", "detail": "Recent messages and your contacts’ names"},
+                {"icon": "chat", "title": "Sees your Life chat", "detail": "Recent messages, and names close to one you say"},
                 {"icon": "network", "title": "Sends this to Google", "detail": "With your own key"},
                 {"icon": "computer", "title": "Runs on your computer", "detail": "Add only plugins you trust"}
               ]

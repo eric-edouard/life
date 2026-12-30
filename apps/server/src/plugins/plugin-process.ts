@@ -224,6 +224,7 @@ export function isValidPcmBase64(
 export interface LiveVoiceProcessCallbacks {
   onAskLife: (params: unknown) => Promise<unknown>;
   onExit: (reason: string) => void;
+  onLookUpName: (params: unknown) => Promise<unknown>;
   onNotification: (method: string, params: unknown) => void;
 }
 
@@ -466,6 +467,10 @@ class PluginProcess implements SubprocessHandle {
       if (method === "host.setPillBlock") {
         this.pillBlock = parsePillUpdate(this.capabilities, params);
         reply({ result: { ok: true } });
+        return;
+      }
+      if (method === "host.lookUpName" && this.liveVoice !== undefined) {
+        reply({ result: await this.liveVoice.onLookUpName(params) });
         return;
       }
       const result = await dispatchPluginHostCall(
@@ -874,7 +879,7 @@ function prepareRunDir(
 
 /**
  * Spawns one isolated subprocess for a live voice conversation, runs `initialize`,
- * and returns a handle supporting notifications and `host.askLife`.
+ * and returns a handle supporting notifications, `host.askLife` and `host.lookUpName`.
  */
 export async function startLiveVoiceProcess(
   manifest: PluginManifest,

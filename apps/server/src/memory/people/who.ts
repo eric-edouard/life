@@ -380,7 +380,8 @@ export function namedLike<
   );
 }
 
-function distance(a: string, b: string) {
+/** The letters to add, drop or change to turn `a` into `b`. */
+export function editDistance(a: string, b: string) {
   let row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i += 1) {
     const next = [i];
@@ -410,7 +411,7 @@ export function nearNames<
   for (const p of people) {
     for (const n of [p.name, ...p.aliases].map(nameKey)) {
       for (const w of new Set([n, ...n.split(" ")])) {
-        const d = distance(q, w);
+        const d = editDistance(q, w);
         if (d <= max && d < (best.get(p.id)?.d ?? max + 1)) {
           best.set(p.id, { d, p });
         }

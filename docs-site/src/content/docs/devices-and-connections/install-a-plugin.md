@@ -12,7 +12,7 @@ Local plugins are separate from the Life plugin for Claude. They add data source
 Before installing, read the plugin's `plugin.json` manifest and code:
 
 - Command: what Life starts as a separate process on your computer.
-- Capabilities: which features it adds (sources, tools, actions, events, annotations, payments, chat or live voice). A `live_voice` plugin receives microphone audio, your recent Life messages and those that come meanwhile, contact names and Life's answers during a conversation.
+- Capabilities: which features it adds (sources, tools, actions, events, annotations, payments, chat or live voice). A `live_voice` plugin receives microphone audio, your recent Life messages and those that come meanwhile, Life's answers and up to five names that sound like one you said during a conversation.
 - Permissions: which memory scopes it asks to read, whether it uses a data folder, which secrets it asks for and which network hosts it declares. Declared network hosts are informational; the OS does not block other hosts.
 
 ## Install and approve

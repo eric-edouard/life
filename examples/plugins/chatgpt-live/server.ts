@@ -1,5 +1,5 @@
 // Zero-dependency Bun stdio JSON-RPC live_voice plugin for OpenAI Realtime (ChatGPT Live).
-// Privacy: sends microphone audio, recent exchanges with Life, what lands in the Life chat meanwhile, contact names and Life answers to api.openai.com during a live voice conversation; turn off by disabling or removing the chatgpt-live plugin.
+// Privacy: sends microphone audio, recent exchanges with Life, what lands in the Life chat meanwhile, the names a name said aloud sounds like and Life answers to api.openai.com during a live voice conversation; turn off by disabling or removing the chatgpt-live plugin.
 
 import { createInterface } from "node:readline";
 
@@ -13,7 +13,6 @@ const SOFT_TICK_INTERVAL_MS = 2_600;
 const QUIET_BEFORE_TICK_MS = 1_500;
 const ASK_LIFE_HEARD_WAIT_MS = 150;
 const MAX_EXCHANGE_CHARS = 8_000;
-const MAX_TRANSCRIPTION_PROMPT_CHARS = 1_024;
 const GOODBYE_DRAIN_MS = 8_000;
 const SETUP_TIMEOUT_MS = 12_000;
 const SAMPLE_TIMEOUT_MS = 12_000;
@@ -185,20 +184,6 @@ function parseWsFrame(data: unknown): Record<string, unknown> | undefined {
   }
 }
 
-function buildTranscriptionPrompt(names: readonly string[]): string {
-  const parts: string[] = [];
-  let len = 0;
-  for (const raw of names) {
-    const name = raw.trim();
-    if (name.length === 0) continue;
-    const added = parts.length === 0 ? name.length : name.length + 2;
-    if (len + added > MAX_TRANSCRIPTION_PROMPT_CHARS) break;
-    parts.push(name);
-    len += added;
-  }
-  return parts.join(", ");
-}
-
 function normalizeVoiceId(voiceId: string): string {
   const lower = voiceId.trim().toLowerCase();
   return OPENAI_REALTIME_VOICES.some((v) => v.id === lower) ? lower : "marin";
@@ -223,7 +208,6 @@ export class ChatGPTLiveSession {
   private readonly io: RealtimeIO;
   private isModelSpeaking = false;
   private lastInputSample: number | undefined;
-  private readonly names: readonly string[];
   private nextTurnTellsAnswer = false;
   private pendingAsks = 0;
   private pendingGoodbye = false;
@@ -253,7 +237,6 @@ export class ChatGPTLiveSession {
     greets: boolean;
     instructions: string;
     io: RealtimeIO;
-    names: readonly string[];
     settings: RealtimeSettings;
   }) {
     this.apiKey = params.apiKey;
@@ -261,7 +244,6 @@ export class ChatGPTLiveSession {
     this.greets = params.greets;
     this.instructions = params.instructions;
     this.io = params.io;
-    this.names = params.names.slice(0, 100);
     this.settings = params.settings;
     this.speed = PLAYBACK_SPEEDS[params.settings.speed] ?? 1;
   }
@@ -282,13 +264,10 @@ export class ChatGPTLiveSession {
       this.settings.language !== "Automatic"
         ? `\n\nPrimary language/accent: ${this.settings.language}.`
         : "";
-    const transcriptionPrompt = buildTranscriptionPrompt(this.names);
+    // No `prompt`: on near silence the transcriber returns it as his words.
     const transcription: Record<string, unknown> = {
       model: TRANSCRIBE_MODEL,
       ...(isoLang !== undefined ? { language: isoLang } : {}),
-      ...(transcriptionPrompt.length > 0
-        ? { prompt: transcriptionPrompt }
-        : {}),
     };
     return {
       session: {
@@ -327,6 +306,19 @@ export class ChatGPTLiveSession {
                 },
               },
               required: ["words"],
+              type: "object",
+            },
+            type: "function",
+          },
+          {
+            description:
+              "Look up the name of a person, organization or project the user said, as you heard it. Answers at once with the known names that sound like it, best first.",
+            name: "look_up_name",
+            parameters: {
+              properties: {
+                name: { description: "The name as you heard it.", type: "string" },
+              },
+              required: ["name"],
               type: "object",
             },
             type: "function",
@@ -808,6 +800,18 @@ export class ChatGPTLiveSession {
       const heardSnapshot = freshHeard.length > 0 ? freshHeard : wholeHeard;
 
       this.responseActive = false;
+      if (
+        isCompleted &&
+        calls.length > 0 &&
+        calls.every((c) => c.name === "look_up_name")
+      ) {
+        // The turn goes on with the name: his words stay for the ask or the answer it was looked up for.
+        if (this.currentSaid.length > 0) this.currentSaid += " ";
+        for (const call of calls) {
+          void this.handleLookUpNameCall(call.callId, call.rawArgs);
+        }
+        return;
+      }
       if (this.sawVoiceSinceHeard || this.turnAsked) {
         this.currentHeard = "";
         this.committedHeardItemId = undefined;
@@ -827,6 +831,8 @@ export class ChatGPTLiveSession {
               heardSnapshot,
               heardItemId
             );
+          } else if (call.name === "look_up_name") {
+            void this.handleLookUpNameCall(call.callId, call.rawArgs);
           } else if (call.name === "end_conversation") {
             this.handleEndConversationCall(call.callId, spokeThisTurn);
           }
@@ -858,6 +864,25 @@ export class ChatGPTLiveSession {
           : "ChatGPT Live error.";
       this.finishAndNotify("failed", message);
     }
+  }
+
+  private async handleLookUpNameCall(
+    callId: string,
+    rawArgs: string
+  ): Promise<void> {
+    let found: Record<string, unknown>;
+    try {
+      const args: unknown = JSON.parse(rawArgs);
+      const result = await this.io.callHost("host.lookUpName", {
+        conversation: this.conversation,
+        name: isObjectRecord(args) ? args.name : undefined,
+      });
+      found = isObjectRecord(result) ? result : { names: [] };
+    } catch (error) {
+      found = { error: error instanceof Error ? error.message : String(error) };
+    }
+    if (this.closed) return;
+    this.sendFunctionOutput(callId, found, true);
   }
 
   private async handleAskLifeCall(
@@ -1025,7 +1050,6 @@ export async function synthesizeOpenAISample(
       },
       wsBase,
     },
-    names: [],
     settings: {
       language,
       softTicks: false,
@@ -1171,9 +1195,6 @@ function runStdioServer(): void {
         typeof params.conversation === "string" ? params.conversation : "";
       const instructions =
         typeof params.instructions === "string" ? params.instructions : "";
-      const names = Array.isArray(params.names)
-        ? params.names.filter((n): n is string => typeof n === "string")
-        : [];
       const greets = params.greets === true;
       const session = new ChatGPTLiveSession({
         apiKey: key,
@@ -1181,7 +1202,6 @@ function runStdioServer(): void {
         greets,
         instructions,
         io: { callHost, notify },
-        names,
         settings,
       });
       active = session;

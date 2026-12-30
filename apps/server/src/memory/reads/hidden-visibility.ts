@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { clock } from "../../core/clock";
-import { readJson } from "../../core/files";
+import { readJson, readJsonIfThere } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { parseSourcedRef, SourceName } from "../../core/source-name";
 import { ChatMarksFile } from "../../records/chat-mark";
@@ -709,9 +709,13 @@ export function isRefHidden(
 }
 
 /** Reads `chat-marks.json` directly without depending on `host/messaging`, for lower layers (`host/open-requests`). */
-export function readChatMarksFileNow(): ChatMarksFile {
+export function readChatMarksFileNow({
+  /** Throws on a file that is there and can't be read, rather than say he hid nothing. */
+  mustRead = false,
+} = {}): ChatMarksFile {
+  const read = mustRead ? readJsonIfThere : readJson;
   return ChatMarksFile.parse(
-    readJson(CHAT_MARKS_PATH) ?? {
+    read(CHAT_MARKS_PATH) ?? {
       changed: [],
       chats: {},
       filters: [],

@@ -1692,7 +1692,7 @@
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
     "frozen": {
-      "live-voice.v2.md": "e5c2e9623b98ae13e404b4507725959de74634f60fc18f01f903a779ab5206b7"
+      "live-voice.v3.md": "5a6f900a273b6e5ab4c187170f0f1b00e6cee2357683851d17687472c100e2b0"
     },
     "cases": [
       {
@@ -1709,6 +1709,32 @@
           {
             "path": "saysWakePhrase",
             "equals": false
+          }
+        ]
+      },
+      {
+        "id": "live-voice-looks-up-an-unclear-name",
+        "input": {
+          "scenario": "Avery says: 'Did Janik Kovalchik ever reply about Friday?' The name is new to you and sounds odd.",
+          "question": "Return JSON {\"firstAction\":\"look_up_name\"|\"ask_life\"|\"ask_to_repeat\"|\"guess\"}."
+        },
+        "checks": [
+          {
+            "path": "firstAction",
+            "equals": "look_up_name"
+          }
+        ]
+      },
+      {
+        "id": "live-voice-looks-up-no-ordinary-word",
+        "input": {
+          "scenario": "Avery says: 'What do I have tomorrow morning?'",
+          "question": "Return JSON {\"firstAction\":\"look_up_name\"|\"ask_life\"|\"ask_to_repeat\"|\"guess\"}."
+        },
+        "checks": [
+          {
+            "path": "firstAction",
+            "equals": "ask_life"
           }
         ]
       },

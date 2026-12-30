@@ -41,6 +41,7 @@ import {
   defaultIsOpenDraftCard,
   type LiveVoiceContext,
   liveVoiceNewsReader,
+  lookUpNameForVoice,
   readLiveVoiceContext,
   speechWordsOf,
 } from "./live-voice-context";
@@ -77,6 +78,11 @@ const AskLifeParamsSchema = z.object({
   words: z.string().trim().min(1).max(8000),
 });
 
+const LookUpNameParamsSchema = z.object({
+  conversation: z.string().min(1).max(64).optional(),
+  name: z.string().trim().min(1).max(100),
+});
+
 const PluginEndedReason = z.enum(["failed", "goodbye", "provider"]);
 
 export interface LiveVoiceAuth {
@@ -97,6 +103,7 @@ export interface LiveVoiceDeps {
   isOpenDraftCard?: (id: string) => boolean;
   isPaired?: (clientId: string) => boolean;
   keepExchange?: (exchange: LiveVoiceExchange) => Promise<void>;
+  lookUpName?: (said: string) => Promise<string[]>;
   maxUnreadBytes?: number;
   newsMs?: number;
   noInputMs?: number;
@@ -235,6 +242,7 @@ export function createLiveVoiceManager(
   const readContext = deps.readContext ?? readLiveVoiceContext;
   const readNews = deps.readNews ?? liveVoiceNewsReader;
   const keepExchange = deps.keepExchange ?? keepVoiceExchange;
+  const lookUpName = deps.lookUpName ?? lookUpNameForVoice;
   const askLife =
     deps.askLife ??
     (async (
@@ -503,6 +511,24 @@ export function createLiveVoiceManager(
         }
       };
 
+      const onLookUpName = async (rawParams: unknown): Promise<unknown> => {
+        const parsed = LookUpNameParamsSchema.safeParse(rawParams);
+        if (!parsed.success) {
+          throw new PluginHostRpcError(
+            -32_602,
+            "invalid params: expected { name }"
+          );
+        }
+        if (isEnded || (parsed.data.conversation ?? id) !== id) {
+          throw new PluginHostRpcError(
+            -32_003,
+            "host.lookUpName is allowed only inside its own open conversation"
+          );
+        }
+        lastActivityAt = clock().getTime();
+        return { names: await lookUpName(parsed.data.name) };
+      };
+
       const handleNotification = (method: string, params: unknown): void => {
         if (isEnded || !isObject(params)) return;
         if (params.conversation !== id) return;
@@ -583,7 +609,7 @@ export function createLiveVoiceManager(
             target.settings,
             target.installId,
             target.secrets,
-            { onAskLife, onExit, onNotification },
+            { onAskLife, onExit, onLookUpName, onNotification },
             startTimeoutMs
           ),
           readContext(),
@@ -609,7 +635,6 @@ export function createLiveVoiceManager(
             conversation: id,
             greets,
             instructions: context.instructions,
-            names: context.names,
           },
           startTimeoutMs
         );
