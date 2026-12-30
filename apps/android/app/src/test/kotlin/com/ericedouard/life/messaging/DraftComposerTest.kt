@@ -292,4 +292,22 @@ class DraftComposerTest {
         rule.onNodeWithContentDescription("Stop editing").performClick()
         assertEquals(2 to 1, gone to closed)
     }
+
+    /** "Shorter" beside words he wrote would drop them. */
+    @Test fun aQuickEditIsOffOnceHeWritesHisOwnChange() {
+        var words by mutableStateOf("")
+        val picked = mutableListOf<String>()
+        rule.setContent {
+            Column {
+                DraftEditorField(
+                    DraftEditKind.ByWords, label = "Life changes the draft", words = words, onWordsChange = {}, canGo = true, onGo = {}, onClose = {},
+                    dictationHost = null, dictationTarget = "draft-revise:dec_a", edits = listOf("Shorter"), onQuickEdit = { picked += it },
+                )
+            }
+        }
+        rule.onNodeWithText("Shorter").performClick()
+        words = "Mention Friday"
+        rule.onNodeWithText("Shorter").performClick()
+        assertEquals(listOf("Shorter"), picked)
+    }
 }

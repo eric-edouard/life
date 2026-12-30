@@ -81,7 +81,11 @@ internal fun DraftEditorField(
     }
     val shape = RoundedCornerShape(24.dp)
     Column(Modifier.fillMaxWidth().background(brand.card, shape).dashedOutline(brand.muted, shape).padding(6.dp)) {
-        TargetBar(label, cancelLabel = "Stop editing", fill = brand.tint, edits = edits, onQuickEdit = onQuickEdit, onCancel = onClose)
+        // Quick edits are off once he writes his own change: a tap would drop his words.
+        TargetBar(
+            label, cancelLabel = "Stop editing", fill = brand.tint, edits = edits, areEditsOn = words.isBlank(),
+            onQuickEdit = onQuickEdit, onCancel = onClose,
+        )
         if (dictationHost != null && dictation.isOwnerActive) DictationStatusBar(dictationHost.dictation)
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp),

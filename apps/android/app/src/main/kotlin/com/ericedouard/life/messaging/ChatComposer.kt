@@ -837,6 +837,7 @@ internal fun TargetBar(
     cancelLabel: String = "Cancel",
     fill: Color = Brand.current.card,
     edits: List<String> = emptyList(),
+    areEditsOn: Boolean = true,
     onQuickEdit: (String) -> Unit = {},
     onCancel: () -> Unit,
 ) {
@@ -845,7 +846,7 @@ internal fun TargetBar(
     val chips: @Composable (Modifier) -> Unit = { modifier ->
         Row(modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp, Alignment.End)) {
             edits.forEach { edit ->
-                QuietChip(edit, Modifier.minimumInteractiveComponentSize(), fill = brand.tint) { onQuickEdit(edit) }
+                QuietChip(edit, Modifier.minimumInteractiveComponentSize(), areEditsOn, fill = brand.tint) { onQuickEdit(edit) }
             }
         }
     }
