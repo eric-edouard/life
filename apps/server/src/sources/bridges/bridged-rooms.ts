@@ -35,8 +35,8 @@ const kept = new Map<string, { rooms: Rooms; stamp: string }>();
 /**
  * Each archived room the homeserver no longer has, with the room its chat is in now. Life sends by this, so it takes
  * proof: a message of someone else's the bridge filled in again (same sender, instant and words) in a chat of the same
- * name, and no second room that fits. An old room with none stays a chat of its own. Read again once the bridge's
- * database moves; a read that fails keeps the last good answer.
+ * name, and no second room that fits. An old room with none stays a chat of its own. Read whole again
+ * once the bridge's database moves (a few ms, `end` below); a read that fails keeps the last good answer.
  */
 export function roomsNowOf(
   bridge: string,
@@ -97,17 +97,20 @@ function readRoomsNow(
   // Nothing written after the old rooms ended can be in them: a chat that goes on costs no more to read.
   const end = Math.max(...gone.map((r) => Date.parse(r.last)));
   const names = new Map(
-    withBridgeDb(
-      bridge,
-      (db) =>
-        db
-          .query<{ name: string; room: string }, []>(
-            "select mxid as room, name from portal where mxid is not null and name <> ''"
-          )
-          .all()
-          .map((p) => [p.room, p.name] as const),
-      BRIDGE_ROOM_NAMES_SHAPE,
-      bridges
+    readable(
+      withBridgeDb(
+        bridge,
+        (db) =>
+          db
+            .query<{ name: string; room: string }, []>(
+              "select mxid as room, name from portal where mxid is not null and name <> ''"
+            )
+            .all()
+            .map((p) => [p.room, p.name] as const),
+        BRIDGE_ROOM_NAMES_SHAPE,
+        bridges
+      ),
+      "bridge"
     )
   );
   const { mine, prefix } = bridgeContextOf(bridge);
@@ -130,10 +133,10 @@ function readRoomsNow(
     ),
     "homeserver"
   );
-  const found = new Map<string, Set<string>>();
-  withReadOnlyDb(
+  const found = withReadOnlyDb<Map<string, Set<string>> | undefined>(
     archiveDb(bridge, archive),
     (db) => {
+      const fits = new Map<string, Set<string>>();
       const same = db.query<{ chat: string }, [string, string, string, string]>(
         `select distinct chat from messages
           where at = ? and sender = ? and text = ? and chatName = ? and fromMe = 0 and deleted = 0`
@@ -146,15 +149,16 @@ function readRoomsNow(
           names.get(m.room) ?? ""
         )) {
           if (old.has(chat)) {
-            found.set(chat, (found.get(chat) ?? new Set()).add(m.room));
+            fits.set(chat, (fits.get(chat) ?? new Set()).add(m.room));
           }
         }
       }
+      return fits;
     },
     undefined
   );
   return new Map(
-    [...found].flatMap(([chat, [room, other]]) =>
+    [...readable(found, "archive")].flatMap(([chat, [room, other]]) =>
       room !== undefined && other === undefined ? [[chat, room] as const] : []
     )
   );
