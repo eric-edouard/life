@@ -137,9 +137,15 @@ jobs:
           mkdir "$RUNNER_TEMP/new" "$RUNNER_TEMP/published"
           gh run download "$BUILD_RUN" --name mac-release --dir "$RUNNER_TEMP/new" ||
             gh run download "$BUILD_RUN" --name mac-rehearsal-builds --dir "$RUNNER_TEMP/new"
-          for version in 0.14.0 0.15.0 0.17.0; do
+          for version in 0.14.0 0.15.0 0.17.0 1.7.0; do
             gh release download "v$version" --pattern "Life-$version.zip" --dir "$RUNNER_TEMP/published"
           done
+      - name: Isolate reporting before opening published apps
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          printf '\n127.0.0.1 eu.i.posthog.com\n::1 eu.i.posthog.com\n' | sudo -n tee -a /etc/hosts >/dev/null
+          python3 -c 'import socket,ipaddress; addrs=socket.getaddrinfo("eu.i.posthog.com",443); assert addrs and all(ipaddress.ip_address(a[4][0]).is_loopback for a in addrs)'
       - run: |
           set -euo pipefail
           # A rehearsal's 1.0.0 is this commit as it is; its later versions change a stored shape.
