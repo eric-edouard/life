@@ -974,8 +974,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   from ingress and drain or stop their outstanding attempts before switching. Restoring an entire old system with its credentials can restore readable sends.
   The protected host compresses each snapshot and encrypts it with AES-256-GCM using a separate
   key for each paired phone. The push relay and Apple see the push token, topic, size, event, priority, generation,
-  sequence, timing and fixed start alert. Only the phone and widget share the device-only activity Keychain group,
-  readable after first unlock. The host stores a grant-bound key and token digests in private state
+  sequence, timing and fixed start alert. Only the phone app holds the device-only activity Keychain
+  item, readable after first unlock. iOS refuses the Keychain and App Group writes to the process that draws a Live
+  Activity, so the app keeps a copy of the key in the App Group (`activity-keys`), which Life's extensions can read
+  after first unlock. It is excluded from backup and deleted before the Keychain item when the key is withdrawn. Someone
+  who can read an unlocked phone's file system can read it. The widget rejects altered snapshots, those over 12 hours
+  old, and activities the app saw end. It cannot record what it drew, so a hostile relay could redraw an
+  older snapshot of an activity still under way. The host stores a grant-bound key and token digests in private state
   (`activity-bindings`), excluded from export and restore. The same private store holds ordering receipts
   (ask ID, time, event, sequence, state and token digests, generation and Apple acceptance) to prevent
   replay after a voice restore. Expired receipts are pruned on the next new attempt. A separate set of hashed

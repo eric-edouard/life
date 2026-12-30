@@ -34,12 +34,62 @@ package struct ActivityBinding: Codable, Equatable, Sendable {
 
 enum ActivityFailure: Error { case invalid, unavailable }
 
-/// The phone and widget share only this Keychain group. A short lock serializes read/replace across processes.
+/// What the process that draws a Live Activity opens it with. On a device iOS gives that process neither the Keychain
+/// nor a writable App Group, so the app keeps this copy there: readable after the first unlock, in no backup.
+package struct ActivityDrawingCopy: Sendable {
+    package static let options: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+    let folder: URL
+
+    package init(directory: URL) { folder = directory.appending(path: "activity-keys") }
+
+    /// Opens with the copy and keeps nothing: only the app holds what it accepted.
+    package func draw(_ account: String, edit: (inout ActivityBinding?) throws -> Void) throws {
+        let copy = try read(account)
+        var held: ActivityBinding? = copy
+        try edit(&held)
+        guard held?.generation == copy.generation else { throw ActivityFailure.unavailable }
+    }
+
+    /// Follows the Keychain (`save`). A withdrawn key leaves here first, so a failure never leaves it readable.
+    package func follow(_ held: ActivityBinding?, account: String, save: () throws -> Void) throws {
+        let file = folder.appending(path: account)
+        guard let held, held.key != nil else {
+            do { try FileManager.default.removeItem(at: file) } catch CocoaError.fileNoSuchFile {}
+            try save()
+            return
+        }
+        try save()
+        // The app can accept an update before the widget draws the one before: only an end closes an activity here.
+        let copy = ActivityBinding(
+            owner: "", generation: held.generation, key: held.key, receipts: held.receipts.filter { $1.event == "end" })
+        do {
+            if try read(account) == copy { return }
+        } catch {
+            // Missing or damaged: written again below.
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var excluded = URLResourceValues()
+        excluded.isExcludedFromBackup = true
+        var folder = folder
+        try folder.setResourceValues(excluded)
+        try JSONEncoder().encode(copy).write(to: file, options: Self.options)
+    }
+
+    private func read(_ account: String) throws -> ActivityBinding {
+        try JSONDecoder().decode(ActivityBinding.self, from: Data(contentsOf: folder.appending(path: account)))
+    }
+}
+
+/// The app's Keychain item is the authority; a short lock serializes its read/replace. The widget only draws.
 public struct ActivityKeys: Sendable {
     public static func device(directory: URL?) -> ActivityKeys {
         ActivityKeys { account, edit in
             guard let directory else { throw ActivityFailure.unavailable }
-            try transact(account, directory: directory, edit: edit)
+            if Bundle.main.bundleURL.pathExtension == "appex" {
+                try ActivityDrawingCopy(directory: directory).draw(account, edit: edit)
+            } else {
+                try transact(account, directory: directory, edit: edit)
+            }
         }
     }
 
@@ -107,7 +157,7 @@ public struct ActivityKeys: Sendable {
             directory.appending(path: "activity-key.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard fd >= 0 else { throw ActivityFailure.unavailable }
         defer { close(fd) }
-        // An extension can be suspended while it holds the lock. Never let it stall the app indefinitely.
+        // Never let another holder stall the app indefinitely.
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(100))
         while flock(fd, LOCK_EX | LOCK_NB) != 0 {
             guard errno == EWOULDBLOCK, ContinuousClock.now < deadline else { throw ActivityFailure.unavailable }
@@ -129,15 +179,17 @@ public struct ActivityKeys: Sendable {
         }
         let original = held
         try edit(&held)
-        guard let held, held != original else { return }
-        let fields: [String: Any] = [
-            kSecValueData as String: try JSONEncoder().encode(held),
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        let saved =
-            status == errSecItemNotFound
-            ? SecItemAdd(query.merging(fields) { $1 } as CFDictionary, nil)
-            : SecItemUpdate(query as CFDictionary, fields as CFDictionary)
-        guard saved == errSecSuccess else { throw ActivityFailure.unavailable }
+        try ActivityDrawingCopy(directory: directory).follow(held, account: account) {
+            guard let held, held != original else { return }
+            let fields: [String: Any] = [
+                kSecValueData as String: try JSONEncoder().encode(held),
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]
+            let saved =
+                status == errSecItemNotFound
+                ? SecItemAdd(query.merging(fields) { $1 } as CFDictionary, nil)
+                : SecItemUpdate(query as CFDictionary, fields as CFDictionary)
+            guard saved == errSecSuccess else { throw ActivityFailure.unavailable }
+        }
     }
 }

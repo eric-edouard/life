@@ -350,7 +350,6 @@ targets:
       path: Widgets/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
-        LifeActivityKeyGroup: $(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         UIAppFonts: [DMSans.ttf]
@@ -365,7 +364,7 @@ targets:
     entitlements:
       path: Widgets/Widgets.entitlements
       properties:
-        keychain-access-groups: [$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).widgets, $(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity]
+        keychain-access-groups: [$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).widgets]
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
   # Writes a card's push with the card's own words (`NotificationService`): Life's pairing, read with the app's tokens.
   LifeNotificationService:
