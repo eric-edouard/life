@@ -41,7 +41,7 @@ internal class VaultMessage(
         }
 
         fun assignment(text: String, explicit: Boolean = false): Pair<Kind, String?>? {
-            if (text.length > 8192 || text.toByteArray().size > 8192 || text.any { it.isISOControl() }) return null
+            if (text.length > 8192 || text.toByteArray().size > 8192 || text.any { it.isISOControl() || it.category == CharCategory.FORMAT }) return null
             val separator = text.indexOfAny(charArrayOf(':', '='))
             if (separator <= 0) return null
             val label = text.take(separator).trim().lowercase()
@@ -54,7 +54,7 @@ internal class VaultMessage(
                 "door code", "gate code" -> if (!code.matches(value)) null else
                     (if (label == "door code") Kind.Door else Kind.Gate) to value
                 else -> {
-                    if (!ordinary.matches(value) || number.matches(value)) return null
+                    if (value.any { it.isWhitespace() } || !ordinary.matches(value) || number.matches(value)) return null
                     when (label) {
                         "password", "mot de passe" -> Kind.Password
                         "wifi password", "wi-fi password" -> Kind.Wifi

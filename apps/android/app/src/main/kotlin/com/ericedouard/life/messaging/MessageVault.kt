@@ -49,10 +49,9 @@ internal class MessageVault(
         val (cipher, sealed) = writer.withLock {
             check(period == null)
             enrollment = attempt
-            if (!directory.exists()) {
-                check(directory.mkdirs())
-                key.enroll()
-            }
+            check(directory.isDirectory || directory.mkdirs())
+            // Only explicit setup of an empty vault can create a key, including after interrupted enrollment.
+            if (checkNotNull(directory.list()).isEmpty()) key.enroll()
             key.decryptor() to key.recipient().sealRecord(proof)
         }
         check(approve(cipher))
@@ -150,8 +149,21 @@ internal class MessageVault(
         }
     }
 
-    private companion object {
-        val networks = setOf("whatsapp", "telegram", "imessage", "signal", "messenger")
-        fun digest(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    companion object {
+        // Called only after a definitive pairing load. A locked store cannot establish absence.
+        fun sweep(root: File, keeping: String?, keyFor: (String) -> VaultKey = ::KeystoreVaultKey) {
+            if (!root.exists()) return
+            val keep = keeping?.let { digest(it.also { id -> require(id.isNotBlank()) }) }
+            for (dir in checkNotNull(root.listFiles())) {
+                if (dir.name == keep || !dir.name.matches(Regex("[0-9a-f]{64}")) ||
+                    !dir.isDirectory || Files.isSymbolicLink(dir.toPath())
+                ) continue
+                keyFor(dir.name).forget()
+                check(dir.deleteRecursively())
+            }
+        }
+
+        private val networks = setOf("whatsapp", "telegram", "imessage", "signal", "messenger")
+        private fun digest(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }

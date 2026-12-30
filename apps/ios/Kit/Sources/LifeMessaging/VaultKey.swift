@@ -29,7 +29,9 @@ struct EnclaveVaultKey: VaultKey {
         context.interactionNotAllowed = true
         var check = query
         check[kSecUseAuthenticationContext as String] = context
-        guard SecItemCopyMatching(check as CFDictionary, nil) == errSecItemNotFound,
+        let status = SecItemCopyMatching(check as CFDictionary, nil)
+        if status == errSecSuccess { return }
+        guard status == errSecItemNotFound,
             let control = SecAccessControlCreateWithFlags(
                 nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, [.privateKeyUsage, .userPresence], nil)
         else { throw VaultFailure.unavailable }

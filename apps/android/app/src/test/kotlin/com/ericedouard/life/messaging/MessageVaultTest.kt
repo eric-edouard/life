@@ -9,10 +9,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MessageVaultTest {
-    private class SyntheticKey : VaultKey {
+    internal class SyntheticKey : VaultKey {
         private var pair: KeyPair? = null
         override fun enroll() {
-            check(pair == null)
+            if (pair != null) return
             pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         }
         override fun recipient() = checkNotNull(pair).public
@@ -27,6 +27,26 @@ class MessageVaultTest {
         }
         for (text in listOf("Password: violet42", "API_KEY=synthetic42", "Wi-Fi password: lilac!24", "Gate code: 4512")) {
             assertNotNull(VaultMessage.assignment(text)?.second)
+        }
+    }
+
+    @Test fun interruptedPairingCleanup() = runBlocking {
+        val root = Files.createTempDirectory("vault-cleanup").toFile()
+        try {
+            val old = SyntheticKey()
+            val active = SyntheticKey()
+            MessageVault(root, "first", old) { true }.enable()
+            MessageVault(root, "second", active) { true }.enable()
+            val unrelated = root.resolve("other").apply { mkdir() }
+            MessageVault.sweep(root, "second") { old }
+            MessageVault.sweep(root, "second") { error("must be idempotent") }
+            assertTrue(runCatching { old.recipient() }.isFailure)
+            assertNotNull(active.recipient())
+            assertTrue(unrelated.isDirectory)
+            MessageVault.sweep(root, null) { active }
+            assertTrue(runCatching { active.recipient() }.isFailure)
+        } finally {
+            root.deleteRecursively()
         }
     }
 
@@ -79,6 +99,11 @@ class MessageVaultTest {
             restarted.disable()
             restarted.enable()
             assertTrue(runCatching { restarted.capture(page(), current) }.isFailure)
+            val before = restarted.rows().single()
+            assertTrue(runCatching { restarted.open(before) { restarted.disable(); phrase } }.isFailure)
+            key.forget()
+            assertTrue(runCatching { restarted.enable() }.isFailure)
+            assertTrue(file.exists())
             restarted.forget()
             assertFalse(file.exists())
         } finally {

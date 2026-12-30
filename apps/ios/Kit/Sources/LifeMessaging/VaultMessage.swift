@@ -27,12 +27,14 @@ struct VaultMessage: Codable, Equatable, Sendable {
     }
 
     static func assignment(_ text: String, explicit: Bool = false) -> (Kind, String?)? {
-        guard text.utf8.count <= 8192, let separator = text.firstIndex(where: { $0 == ":" || $0 == "=" }) else {
+        guard text.utf8.count <= 8192, text.rangeOfCharacter(from: .controlCharacters) == nil,
+            let separator = text.firstIndex(where: { $0 == ":" || $0 == "=" })
+        else {
             return nil
         }
         let label = text[..<separator].trimmingCharacters(in: .whitespaces).lowercased()
         let value = text[text.index(after: separator)...].trimmingCharacters(in: .whitespaces)
-        guard !value.isEmpty, value.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        guard !value.isEmpty else { return nil }
         switch label {
         case "recovery phrase", "seed phrase":
             guard value.wholeMatch(of: /[a-z]+(?: [a-z]+){11,23}/) != nil else { return nil }

@@ -26,7 +26,7 @@ internal class KeystoreVaultKey(scope: String) : VaultKey {
     private val store by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
 
     override fun enroll() {
-        check(!store.containsAlias(alias))
+        if (store.containsAlias(alias)) return
         KeyPairGenerator.getInstance("RSA", "AndroidKeyStore").apply {
             initialize(
                 KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_DECRYPT)

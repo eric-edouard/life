@@ -1,6 +1,18 @@
 package com.ericedouard.life.e2e
 
+import android.app.KeyguardManager
 import android.content.Intent
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import com.ericedouard.life.messaging.KeystoreVaultKey
+import com.ericedouard.life.messaging.openRecord
+import com.ericedouard.life.messaging.sealRecord
+import com.ericedouard.life.messaging.vaultDecryptor
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.util.UUID
 import android.os.Build
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModelProvider
@@ -72,6 +84,38 @@ class GoldenFlowsE2ETest {
             "settings put global animator_duration_scale 0",
         )) device.executeShellCommand(command)
         dismissSystemDialogs()
+    }
+
+    /** A fresh managed emulator can exercise the provider, but cannot approve an owner prompt. */
+    @Test fun vaultRequiresDeviceAuthentication() {
+        check(!context.getSystemService(KeyguardManager::class.java).isDeviceSecure)
+        val scope = UUID.randomUUID().toString()
+        val control = "vault-test.$scope"
+        val owner = KeystoreVaultKey(scope)
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        try {
+            KeyPairGenerator.getInstance("RSA", "AndroidKeyStore").apply {
+                initialize(
+                    KeyGenParameterSpec.Builder(control, KeyProperties.PURPOSE_DECRYPT)
+                        .setKeySize(2048)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
+                        .setDigests(KeyProperties.DIGEST_SHA256)
+                        .build(),
+                )
+            }.generateKeyPair()
+            val proof = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            val sealed = store.getCertificate(control).publicKey.sealRecord(proof)
+            val opened = vaultDecryptor(store.getKey(control, null) as PrivateKey).openRecord(sealed)
+            assertTrue(MessageDigest.isEqual(proof, opened))
+            val failure = runCatching { owner.enroll() }.exceptionOrNull()
+            assertTrue(generateSequence(failure) { it.cause }.any {
+                it is IllegalStateException || it is java.security.InvalidAlgorithmParameterException
+            })
+            assertFalse(store.containsAlias("life.vault.$scope"))
+        } finally {
+            owner.forget()
+            store.deleteEntry(control)
+        }
     }
 
     /** Golden flow `onboarding-phone`: unpaired prompt, Day setup walk defer, and persisted resume on relaunch. */

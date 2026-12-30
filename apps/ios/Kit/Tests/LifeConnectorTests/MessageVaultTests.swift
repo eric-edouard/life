@@ -86,6 +86,62 @@ private func vaultPage(_ text: String, hidden: Bool = false) throws -> ChatPage 
     try await restarted.disable()
     try await restarted.enable(reason: "enable")
     await #expect(throws: VaultFailure.self) { try await restarted.capture(page, ticket: current) }
+    let before = try #require(try await restarted.rows().first)
+    await #expect(throws: VaultFailure.self) {
+        try await restarted.open(before, reason: "show") { _ in
+            try await restarted.disable()
+            return phrase
+        }
+    }
     try await restarted.forget()
     #expect(!FileManager.default.fileExists(atPath: file.path))
+}
+
+@Test @MainActor func messageVaultOpenPageOnly() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let vault = try MessageVault(root: root, origin: "loopback", client: "app", testingKey: SyntheticKey())
+    try await vault.enable(reason: "enable")
+    let ticket = try #require(await vault.ticket())
+    let life = FakeLife()
+    life.paged = { _ in
+        try edited("read_messaging_chat_page") { page in
+            var item = try #require((page["messages"] as? [[String: Any]])?.first { $0["kind"] as? String == "text" })
+            item["text"] = "Gate code: 4512"
+            page["messages"] = [item]
+        }
+    }
+    let store = messaging(life, clock: FakeClock())
+    let source = try vaultPage("Gate code: 4512")
+    let target = try #require(source.chat.ref)
+    let page = store.page(.chat(target))
+    var saves: [Task<Void, any Error>] = []
+    store.list.vaultCapture = { read in saves.append(Task { try await vault.capture(read, ticket: ticket) }) }
+    page.seed(source)
+    #expect(saves.isEmpty)
+    await page.open()
+    #expect(saves.count == 1)
+    for save in saves { try await save.value }
+    let row = try #require(try await vault.rows().first)
+    let shown = try await vault.open(row, reason: "show") { id in
+        try await life.readMessagingChatPage(nil, before: nil, after: nil, around: id, limit: 1, includeHidden: false)
+    }
+    #expect(shown.value == "4512")
+    #expect(saves.count == 1)
+    page.close()
+}
+
+@Test func messageVaultInterruptedPairingCleanup() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let old = try MessageVault(root: root, origin: "loopback", client: "former", testingKey: SyntheticKey())
+    let active = try MessageVault(root: root, origin: "loopback", client: "active", testingKey: SyntheticKey())
+    try await old.enable(reason: "enable")
+    try await active.enable(reason: "enable")
+    var removed: [String] = []
+    try MessageVault.sweep(root: root, keeping: active) { removed.append($0) }
+    try MessageVault.sweep(root: root, keeping: active) { removed.append($0) }
+    #expect(removed.count == 1)
+    try MessageVault.sweep(root: root, keeping: nil) { removed.append($0) }
+    #expect(Set(removed).count == 2)
 }

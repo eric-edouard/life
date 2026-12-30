@@ -382,6 +382,7 @@ public final class ChatPageStore {
         }
         let mine = opening
         let includeHidden = list.showsHiddenInLife()
+        let capture = isOpen && !includeHidden && !showsHidden ? list.vaultCapture : nil
         guard
             let (answer, asked) = await reads.answer(
                 slot,
@@ -399,6 +400,7 @@ public final class ChatPageStore {
             }
             return
         }
+        if isOpen && !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         read.apply(.succeeded(page, asked))
         resume = page.resume
         replace(with: page, isTouching: isTouching(page))
@@ -494,6 +496,7 @@ public final class ChatPageStore {
         isReadingEarlier = true
         defer { if mine == opening { isReadingEarlier = false } }
         let includeHidden = list.showsHiddenInLife()
+        let capture = isOpen && !includeHidden && !showsHidden ? list.vaultCapture : nil
         guard
             let (answer, _) = await reads.answer(
                 "\(slot) earlier",
@@ -502,6 +505,7 @@ public final class ChatPageStore {
                         target, before: cursor, after: nil, around: nil, limit: nil, includeHidden: includeHidden)
                 }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
         else { return }
+        if isOpen && !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         let held = Set(messages.map(\.id))
         pages.insert(HeldPage(page.messages.reversed().filter { !held.contains($0.id) }, page.earlier), at: 0)
         isStart = page.isStart
@@ -514,6 +518,7 @@ public final class ChatPageStore {
         isReadingLater = true
         defer { if mine == opening { isReadingLater = false } }
         let includeHidden = list.showsHiddenInLife()
+        let capture = isOpen && !includeHidden && !showsHidden ? list.vaultCapture : nil
         guard
             let (answer, _) = await reads.answer(
                 "\(slot) later",
@@ -522,6 +527,7 @@ public final class ChatPageStore {
                         target, before: nil, after: cursor, around: nil, limit: nil, includeHidden: includeHidden)
                 }), mine == opening, later == cursor, let page = parsed(answer)
         else { return }
+        if isOpen && !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         let held = Set(messages.map(\.id))
         let added = page.messages.reversed().filter { !held.contains($0.id) }
         if !added.isEmpty { isAtNewest = false }  // it lands under him
@@ -698,6 +704,7 @@ public final class ChatPageStore {
         let resume = resume
         let mine = opening
         let includeHidden = list.showsHiddenInLife()
+        let capture = isOpen && !includeHidden && !showsHidden ? list.vaultCapture : nil
         guard
             let (answer, asked) = await reads.answer(
                 "\(slot) newest",
@@ -713,6 +720,7 @@ public final class ChatPageStore {
         }
         guard let page = parsed(answer)
         else { return }
+        if isOpen && !showsHidden && !list.showsHiddenInLife() { capture?(page) }
         self.resume = page.resume ?? self.resume
         read.apply(.succeeded(page, asked))
         // His settled tap gives way to the marks just read.

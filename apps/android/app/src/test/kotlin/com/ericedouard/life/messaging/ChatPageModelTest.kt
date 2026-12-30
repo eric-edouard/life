@@ -5,6 +5,7 @@ import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -24,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.Instant
+import java.nio.file.Files
 
 /** An open chat over the real client and a made-up Life: the iPhone's `ChatPageStoreTests`, for what this app reads. */
 class ChatPageModelTest {
@@ -48,6 +50,38 @@ class ChatPageModelTest {
             fun at(name: String) = ask[name]?.jsonPrimitive?.contentOrNull?.substringAfterLast('/')?.toInt()
             val range = at("before")?.let { it - 30..<it } ?: at("after")?.let { it + 1..it + 30 } ?: at("around")?.let { it - 15..it + 15 } ?: (newest - 29..newest)
             page(range.first.coerceAtLeast(1)..range.last.coerceAtMost(newest))
+        }
+    }
+
+    @Test fun vaultReadsOnlyOpenVisiblePagesAndChecksOriginalByReference() = runBlocking {
+        val root = Files.createTempDirectory("vault-chat").toFile()
+        try {
+            val vault = MessageVault(root, checkNotNull(api()).pairingId, MessageVaultTest.SyntheticKey()) { true }
+            val session = coroutineScope {
+                val active = VaultSession(this, checkNotNull(api()).pairingId, api, vault)
+                active.start(enroll = true)
+                chat.vaultCapture = active::capture
+                life.answer = { page(1..1, mapOf(1 to mapOf("text" to JsonPrimitive("Gate code: 4512")))) }
+                chat.seed(checkNotNull(api()).readChatPage(ChatTarget(chat = CHAT)))
+                assertTrue(vault.rows().isEmpty())
+                chat.open()
+                active
+            }
+            val row = session.rows().single()
+            val shown = session.open(row)
+            assertEquals(id(1), shown.id)
+            assertTrue(shown.value == "4512")
+            assertEquals(id(1), words("around").last())
+            assertFalse(life.bodies.any { it.contains("4512") })
+            chat.vaultCapture = { error("must not dispatch in hidden mode") }
+            chat.showsHidden = true
+            chat.refresh()
+            chat.close()
+            store.held = null
+            assertTrue(runCatching { session.open(row) }.isFailure)
+            session.stop(forget = true)
+        } finally {
+            root.deleteRecursively()
         }
     }
 

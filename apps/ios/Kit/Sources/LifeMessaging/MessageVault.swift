@@ -25,6 +25,23 @@ actor MessageVault {
         SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
+    // A locked startup must not call this. Only a confirmed unpair can keep no scope.
+    static func sweep(
+        root: URL, keeping: MessageVault?, forget: (String) throws -> Void = { try EnclaveVaultKey(scope: $0).forget() }
+    ) throws {
+        let files = FileManager.default
+        guard files.fileExists(atPath: root.path) else { return }
+        let properties: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        for folder in try files.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(properties)) {
+            let id = folder.lastPathComponent
+            guard id != keeping?.scope, id.wholeMatch(of: /[0-9a-f]{64}/) != nil else { continue }
+            let attributes = try folder.resourceValues(forKeys: properties)
+            guard attributes.isDirectory == true, attributes.isSymbolicLink == false else { continue }
+            try forget(id)
+            try files.removeItem(at: folder)
+        }
+    }
+
     init(root: URL, origin: String, client: String, testingKey: (any VaultKey)? = nil) throws {
         guard !origin.isEmpty, !client.isEmpty else { throw VaultFailure.unavailable }
         scope = Self.digest("\(origin.utf8.count):\(origin)\(client)")
@@ -41,12 +58,12 @@ actor MessageVault {
     func enable(reason: String) throws {
         guard period == nil else { return }
         var folder = directory
-        let first = !FileManager.default.fileExists(atPath: folder.path)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var policy = URLResourceValues()
         policy.isExcludedFromBackup = true
         try folder.setResourceValues(policy)
-        if first { try key.enroll() }
+        // Retry interrupted enrollment only when there is no protected state to lose.
+        if try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty { try key.enroll() }
         let proof = Data(UUID().uuidString.utf8)
         guard try key.open(key.seal(proof), reason: reason) == proof else { throw VaultFailure.unavailable }
         try Task.checkCancellation()
@@ -129,7 +146,8 @@ actor MessageVault {
         try Task.checkCancellation()
         guard ticket == period, try stored(label.id).sealed == record.sealed,
             let match = page.messages.first(where: { $0.id == original.id }),
-            VaultMessage.read(match, in: page, explicit: label.kind.isCopy) == original
+            let checked = VaultMessage.read(match, in: page, explicit: label.kind.isCopy), checked == original,
+            checked.value.map({ Data($0.utf8) }) == original.value.map({ Data($0.utf8) })
         else { throw VaultFailure.stale }
         if preserve {
             guard original.value == nil, let copy = VaultMessage.read(match, in: page, explicit: true),

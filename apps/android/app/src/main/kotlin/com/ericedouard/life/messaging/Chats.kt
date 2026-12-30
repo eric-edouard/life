@@ -293,8 +293,11 @@ class Chats(
     internal fun resolvedChatPage(target: ChatTarget, around: String? = null): ChatPageModel? =
         if (target.chat == null && target.person == null && around != null) messagePages[around] else pages[target]
 
+    internal var vaultSession: VaultSession? = null
+
     private fun newPageModel(target: ChatTarget) =
         ChatPageModel(api, target, showsHiddenInLife = showsHiddenInLife, hiddenEpoch = hiddenEpoch) { media.dropChat(chatTempKey(it)) }
+            .also { it.vaultCapture = { vaultSession?.capture() } }
 
     fun page(target: ChatTarget, around: String? = null): ChatPageModel {
         if (target.chat == null && target.person == null) {
