@@ -257,7 +257,7 @@ struct MainSessionPill: View {
                 .appears()
             }
         }
-        .lineLimit(1)
+        .accessibleLineLimit(1, accessibility: 1)
     }
 
     private func list(
@@ -450,7 +450,7 @@ struct MainSessionPill: View {
                             Text(optimisticModel ?? model.modelTitle)
                                 .font(.rowTitle)
                                 .foregroundStyle(Palette.fg)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1, accessibility: 1)
                                 .truncationMode(.tail)
                             if canPickModel {
                                 Glyph(.fold, size: 12)
@@ -471,7 +471,7 @@ struct MainSessionPill: View {
                             }
                         } else {
                             Text(model.standing)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1, accessibility: 1)
                                 .truncationMode(.tail)
                                 .contentTransition(.numericText())
                         }
@@ -501,7 +501,7 @@ struct MainSessionPill: View {
                             size: 17
                         )
                         .foregroundStyle(activeMenu == .effort ? Palette.bg : Palette.fg)
-                        .frame(width: 34, height: 34)
+                        .frame(minWidth: Metrics.chip, minHeight: Metrics.chip)
                         .background(activeMenu == .effort ? Palette.fg : Palette.tint, in: .circle)
                         .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
                         .contentShape(.rect)
@@ -518,7 +518,7 @@ struct MainSessionPill: View {
                 } label: {
                     Glyph(.more, size: 16)
                         .foregroundStyle(Palette.fg)
-                        .frame(width: 34, height: 34)
+                        .frame(minWidth: Metrics.chip, minHeight: Metrics.chip)
                         .background(Palette.tint, in: .circle)
                         .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
                         .contentShape(.rect)
@@ -551,11 +551,11 @@ struct MainSessionPill: View {
                                         )
                                     Text(provider.label)
                                         .font(.metaStrong)
-                                        .lineLimit(1)
+                                        .accessibleLineLimit(1, accessibility: 1)
                                 }
                                 .foregroundStyle(isChosen ? Palette.bg : Palette.fg)
                                 .padding(.horizontal, Metrics.Spacing.m)
-                                .frame(minHeight: 34)
+                                .frame(minHeight: Metrics.chip)
                                 .background(isChosen ? Palette.fg : Palette.tint, in: .capsule)
                             }
                             .buttonStyle(.plain)
@@ -574,7 +574,7 @@ struct MainSessionPill: View {
                             Text(choice.name)
                                 .font(.lineStrong)
                                 .foregroundStyle(Palette.fg)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1, accessibility: 1)
                                 .truncationMode(.tail)
                             Spacer(minLength: 0)
                             if choice.isSelected {
@@ -590,8 +590,9 @@ struct MainSessionPill: View {
             }
             ViewThatFits(in: .vertical) {
                 modelRows
-                ScrollView { modelRows }
-                    .frame(maxHeight: 280)
+                AtMost(height: min(280, openRoom * 0.65)) {
+                    ScrollView { modelRows }
+                }
             }
         }
         .padding(Metrics.Spacing.m)
@@ -611,7 +612,7 @@ struct MainSessionPill: View {
                         Text(effort.label)
                             .font(.lineStrong)
                             .foregroundStyle(Palette.fg)
-                            .lineLimit(1)
+                            .accessibleLineLimit(1, accessibility: 1)
                         Spacer(minLength: 0)
                         if effort.isSelected {
                             Glyph(.tick, size: 14).foregroundStyle(Palette.ok)
@@ -626,8 +627,9 @@ struct MainSessionPill: View {
         }
         return ViewThatFits(in: .vertical) {
             effortRows
-            ScrollView { effortRows }
-                .frame(maxHeight: 280)
+            AtMost(height: min(280, openRoom * 0.65)) {
+                ScrollView { effortRows }
+            }
         }
         .padding(Metrics.Spacing.m)
         .frame(maxWidth: 212, alignment: .leading)
@@ -736,7 +738,7 @@ struct ModelPillRow: View {
             Text(title)
                 .font(.lineStrong)
                 .foregroundStyle(Palette.fg)
-                .lineLimit(1)
+                .accessibleLineLimit(1, accessibility: 1)
                 .truncationMode(.tail)
             if showsDetail, let effortFraction {
                 EffortGauge(fraction: effortFraction, size: 15)
@@ -746,7 +748,7 @@ struct ModelPillRow: View {
                 Text(detail)
                     .font(.line)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
+                    .accessibleLineLimit(1, accessibility: 1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
             }

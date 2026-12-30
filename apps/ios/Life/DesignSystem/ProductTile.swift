@@ -40,7 +40,6 @@ struct ProductMark: View {
         "paintbrush": .paintbrush,
         "search": .search, "magnifyingglass": .search,
         "archive": .archive, "archivebox": .archive,
-        "ghost": .ghost, "phantom": .ghost,
     ]
 
     let product: KnownProduct?
