@@ -88,6 +88,6 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 - [x] Phones say what is true · D (#6733, merged as `1be908831c`)
 - [ ] Deletion gaps · I (building)
 - [ ] Move stages · F (building)
-- [ ] Helper Mac · G (building)
+- [ ] Helper Mac · G (#6735, in review)
 - [ ] Proof viewed, per option · E (building)
 - [ ] Tidy · H (after the others)
