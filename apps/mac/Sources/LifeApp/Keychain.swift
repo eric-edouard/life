@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Security
 
@@ -7,7 +6,7 @@ enum Keychain {
     /// "Life" only for a build signed by a team (a release): an ad-hoc or unsigned dev build gets its own service, so
     /// running one never reads the owner's items (macOS would ask him once per item, per build).
     static let service = isTeamSigned() ? "Life" : "Life (development build)"
-    /// Shared iCloud Keychain service matching iOS `BackupKeys.swift` (`kSecAttrSynchronizable = true`).
+    /// The service name matches iOS `BackupKeys.swift` (`kSecAttrSynchronizable = true`).
     private static let syncedBackupService = "life.backup-key"
 
     static func isTeamSigned() -> Bool {
@@ -49,26 +48,7 @@ enum Keychain {
         return out
     }
 
-    /// Saves a backup recovery key into iCloud Keychain (`life.backup-key`, matching iOS `BackupKeys.swift`) so
-    /// another Mac or iPhone on the same Apple Account can unlock the backup without typing.
-    @discardableResult
-    static func saveSyncedBackupKey(_ key: String, place: String) -> Bool {
-        let id = SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-        let item: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: syncedBackupService,
-            kSecAttrSynchronizable as String: true,
-            kSecAttrAccount as String: id,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
-            kSecAttrLabel as String: "Life backup key",
-            kSecAttrComment as String: place,
-            kSecValueData as String: Data(key.utf8),
-        ]
-        let status = SecItemAdd(item as CFDictionary, nil)
-        return status == errSecSuccess || status == errSecDuplicateItem
-    }
-
-    /// Reads synced Life backup keys from iCloud Keychain (newest first) for zero-typing Touch ID / password unlock.
+    /// Requests the newest accessible synced keys first, without an explicit user-presence check.
     static func readSyncedBackupKeys() -> [String] {
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -95,26 +75,5 @@ enum Keychain {
                 }
             }
             .filter { !$0.isEmpty }
-    }
-
-    /// Backfills the local `backup.key` into iCloud Keychain (`life.backup-key`) during macOS `prepareMove()`
-    /// if missing, so the receiving Mac can unlock the backup via Touch ID / iCloud Keychain.
-    @discardableResult
-    static func backfillSyncedBackupKey(
-        stateDir: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first?.appendingPathComponent("Life"),
-        place: String = "Life backup"
-    ) -> Bool {
-        guard let keyURL = stateDir?.appendingPathComponent("backup.key") else { return false }
-        let raw: String
-        do {
-            raw = try String(contentsOf: keyURL, encoding: .utf8)
-        } catch {
-            return false
-        }
-        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return false }
-        if readSyncedBackupKeys().contains(key) { return true }
-        return saveSyncedBackupKey(key, place: place)
     }
 }

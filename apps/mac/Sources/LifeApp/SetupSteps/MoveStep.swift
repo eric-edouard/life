@@ -6,7 +6,7 @@ import SwiftUI
 /// Move Life between computers (`docs/design/2026-12-25-move-life`):
 /// - Combined filling L-and-computers visual + ticking stage list driven by real helper progress (Pick #2 A+B)
 /// - Calm resting state with live iCloud Drive upload status when applicable
-/// - iCloud Keychain auto-unlock on Mac with recovery-key fallback
+/// - Manual recovery key entry and an attempt to fill it from iCloud Keychain
 /// - After it, one list of what is left to reconnect, read as it stands (the owner, 28 Dec 2026)
 struct MoveStep: View {
     let setup: Setup

@@ -158,7 +158,6 @@ extension Setup {
             await supervisor.resumeFromMove()
             return
         }
-        onPrepareMove?()
         moveStage = 4
         moveStageDetail = nil
         moveMode = .resting

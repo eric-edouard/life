@@ -48,6 +48,7 @@ struct SetupReplayGateway: WebAddressGateway {
 @MainActor final class Replay {
     var info: Info
     var ran: [[String]] = []
+    var restoreInputs: [String?] = []
     var streamed: [[String]] = []
     var closed = 0, activations = 0
     var replies: [String: SetupHost.Ran] = [:]
@@ -100,7 +101,8 @@ struct SetupReplayGateway: WebAddressGateway {
         Setup(
             supervisor: supervisor, step: step,
             host: SetupHost(
-                run: { args, _ in
+                run: { args, input in
+                    if args.prefix(2) == ["move", "restore"] { self.restoreInputs.append(input) }
                     self.ran.append(args)
                     await self.holdRun?(args)
                     if args.first == "settings", args.count > 1 { self.afterWrite?() }
@@ -2128,6 +2130,25 @@ func farSaveBlocksBackAndDuplicateSubmits() async throws {
     await saveTask.value
     #expect(!setup.savingFar)
     #expect(setup.closingState == .connected)
+}
+
+@MainActor
+@Test("Move sends the recovery field only on stdin and refuses an empty field")
+func moveRecoveryField() async throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup(step: .move)
+    defer { replay.supervisor.stop(); setup.pause() }
+    setup.moveFolder = "/tmp/backup"
+    setup.moveKey = "  "
+    let refused = await setup.restoreMove()
+    #expect(!refused && replay.restoreInputs.isEmpty)
+    setup.moveKey = "  synthetic-key  "
+    replay.replies["move restore /tmp/backup --key-stdin --progress"] = (0, #"{"ok":true}"#, "")
+    let restored = await setup.restoreMove()
+    #expect(restored)
+    #expect(replay.restoreInputs == ["synthetic-key\n"])
+    #expect(!replay.ran.flatMap { $0 }.contains { $0.contains("synthetic-key") })
+    #expect(setup.moveKey.isEmpty)
 }
 
 @MainActor

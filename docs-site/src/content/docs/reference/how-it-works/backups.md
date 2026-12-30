@@ -96,7 +96,7 @@ The same backup moves Life to another computer. “Move to another computer…�
 
 8. **Restore on new host** (Computer): Opens a complete snapshot with the key, checks every file, and fills an empty installation.
 
-   Setup finds the backup folder and asks for the key. On a Mac, it can take the key from iCloud Keychain. It shows the progress, then a list of what came over and what the owner must connect again. If the backup names another computer as active, it must be stopped first, unless the owner says it is gone. Every verified backup records the active computer in `active-host.json` beside the backup folder.
+   Setup finds the backup folder and asks for the key. The owner can enter the recovery key or, on a Mac, try **Use key from iCloud Keychain**. It shows the progress, then a list of what came over and what the owner must connect again. If the backup names another computer as active, it must be stopped first, unless the owner says it is gone. Every verified backup records the active computer in `active-host.json` beside the backup folder.
 
    Life compares every digest and count with the manifest, and converts old formats on a copy. Only then does it move everything into place. If one check fails, the computer returns to its earlier state. The voice recordings are restored in the same run.
 
