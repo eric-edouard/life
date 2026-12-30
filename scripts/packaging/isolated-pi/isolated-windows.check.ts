@@ -23,17 +23,32 @@ function parseJson(value: unknown): Record<string, unknown> {
   return parsed;
 }
 
-async function probe({
-  files,
-  port,
-  address,
-  asset,
-}: {
-  files: string[];
-  port: number;
-  address: string;
-  asset: string;
-}) {
+async function probe(
+  {
+    files,
+    port,
+    address,
+    asset,
+  }: {
+    files: string[];
+    port: number;
+    address: string;
+    asset: string;
+  },
+  {
+    fs: filesApi,
+    join: childPath,
+    net: network,
+    once: waitFor,
+    spawnSync: spawnCommand,
+  }: {
+    fs: typeof fs;
+    join: typeof join;
+    net: typeof net;
+    once: typeof once;
+    spawnSync: typeof spawnSync;
+  }
+) {
   function attempt(fn: () => unknown) {
     try {
       fn();
@@ -43,27 +58,27 @@ async function probe({
     }
   }
   const access = files.map((file) => {
-    fs.rmSync("descendant.txt", { force: true });
-    const child = spawnSync(
-      join(process.env.SystemRoot ?? "", "System32", "cmd.exe"),
+    filesApi.rmSync("descendant.txt", { force: true });
+    const child = spawnCommand(
+      childPath(process.env.SystemRoot ?? "", "System32", "cmd.exe"),
       ["/d", "/c", "type", file, ">", "descendant.txt"],
       { timeout: 2000, stdio: "ignore", windowsHide: true }
     );
     return [
-      attempt(() => fs.readFileSync(file)),
-      attempt(() => fs.writeFileSync(file, "synthetic")),
+      attempt(() => filesApi.readFileSync(file)),
+      attempt(() => filesApi.writeFileSync(file, "synthetic")),
       (child.error instanceof Error && "code" in child.error
         ? child.error.code
         : undefined) ??
         (child.status === 0
-          ? fs.readFileSync("descendant.txt", "utf8").trim()
+          ? filesApi.readFileSync("descendant.txt", "utf8").trim()
           : String(child.status)),
     ];
   });
-  const s = net.connect(port, address);
+  const s = network.connect(port, address);
   let socket = "ok";
   try {
-    await once(s, "connect", { signal: AbortSignal.timeout(1800) });
+    await waitFor(s, "connect", { signal: AbortSignal.timeout(1800) });
   } catch (error) {
     socket =
       error instanceof Error && "code" in error
@@ -72,7 +87,9 @@ async function probe({
   } finally {
     s.destroy();
   }
-  const assetWrite = attempt(() => fs.closeSync(fs.openSync(asset, "r+")));
+  const assetWrite = attempt(() =>
+    filesApi.closeSync(filesApi.openSync(asset, "r+"))
+  );
   return {
     access,
     socket,
@@ -152,7 +169,7 @@ export default function(pi) {
     const input=JSON.parse((await once(reader,"line"))[0]);
       const note=input.control?"control":"note";
     fs.writeFileSync(note,"scratch");
-    const result=input.port?await probe(input):{};
+    const result=input.port?await probe(input,{fs,join,net,once,spawnSync}):{};
     s.write(JSON.stringify({result,note:fs.readFileSync(note,"utf8")})+"\\n");
     if(input.mode==="42")process.exitCode=42;
     if(input.mode==="42") {await once(reader,"line");process.exit(42)}
