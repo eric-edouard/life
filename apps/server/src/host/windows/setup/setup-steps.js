@@ -826,12 +826,16 @@ export function createStepsUI(ctx) {
         : pc === false
           ? `<div class="say">Life couldn’t read this PC’s specs. You can still go on.</div><div class="chips chips-start"><button type="button" class="chip sm" data-retry-computer${S.checkingComputer === true ? " disabled" : ""}>${S.checkingComputer === true ? "Checking…" : "Check again"}</button></div>`
           : "";
+      const reporting =
+        /** @type {{ reportSaving: boolean, reportFailed: boolean, reportWanted: boolean | null }} */ (
+          /** @type {unknown} */ (S)
+        );
       const reportChecked =
-        typeof S.reportWanted === "boolean"
-          ? S.reportWanted
+        typeof reporting.reportWanted === "boolean"
+          ? reporting.reportWanted
           : Boolean(S.settings.reporting?.setup);
-      const reportErr = S.saveWhy
-        ? `<div class="why-row">${whyLine(S.saveWhy)}<button type="button" class="chip sm" data-retry-report>Try again</button></div>`
+      const reportErr = reporting.reportFailed
+        ? `<div class="why-row">${whyLine("Life couldn’t confirm the save. Sharing may still be on. Check again after restarting.")}<button type="button" class="chip sm" data-retry-report${reporting.reportSaving ? " disabled" : ""}>Try again</button></div>`
         : "";
       const moveState =
         /** @type {import("./setup-move.js").MoveUiState & { app?: { phonePaired?: boolean } | null }} */ (
@@ -858,7 +862,7 @@ export function createStepsUI(ctx) {
       const report =
         moveState.app?.phonePaired === true
           ? ""
-          : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${access.busy ? " disabled" : ""}${reportChecked ? " checked" : ""}></label><div class="toggle-note">If setup gets stuck, Life’s developer sees which step and can fix it for the next person. Runs from Start until your phone is paired. Sends steps, outcomes and wait times through PostHog EU, which sees your IP address and a random ID. Never your answers or accounts.</div>${reportErr}</div>`;
+          : `<div><label class="toggle-row">Share setup progress<input class="switch" type="checkbox" role="switch" data-setup-report${access.busy || reporting.reportSaving ? " disabled" : ""}${reportChecked && !reporting.reportFailed ? " checked" : ""}></label><div class="toggle-note">If setup gets stuck, Life’s developer sees which step and can fix it for the next person. Runs from Start until your phone is paired. Sends steps, outcomes and wait times through PostHog EU, which sees your IP address and a random ID. Never your answers or accounts.</div>${reportErr}</div>`;
       return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. You can review sharing in Settings → Privacy.</p>${report}<div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Couldn’t read this PC" : "Reading this PC…"))}</b></div>${pcBody}</div>${checks}${welcomeMoveHtml(moveState)}`;
     },
     computer_screen: () => /** @type {() => string} */ (computerScreenPage)(),

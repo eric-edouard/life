@@ -135,16 +135,34 @@ export async function readJson(path, timeoutMs = READ_TIMEOUT_MS) {
 }
 
 let lastReport = Promise.resolve();
+let reportGeneration = 0;
+
+export function stopQueuedReports() {
+  reportGeneration += 1;
+  lastReport = Promise.resolve();
+}
 /** The step the page now shows, for setup's progress report (`POST /event`); the server drops it once he turned it off.
  * The first screen is reported by its Start alone (`isStart`), and nothing before it: he can say no there first. One
  * report after another, so Start's is always the first the server hears.
  * @param {string} step
  * @param {boolean} [isStart] */
 export function reportStep(step, isStart = false) {
-  if (step === "computer" && !isStart) {
+  const reporting =
+    /** @type {{ reportSaving: boolean, reportFailed: boolean, reportWanted: boolean | null }} */ (
+      /** @type {unknown} */ (S)
+    );
+  if (
+    reporting.reportSaving ||
+    reporting.reportFailed ||
+    reporting.reportWanted !== null ||
+    (step === "computer" && !isStart)
+  ) {
     return;
   }
-  lastReport = lastReport.then(() => sendReport(step));
+  const generation = reportGeneration;
+  lastReport = lastReport.then(() =>
+    generation === reportGeneration ? sendReport(step) : undefined
+  );
 }
 
 const sendReport = (step) =>

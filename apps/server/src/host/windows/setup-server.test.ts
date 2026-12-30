@@ -1188,3 +1188,50 @@ test("GET and POST /setup-cursor persist allowlisted cursors in isolated MACHINE
     await rm(dir, { force: true, recursive: true });
   }
 });
+
+test("Windows pauses on arrival of an off request queued behind Start, even if off fails", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const reporter = quietReporter();
+  const local = serveSetup(
+    async (args) => {
+      if (args[3] === "true") {
+        started.resolve();
+        await release.promise;
+        return { code: 0 };
+      }
+      return { code: 1 };
+    },
+    undefined,
+    reporter
+  );
+  const url = new URL(local.url);
+  const save = (on: boolean) =>
+    fetch(new URL("/run", url), {
+      body: JSON.stringify({
+        args: ["settings", "set", "reporting.setup", String(on), "--setup"],
+      }),
+      headers: {
+        authorization: `Bearer ${url.hash.slice(1)}`,
+        origin: url.origin,
+      },
+      method: "POST",
+    });
+  setupConsent = [crypto.randomUUID(), 1];
+  reported.length = 0;
+  try {
+    const first = save(true);
+    await started.promise;
+    const second = save(false);
+    await Bun.sleep(30);
+    release.resolve();
+    expect(await (await first).text()).toContain("exit: 0");
+    expect(await (await second).text()).toContain("exit: 1");
+    reporter.step("sources");
+    expect(reported).toEqual([]);
+  } finally {
+    release.resolve();
+    local.close();
+    setupConsent = false;
+  }
+});

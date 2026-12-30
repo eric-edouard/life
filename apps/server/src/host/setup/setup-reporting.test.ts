@@ -477,3 +477,27 @@ test("Mac setup reporting ends at pairing confirmation: finish emits setup_finis
     "setup_step",
   ]);
 });
+
+test("a later failed off suppresses even an earlier successful enable until explicit recovery", () => {
+  const { reporter, sent, state } = fakeReporter({
+    stored: [crypto.randomUUID(), 1_000_000],
+  });
+  const enable = reporter.choosing(true);
+  const off = reporter.choosing(false);
+  enable(true);
+  reporter.step("computer");
+  off(false);
+  reporter
+    .command(["settings", "set", "reporting.setup", "false", "--setup"])
+    .end({ code: 1, isAborted: false, isReadOnly: false, isRefused: false });
+  reporter.step("sources");
+  expect(sent).toEqual([]);
+  reporter.choosing(true)(true);
+  reporter.step("sources");
+  expect(sent.map((it) => it.event)).toEqual(["setup_step"]);
+  reporter.choosing(false)(false);
+  state.finished = true;
+  reporter.progress();
+  expect(state.stored).toBe(false);
+  expect(sent).toHaveLength(1);
+});

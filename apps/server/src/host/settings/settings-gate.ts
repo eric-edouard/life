@@ -94,6 +94,9 @@ export const SettingConfirmed = z
   })
   .strict();
 export type SettingConfirmed = z.infer<typeof SettingConfirmed>;
+type Confirmation = SettingConfirmed & {
+  onSetupStarted?: (id: string) => void;
+};
 
 export function reportingUnanswered({ reporting }: Settings) {
   return (
@@ -605,7 +608,7 @@ export async function changeSettingOf(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
-  confirmed?: SettingConfirmed,
+  confirmed?: Confirmation,
   setupChoice?: EngineChoice,
   acceptsRetention?: string,
   /** His tap on his paired phone, proved by its own token: what he keeps of recordings changes no other way. */
@@ -732,7 +735,7 @@ async function changePartsOf(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
-  confirmed?: SettingConfirmed,
+  confirmed?: Confirmation,
   setupChoice?: EngineChoice,
   restored?: AutomationUndo["agentService"],
   acceptsRetention?: string,
@@ -894,6 +897,7 @@ async function changePartsOf(
     await setAutoAdd(on, allowedBy);
   }
   let saved = current;
+  let startedSetup: string | undefined;
   if (inFile.length > 0 || acceptsRetention !== undefined) {
     try {
       setSettings((now) => {
@@ -901,6 +905,16 @@ async function changePartsOf(
         if (confirmed?.initialReporting && !reportingUnanswered(now))
           throw alreadyAnswered;
         const next = nextOf(now);
+        // Only the writer that created this consent can announce Start.
+        if (
+          from === "setup" &&
+          !Array.isArray(now.reporting?.setup) &&
+          isObject(next.reporting) &&
+          Array.isArray(next.reporting.setup) &&
+          typeof next.reporting.setup[0] === "string"
+        ) {
+          startedSetup = next.reporting.setup[0];
+        }
         if (
           typeof next.engine === "string" &&
           inFile.some(({ def }) => def.key === "engine")
@@ -954,6 +968,7 @@ async function changePartsOf(
       await putLedgerBack(inLedger, error);
       throw refusalOfZod(error);
     }
+    if (startedSetup !== undefined) confirmed?.onSetupStarted?.(startedSetup);
     saved = settings();
     if (inFile.some(({ def }) => def.key === "updateChecks")) {
       writeUpdateChecksPolicy(saved.updateChecks !== false);

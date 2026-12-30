@@ -10,6 +10,7 @@ import {
 } from "../../core/settings";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
+import * as setup from "../setup/setup-reporting";
 import { runCommander } from "./cli-output";
 import { buildSettingsCommand } from "./settings-command";
 
@@ -324,5 +325,30 @@ it("Mac sleep asks only for explicit laptop lid access and preserves the choice 
   } finally {
     read.mockRestore();
     grant.mockRestore();
+  }
+});
+
+it("concurrent setup enables announce only the locked transition", async () => {
+  writeSettings(SETTINGS, { ...BEFORE, reporting: { setup: false } });
+  const sent: string[] = [];
+  const reporter = setup.createSetupReporter({
+    isFinished: () => false,
+    send: (payload) => {
+      sent.push(payload.event);
+    },
+  });
+  const spy = spyOn(setup, "createSetupReporter").mockReturnValue(reporter);
+  const enable = () =>
+    runCommander(buildSettingsCommand, [
+      "set",
+      "reporting.setup",
+      "true",
+      "--setup",
+    ]);
+  try {
+    expect(await Promise.all([enable(), enable()])).toEqual([0, 0]);
+    expect(sent).toEqual(["setup_started"]);
+  } finally {
+    spy.mockRestore();
   }
 });

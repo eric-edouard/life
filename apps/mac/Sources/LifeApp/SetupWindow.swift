@@ -206,7 +206,7 @@ enum SetupWindow {
 extension SetupHost {
     /// This Mac's: the helper, his default browser, the setup window, the app's own defaults.
     static func mac(supervisor: Supervisor) -> SetupHost {
-        let progress = SetupProgress { await Helper.run($0) }
+        let progress = SetupProgress { await Helper.runCancellable($0, timeout: .seconds(15)) }
         return SetupHost(
             progress: progress,
             run: {

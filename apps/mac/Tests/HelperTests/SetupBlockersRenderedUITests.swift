@@ -10,6 +10,40 @@ import Testing
 @MainActor
 @Suite(.serialized)
 internal struct SetupBlockersRenderedUITests {
+    @Test("Both Start choices work while a setup opt-out is waiting")
+    internal func startsDuringSave() async throws {
+        for moving in [false, true] {
+            let (gate, release) = AsyncStream<Void>.makeStream()
+            defer { release.finish() }
+            let progress = SetupProgress { args in
+                if args.last == "status" { return (0, #""on""#, "") }
+                for await _ in gate { break }
+                return (1, "", "")
+            }
+            let page = try Page(
+                info: ["started": false], step: nil, progress: progress,
+                run: { args in
+                    if args == ["move", "discover"], moving {
+                        return (
+                            0,
+                            #"[{"name":"Cloud","folder":"/tmp/cloud","repository":"/tmp/cloud/Life backup/restic","hasConfig":true}]"#,
+                            ""
+                        )
+                    }
+                    return (0, "{}", "")
+                })
+            defer { page.close() }
+            await page.show { progress.isReady }
+            if moving { await page.setup.discoverMoveSources() }
+            progress.set(false)
+            await page.settle { progress.isSaving }
+            let start = moving ? page.cardElement("Start a new Life") : page.button("Start")
+            _ = try #require(start).accessibilityPerformPress?()
+            await page.settle { page.setup.step != .computer }
+            #expect(page.setup.step != .computer && progress.isSaving)
+        }
+    }
+
     @Test("rendered-share-progress-explains-start-and-the-retry-names-its-direction")
     internal func shareProgress() async throws {
         let helper: FakeHelper = .init()
@@ -45,7 +79,7 @@ internal struct SetupBlockersRenderedUITests {
         helper.refuses = true
         progress.set(false)
         await page.settle { progress.failed }
-        #expect(page.button("Turn off") != nil && page.says("Sharing is paused."))
+        #expect(page.button("Turn off") != nil && page.says("Sharing is paused here."))
         #expect(!progress.isOn && page.says(disclosure))
         #expect(page.setupSharing == progress.isOn)
         try await page.captureSwitch("mac-1-turn-off-failed")
@@ -390,7 +424,7 @@ internal final class Page {
     private let suite: String = "test.rendered.blockers.\(UUID().uuidString)"
 
     init(
-        info: [String: Any], integrations: [Integration] = [], step: SetupStep,
+        info: [String: Any], integrations: [Integration] = [], step: SetupStep?,
         progress: SetupProgress = SetupProgress { _ in (0, "", "") },
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
         sleep: @escaping @MainActor (Duration) async throws -> Void = {
