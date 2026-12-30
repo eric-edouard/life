@@ -173,11 +173,13 @@ struct SelectableText: UIViewRepresentable {
         assigned: inout NSAttributedString?
     ) -> CGFloat {
         guard text.length > 0, width > 0, width.isFinite else { return 0 }
-        view.wrap(at: width)
         let heights = heightCache.object(forKey: text) ?? Heights()
         if let hit = heights.height(for: width) {
+            // SwiftUI can probe several widths and keep the original bounds. A hit needs no
+            // TextKit layout. layoutSubviews wraps at the actual width if the bounds change.
             return hit
         }
+        view.wrap(at: width)
         if !(assigned === text || assigned?.isEqual(to: text) == true) {
             view.take(text)
             assigned = text
@@ -200,7 +202,6 @@ struct SelectableText: UIViewRepresentable {
         if let last = context.coordinator.measured, abs(last.width - width) <= textWidthEpsilon,
             last.text === text || last.text.isEqual(to: text)
         {
-            uiView.wrap(at: width)
             return CGSize(width: width, height: last.height)
         }
         let height = Self.measureHeight(of: text, width: width, in: uiView, assigned: &context.coordinator.assigned)

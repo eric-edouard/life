@@ -90,12 +90,6 @@ public struct MarkdownView: View {
         isAnswer ? catalog.number("answer.body.lineSpacing") : (paragraph ?? .body15).lineSpacing ?? 0
     }
 
-    /// The blocks in runs: text blocks together, each quote, code block and table alone; each with its space before.
-    private enum Run {
-        case words([(ContextBlock, CGFloat)])
-        case alone(ContextBlock, CGFloat)
-    }
-
     private enum RenderedRun {
         case words(NSAttributedString, CGFloat)
         case code(NSAttributedString, CGFloat)
@@ -104,41 +98,38 @@ public struct MarkdownView: View {
     }
 
     private func runs(_ blocks: [ContextBlock]) -> [RenderedRun] {
-        var runs: [Run] = []
+        var result: [RenderedRun] = []
+        var passage: [(ContextBlock, CGFloat)] = []
         var extra: CGFloat = 0
+        // Scoped to this style and render. A live table or code block needs no prose fonts.
+        lazy var prose = bodyFaces
+        lazy var codeFont = (isAnswer ? TypeStep.answerCode : .monoDetail).resolved(catalog).uiFont(at: size)
+        func flush() {
+            guard let first = passage.first else { return }
+            result.append(.words(words(passage, body: prose), first.1))
+            passage.removeAll(keepingCapacity: true)
+        }
         for (i, block) in blocks.enumerated() {
             let gap = (i == 0 ? 0 : spacing(from: blocks[i - 1], to: block)) + extra
             extra = 0
             switch block {
             case .space: extra = Metrics.Spacing.s
-            case .code, .table, .quote: runs.append(.alone(block, gap))
-            default:
-                if case .words(let words)? = runs.last {
-                    runs[runs.count - 1] = .words(words + [(block, gap)])
-                } else {
-                    runs.append(.words([(block, gap)]))
-                }
+            case .code(let code):
+                flush()
+                let text = NSAttributedString(
+                    string: code, attributes: [.font: codeFont, .foregroundColor: UIColor(tone)])
+                result.append(.code(text, gap))
+            case .quote:
+                flush()
+                result.append(.quote(paragraphs(of: block, body: prose), block, gap))
+            case .table:
+                flush()
+                result.append(.alone(block, gap))
+            default: passage.append((block, gap))
             }
         }
-        let codeFont = (isAnswer ? TypeStep.answerCode : .monoDetail).resolved(catalog).uiFont(at: size)
-        return runs.map { run in
-            switch run {
-            case .words(let blocks): .words(words(blocks), blocks.first?.1 ?? 0)
-            case .alone(let block, let gap):
-                switch block {
-                case .code(let code):
-                    .code(
-                        NSAttributedString(
-                            string: code,
-                            attributes: [.font: codeFont, .foregroundColor: UIColor(tone)]),
-                        gap)
-                case .quote:
-                    .quote(paragraphs(of: block), block, gap)
-                default:
-                    .alone(block, gap)
-                }
-            }
-        }
+        flush()
+        return result
     }
 
     private func cachedRuns(for source: String) -> (blocks: [ContextBlock], runs: [RenderedRun])? {
@@ -237,11 +228,24 @@ public struct MarkdownView: View {
         return spacing(from: previous, to: next)
     }
 
+    /// Completed passages keep the same immutable attributed string while the tail grows.
+    /// Environment changes still reach the native view, including selection actions and Reduce Motion.
+    private nonisolated struct Passage: View, Equatable {
+        let text: NSAttributedString
+        let isWriting: Bool
+
+        nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.text === rhs.text && lhs.isWriting == rhs.isWriting
+        }
+
+        var body: some View { SelectableText(text: text, revealsNewWords: isWriting) }
+    }
+
     @ViewBuilder private func runStack(_ items: [RenderedRun]) -> some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { _, run in
+        ForEach(items.enumerated(), id: \.offset) { _, run in
             switch run {
             case .words(let words, let gap):
-                SelectableText(text: words, revealsNewWords: isWriting).padding(.top, gap)
+                Passage(text: words, isWriting: isWriting).equatable().padding(.top, gap)
             case .code(let code, let gap):
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     SelectableText(text: code, revealsNewWords: isWriting)
@@ -269,7 +273,6 @@ public struct MarkdownView: View {
     public var body: some View {
         // Cache hits resolve synchronously so recycled LazyVStack rows keep their final height on frame 1;
         // cache misses keep the previous visible runs while parsing off the main actor.
-        let currentRuns = cachedRuns ?? renderedRuns
         let liveSource = throttledLiveText.isEmpty ? text : throttledLiveText
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if isWriting {
@@ -288,6 +291,7 @@ public struct MarkdownView: View {
                     .padding(.top, chunk.topGap)
                 }
             } else {
+                let currentRuns = cachedRuns ?? renderedRuns
                 if currentRuns.isEmpty, !text.isEmpty {
                     // Give LazyVStack real height on frame 1 before off-main markdown parsing finishes.
                     Text(verbatim: text)
@@ -394,10 +398,10 @@ public struct MarkdownView: View {
     }
 
     /// One run of text blocks as one string: each block's paragraphs, its first spaced from the block before.
-    private func words(_ blocks: [(ContextBlock, CGFloat)]) -> NSAttributedString {
+    private func words(_ blocks: [(ContextBlock, CGFloat)], body: InlineFaces) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, (block, gap)) in blocks.enumerated() {
-            let piece = paragraphs(of: block)
+            let piece = paragraphs(of: block, body: body)
             guard piece.length > 0 else { continue }
             if out.length > 0 { out.append(NSAttributedString(string: "\n")) }
             if i > 0 { piece.spaceBefore(gap) }
@@ -406,8 +410,7 @@ public struct MarkdownView: View {
         return out
     }
 
-    private func paragraphs(of block: ContextBlock) -> NSMutableAttributedString {
-        let body = bodyFaces
+    private func paragraphs(of block: ContextBlock, body: InlineFaces) -> NSMutableAttributedString {
         switch block {
         case .heading(let level, let runs):
             let step: TypeStep =
@@ -486,13 +489,13 @@ public struct MarkdownView: View {
             let cells = bodyFaces
             Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.l, verticalSpacing: Metrics.Spacing.xs) {
                 GridRow {
-                    ForEach(Array(head.enumerated()), id: \.offset) { _, c in
+                    ForEach(head.enumerated(), id: \.offset) { _, c in
                         TableCell(runs: c, faces: header).equatable().font(headStep)
                     }
                 }
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                ForEach(rows.enumerated(), id: \.offset) { _, row in
                     GridRow {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, c in
+                        ForEach(row.enumerated(), id: \.offset) { _, c in
                             TableCell(runs: c, faces: cells).equatable()
                         }
                     }
