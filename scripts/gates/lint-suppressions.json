@@ -4219,7 +4219,7 @@
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {
     "typescript/no-unsafe-assignment": {
-      "count": 14
+      "count": 13
     },
     "typescript/no-unsafe-call": {
       "count": 20
