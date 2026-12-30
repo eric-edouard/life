@@ -580,7 +580,7 @@ if ($isRecovery) {
     $refresh = Get-Refreshed $client $refresh
     if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
     Assert-RecoveryState
-  Write-Host 'Abandoned recovery resumed at start, restored N before the write boundary, verified health and pairing'
+    Write-Host 'Abandoned recovery resumed at start, restored N before the write boundary, verified health and pairing'
     Stop-Life
     if (!$runRepairAndApply) { exit 0 }
     # Reset just the disposable proof's failed-release suppression for a separate acceptance of the same N+1.
