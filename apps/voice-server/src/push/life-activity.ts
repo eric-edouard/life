@@ -129,10 +129,12 @@ export function lifeActivityDelivery(
   pusher: ActivitySender,
   {
     isClientPaired = () => Promise.resolve("unavailable"),
+    recordDeletion = () => Promise.resolve(false),
     now = heyLifeNow,
     retryMs = TOKEN_RETRY_MS,
   }: {
     isClientPaired?: PairedClientCheck;
+    recordDeletion?: (askId: string) => Promise<boolean>;
     now?: () => number;
     retryMs?: readonly number[];
   } = {}
@@ -346,9 +348,12 @@ export function lifeActivityDelivery(
     askedAt: number,
     { around, asked, isDeleted, isEnd, isNews, phase }: AskSnapshot
   ) => {
-    if (readHeyLifeAsk(db, askId)?.isOver === true) {
-      return false;
-    }
+    const ask = readHeyLifeAsk(db, askId);
+    if (ask?.isOver === true) return false;
+    const pending = keptStateOf(ask?.latest);
+    // Keep the receipt and per-phone delivery progress through a caller retry.
+    if (pending?.event === "end" && (isDeleted !== true || pending.stays === 0))
+      return isEnd;
     const push = lifeActivityPushOf({
       around,
       ask: { id: askId },
@@ -449,7 +454,28 @@ export function lifeActivityDelivery(
     return first;
   };
 
+  const deliverSnapshot = async (
+    askId: string,
+    snapshot: AskSnapshot,
+    keep: (snapshot: AskSnapshot) => boolean
+  ) => {
+    if (snapshot.isDeleted !== true)
+      return keep(snapshot) ? await flush(askId) : NOTHING_OWED;
+    const { phase } = snapshot;
+    if (!("answered" in phase))
+      return { held: false, sent: false, taken: false };
+    const kept = keep({
+      isDeleted: true,
+      isEnd: true,
+      phase: { answered: { entry: phase.answered.entry } },
+    });
+    if (!(await recordDeletion(askId)))
+      return { held: true, sent: false, taken: false };
+    return kept ? await flush(askId) : NOTHING_OWED;
+  };
+
   return {
+    deliverSnapshot,
     /**
      * Clears Live Activity tokens for one revoked phone client (or all when `clientId` is omitted). Clears held
      * `latest` words only when `clearAsks` is true or `clientId` is omitted.
@@ -501,9 +527,9 @@ export function lifeActivityDelivery(
       snapshot: AskSnapshot
     ): Promise<ActivityTold> {
       return inOrder(askId, () =>
-        keepSnapshot(askId, askedAt, snapshot)
-          ? flush(askId)
-          : Promise.resolve(NOTHING_OWED)
+        deliverSnapshot(askId, snapshot, (next) =>
+          keepSnapshot(askId, askedAt, next)
+        )
       );
     },
     /**

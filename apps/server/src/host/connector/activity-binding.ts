@@ -38,6 +38,7 @@ export const ActivityAttempt = Snapshot.extend({
   token: ActivityDestination.shape.token,
   askId: z.uuid(),
   acceptedGeneration: ActivityGeneration.shape.generation.optional(),
+  dismiss: z.literal(true).optional(),
 });
 const Receipt = Snapshot.extend({
   tokenDigest: z.string(),
@@ -117,6 +118,30 @@ export function replaceActivityBinding(
   return undefined;
 }
 
+const dismissedPath = join(SECRET_DIRS.activityBindings, "dismissed");
+const dismissed = z.record(z.string(), z.int().positive());
+const readDismissed = () => {
+  const saved = readJsonIfThere<unknown>(dismissedPath);
+  return saved === undefined
+    ? ({} as Record<string, number>)
+    : dismissed.parse(saved);
+};
+
+/** Under the OAuth lock, before acknowledging deletion even if no phone has a token. */
+export function recordActivityDeletion(askId: string) {
+  const now = clock().getTime();
+  const ids = readDismissed();
+  const id = sha256Hex(askId.toLowerCase());
+  if ((ids[id] ?? 0) > now - DAY) return;
+  ids[id] = now;
+  writePrivate(
+    dismissedPath,
+    JSON.stringify(
+      Object.fromEntries(Object.entries(ids).filter(([, at]) => at > now - DAY))
+    )
+  );
+}
+
 /** Under the OAuth lock. Keep ordering outside the restorable voice snapshot. */
 export function recordActivityAttempt(
   clientId: string,
@@ -136,7 +161,17 @@ export function recordActivityAttempt(
   )
     return undefined;
   if (!same(held.digest, digestOf(attempt))) return { retired: true };
+  const deleted = readDismissed()[sha256Hex(id)] !== undefined;
+  if (deleted !== (attempt.dismiss === true) || (deleted && event !== "end"))
+    return undefined;
   const prior = binding.receipts[id];
+  if (
+    deleted &&
+    prior?.event === "end" &&
+    prior.askedAt === askedAt &&
+    prior.accepted
+  )
+    return { accepted: true };
   const matches =
     prior?.sequence === sequence &&
     prior.digest === digest &&
@@ -145,7 +180,10 @@ export function recordActivityAttempt(
   if (
     prior &&
     !matches &&
-    (prior.sequence >= sequence || prior.event === "end" || event === "start")
+    (prior.sequence >= sequence ||
+      prior.askedAt !== askedAt ||
+      (prior.event === "end" && !deleted) ||
+      event === "start")
   )
     return undefined;
   const { generation, activityKey } = binding;

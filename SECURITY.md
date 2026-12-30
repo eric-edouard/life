@@ -959,7 +959,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   readable after first unlock. The host stores a grant-bound key and token digests in private state
   (`activity-bindings`), excluded from export and restore. The same private store holds ordering receipts
   (ask ID, time, event, sequence, state and token digests, generation and Apple acceptance) to prevent
-  replay after a voice restore. Expired receipts are pruned on the next new attempt. Native enrollment uses
+  replay after a voice restore. Expired receipts are pruned on the next new attempt. A separate set of hashed
+  activity IDs and deletion times blocks deleted words across token changes and voice restores. The next
+  deletion prunes entries beyond the one-day delivery window. Native enrollment uses
   the paired link. A direct HTTPS phone gets a separate QR secret kept in phone-only Keychain storage and
   the host private directory. The HTTPS proxy sees encrypted registration bodies and responses, request
   counters, OAuth traffic and status. An existing unprotected Windows pairing needs one optional scan

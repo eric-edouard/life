@@ -74,12 +74,41 @@ export function sealActivity(
   };
 }
 
+type BindingConfig = {
+  LIFE_PAIRED_CHECK_TOKEN?: string;
+  LIFE_PAIRED_CHECK_URL?: string;
+};
+
+export const recordActivityDeletion =
+  (config: BindingConfig) => async (askId: string) => {
+    const { LIFE_PAIRED_CHECK_TOKEN: bearer, LIFE_PAIRED_CHECK_URL: url } =
+      config;
+    if (
+      bearer === undefined ||
+      bearer === "" ||
+      url === undefined ||
+      url === ""
+    )
+      return false;
+    try {
+      const response = await fetch(
+        new URL(`/paired-phones/dismiss/${encodeURIComponent(askId)}`, url),
+        {
+          method: "POST",
+          redirect: "error",
+          headers: { authorization: `Bearer ${bearer}` },
+          signal: AbortSignal.timeout(2000),
+        }
+      );
+      return response.status === 204;
+    } catch {
+      return false;
+    }
+  };
+
 /** The dedicated loopback check also verifies this exact start or activity token. */
 export const protectedActivitySender =
-  (
-    dispatch: Pusher,
-    config: { LIFE_PAIRED_CHECK_TOKEN?: string; LIFE_PAIRED_CHECK_URL?: string }
-  ): ActivitySender =>
+  (dispatch: Pusher, config: BindingConfig): ActivitySender =>
   async (token, push, { askedAt, clientId, sequence, current }) => {
     const { LIFE_PAIRED_CHECK_TOKEN: bearer, LIFE_PAIRED_CHECK_URL: url } =
       config;
@@ -113,6 +142,8 @@ export const protectedActivitySender =
             sequence,
             digest,
             acceptedGeneration,
+            dismiss:
+              push.event === "end" && push.stays === 0 ? true : undefined,
           }),
           signal: AbortSignal.timeout(2000),
         }

@@ -30,6 +30,7 @@ import {
   phoneNudger,
   pusherFor,
   protectedActivitySender,
+  recordActivityDeletion,
 } from "./push/index";
 import type { ConversationStates } from "./reads/index";
 import { conversationStates } from "./reads/index";
@@ -87,6 +88,7 @@ export function services(
     // live phone pairing against Life and fails closed when unreachable.
     heyLife = heyLifeActivities(db, protectedActivitySender(apns, config), {
       isClientPaired,
+      recordDeletion: recordActivityDeletion(config),
     }),
     // The voices read, window by window as conversations go on, on the Mac.
     rolling = rollingVoices(db, { mac: intelligence, nudge }),

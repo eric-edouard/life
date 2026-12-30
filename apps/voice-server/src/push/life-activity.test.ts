@@ -32,6 +32,7 @@ const pusher: ActivitySender = (_token, push: LifeActivityPush) => {
 const activities = (retryMs: number[] = []) =>
   heyLifeActivities(env.db, pusher, {
     isClientPaired: () => Promise.resolve(paired),
+    recordDeletion: () => Promise.resolve(true),
     now: () => ASKED_AT + 60_000,
     retryMs,
   });
@@ -122,4 +123,46 @@ test("an ended ask no phone ever showed keeps its words 15 minutes, not a day", 
   } finally {
     setSystemTime();
   }
+});
+
+test("a typed end retry after restart keeps the sequence and skips the phone that accepted it", async () => {
+  const one = activities();
+  await one.tokenStored(ACTIVITY, ASK, "phone-a");
+  await one.tokenStored("cc".repeat(32), ASK, "phone-b");
+  const calls: string[] = [];
+  const deliver = () =>
+    heyLifeActivities(
+      env.db,
+      (_token, _push, { sequence, clientId }) => {
+        calls.push(`${clientId}-${sequence}`);
+        return Promise.resolve({
+          status: clientId === "phone-b" && calls.length <= 2 ? 429 : 200,
+          body: "",
+        });
+      },
+      { isClientPaired: () => Promise.resolve("paired"), retryMs: [] }
+    );
+  expect((await deliver().toldTyped(ASK, ASKED_AT, answered)).taken).toBe(
+    false
+  );
+  const before = readHeyLifeAsk(env.db, ASK);
+  expect((await deliver().toldTyped(ASK, ASKED_AT, answered)).sent).toBe(true);
+  expect(readHeyLifeAsk(env.db, ASK)?.latestSeq).toBe(before?.latestSeq);
+  expect(calls.sort()).toEqual(["phone-a-2", "phone-b-2", "phone-b-2"]);
+});
+
+test("a deletion without tokens stays owed on a failed host write and strips every word", async () => {
+  const deletion = { ...answered, isDeleted: true, asked: "bike" };
+  expect(
+    (await heyLifeActivities(env.db, pusher).toldTyped(ASK, ASKED_AT, deletion))
+      .taken
+  ).toBe(false);
+  const row = readHeyLifeAsk(env.db, ASK);
+  expect(JSON.stringify(row)).not.toContain("bike");
+  expect(JSON.stringify(row)).not.toContain("Booked");
+  expect((await activities().toldTyped(ASK, ASKED_AT, deletion)).taken).toBe(
+    true
+  );
+  expect(readHeyLifeAsk(env.db, ASK)?.latestSeq).toBe(row?.latestSeq);
+  expect(sent).toHaveLength(0);
 });

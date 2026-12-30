@@ -36,28 +36,39 @@ struct ActivityConfirmationRow: View {
             }
         }
         .animation(Motion.standard, value: step)
-        .task(id: life.pairedTarget) {
-            reset()
-            offer = nil
-            await checkEligibility()
-            for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
-                guard !Task.isCancelled else { return }
-                if !enabled {
-                    reset()
-                    offer = nil
-                } else if step == .row {
-                    await checkEligibility()
-                }
+        .task(id: life.pairedTarget) { await observeAvailability() }
+        .onChange(of: scenePhase) { refreshWhenActive() }
+    }
+
+    private func observeAvailability() async {
+        reset()
+        offer = nil
+        await checkEligibility()
+        for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
+            guard !Task.isCancelled else { return }
+            if !enabled {
+                reset()
+                offer = nil
+            } else if step == .row {
+                await checkEligibility()
             }
         }
-        .onChange(of: scenePhase) {
-            if scenePhase == .active, step == .row { Task { await checkEligibility() } }
-        }
+    }
+
+    private func refreshWhenActive() {
+        guard scenePhase == .active, step == .row else { return }
+        Task { await checkEligibility() }
     }
 
     private func checkEligibility() async {
         guard life.pairedTarget != nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let current = try? await life.api.readActivityOffer()
+        let current: ActivityOffer?
+        do {
+            current = try await life.api.readActivityOffer()
+        } catch {
+            // An unverified phone must not be offered a scan.
+            current = nil
+        }
         if !Task.isCancelled, step == .row, ActivityAuthorizationInfo().areActivitiesEnabled { offer = current }
     }
 
@@ -91,7 +102,15 @@ struct ActivityConfirmationRow: View {
                     } catch {
                         refusal = "Scan the Lock Screen updates code on your computer."
                     }
-                }, accepts: { (try? offer.scan($0)) != nil }
+                },
+                accepts: { raw in
+                    do {
+                        _ = try offer.scan(raw)
+                        return true
+                    } catch {
+                        return false
+                    }
+                }
             )
             .aspectRatio(1, contentMode: .fit)
             .clipShape(.rect(cornerRadius: Metrics.Radius.sheet, style: .continuous))
@@ -121,7 +140,7 @@ struct ActivityConfirmationRow: View {
             Button("Scan again") { scan() }.buttonStyle(.pill(.quiet))
             SettingsFailure(text: refusal)
         case .ready:
-            SettingsGroupTitle(title: "Lock Screen updates are ready")
+            SettingsGroupTitle(title: "iPhone confirmed")
             SettingsAside(text: "Your pairing hasn’t changed.")
             Button(GlanceCopy.done) {
                 reset()

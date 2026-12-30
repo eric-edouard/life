@@ -18,6 +18,7 @@ import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import {
   ActivityAttempt,
   recordActivityAttempt,
+  recordActivityDeletion,
 } from "../connector/activity-binding";
 import {
   connector,
@@ -247,6 +248,17 @@ export function createStatusReads(
       "*",
       async (c, next) => (await pairedAdmit(c.req.raw)) ?? (await next())
     )
+    .post("/dismiss/:askId", (c) => {
+      if (isBeforeBoundary()) return text("update in progress", 503);
+      const id = z.uuid().safeParse(c.req.param("askId"));
+      if (!id.success) return text("invalid activity", 400);
+      try {
+        withOAuthState(() => ({ result: recordActivityDeletion(id.data) }));
+        return new Response(null, { status: 204, headers: HEADERS });
+      } catch {
+        return text("activity delivery unavailable", 503);
+      }
+    })
     .post("/:clientId", async (c) => {
       if (isBeforeBoundary()) return text("update in progress", 503);
       const clientId = c.req.param("clientId");

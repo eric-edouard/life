@@ -263,6 +263,31 @@ restores. A rollback to a readable writer is unsafe. Repair forward with
 the encrypted reader and sender. Test outstanding work after rotation,
 restoration of an older voice snapshot, and loss of either endpoint.
 
+### Terminal retry and deletion
+
+Reuse the stored terminal snapshot and sequence on repeated typed or spoken
+delivery, including partial success across phones. Retain each phone’s
+acceptance. The sole successor to an attempted end is an immediate,
+wordless dismissal for deletion. Signal it only on the authenticated
+loopback attempt. Before reporting a deletion taken, persist its resolved
+ask id under the host OAuth lock via the dedicated loopback credential,
+even without a token or available phone. Keep this private deletion set
+outside voice restores alongside bindings for the one-day delivery window.
+Check it before granting any key. If that host write fails, retain the
+wordless snapshot and report failure for retry. Exercise pre-deletion
+restore after no token, offline phone and token rotation. Require a later
+sequence for the same ask and time for replacement of a pending end.
+For a phone that already accepted the end, settle locally without sending
+again. Never allow the earlier words to return. Exercise failure, restart,
+partial acceptance, deletion and stale replay with synthetic inputs.
+
+On 30 December a network-denied integration exercised the actual paired
+phone routes, protected sender and disposable voice database. After a
+429, only the missed phone retried sequence 2. A second failed end
+followed by deletion sent only the wordless dismissal to the missed
+phone at sequence 3 (11 assertions). This used intercepted transport.
+No live device or service was involved.
+
 ### Recovering an older voice snapshot
 
 Keep one ordering receipt per ask in the existing private phone binding,

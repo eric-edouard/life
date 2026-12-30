@@ -10,4 +10,7 @@ export {
 export { type AlertConfig, APP_TOPIC } from "./config";
 export { type HeyLifeActivities, heyLifeActivities } from "./hey-life-activity";
 export { lifePairedClientCheck, type PairedClientCheck } from "./life-activity";
-export { protectedActivitySender } from "./protected-activity";
+export {
+  protectedActivitySender,
+  recordActivityDeletion,
+} from "./protected-activity";

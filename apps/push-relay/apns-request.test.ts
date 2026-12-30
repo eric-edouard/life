@@ -9,6 +9,7 @@ import {
   apnsPusher,
   apnsRequestOf,
   lifeActivityPushOf,
+  packedActivityToken,
 } from "./apns-request";
 import { LifeActivityPush, LifeActivityState, RelayPush } from "./push";
 import { pushRelayOf } from "./relay";
@@ -232,7 +233,7 @@ test("the relay returns an ambiguous activity timeout to the host without resend
     send
   )(
     new Request("https://example.test/push", {
-      body: JSON.stringify({ push, token: TOKEN }),
+      body: JSON.stringify({ push, token: packedActivityToken(TOKEN) }),
       headers: { "fly-client-ip": "203.0.113.8" },
       method: "POST",
     })
@@ -253,7 +254,9 @@ test("APNs rejects a mismatched authenticated event and budgets the final JSON",
     state: { ...push.state, box: Buffer.alloc(2865).toString("base64") },
   };
   expect(
-    Buffer.byteLength(JSON.stringify({ push: packet, token: TOKEN }))
+    Buffer.byteLength(
+      JSON.stringify({ push: packet, token: packedActivityToken(TOKEN) })
+    )
   ).toBeLessThanOrEqual(4096);
   expect(() => apnsRequestOf(packet, APP_TOPIC)).toThrow(RangeError);
 });

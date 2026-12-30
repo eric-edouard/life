@@ -411,6 +411,38 @@ test("only the current grant and destination authorize dispatch across retry, ro
   expect(await read(updated)).toEqual(fresh);
   expect(await read({ ...updated, sequence: 3, event: "end" })).toEqual(fresh);
   expect(await read({ ...updated, sequence: 4 })).toEqual({ paired: true });
+  const dismiss = (askId: string, credential = secret) =>
+    local().request(`http://${host}/paired-phones/dismiss/${askId}`, {
+      method: "POST",
+      headers: { host, authorization: `Bearer ${credential}` },
+    });
+  const end = { ...updated, sequence: 3, event: "end" };
+  const removal = {
+    ...end,
+    dismiss: true,
+    sequence: 4,
+    digest: sha256Hex("empty"),
+  };
+  expect((await dismiss(ASK_ID, "wrong")).status).toBe(401);
+  expect(await read(removal)).toEqual({ paired: true });
+  expect(await read(end)).toEqual(fresh);
+  expect((await dismiss(ASK_ID)).status).toBe(204);
+  expect(await read(end)).toEqual({ paired: true });
+  expect(await read(removal)).toEqual(fresh);
+  expect(await read({ ...removal, acceptedGeneration: 8 })).toEqual({
+    paired: true,
+    accepted: true,
+  });
+  expect(await read({ ...removal, sequence: 5 })).toEqual({
+    paired: true,
+    accepted: true,
+  });
+  const absent = "11111111-2222-4333-8444-555555555556";
+  expect((await dismiss(absent)).status).toBe(204);
+  const late = { ...updated, askId: absent };
+  expect((await send({ ...rotated, ...late })).status).toBe(200);
+  expect(await read(late)).toEqual({ paired: true });
+  expect(await read({ ...removal, askId: absent })).toEqual(fresh);
   expect((await send(REGISTER)).status).toBe(409);
   expect((await send({ ...REGISTER, generation: 8 })).status).toBe(409);
   expect((await send({ generation: 7 }, "DELETE")).status).toBe(200);

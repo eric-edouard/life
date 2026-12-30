@@ -53,6 +53,7 @@ export function heyLifeActivities(
   pusher: ActivitySender,
   options: {
     isClientPaired?: PairedClientCheck;
+    recordDeletion?: (askId: string) => Promise<boolean>;
     now?: () => number;
     retryMs?: readonly number[];
   } = {}
@@ -140,6 +141,8 @@ export function heyLifeActivities(
     const latestPhase = latest ? phaseOf(latest.state) : undefined;
     const prevEntry = latestPhase ? entryIdOf(latestPhase) : undefined;
     const nextEntry = entryIdOf(phase);
+    if (latest?.event === "end" && latest.stays === 0)
+      return isDeleted === true;
     if (latest?.event === "end" && isDeleted !== true) {
       // Allow retrying an undelivered terminal `end` for the same entry, never a newer or nonterminal update after `end`.
       return (
@@ -341,9 +344,9 @@ export function heyLifeActivities(
     told(wakeStart: number, snapshot: AskSnapshot): Promise<ActivityTold> {
       const askId = askOf(wakeStart);
       return inOrder(askId, () =>
-        keep(askId, snapshot, { wake: { end: wakeStart, start: wakeStart } })
-          ? flush(askId)
-          : Promise.resolve(NOTHING_OWED)
+        delivery.deliverSnapshot(askId, snapshot, (next) =>
+          keep(askId, next, { wake: { end: wakeStart, start: wakeStart } })
+        )
       );
     },
   };
