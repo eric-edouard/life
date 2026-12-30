@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { setupPageUrlOf } from "@life/server/src/host/platform/children";
+import jsQR from "jsqr";
 import type { Browser, Page, Response } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
@@ -212,6 +213,65 @@ const isPairLinkResponse = (r: Response): boolean =>
   r.url().endsWith("/run") &&
   (r.request().postData() ?? "").includes('"pair","--link"');
 
+/** Decodes the rendered `#qr svg` into its pairing link, proving the QR image carries the code and proofs. */
+const readQrLink = async (page: Page, where: string): Promise<string> => {
+  const rendered = await page.evaluate(
+    async (): Promise<{ data: number[]; height: number; width: number }> => {
+      const svg = document.querySelector("#qr svg");
+      if (svg === null) {
+        throw new Error("no #qr svg element");
+      }
+      const viewBox = svg.getAttribute("viewBox")?.split(/\s+/u).map(Number);
+      const rawWidth = viewBox?.[2] ?? 0;
+      const rawHeight = viewBox?.[3] ?? 0;
+      const width = rawWidth > 0 ? Math.ceil(rawWidth) : 256;
+      const height = rawHeight > 0 ? Math.ceil(rawHeight) : 256;
+      const clone = svg.cloneNode(true);
+      if (!(clone instanceof SVGElement)) {
+        throw new Error("#qr svg clone is not an SVGElement");
+      }
+      if (!clone.hasAttribute("width")) {
+        clone.setAttribute("width", String(width));
+      }
+      if (!clone.hasAttribute("height")) {
+        clone.setAttribute("height", String(height));
+      }
+      const markup = new XMLSerializer().serializeToString(clone);
+      const blob = new Blob([markup], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (ctx === null) {
+          throw new Error("no 2d canvas context");
+        }
+        // `setup-server.ts` renders white modules transparent: paint white first so jsQR sees black-on-white.
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        const image = ctx.getImageData(0, 0, width, height);
+        return { data: [...image.data], height, width };
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+  );
+  const decoded = jsQR(
+    new Uint8ClampedArray(rendered.data),
+    rendered.width,
+    rendered.height
+  );
+  if (decoded === null || !decoded.data.startsWith("life://pair?")) {
+    throw new Error(`${where}: #qr svg did not decode to a pairing link`);
+  }
+  return decoded.data;
+};
+
 /** A `pair --link` response (auto-minted on Pair entry or from a new-code tap): its link, once `#qr svg` and `.code b` show within `QR_MS`. */
 const waitForCode = async (
   page: Page,
@@ -224,8 +284,8 @@ const waitForCode = async (
     throw reply;
   }
   const said = await reply.text();
-  const link = /life:\/\/pair\?\S+/u.exec(said)?.[0];
-  if (link === undefined) {
+  const shownLink = /life:\/\/pair\?\S+/u.exec(said)?.[0];
+  if (shownLink === undefined) {
     throw new Error(
       `${where}: no pairing link from pair --link (the pilot's "error on the pairing"): ${said.replaceAll(/phoneProof=[\w-]+/gu, "phoneProof=…").slice(-400)}`
     );
@@ -244,8 +304,13 @@ const waitForCode = async (
       );
     });
   const code = await page.locator(".code b").textContent();
-  if (code === null || !link.includes(`code=${code}`)) {
+  if (code === null || !shownLink.includes(`code=${code}`)) {
     throw new Error(`${where}: the code shown (${code}) is not the QR's`);
+  }
+  // `/run` withholds pairing proofs and returns only `code` + `qr` handle; decode the rendered QR like a phone.
+  const link = await readQrLink(page, where);
+  if (!link.includes(`code=${code}`)) {
+    throw new Error(`${where}: the decoded QR link does not match ${code}`);
   }
   process.stdout.write(
     `${where}: QR and code drawn ${clock().getTime() - startedAt} ms after request start\n`

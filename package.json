@@ -64,6 +64,7 @@
     "fallow": "3.56.0",
     "fallow-similar-code": "3.56.0",
     "fallow-type-aware": "3.56.0",
+    "jsqr": "^1.4.0",
     "lucide-static": "1.89.0",
     "playwright-core": "1.66.1",
     "svgpath": "2.7.1",
