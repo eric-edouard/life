@@ -241,16 +241,17 @@ describe("cross-platform deterministic version alignment", () => {
   test("iOS Info.plists never use $(AppIdentifierPrefix) and Live Activity Keychain entitlements stay isolated", async () => {
     const projectText = await read("apps/ios/project.yml");
     const project = IOS_PROJECT_SCHEMA.parse(YAML.parse(projectText));
-    for (const [name, target] of Object.entries(project.targets)) {
-      const props = target.info?.properties ?? {};
-      for (const [key, value] of Object.entries(props)) {
-        if (typeof value === "string") {
-          expect(value, `${name} info.${key}`).not.toContain(
-            "$(AppIdentifierPrefix)"
-          );
-        }
-      }
-    }
+    const badProjectProps = Object.entries(project.targets).flatMap(
+      ([name, target]) =>
+        Object.entries(target.info?.properties ?? {})
+          .filter(
+            ([, value]) =>
+              typeof value === "string" &&
+              value.includes("$(AppIdentifierPrefix)")
+          )
+          .map(([key]) => `${name} info.${key}`)
+    );
+    expect(badProjectProps).toEqual([]);
     for (const plist of IOS_INFO_PLISTS) {
       const content = await read(plist);
       expect(content, plist).not.toContain("$(AppIdentifierPrefix)");
@@ -267,7 +268,9 @@ describe("cross-platform deterministic version alignment", () => {
     }
 
     const groupsOf = async (rel: string) =>
-      parsePlistXml(await read(rel))["keychain-access-groups"] as string[];
+      z
+        .array(z.string())
+        .parse(parsePlistXml(await read(rel))["keychain-access-groups"]);
     const appGroups = await groupsOf("apps/ios/Life/Life.entitlements");
     const widgetGroups = await groupsOf(
       "apps/ios/Widgets/Widgets.entitlements"
