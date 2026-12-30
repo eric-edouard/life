@@ -10,6 +10,7 @@ import { CATALYST_EMBED_REL } from "../packaging/catalyst";
 import { withScratchDir } from "../shared/script-cli";
 import type { FeedFacts, MacFeed, SigningRun } from "./mac-feed";
 import {
+  builtVersionsOf,
   feedEntryOf,
   feedStep,
   feedStepOf,
@@ -22,6 +23,7 @@ const NOW = Date.parse("2026-12-29T12:00:00Z");
 const COMMIT = "a".repeat(40);
 
 const facts = (over: Partial<FeedFacts> = {}): FeedFacts => ({
+  built: [],
   commit: COMMIT,
   installed: "1.6.0",
   now: NOW,
@@ -170,6 +172,70 @@ describe("mac-feed", () => {
     });
   });
 
+  it("mac-feed-offers-overtaken-build: a finished build is offered while a newer version is built", () => {
+    // regression case: mac-feed-offers-overtaken-build
+    const built = (version: string, run = 5) => ({
+      commit: "b".repeat(40),
+      run,
+      version,
+    });
+    const waiting = {
+      runs: [signing({ conclusion: "", status: "in_progress" })],
+      version: "1.6.4",
+    };
+    const stepWith = (over: Partial<FeedFacts>) =>
+      feedStepOf(facts({ ...waiting, ...over }));
+    expect(
+      stepWith({
+        built: [built("1.6.2", 4), built("1.6.3"), built("1.6.1", 3)],
+      })
+    ).toEqual({ do: "take-overtaken", ...built("1.6.3") });
+    // Never one that is offered, installed, tried or older than any of these, nor than a public release.
+    for (const over of [
+      { offered: "1.6.3" },
+      { installed: "1.6.3" },
+      { published: "1.6.3" },
+      { tried: { ...tried({}), overtaken: "1.6.3" } },
+    ]) {
+      expect(
+        stepWith({ built: [built("1.6.3"), built("1.6.2")], ...over })
+      ).toEqual({ do: "wait" });
+    }
+    // The newest version's own step comes first: asked for before, taken when built, and nothing once offered.
+    expect(stepWith({ built: [built("1.6.3")], runs: [] }).do).toBe("ask");
+    expect(stepWith({ built: [built("1.6.3")], runs: [signing()] }).do).toBe(
+      "take"
+    );
+    expect(stepWith({ built: [built("1.6.3")], offered: "1.6.4" }).do).toBe(
+      "nothing"
+    );
+  });
+
+  it("knows a finished build's version by its commit's tag alone", () => {
+    const older = signing({ databaseId: 5, headSha: "b".repeat(40) });
+    const tagged = [
+      `${"b".repeat(40)} v1.6.3`,
+      `${"c".repeat(40)} v1.7.0`,
+      `${COMMIT} v1.6.4`,
+    ];
+    const read = (...runs: SigningRun[]) =>
+      builtVersionsOf(runs, tagged, COMMIT, NOW);
+    expect(read(older, signing())).toEqual([
+      { commit: "b".repeat(40), run: 5, version: "1.6.3" },
+    ]);
+    expect(
+      read(
+        { ...older, conclusion: "failure" },
+        { ...older, conclusion: "", status: "in_progress" },
+        { ...older, displayTitle: "Rehearse macOS and Windows packages" },
+        { ...older, startedAt: new Date(NOW - 24 * HOUR).toISOString() },
+        // A public release's own commit, and one no tag names.
+        { ...older, headSha: "c".repeat(40) },
+        { ...older, headSha: "d".repeat(40) }
+      )
+    ).toEqual([]);
+  });
+
   it("changes where the archive comes from and never its signature", () => {
     const appcast = `<rss xmlns:sparkle="x"><channel><item>
   <sparkle:version>1.6.1</sparkle:version>
@@ -259,6 +325,8 @@ const madeUpFeed = async (root: string, faults: Faults) => {
     jobs: "",
     published: appcastOf("1.6.0", "old"),
     runs: [signing()],
+    tagged: "",
+    tags: "v1.6.1\n",
   };
   await Bun.write(join(dir, "appcast.xml"), appcastOf("1.6.0", "old"));
   await Bun.write(join(dir, "Life-1.6.0.zip"), "offered before");
@@ -280,7 +348,10 @@ const madeUpFeed = async (root: string, faults: Faults) => {
       return state.published;
     }
     if (line.startsWith("git tag")) {
-      return "v1.6.1\n";
+      return state.tags;
+    }
+    if (line.startsWith("git for-each-ref")) {
+      return state.tagged;
     }
     if (line.startsWith("gh run list")) {
       return JSON.stringify(state.runs);
@@ -401,6 +472,78 @@ describe("mac-feed from a build to an offer", () => {
         "appcast-1.8.0.xml",
         "appcast.xml",
       ]);
+    });
+  });
+
+  /** Production moved on to 1.6.2, still being built, once 1.6.1's build was done. */
+  const overtake = (state: Awaited<ReturnType<typeof madeUpFeed>>["state"]) => {
+    const older = "b".repeat(40);
+    state.tags = "v1.6.2\n";
+    state.tagged = `${older} v1.6.1\n${COMMIT} v1.6.2\n`;
+    state.runs = [
+      signing({ conclusion: "", databaseId: 8, status: "in_progress" }),
+      signing({ headSha: older }),
+    ];
+    return older;
+  };
+
+  it("offers an overtaken build as its own version and commit", async () => {
+    await withScratchDir("mac-feed-test-", async (root) => {
+      const { asked, feed, offered, state } = await madeUpFeed(root, {
+        // The window names the commit it was built from: the older one, not production's newest.
+        window: { stamp: "bbbbbbbbbb" },
+      });
+      const older = overtake(state);
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "OFFERED 1.6.1" });
+      expect(await offered()).toContain("/mac/Life-1.6.1.zip");
+      expect(asked.find((line) => line.startsWith("git log"))).toEndWith(
+        `v1.6.0..${older}`
+      );
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+    });
+  });
+
+  it("tries a bad overtaken build once, and never counts it against the newest version", async () => {
+    await withScratchDir("mac-feed-test-", async (root) => {
+      const { asked, feed, offered, state } = await madeUpFeed(root, {
+        failing: "codesign",
+      });
+      overtake(state);
+      const newest = { askedAt: NOW - HOUR, failedAt: NOW - HOUR, failures: 2 };
+      await Bun.write(
+        join(feed.dir, "tried.json"),
+        JSON.stringify({ ...newest, version: "1.6.2" })
+      );
+      const { run } = feed;
+      let atDownload: unknown;
+      feed.run = async (cmd) => {
+        if (cmd.join(" ").startsWith("gh run download")) {
+          atDownload = await Bun.file(join(feed.dir, "tried.json")).json();
+        }
+        return await run(cmd);
+      };
+      const { failures, said } = await feedStep(feed, COMMIT);
+      // Kept before the download: a try the lane's time limit ends is not started again.
+      expect(atDownload).toEqual({
+        ...newest,
+        overtaken: "1.6.1",
+        version: "1.6.2",
+      });
+      expect(failures).toBeUndefined();
+      expect(said).toStartWith("1.6.1, overtaken, not offered: ");
+      expect(await offered()).toBe(appcastOf("1.6.0", "old"));
+      const before = asked.length;
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+      // Still remembered once production moves on again and that version is asked for.
+      state.tags = "v1.6.3\n";
+      state.runs = state.runs.slice(1);
+      expect(await feedStep(feed, COMMIT)).toEqual({
+        said: "asked for 1.6.3",
+      });
+      expect(await feedStep(feed, COMMIT)).toEqual({ said: "" });
+      expect(
+        asked.slice(before).some((line) => line.includes("run download"))
+      ).toBe(false);
     });
   });
 

@@ -73,13 +73,24 @@ const Tried = z.object({
   askedAt: z.number(),
   failedAt: z.number(),
   failures: z.number(),
+  /** The newest overtaken version a try was started for: it and older ones get no other. */
+  overtaken: z.string().optional(),
   version: z.string(),
 });
 export type Tried = z.infer<typeof Tried>;
 
 const print = (line: string) => process.stdout.write(`${line}\n`);
 
+/** A promoted version whose finished build GitHub still keeps. */
+export interface BuiltVersion {
+  commit: string;
+  run: number;
+  version: string;
+}
+
 export interface FeedFacts {
+  /** Finished builds of versions promoted before production's newest. */
+  built: BuiltVersion[];
   commit: string;
   /** The version the feed offers now. */
   offered: string;
@@ -97,7 +108,8 @@ export interface FeedFacts {
 
 export type FeedStep =
   | { do: "ask" | "give-up" | "nothing" | "public" | "wait" }
-  | { do: "rerun" | "take"; run: number };
+  | { do: "rerun" | "take"; run: number }
+  | ({ do: "take-overtaken" } & BuiltVersion);
 
 /** `release.yml`'s run-name for these builds; a run's commit says which version it is, the app then confirms it. */
 export const SIGNING_TITLE = "Sign production for the Mac";
@@ -135,8 +147,37 @@ export const promotedVersionOf = (tags: string[]): string | undefined =>
     .flatMap((tag) => /^v(\d+\.\d+\.[1-9]\d*)$/u.exec(tag)?.[1] ?? [])
     .sort((a, b) => Bun.semver.order(b, a))[0];
 
-/** What this call does. Only the newest version counts: one overtaken before its build is never offered. */
-export const feedStepOf = (facts: FeedFacts): FeedStep => {
+const isKept = (run: SigningRun, now: number) =>
+  run.conclusion === "success" && now - Date.parse(run.startedAt) < KEPT;
+
+/** Production's finished builds other than `commit`'s. `tagged`: each release tag's commit and name, one per line. */
+export const builtVersionsOf = (
+  runs: SigningRun[],
+  tagged: string[],
+  commit: string,
+  now: number
+): BuiltVersion[] =>
+  runs.flatMap((run) => {
+    if (
+      run.displayTitle !== SIGNING_TITLE ||
+      run.headSha === commit ||
+      !isKept(run, now)
+    ) {
+      return [];
+    }
+    const version = promotedVersionOf(
+      tagged.flatMap((line) => {
+        const [sha, tag = ""] = line.split(" ");
+        return sha === run.headSha ? [tag] : [];
+      })
+    );
+    return version === undefined
+      ? []
+      : [{ commit: run.headSha, run: run.databaseId, version }];
+  });
+
+/** What the newest version needs now. */
+const newestStepOf = (facts: FeedFacts): FeedStep => {
   const { installed, now, offered, published, starved, tried, version } = facts;
   if (version === undefined || !isNewerVersion(version, published)) {
     return {
@@ -156,10 +197,7 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
   if (runs.some((run) => run.status !== "completed")) {
     return { do: "wait" };
   }
-  const built = runs.find(
-    (run) =>
-      run.conclusion === "success" && now - Date.parse(run.startedAt) < KEPT
-  );
+  const built = runs.find((run) => isKept(run, now));
   if (built) {
     return { do: "take", run: built.databaseId };
   }
@@ -183,6 +221,28 @@ export const feedStepOf = (facts: FeedFacts): FeedStep => {
     return { do: "give-up" };
   }
   return { do: now - tried.askedAt < LISTED_WITHIN ? "wait" : "ask" };
+};
+
+/**
+ * What this call does. The newest version comes first; while it is waited for, the newest one already built is offered.
+ * A build can take longer than the next promotion: waiting for the newest alone could offer nothing for days.
+ */
+export const feedStepOf = (facts: FeedFacts): FeedStep => {
+  const step = newestStepOf(facts);
+  if (step.do !== "wait") {
+    return step;
+  }
+  const { built, installed, offered, published, tried } = facts;
+  const [overtaken] = built
+    .filter(({ version }) =>
+      [installed, offered, published, tried.overtaken ?? "0.0.0"].every(
+        (other) => isNewerVersion(version, other)
+      )
+    )
+    .sort((a, b) => Bun.semver.order(b.version, a.version));
+  return overtaken === undefined
+    ? step
+    : { do: "take-overtaken", ...overtaken };
 };
 
 /** CI's own signed entry, downloaded from `origin` instead: the archive's signature stays as CI made it. */
@@ -264,7 +324,7 @@ const readTried = async ({ dir }: MacFeed, version: string | undefined) => {
     : undefined;
   return version !== undefined && tried?.version === version
     ? tried
-    : { askedAt: 0, failedAt: 0, failures: 0 };
+    : { askedAt: 0, failedAt: 0, failures: 0, overtaken: tried?.overtaken };
 };
 const writeTried = ({ dir }: MacFeed, tried: Tried) =>
   writeFile(join(dir, "tried.json"), JSON.stringify(tried));
@@ -285,7 +345,7 @@ const readFacts = async (
   const version = promotedVersionOf(
     lines(await run(["git", "tag", "--points-at", commit]))
   );
-  const [runs, offered, installedVersion, tried] = await Promise.all([
+  const [runs, offered, installedVersion, tried, tagged] = await Promise.all([
     run([
       ...["gh", "run", "list", "--workflow", "release.yml", "--limit", "50"],
       ...["--event", "workflow_dispatch", "--json"],
@@ -294,6 +354,10 @@ const readFacts = async (
     readFile(join(dir, "appcast.xml"), "utf-8"),
     readInfo(installed, "CFBundleVersion", run),
     readTried(feed, version),
+    run([
+      ...["git", "for-each-ref", "refs/tags/v*"],
+      "--format=%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end) %(refname:short)",
+    ]),
   ]);
   const signing = SigningRuns.parse(JSON.parse(runs));
   const unbuilt = buildsOf(signing, commit).filter(
@@ -307,6 +371,7 @@ const readFacts = async (
     }
   }
   return {
+    built: builtVersionsOf(signing, lines(tagged), commit, now()),
     commit,
     installed: installedVersion,
     now: now(),
@@ -331,9 +396,8 @@ const readChanges = async (run: Run, installed: string, commit: string) =>
 /** Offers CI's build once it proves to be this version, signed as the installed app, whole and newer. */
 const take = async (
   feed: MacFeed,
-  facts: FeedFacts,
-  version: string,
-  id: number
+  since: string,
+  { commit, run: id, version }: BuiltVersion
 ) => {
   const { installed, origin, run } = feed;
   await withScratchDir("life-mac-feed-", async (dir) => {
@@ -348,7 +412,7 @@ const take = async (
     if (built !== version) {
       throw new Error(`the build of ${version} says it is ${built}`);
     }
-    await checkUpdate(app, zip, appcast, installed, facts.commit, run);
+    await checkUpdate(app, zip, appcast, installed, commit, run);
     const shape = await readFile(
       join(app, "Contents", "Resources", "rollback-shape.txt"),
       "utf-8"
@@ -356,7 +420,7 @@ const take = async (
     await publish(
       feed,
       feedEntryOf(await readFile(appcast, "utf-8"), {
-        changes: await readChanges(run, facts.installed, facts.commit),
+        changes: await readChanges(run, since, commit),
         origin,
         shape: shape.trim(),
         version,
@@ -404,11 +468,23 @@ export const feedStep = async (
     await feed.run(["gh", "run", "rerun", String(step.run), "--failed"]);
     return { said: `GitHub had no Mac for ${version}: asked again` };
   }
+  if (step.do === "take-overtaken") {
+    // One try, kept before it starts: release-main.sh stops this whole process after its time limit. The newest version
+    // is on its way, and only its own failures count.
+    await writeTried(feed, { ...tried, overtaken: step.version, version });
+    try {
+      await take(feed, facts.installed, step);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return { said: `${step.version}, overtaken, not offered: ${reason}` };
+    }
+    return offer(step.version);
+  }
   try {
     if (step.do !== "take") {
       throw new Error(`${version} failed to build ${MAX_FAILURES} times`);
     }
-    await take(feed, facts, version, step.run);
+    await take(feed, facts.installed, { commit, run: step.run, version });
   } catch (error) {
     const failures = step.do === "give-up" ? MAX_FAILURES : tried.failures + 1;
     await writeTried(feed, {
