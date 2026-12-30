@@ -115,6 +115,22 @@ const locked = lockedNamesOf(sources[INJECTED_IN] ?? "");
 const reads = readsThroughLifeStore(sources, locked);
 const environmentCounts = lifeStoreEnvironmentCounts(sources);
 
+test("ios-life-store: a suspended Vault hide cannot replay old reporting consent", () => {
+  const store = swiftCodeOf(sources[`${APP}Connector/LifeStore.swift`] ?? "");
+  const [, block = ""] =
+    /if answered, let client, client == pairedClientID, let view = settings\.value \{([\s\S]*?)\n {8}\}/u.exec(
+      store
+    ) ?? [];
+  const [before = "", hide = ""] = block.split(/\bawait\s+/u);
+  expect(before).toContain("usagePeriod.read(");
+  expect(before).toContain("errorPeriod.read(");
+  expect(before).toContain("PhoneReport.UsageTracker.reset()");
+  expect(before).toContain("PhoneReport.FailureTracker.reset()");
+  expect(hide.trim()).toBe(
+    "messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))"
+  );
+});
+
 test("ios-life-store: a view reads the store it draws from its environment, never through LifeStore", () => {
   expect(locked).toContain("cards");
   expect(locked).toContain("settings");
