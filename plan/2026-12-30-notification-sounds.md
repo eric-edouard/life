@@ -3,7 +3,7 @@
 Created: 2026-12-30
 Updated: 2026-12-30
 Branch: t3/customizable-notification-sounds
-PRs: none yet
+PRs: #6788
 
 ## Goal
 
@@ -39,7 +39,7 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
    `draftReady` falls back to `request`, `failure` to `answer`.
 3. **The agent brings any sound.** At the agent tool and `bun life chat-marks` / `settings`, `sound` takes a name, an id, `default` (the system's sound, whatever the app or kind has), `null` (no choice here), or the absolute
    path of an audio file. Life checks and copies it. How to find or make the audio is the agent's choice, with the shell it already has: no synthesizer, prompt recipe or
-   catalogue rule. The connector (his apps) takes ids only: one resolver in code refuses a name or path there. The settings and marks reads list every sound by id and name.
+   catalogue rule. The connector (his apps) takes a name, an id or `default`: one resolver in code refuses a path there. (Names were first refused too; no two sounds share one, so refusing them protected nothing.) The settings and marks reads list every sound by id and name.
 4. **Code guards what the phone needs, with errors an agent can act on.** Life decodes the file (a PCM wav itself; anything else through `ffmpeg` or macOS's `afconvert`, bounded in
    time and size) to mono 44.1 kHz 16-bit wav. Only a regular file under a size limit is opened, and the converter reads audio containers from that file alone: no playlist, no
    network, no other file. Audio already in his data may be used (a voice note as that person's sound, on his ask): the copy goes to his own apps only. Converted audio is
@@ -66,6 +66,9 @@ The owner asked for customizable notification sounds, "properly unhobbled" (30 D
 
 Left out until asked: trimming or volume controls, a sound per group member or per device, one chosen for a single answer of Life's, removing made sounds, new Hey Life cues.
 
+**From the code review (30 Dec 2026):** a sound waits 4 s at most before ready words go out without it (a chat picture's own limit); `afconvert` runs only
+without `ffmpeg`, and its output is stopped at a few MB.
+
 ## Checks
 
 - Server: every input class of `sound` at each door (id, name, `default`, `null`, unknown, path from an agent, path from an app refused, a text file named `.wav`, a playlist naming another file, a folder, a pipe, too large, silence, 29 s, 30 s, no converter);
@@ -80,7 +83,7 @@ Left out until asked: trimming or volume controls, a sound per group member or p
 
 - [x] Plan reviewed (30 Dec: seven findings, folded in) · N0
 - [x] Server: sounds, marks, setting, route · N1
-- [ ] iPhone and Mac play them · N2
+- [x] iPhone and Mac play them (built and tested, not yet heard) · N2
 - [ ] Android plays them · N3
 - [ ] Screens, after his pick · N4
 - [ ] Released, heard on his iPhone, docs · N5

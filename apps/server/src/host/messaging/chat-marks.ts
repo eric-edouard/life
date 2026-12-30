@@ -185,7 +185,7 @@ export function foldedMarksOf(list: readonly ChatMarks[]): ChatMarks {
   const mutes = list.flatMap((m) => m.mutedUntil ?? []);
   const hidden = [...new Set(list.flatMap((m) => m.hidden ?? []))];
   const notify = list.find((m) => m.notify)?.notify;
-  const sound = list.find((m) => m.sound)?.sound;
+  const sound = list.find((m) => m.sound !== undefined)?.sound;
   let mutedUntil: ChatMarks["mutedUntil"];
   if (mutes.includes("always")) {
     mutedUntil = "always";
@@ -203,7 +203,7 @@ export function foldedMarksOf(list: readonly ChatMarks[]): ChatMarks {
     ...(mutedUntil !== undefined && mutedUntil !== "" ? { mutedUntil } : {}),
     ...(notify ? { notify } : {}),
     ...(pins.length > 0 ? { pinned: Math.min(...pins) } : {}),
-    ...(sound ? { sound } : {}),
+    ...(sound === undefined ? {} : { sound }),
   };
 }
 
@@ -575,7 +575,7 @@ function compactPersonMarks(m: PersonMarks): PersonMarks | undefined {
   const next: PersonMarks = {
     ...(m.hiddenInLife ? { hiddenInLife: true } : {}),
     ...(m.notify ? { notify: m.notify } : {}),
-    ...(m.sound ? { sound: m.sound } : {}),
+    ...(m.sound === undefined ? {} : { sound: m.sound }),
   };
   return Object.keys(next).length > 0 ? next : undefined;
 }
@@ -662,14 +662,14 @@ function marksAfter(
     const { [c.source]: was, ...sources } = after.sources;
     // Each alone: a sound chosen never touches the drafts' level, nor the level the sound.
     const notify = c.notify === undefined ? was?.notify : c.notify;
-    const sound = c.sound === undefined ? was?.sound : c.sound;
+    const sound = c.sound === undefined ? was?.sound : (c.sound ?? undefined);
     after.sources =
-      notify || sound
+      notify || sound !== undefined
         ? {
             ...sources,
             [c.source]: {
               ...(notify ? { notify } : {}),
-              ...(sound ? { sound } : {}),
+              ...(sound === undefined ? {} : { sound }),
             },
           }
         : sources;

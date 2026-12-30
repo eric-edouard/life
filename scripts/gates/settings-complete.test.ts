@@ -376,6 +376,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "paired cache of phone.notificationWording for the push extension",
   notificationSounds:
     "paired cache of phone.notificationSounds for the push extension",
+  notificationSoundsPairing:
+    "the pairing the notificationSounds cache was read from",
   phoneSettingsMovedKeys: "per-key settings migration markers",
   playbackEvictedAt: "last playback-cache eviction time",
   pushToken: "device APNs registration",

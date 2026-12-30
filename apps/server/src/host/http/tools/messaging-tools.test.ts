@@ -1065,7 +1065,7 @@ test("read_chat_notification: phone/Mac reads compact rich context by pushId or 
   await setSound("Drop");
   const sounded = await callNotif({ chat: benRef }, phone);
   await setSound(null);
-  expect(JSON.parse(sounded.content[0]?.text ?? "{}").sound).toMatch(/^snd_/);
+  expect(sounded.content[0]?.text).toMatch(/"sound":\s*"snd_/);
 
   // Individually hidden message is omitted and never leaks into replyToSnippet.
   const secretId = id("secret-parent");

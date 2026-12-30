@@ -45,9 +45,10 @@ const refusalOf = (input: string, may = HERE): Promise<string> =>
   keepSound(input, may).then(() => "kept", String);
 
 test("Life ships sounds, found by name in any case or by id", async () => {
-  expect(listNotificationSounds().map((s) => s.name)).toEqual(
-    expect.arrayContaining(["Chime", "Drop", "Glass", "Knock", "Marimba"])
-  );
+  const names = new Set(listNotificationSounds().map((s) => s.name));
+  for (const shipped of ["Chime", "Drop", "Glass", "Knock", "Marimba"]) {
+    expect(names.has(shipped)).toBe(true);
+  }
   const id = await keepSound("marimba", AWAY);
   expect(id).toMatch(/^snd_[0-9a-f]{16}$/);
   expect(await keepSound(id, AWAY)).toBe(id);
@@ -104,7 +105,7 @@ test.skipIf(process.platform === "win32")(
   }
 );
 
-test.skipIf(!(Bun.which("ffmpeg") ?? Bun.which("afconvert")))(
+test.skipIf((Bun.which("ffmpeg") ?? Bun.which("afconvert")) === null)(
   "other audio is converted; text and a playlist naming a real sound are no audio",
   async () => {
     const id = await keepSound(wav("fast.wav", 1, 8000, 96_000), HERE);
@@ -118,6 +119,14 @@ test.skipIf(!(Bun.which("ffmpeg") ?? Bun.which("afconvert")))(
     ]) {
       expect(await refusalOf(path)).toContain("no audio");
     }
+    // A small file that converts to a large one: ten minutes of 8-bit audio are stopped early and called too long.
+    const small = Buffer.from(readFileSync(wav("small.wav", 300)));
+    small.writeUInt32LE(8000, 28);
+    small.writeUInt16LE(1, 32);
+    small.writeUInt16LE(8, 34);
+    expect(await refusalOf(file("small.wav", small))).toContain(
+      "30 seconds or more"
+    );
   }
 );
 

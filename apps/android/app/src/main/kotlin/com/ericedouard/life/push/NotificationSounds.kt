@@ -132,6 +132,7 @@ class NotificationSounds(
     suspend fun fetchChosen() = fetch(chosen()?.kinds?.values.orEmpty(), within = 60_000)
 
     /** The pairing is over: its sounds go, and their channels. */
+    @Synchronized
     fun clear() {
         prefs.getString(CHANNELS, null)?.split('\n').orEmpty().filter { MARK in it }.forEach(manager::deleteNotificationChannel)
         prefs.edit(commit = true) { remove(KEY); remove(CHANNELS) }

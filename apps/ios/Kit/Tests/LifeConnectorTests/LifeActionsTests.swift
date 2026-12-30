@@ -184,8 +184,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// The sounds this Life has, by id, and each one asked.
     let sounds = Mutex<[String: Data]>([:])
     let soundAsks = Mutex<[String]>([])
-    func readNotificationSound(_ id: String, for _: PairingTarget) throws -> URL {
+    /// How long a sound takes to come.
+    let soundDelay = Mutex(Duration.zero)
+    func readNotificationSound(_ id: String, for _: PairingTarget) async throws -> URL {
         soundAsks.withLock { $0.append(id) }
+        try await Task.sleep(for: soundDelay.withLock { $0 })
         guard let data = sounds.withLock({ $0[id] }) else { throw MCPError.failed("no such sound") }
         let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try data.write(to: file)

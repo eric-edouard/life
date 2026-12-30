@@ -260,9 +260,10 @@ export function mainSessionToolsOf(
           agentService.db,
           {
             ...change,
-            sound: change.sound
-              ? await keepSound(change.sound, { canReadFiles: true })
-              : change.sound,
+            sound:
+              typeof change.sound === "string"
+                ? await keepSound(change.sound, { canReadFiles: true })
+                : change.sound,
           },
           said,
           hisQuotedEntryOf(agentService, turn?.id, change.said) ?? null

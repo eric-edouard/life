@@ -639,15 +639,17 @@ describe("sounds", () => {
     expect(chatNotifyOf(readChatMarks(), BEN, null, "whatsapp")).toBe("on");
     await change({ notify: "quiet", source: "whatsapp" });
     await change({ notify: null, source: "whatsapp" });
-    expect(marksFile().sources).toEqual({ whatsapp: { sound: idOf("Drop") } });
+    expect(readChatMarks().sources).toEqual({
+      whatsapp: { sound: idOf("Drop") },
+    });
     await change({ notify: "off", source: "whatsapp" });
     await change({ sound: null, source: "whatsapp" });
-    expect(marksFile().sources).toEqual({ whatsapp: { notify: "off" } });
+    expect(readChatMarks().sources).toEqual({ whatsapp: { notify: "off" } });
 
     await change({ notify: "quiet", person: "person:ben" });
     await change({ person: "person:ben", sound: "Knock" });
     await change({ notify: null, person: "person:ben" });
-    expect(marksFile().people).toEqual({
+    expect(readChatMarks().people).toEqual({
       "person:ben": { sound: idOf("Knock") },
     });
   });
@@ -658,11 +660,11 @@ describe("sounds", () => {
       { person: "person:ben", sound: path },
       { from: "spoken", said: "make Ben sound like a marimba" }
     );
-    expect(marksFile().people["person:ben"].sound).toBe(idOf("Marimba"));
+    expect(readChatMarks().people["person:ben"]?.sound).toBe(idOf("Marimba"));
     expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)?.what).toBe(
       "sound set to Marimba"
     );
-    const before = marksFile();
+    const before = readChatMarks();
     for (const [sound, by] of [
       [path, PHONE],
       ["Trumpet", { from: "spoken", said: "a trumpet" }],

@@ -154,7 +154,7 @@ public actor ReminderRinger {
         guard let sounds else { return }
         var hasNew = false
         for sound in Set(plan.compactMap { chosenSound($0, paired) }) {
-            hasNew = await sounds.fetch(sound, from: api, for: paired.target) || hasNew
+            hasNew = await sounds.fetch(sound, from: api, for: paired.target, within: .seconds(60)) || hasNew
         }
         if hasNew { await resetKept(paired) }
     }

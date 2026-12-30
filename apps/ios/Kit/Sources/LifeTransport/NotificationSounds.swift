@@ -5,14 +5,9 @@ import UserNotifications
 /// What each notification plays (docs/glossary.md, "notification sound"), and the files iOS plays them from. A sound is
 /// named by its content, so a file once here is kept for good. Whatever goes wrong, the notification plays the default.
 public struct NotificationSounds: Sendable {
-    /// `phone.notificationSounds` as last read, for the pairing it was read from.
-    private struct Chosen: Codable, Equatable {
-        let origin: URL
-        let client: String?
-        let kinds: [String: String]
-    }
-
+    /// `phone.notificationSounds` as last read, by kind, under `cacheKey`; under `pairingKey`, the pairing it was read from.
     private static let cacheKey = "notificationSounds"
+    private static let pairingKey = "notificationSoundsPairing"
     /// The system's own sound, chosen as such: it wins over a wider choice like any other.
     public static let systemDefault = "default"
 
@@ -30,23 +25,29 @@ public struct NotificationSounds: Sendable {
         if case .record(let rows) = value {
             kinds = rows.compactMapValues(\.text)
         }
-        let new = Chosen(origin: target.origin, client: target.clientID, kinds: kinds)
-        let old = chosen
-        guard new != old else { return false }
-        guard let data = try? JSONEncoder().encode(new) else { return false }
-        defaults.set(data, forKey: Self.cacheKey)
-        return !(kinds.isEmpty && old == nil)
+        let old = chosen(for: target)
+        // Another pairing's choices go first: read half way, these are nobody's, never the wrong one's.
+        defaults.removeObject(forKey: Self.pairingKey)
+        defaults.set(kinds, forKey: Self.cacheKey)
+        defaults.set(Self.name(of: target), forKey: Self.pairingKey)
+        return kinds != old
     }
 
-    private var chosen: Chosen? {
-        defaults.data(forKey: Self.cacheKey).flatMap { try? JSONDecoder().decode(Chosen.self, from: $0) }
+    private static func name(of target: PairingTarget) -> [String] {
+        [target.origin.absoluteString, target.clientID ?? ""]
+    }
+
+    /// His choice for each kind; none for a pairing other than the one it was read from.
+    private func chosen(for target: PairingTarget) -> [String: String] {
+        guard defaults.stringArray(forKey: Self.pairingKey) == Self.name(of: target) else { return [:] }
+        return defaults.dictionary(forKey: Self.cacheKey) as? [String: String] ?? [:]
     }
 
     /// The sound of a notification of `kind` (a push's, or `reminder`): `own`, its card's, reminder's or chat's, before
     /// his choice for the kind. Nil: none chosen.
     public func sound(own: String?, kind: String?, isDraftReady: Bool = false, for target: PairingTarget) -> String? {
         if let own { return own }
-        guard let chosen, chosen.origin == target.origin, chosen.client == target.clientID else { return nil }
+        let chosen = chosen(for: target)
         let keys: [String] =
             switch kind {
             case "chat.message": ["message"]
@@ -59,7 +60,7 @@ public struct NotificationSounds: Sendable {
             case "reminder": ["reminder"]
             default: []
             }
-        return keys.lazy.compactMap { chosen.kinds[$0] }.first
+        return keys.lazy.compactMap { chosen[$0] }.first
     }
 
     /// The name iOS plays `sound` by; nil for the default one, and for one whose file is not here.
@@ -76,20 +77,34 @@ public struct NotificationSounds: Sendable {
         return directory.appending(path: sound + ".wav")
     }
 
-    /// Has `sound`'s file here, read from Life when missing: written whole beside its place, then moved there, since iOS
-    /// may look for it at any moment. Whether it arrived just now.
+    /// Has `sound`'s file here, read from Life when missing, waiting `wait` at most: by default as long as a chat's
+    /// picture, since a notification's words are waiting. Whether it arrived just now.
     @discardableResult
-    public func fetch(_ sound: String?, from api: any LifeAPI, for target: PairingTarget) async -> Bool {
+    public func fetch(
+        _ sound: String?, from api: any LifeAPI, for target: PairingTarget, within wait: Duration = .seconds(4)
+    ) async -> Bool {
         guard let sound, let file = file(of: sound), fileName(of: sound) == nil else { return false }
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await bring(sound, to: file, from: api, for: target) }
+            group.addTask {
+                do { try await Task.sleep(for: wait) } catch { return false }
+                return false
+            }
+            defer { group.cancelAll() }
+            return await group.next() ?? false
+        }
+    }
+
+    private func bring(
+        _ sound: String, to file: URL, from api: any LifeAPI, for target: PairingTarget
+    ) async -> Bool {
         do {
             let read = try await api.readNotificationSound(sound, for: target)
-            defer { try? FileManager.default.removeItem(at: read) }
+            let audio = try Data(contentsOf: read)
+            try FileManager.default.removeItem(at: read)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let aside = directory.appending(path: ".\(UUID().uuidString)")
-            defer { try? FileManager.default.removeItem(at: aside) }
-            try FileManager.default.copyItem(at: read, to: aside)
-            // The extension and the app may both bring it: the first one stands.
-            try FileManager.default.moveItem(at: aside, to: file)
+            // Whole or not at all: iOS may look for it at any moment, and the app and its extension may both bring it.
+            try audio.write(to: file, options: .atomic)
             return true
         } catch {
             return false
@@ -98,16 +113,23 @@ public struct NotificationSounds: Sendable {
 
     /// Has the sound of every kind here: some pushes are shown with no read of Life, so theirs must be here before.
     public func fetchChosen(from api: any LifeAPI, for target: PairingTarget) async {
-        guard let chosen, chosen.origin == target.origin, chosen.client == target.clientID else { return }
-        for sound in Set(chosen.kinds.values) { await fetch(sound, from: api, for: target) }
+        for sound in Set(chosen(for: target).values) {
+            await fetch(sound, from: api, for: target, within: .seconds(60))
+        }
     }
 
     /// The pairing is over: its choices go, and its sounds with them.
     public func clear() {
+        defaults.removeObject(forKey: Self.pairingKey)
         defaults.removeObject(forKey: Self.cacheKey)
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.lastPathComponent.hasPrefix("snd_") {
-            try? FileManager.default.removeItem(at: file)
+        do {
+            let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            for file in files where file.lastPathComponent.hasPrefix("snd_") {
+                try FileManager.default.removeItem(at: file)
+            }
+        } catch {
+            // No sound was ever kept. One left behind is only audio under a name no choice points to any more.
+            return
         }
     }
 

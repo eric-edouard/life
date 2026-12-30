@@ -66,6 +66,15 @@ private func content(_ level: UNNotificationInterruptionLevel = .active) -> UNMu
     #expect(sounds.sound(own: nil, kind: "chat.message", for: target) == nil)
 }
 
+/// Ready words wait a few seconds for a sound, never for as long as a stalled link would hold them.
+@Test(.timeLimit(.minutes(1))) func aSlowSoundIsLeftBehind() async throws {
+    let (sounds, api) = (try made(), FakeLife())
+    api.sounds.withLock { $0[drop] = Data("made-up audio".utf8) }
+    api.soundDelay.withLock { $0 = .seconds(600) }
+    #expect(await !sounds.fetch(drop, from: api, for: target, within: .milliseconds(20)))
+    #expect(sounds.fileName(of: drop) == nil)
+}
+
 @Test func silenceAlwaysWins() async throws {
     let (sounds, api) = (try made(), FakeLife())
     api.sounds.withLock { $0[drop] = Data("made-up audio".utf8) }

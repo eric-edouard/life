@@ -146,7 +146,15 @@ function wavOf({
 /** Audio containers alone: a playlist would have ffmpeg open what it names. */
 const CONTAINERS = "wav,w64,aiff,caf,mp3,aac,flac,ogg,mov,matroska,amr";
 
-/** `bytes` as mono 16-bit PCM, by ffmpeg or macOS's afconvert; none when it is no audio they read. */
+/** A converted file larger than this is too long: a second past the limit, with room for its header. */
+const CONVERTED_MAX = (MAX_SECONDS + 1) * 44_100 * 2 + 65_536;
+
+const tooLong = () =>
+  notDone(
+    `that sound lasts ${MAX_SECONDS} seconds or more, and a phone plays its default in place of one that long: make it shorter.`
+  );
+
+/** `bytes` as mono 16-bit PCM, by ffmpeg, else macOS's afconvert; none when it is no audio they read. */
 async function convertToPcm(bytes: Uint8Array, extension: string) {
   const ffmpeg = resolveBinary("ffmpeg");
   const afconvert = resolveBinary("afconvert");
@@ -163,32 +171,31 @@ async function convertToPcm(bytes: Uint8Array, extension: string) {
     );
     const to = join(dir, "out.wav");
     writeFileSync(from, bytes);
-    const commands = [
+    const command =
       ffmpeg === null
-        ? []
+        ? [
+            // afconvert can't be told to stop at a length: the shell stops it a few MB in (blocks of 512 or 1024 bytes).
+            ...[
+              "/bin/sh",
+              "-c",
+              'ulimit -f 8192; exec "$0" "$@"',
+              afconvert ?? "",
+            ],
+            ...["-f", "WAVE", "-d", "LEI16@44100", "-c", "1", from, to],
+          ]
         : [
             ...[ffmpeg, "-nostdin", "-loglevel", "error"],
             ...["-protocol_whitelist", "file", "-format_whitelist", CONTAINERS],
             // One second past the limit is enough to know it is too long.
             ...["-i", from, "-t", String(MAX_SECONDS + 1), "-vn", "-ac", "1"],
             ...["-ar", "44100", "-c:a", "pcm_s16le", "-f", "wav", to],
-          ],
-      afconvert === null
-        ? []
-        : [afconvert, "-f", "WAVE", "-d", "LEI16@44100", "-c", "1", from, to],
-    ].filter((c) => c.length > 0);
-    for (const command of commands) {
-      rmSync(to, { force: true });
-      const made = await exec(command, { timeout: CONVERT_MS });
-      const pcm =
-        made.code === 0 && existsSync(to)
-          ? readPcm(readFileSync(to))
-          : undefined;
-      if (pcm) {
-        return pcm;
-      }
+          ];
+    const made = await exec(command, { timeout: CONVERT_MS });
+    const size = statSync(to, { throwIfNoEntry: false })?.size ?? 0;
+    if (size > CONVERTED_MAX) {
+      throw tooLong();
     }
-    return undefined;
+    return made.code === 0 && size > 0 ? readPcm(readFileSync(to)) : undefined;
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -213,9 +220,7 @@ async function readSoundFile(path: string) {
   }
   const seconds = pcm.data.length / 2 / pcm.channels / pcm.rate;
   if (seconds >= MAX_SECONDS) {
-    throw notDone(
-      `that sound lasts ${MAX_SECONDS} seconds or more, and a phone plays its default in place of one that long: make it shorter.`
-    );
+    throw tooLong();
   }
   let peak = 0;
   for (let at = 0; at < pcm.data.length; at += 2) {
@@ -268,7 +273,7 @@ export async function keepSound(
   const wav = await readSoundFile(input);
   const id = idOf(wav);
   return await inSoundsTurn(() => {
-    if (!notificationSoundPathOf(id)) {
+    if (notificationSoundPathOf(id) === undefined) {
       mkdirSync(NOTIFICATION_SOUNDS_DIR, { recursive: true });
       const wanted =
         basename(input, extname(input)).trim().slice(0, NAME_MAX) || "Sound";
