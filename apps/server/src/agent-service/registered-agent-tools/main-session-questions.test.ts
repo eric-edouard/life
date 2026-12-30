@@ -293,7 +293,10 @@ test("askAgent: omitting wait_seconds returns immediately and delivers the reply
     "insert into thread_entry (id, asked_at, words) values (7, ?, 'Status?')",
     [new Date().toISOString()]
   );
-  turnsIn(agentService.db).set(1, { entry: 7 } as never);
+  turnsIn(agentService.db).set(1, {
+    entry: 7,
+    words: [{ ask: "entry:7", isSpoken: false, screen: "", text: "Status?" }],
+  } as never);
   const receipt = await askAgent(agentService, agent, "Status?", 1, s.id);
   expect(receipt).toMatchObject({
     assignment: s.id,
@@ -320,6 +323,75 @@ test("askAgent: omitting wait_seconds returns immediately and delivers the reply
       )
       .all()
   ).toEqual([{ answer: "Quote arrives Thursday.", follows: 7 }]);
+  setSystemTime();
+});
+
+test("askAgent: steered second ask in the same turn follows the second entry and withdraws if the second entry is deleted", async () => {
+  const { agent, agentService } = setupWorker();
+  const s = on(agentService, agent);
+  const now = new Date().toISOString();
+  seeding(agentService.db).run(
+    "insert into thread_entry (id, asked_at, words) values (7, ?1, 'Check my calendar'), (8, ?1, 'Ask the plumber for the quote')",
+    [now]
+  );
+  turnsIn(agentService.db).set(1, {
+    entry: 7,
+    words: [
+      {
+        ask: "entry:7",
+        isSpoken: false,
+        screen: "",
+        text: "Check my calendar",
+      },
+      {
+        ask: "entry:8",
+        isSpoken: false,
+        screen: "",
+        text: "Ask the plumber for the quote",
+      },
+    ],
+  } as never);
+  const first = await askAgent(
+    agentService,
+    agent,
+    "Ask the plumber for the quote",
+    1,
+    s.id
+  );
+  const q1 = "question" in first ? (first.question as string) : "";
+  expect(q1).not.toBe("");
+  expect(
+    await answerAssignmentQuestion(agentService, s, q1, "Quote is 400.")
+  ).toEqual({ answered: q1, late: true });
+  expect(
+    agentService.db
+      .query(
+        "select answer, follows from thread_entry where follows is not null"
+      )
+      .all()
+  ).toEqual([{ answer: "Quote is 400.", follows: 8 }]);
+
+  // Deleting the steered ask (entry 8) withdraws a pending async question asked from it.
+  const second = await askAgent(
+    agentService,
+    agent,
+    "Ask the plumber for the quote",
+    1,
+    s.id
+  );
+  const q2 = "question" in second ? (second.question as string) : "";
+  seeding(agentService.db).run(
+    "update thread_entry set deleted_at = ? where id = 8",
+    [now]
+  );
+  await answerAssignmentQuestion(agentService, s, q2, "Late after delete.");
+  expect(
+    agentService.db
+      .query(
+        "select answer, follows from thread_entry where follows is not null"
+      )
+      .all()
+  ).toEqual([{ answer: "Quote is 400.", follows: 8 }]);
   setSystemTime();
 });
 

@@ -395,7 +395,10 @@ export async function askAgent(
   if (typeof place !== "string") {
     return place;
   }
-  const entry = entryOfTurn(agentService, turn) ?? null;
+  const entry =
+    entryOfTurn(agentService, turn) === undefined
+      ? null
+      : (hisWordsEntryOf(agentService, turn, said) ?? null);
   const asked = askAssignment(agentService, place, said, entry);
   if ("error" in asked) {
     return asked;
