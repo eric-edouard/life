@@ -679,7 +679,7 @@ function aroundPage(
     newestTaken !== undefined &&
     calls({
       before: FAR,
-      since: new Date(Date.parse(newestTaken.at) + 1),
+      since: new Date(Date.parse(newestTaken.at)),
     }).some((s) => s.read({ after: cursorOfRow(newestTaken) }).length > 0);
   return {
     isEnd: !(hasNewerMessage || hasNewerCall),

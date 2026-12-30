@@ -285,6 +285,7 @@ test("his own foreign message is translated, while his own readable or short amb
 test("a sent draft keeps its approved translation with zero model call, and re-translates if edited", async () => {
   const sentId = id(1);
   const sentCard: ReturnType<ChatReadDeps["cards"]>[number] = {
+    asker: "agent",
     at: at(),
     context: "",
     deadline: at(t + HOUR),
@@ -296,15 +297,18 @@ test("a sent draft keeps its approved translation with zero model call, and re-t
       translation: "Dinner tomorrow?",
     },
     id: "dec_sent_1",
+    kind: "asked",
+    links: [],
+    onSilence: "skip",
     options: [],
     question: "",
-    schemaVersion: 1,
+    schemaVersion: 3,
     send: {
       at: at(),
       eventId: sentId,
       id: "dec_sent_1",
       kind: "sent",
-      schemaVersion: 1,
+      schemaVersion: 3,
     },
     state: "answered",
     title: "Mai",

@@ -216,6 +216,7 @@ function buildFold(
     pictures: {},
     reach: new Map(),
     sentBy: new Map(),
+    sentTranslations: new Map(),
     sources: [
       {
         label: "WhatsApp",

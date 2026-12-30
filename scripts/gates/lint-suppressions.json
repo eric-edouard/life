@@ -3243,9 +3243,6 @@
     },
     "typescript/no-unsafe-return": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/host/messaging/chat-list.test.ts": {

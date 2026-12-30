@@ -319,6 +319,7 @@ export function translationPlanOf(a: {
       const sent = read.sentTranslations?.get(message);
       if (
         sent &&
+        sent.translation !== words &&
         sent.texts.some((t) => t.trim() === words) &&
         readabilityOf(words, rule.languages) !== "reads"
       ) {
