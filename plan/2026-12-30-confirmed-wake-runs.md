@@ -1,4 +1,4 @@
-# A confirmed "That was me" runs its request; Live voice settings [IMPLEMENTING]
+# A confirmed "That was me" runs its request; Live voice settings [DONE]
 Created: 2026-12-30
 Updated: 2026-12-30
 Branch: t3/fix-voice-settings-and-wakes
@@ -68,4 +68,4 @@ On 30 Dec, teaching his voice credited week-old recordings to him. The watcher h
 - [x] Voices · Filters, blue and polish
 - [x] Rules · Docs, glossary and the dated ruling
 - [x] Replay · Old words credited later stay quiet
-- [ ] Land · Review, gates, merge
+- [x] Land · Review, gates, merge
