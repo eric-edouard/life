@@ -148,10 +148,6 @@ class SettingsMapTest {
             SettingsMap.place(SettingsMap.AGENT_ACCESS, view),
         )
         assertEquals(
-            SettingsOpening(sheet = SettingsSheet.Detail("", listOf(SettingsMap.AGENT_ACCESS))),
-            SettingsMap.openingOf(view.setting(SettingsMap.AGENT_ACCESS)!!),
-        )
-        assertEquals(
             Place(listOf(ai, More(SettingsArea.AiUsage), Ai(AiPage.Limits)), SettingsMap.limits[1]),
             SettingsMap.place(SettingsMap.limits[1], view),
         )
@@ -198,6 +194,20 @@ class SettingsMapTest {
         assertEquals(backup, SettingsMap.openingOfLink("backup", wireSettings()))
         assertNull(SettingsMap.openingOfLink("backup", view()))
         assertNull(SettingsMap.openingOfLink("unknown", null))
+    }
+
+    @Test fun agentAccessOpensTheSamePickerInBothModes() {
+        val access = wireSettings().setting(SettingsMap.AGENT_ACCESS)!!
+        val modes = listOf(JsonPrimitive("full") to "Full Access", JsonPrimitive("isolated") to "Isolated")
+        assertEquals(modes, access.choices?.map { it.value to it.label })
+        for ((value, label) in modes) {
+            val current = access.copy(value = value)
+            assertEquals(label, current.now(current.value))
+            assertEquals(
+                SettingsOpening(sheet = SettingsSheet.Detail("Access for new agent work", listOf(SettingsMap.AGENT_ACCESS))),
+                SettingsMap.openingOf(current),
+            )
+        }
     }
 
     @Test fun aTapOpensASheetForOneTapAndAPageForTheRest() {
