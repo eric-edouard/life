@@ -237,7 +237,7 @@ test("submit_request_for_owner asks as the agent service, stamped with the agent
       withdraw: dec,
     }
   );
-  expect(stolen.text).toContain("is not a card of this turn's assignment");
+  expect(stolen.text).toContain("is not a card of this agent");
   await call(id, key, "submit_request_for_owner", {
     why: "done",
     withdraw: dec,

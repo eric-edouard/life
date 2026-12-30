@@ -277,7 +277,7 @@ test("his `no-drafts` refuses a draft to that person; a card its asker withdrew 
     agentService.db,
     openAssignment(agentService, agent, {
       matter: "obs_test_kit",
-      openedBy: "agent_service",
+      openedBy: "owner",
     })
   );
   if (!s) {

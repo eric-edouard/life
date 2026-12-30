@@ -246,3 +246,48 @@ test("worker usage_limit failure reports provider limit and local reset without 
   expect(reply?.answer).toContain("Codex reached its 5-hour limit until");
   expect(reply?.answer).not.toContain("private-token-123");
 });
+
+test("non-Matter assignment with MAX_HANDED unbegun failures preserves its prior wait instead of writing default wait", async () => {
+  const { agentService, fake, queue, turns, waiting } = setup();
+  const id = await waiting(DAY);
+  const asg = asgOf(agentService, id);
+  const prior = currentAssignmentOf(agentService.db, id);
+  expect(prior?.wait_is_default).toBe(0);
+  queue(id, "dec_unbegun.answered", OWNER_REQUEST_ANSWERED);
+  fake.isFailing = true;
+  for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
+    advance(wait);
+    await wakeDue(agentService);
+  }
+  expect(turns(id)).toHaveLength(5);
+  const begunCount = agentService.db
+    .query<{ n: number }, [string]>(
+      "select count(*) as n from turn where assignment_id = ? and begun_at is not null"
+    )
+    .get(asg)?.n;
+  // Only the initial waiting() turn began; all 4 failed turns never began.
+  expect(begunCount).toBe(1);
+  const after = currentAssignmentOf(agentService.db, id);
+  expect(after?.wait_is_default).toBe(0);
+  expect(after?.wait_until).toBe(prior?.wait_until ?? null);
+  expect(after?.wait_reason).toBe(prior?.wait_reason ?? null);
+});
+
+test("non-Matter assignment whose turn began and ended without wait or finish still nudges and falls back to default wait", async () => {
+  const { agentService, end, fake, queue, waiting } = setup();
+  const id = await waiting(DAY);
+  queue(id, "evt_begun");
+  advance(10 * MIN);
+  await wakeDue(agentService);
+  // First end without wait/finish triggers one reminder nudge.
+  await end(id, false);
+  const nudges = fake.said.filter((m) =>
+    m.message.startsWith("Before you stop")
+  );
+  expect(nudges).toHaveLength(1);
+  // Second end without wait/finish falls back to default wait.
+  await end(id, false);
+  const after = currentAssignmentOf(agentService.db, id);
+  expect(after?.wait_is_default).toBe(1);
+  expect(after?.wait_reason).toContain("default wait:");
+});

@@ -419,12 +419,12 @@ function workerFailureLineOf(end: RunEnd): string | undefined {
 }
 
 /**
- * After a failed turn of `s`: direct non-Matter tasks tell him (`tellStillFailing`) and fall back to `defaultWaitOf`; Matters never silently invent a
- * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
- * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
- * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries). Work his standing ask
- * (`tellAsk`) started ends there instead, and he is told: nobody else would. Once its retries are spent, whether he
- * was told where he asked (`isToldThere`).
+ * After a failed turn of `s`: direct non-Matter tasks whose failing turns began tell him (`tellStillFailing`) and fall
+ * back to `defaultWaitOf`; Matters never silently invent a renewal timer. A run of failures where no turn began (its
+ * runtime never started it) is not the agent's: the assignment stays open on its own wait and watch, untouched (a
+ * default wait would overwrite its wait or silence it in requests-only mode), tried again once its next wake comes due
+ * (`nextWakeOf`'s floor after spent retries). Work his standing ask (`tellAsk`) started ends there instead, and he is
+ * told: nobody else would. Once its retries are spent, whether he was told where he asked (`isToldThere`).
  */
 function afterFailure(
   { db }: AgentService,
@@ -445,7 +445,6 @@ function afterFailure(
   if (isWaiting(a, s) && failures >= MAX_HANDED) {
     if (
       tellAsk === undefined &&
-      s.matter_id !== null &&
       turns.slice(0, failures).every((t) => t.begun_at === null)
     ) {
       return {

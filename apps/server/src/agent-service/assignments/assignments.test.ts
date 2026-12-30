@@ -15,8 +15,11 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { gitOut } from "../../core/git";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings, settings } from "../../core/settings";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
+import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { EventFilter } from "../../records/registered-agent";
@@ -405,21 +408,83 @@ async function twoAssignments() {
   return { ...t, id, onA: () => row(a), own, planIds };
 }
 
-// Regression: a turn could withdraw the card of another assignment of its agent.
-it("a turn cannot withdraw the card of its agent's other assignment", async () => {
-  const { agentService, onA, own } = await twoAssignments();
+// Full-power turns can withdraw an unedited card from another assignment of the same agent; other agents' and owner-edited cards stay refused.
+it("a full-power turn can withdraw an unedited card of its agent's other assignment, never another agent's or an owner-edited card", async () => {
+  const { agentService, onA, own, waiting } = await twoAssignments();
+  const otherId = await waiting(THREE_HOURS);
+  const other = assignmentOf(agentService.db, asgOf(agentService, otherId));
+  if (!other) {
+    throw new Error("no other assignment");
+  }
   await withMatters(MATTERS, async () => {
     const { id: card } = await submitAgentRequest(agentService, onA(), yesNo());
     await expect(
-      submitAgentRequest(agentService, own(), { why: "test", withdraw: card })
-    ).rejects.toThrow("is not a card of this turn's assignment");
+      submitAgentRequest(agentService, other, { why: "test", withdraw: card })
+    ).rejects.toThrow("is not a card of this agent");
     expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("open");
+
+    await submitAgentRequest(agentService, own(), {
+      why: "obsolete",
+      withdraw: card,
+    });
+    expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe(
+      "withdrawn"
+    );
+
+    const { id: edited } = await submitOwnerRequest(
+      AGENT_SERVICE_ID,
+      {
+        agent: onA().agent_id,
+        ask: "Send it",
+        context: "A made-up draft.",
+        deadline: ahead(DAY),
+        draft: {
+          channel: "whatsapp",
+          styleDigest: "none",
+          text: "Original agent draft",
+          to: "Test Ana",
+        },
+        onSilence: "wait",
+        options: [
+          { id: "send", label: "Send", outgoing: true },
+          { id: "wait", label: "Wait" },
+        ],
+        push: "none",
+        question: "Send this?",
+        title: "Synthetic draft",
+      },
+      clock(),
+      () =>
+        Promise.resolve({
+          channel: "whatsapp",
+          chat: "120363@g.us",
+          styleDigest: "none",
+          text: "Original agent draft",
+          to: "Test Ana",
+        }),
+      {
+        assignment: onA().id,
+        claim: (_subject, _matter, _id, _replacing, write) =>
+          write({ assignment: onA().id }),
+      }
+    );
+    await editDraftByHand(
+      edited,
+      { bubbles: [{ i: 0, text: "Owner edit" }] },
+      clock()
+    );
+    await expect(
+      submitAgentRequest(agentService, own(), { why: "test", withdraw: edited })
+    ).rejects.toThrow("own edits or a pending change request");
+    expect(agentQuestionsNow().find((d) => d.id === edited)?.state).toBe(
+      "open"
+    );
     await withdrawOpenRequests(agentService.db, onA(), "test over");
   });
 });
 
 // Regression: a card's owner was worked out from anchors, so a step its agent's other assignment was handed later took
-// the card over: its answer and its withdrawal. The agent service now writes once which assignment asked it.
+// the card over: its answer and routing. The agent service keeps which assignment asked it.
 it("a card stays its asking assignment's when its subject is later anchored on the agent's other one; his answer wakes the asker", async () => {
   const t = await twoAssignments();
   const { agentService, onA, planIds } = t;
@@ -443,9 +508,6 @@ it("a card stays its asking assignment's when its subject is later anchored on t
       "insert into anchor (assignment_id, step, added_at) values (?, 'obs_b1', ?)",
       [onA().id, clock().toISOString()]
     );
-    await expect(
-      submitAgentRequest(agentService, onA(), { why: "test", withdraw: card })
-    ).rejects.toThrow("is not a card of this turn's assignment");
     advance(ONE_SECOND);
     await answerSubmittedRequest(card, ["yes"]);
     advance(ONE_SECOND);
