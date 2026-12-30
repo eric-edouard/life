@@ -258,7 +258,7 @@ function makeFakeResticExec(opts: {
 function holdSave(machine: string, gated: (dir: string) => boolean) {
   const path = join(machine, "code-saves.lock");
   const owner = takeOwned(path);
-  if (!owner) throw new Error("Missing test lock");
+  if (owner === null) throw new Error("Missing test lock");
   let drained = false;
   const wait = spyOn(Atomics, "wait").mockImplementation(() => {
     drained = gated(machine);
@@ -1651,15 +1651,18 @@ describe("restoreFromMove", () => {
             startVoiceAfterRestore: false,
           }
         );
+      async function checkConflict() {
+        changeCodeSaves({ vault, save }, install.state, machineDir);
+        const original = readFileSync(codeSavesPath(install.state));
+        await expect(retry()).rejects.toThrow("Cannot combine encrypted saves");
+        expect(readFileSync(codeSavesPath(install.state))).toEqual(original);
+      }
       const aside = join(dirname(install.state), ".importing-stopped");
       if (parked) {
         cpSync(install.state, aside, { recursive: true });
         rmSync(codeSavesPath(install.state));
       } else {
-        changeCodeSaves({ vault, save }, install.state, machineDir);
-        const original = readFileSync(codeSavesPath(install.state));
-        await expect(retry()).rejects.toThrow("Cannot combine encrypted saves");
-        expect(readFileSync(codeSavesPath(install.state))).toEqual(original);
+        await checkConflict();
         rmSync(codeSavesPath(install.state));
         secret.writePrivate(codeSavesPath(aside), stagedText);
       }
