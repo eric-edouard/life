@@ -224,6 +224,37 @@ conversion for still-relevant asks with their original attribution and
 expiry. Never revive expired, deleted or revoked content. No conversion
 or replay of actual user data is authorized here.
 
+### Timeout during key rotation
+
+**Encrypted release remains blocked.** In a network-disabled experiment,
+the shipping relay rejected the encrypted packet and the direct APNs
+builder expected readable state. Disposable copies accepted the envelope.
+On both routes, rotating the key during transport backoff left
+`sendWithRetry` in `apps/push-relay/apns-request.ts` resending the same
+ciphertext under the retired key. Checking pairing before the first
+attempt missed that retry.
+
+Returning the timeout to the host let a new delivery instance on the
+same synthetic database recheck pairing and encrypt the owed end with
+the new key. The intercepted transport saw one fresh attempt. A second
+flush sent nothing. The decoded states and APNs metadata matched the
+separate 429 retry run. In that run Swift matched all eight request bodies
+(start, update, failed end and retried end on each route) to the original
+state, fresh and stale presentation and tap destination. This proves
+neither backup recovery nor what Apple accepted before a timeout.
+
+Before cutover, force a timeout on each route and rotate or revoke during
+backoff. Require the host to recheck token ownership, pairing, generation
+and the latest eligible sequence before each new attempt. No transport
+may retry cached activity bytes or switch environments on its own. On
+rotation, encrypt the still-owed state again with the current key. On
+revocation, send nothing. Test both outcomes of an ambiguous timeout
+(Apple accepted or missed the first attempt). Require one visible result,
+unchanged content, timing and tap, and no replay after acknowledgment or
+restore. Preserve bounded start recovery only while still listening.
+Today the host retries starts only when pairing authorization is
+unavailable, so removing transport retries alone could lose a start.
+
 ### Rollback and release limits
 
 Removing these tests and notes requires no data rollback. For an encrypted
