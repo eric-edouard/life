@@ -373,6 +373,19 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(SiteSignIn.MatchesAnswer.self, from: data)
     }
 
+    func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves? {
+        let data = try await files(
+            method: "GET", path: "code-saves", body: nil, type: nil, timeout: 15, for: target)
+        guard data.count <= 8 * 1024 * 1024 else { throw MCPError.failed("Encrypted saves are too large.") }
+        return try JSONDecoder().decode(CodeSaves?.self, from: data)
+    }
+
+    func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
+        _ = try await files(
+            method: "POST", path: "code-saves", body: try JSONEncoder().encode(change),
+            type: "application/json", timeout: 15, for: target)
+    }
+
     /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`). Never in `read_settings`.
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
         let data = try await files(method: "GET", path: "vault/1password", body: nil, type: nil, timeout: 15)

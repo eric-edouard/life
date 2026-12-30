@@ -18,18 +18,41 @@ internal class VaultSession(
     private val pairing: String,
     private val api: () -> LifeAPI?,
     private val vault: MessageVault,
+    private val visit: Visit? = null,
 ) {
+    internal class Visit(private val checkOwner: suspend () -> Boolean) {
+        @Volatile private var expires = 0L
+        @Volatile private var generation = UUID.randomUUID()
+
+        fun close() {
+            generation = UUID.randomUUID()
+            expires = 0L
+        }
+
+        suspend fun approve(fresh: Boolean): Boolean {
+            if (!fresh && active()) return true
+            close()
+            val started = generation
+            if (!checkOwner() || generation != started) return false
+            expires = android.os.SystemClock.elapsedRealtime() + 30_000
+            return true
+        }
+
+        fun active() = android.os.SystemClock.elapsedRealtime() < expires
+    }
+
     companion object {
         fun device(
             scope: CoroutineScope, pairing: String, api: () -> LifeAPI?, noBackupFilesDir: File,
             prompt: OwnerPrompt, reason: String,
         ): VaultSession {
-            val vault = MessageVault(File(noBackupFilesDir, "message-vault"), pairing) { cipher ->
+            val visit = Visit {
                 withContext(Dispatchers.Main.immediate) {
-                    prompt.check(reason, cipher) is OwnerCheck.Outcome.Passed
+                    prompt.check(reason) is OwnerCheck.Outcome.Passed
                 }
             }
-            return VaultSession(scope, pairing, api, vault)
+            val vault = MessageVault(File(noBackupFilesDir, "message-vault"), pairing, approve = visit::approve)
+            return VaultSession(scope, pairing, api, vault, visit)
         }
     }
 
@@ -84,12 +107,25 @@ internal class VaultSession(
                 check(grant == ticket)
             }
         }.also {
+            check(visit?.active() != false)
             current()
             check(grant == ticket)
         }
     }
 
+    fun lock() = visit?.close()
+
+    suspend fun invalidate(refs: Set<String>) = withContext(Dispatchers.IO) {
+        if (refs.isEmpty()) return@withContext
+        ticket = null
+        lock()
+        vault.invalidate(refs)
+        current()
+        ticket = vault.ticket()
+    }
+
     suspend fun stop(forget: Boolean) {
+        lock()
         ticket = null
         withContext(NonCancellable + Dispatchers.IO) {
             if (forget) vault.forget() else vault.disable()

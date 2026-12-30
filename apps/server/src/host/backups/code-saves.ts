@@ -28,7 +28,8 @@ export class CodeSavesFull extends Error {}
 
 function publish(state: string, saves: CodeSaves) {
   const data = JSON.stringify(saves);
-  if (Buffer.byteLength(data) > MAX_VAULT_BYTES) throw new CodeSavesFull();
+  if (Buffer.byteLength(data) > MAX_VAULT_BYTES)
+    throw new CodeSavesFull("Encrypted saves are full.");
   writePrivate(codeSavesPath(state), data);
 }
 

@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.LifeError
 import java.nio.file.Files
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -91,7 +92,7 @@ class MessageVaultTest {
         var allowed = true
         fun make(id: String) = MessageVault(root, id, key) { allowed }
         val message = ChatMessage("msg:whatsapp|whatsapp:test/1", "chat:whatsapp|test", Instant.EPOCH, text = "Password: syntheticviolet", cut = false)
-        val chat = PageChat(ref = message.chat, name = "Test")
+        val chat = PageChat(merged = listOf(PageChat.Member(message.chat, ChatRow.Newest(message.id, message.at))), name = "Test", personNotify = PageChat.PersonNotify("person:test"))
         fun page(item: ChatMessage = message, header: PageChat = chat) =
             ChatPageRead(header, listOf(item), null, null, true, ReadThrough())
         try {
@@ -106,10 +107,13 @@ class MessageVaultTest {
             assertFalse(file.readText().contains(message.id))
             val restarted = make("one")
             restarted.resume()
-            val current = checkNotNull(restarted.ticket())
+            var current = checkNotNull(restarted.ticket())
             val other = make("two")
             other.resume()
             assertNull(other.ticket())
+            val offline = restarted.open(row) { throw LifeError.Unreachable }
+            assertNotNull(offline.offlineVerified)
+            assertEquals("syntheticviolet", offline.message.value)
             val shown = restarted.open(row) { page() }
             assertTrue(shown.message.value == "syntheticviolet")
             assertNull(shown.prepared)
@@ -137,16 +141,28 @@ class MessageVaultTest {
             for (refused in listOf(change, page(message.copy(hidden = true)), page(message.copy(deleted = ChatMessage.Deleted(Instant.EPOCH))),
                 page(message.copy(unavailable = ChatMessage.Unavailable())), page(header = chat.copy(marks = ChatRow.Marks(hiddenInLife = true))),
                 page(header = chat.copy(personNotify = PageChat.PersonNotify("person:test", hiddenInLife = true))))) {
+                restarted.capture(page(), current)
                 assertTrue(runCatching { restarted.open(row) { refused } }.isFailure)
+                restarted.capture(page(), current)
                 if (refused !== change) assertTrue(runCatching { restarted.open(row, recovery) { refused } }.isFailure)
                 assertNull(VaultMessage.read(refused.messages.single(), refused)?.takeIf { refused !== change })
             }
-            val bytes = file.readBytes()
+            restarted.capture(page(), current)
+            restarted.invalidate(setOf("person:test"))
+            assertTrue(runCatching { restarted.capture(page(), current) }.isFailure)
+            current = checkNotNull(restarted.ticket())
+            assertTrue(restarted.rows().isEmpty())
+            assertTrue(runCatching { restarted.open(row) { throw LifeError.Unreachable } }.isFailure)
+            assertEquals("syntheticviolet", recipient.restore(record).message.value)
             for (cut in listOf(true, null)) {
                 val partial = page(message.copy(text = "Password: syntheticviolet  ", cut = cut))
+                restarted.capture(page(), current)
                 restarted.capture(partial, current)
+                assertFalse(file.exists())
+                restarted.capture(page(), current)
                 assertTrue(runCatching { restarted.open(row, recovery) { partial } }.isFailure)
-                assertTrue(file.readBytes().contentEquals(bytes))
+                assertFalse(file.exists())
+                restarted.capture(page(), current)
                 assertTrue(runCatching { restarted.open(row) { partial } }.isFailure)
             }
             restarted.capture(change, current)
@@ -160,17 +176,18 @@ class MessageVaultTest {
             assertEquals(VaultMessage.Kind.PhraseCopy, saved.message.kind)
             assertTrue(recipient.restore(checkNotNull(saved.prepared)).message.matches(saved.message))
             restarted.capture(phrase, current)
-            assertEquals(VaultMessage.Kind.PhraseCopy, restarted.rows().single().kind)
+            assertEquals(VaultMessage.Kind.PhraseReference, restarted.rows().single().kind)
             val copy = restarted.rows().single()
             val replacement = page(message.copy(text = "Recovery phrase: oak beta gamma delta one two three four five six seven eight",
                 edited = ChatMessage.Edited(Instant.EPOCH.plusSeconds(1))))
             restarted.capture(replacement, current)
-            assertTrue(runCatching { restarted.open(copy) { replacement } }.isFailure)
+            assertNull(restarted.open(copy) { replacement }.message.value)
             val different = page(message.copy(text = "Private key: syntheticprivatekeysyntheticprivatekey"))
             assertTrue(runCatching { restarted.open(copy, preserve = recovery) { different } }.isFailure)
             val updated = restarted.open(copy, preserve = recovery) { replacement }
             assertTrue(updated.message.value?.startsWith("oak ") == true)
-            assertTrue(restarted.open(copy) { replacement }.message.matches(updated.message))
+            assertNull(restarted.open(copy) { replacement }.message.value)
+            assertTrue(recipient.restore(checkNotNull(updated.prepared)).message.matches(updated.message))
             restarted.disable()
             restarted.enable()
             assertTrue(runCatching { restarted.capture(page(), current) }.isFailure)
@@ -181,6 +198,51 @@ class MessageVaultTest {
             assertTrue(file.exists())
             restarted.forget()
             assertFalse(file.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun copiesAfterLostReply() = runBlocking {
+        val root = Files.createTempDirectory("vault-copies").toFile()
+        try {
+            val device = SyntheticKey()
+            val file = root.resolve("copies")
+            val recovery = VaultRecovery()
+            val copies = VaultCopies.enroll(recovery, device, file)
+            val message = VaultMessage("msg:whatsapp|whatsapp:test/1", "chat:whatsapp|test", Instant.EPOCH,
+                null, null, VaultMessage.Kind.Password, "syntheticviolet")
+            val record = recovery.seal(message, Instant.now())
+            copies.prepare(record, null, recovery)
+            val lost = runCatching {
+                copies.sync(file, recovery, { null }) { change ->
+                    assertEquals(CodeSaves.Record(record), change.save)
+                    throw LifeError.Unreachable
+                }
+            }
+            assertSame(LifeError.Unreachable, lost.exceptionOrNull())
+            assertFalse(file.readText().contains("syntheticviolet"))
+            assertFalse(file.readText().contains(recovery.code))
+            val restarted = VaultCopies.read(file)
+            assertTrue(runCatching { restarted.unlock(SyntheticKey().apply { enroll() }) }.isFailure)
+            val unlocked = restarted.unlock(device)
+            val sent = CodeSaves.Record(record)
+            assertEquals(sent, restarted.reconcile(null, unlocked).single().save)
+            assertNotNull(restarted.pending)
+            assertTrue(restarted.saves.records.isEmpty())
+            val host = CodeSaves(recovery.identity, listOf(sent), emptyList())
+            restarted.sync(file, unlocked, { host }) { fail("Unexpected retry") }
+            assertNull(restarted.pending)
+            assertEquals(sent, restarted.reconcile(null, unlocked).single().save)
+            val replacement = VaultRecovery.from(recovery.code)
+            val other = VaultCopies.enroll(replacement, SyntheticKey(), root.resolve("other"))
+            assertTrue(runCatching { other.reconcile(host, VaultRecovery()) }.isFailure)
+            assertTrue(other.reconcile(host, replacement).isEmpty())
+            assertTrue(replacement.restore(other.saves.records.single().decoded()).message.matches(message))
+            other.remove(record.id)
+            assertEquals(record.id, other.reconcile(host, replacement).single().remove)
+            assertTrue(restarted.reconcile(other.saves, unlocked).isEmpty())
+            assertTrue(restarted.saves.records.isEmpty())
         } finally {
             root.deleteRecursively()
         }

@@ -3,10 +3,7 @@ import Foundation
 import LifeWire
 
 struct VaultRecovery: Sendable {
-    struct Record: Sendable {
-        let id: String
-        let sealed: Data
-    }
+    typealias Record = CodeSaves.Record
 
     private struct Payload: Codable {
         let id: MessageRef
