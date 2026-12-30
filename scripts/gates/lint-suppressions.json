@@ -408,11 +408,6 @@
       "count": 1
     }
   },
-  "apps/server/src/agent-service/assignments/packet-records.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "apps/server/src/agent-service/assignments/reply-assignment.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 3
@@ -4496,7 +4491,7 @@
   },
   "apps/server/src/memory/delete-from-memory.ts": {
     "typescript/no-unnecessary-condition": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
@@ -6937,7 +6932,7 @@
   },
   "apps/server/src/memory/units/sources.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
       "count": 3

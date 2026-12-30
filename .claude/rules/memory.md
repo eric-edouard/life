@@ -53,6 +53,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `people-contacts.jsonl` | `memory/people/record-contact-people.ts:recordContactPeople` | always |
 | `people-inferred.jsonl` | `memory/episodes/record-inferred.ts:recordInferred` | always |
 | `personas/*` | `personal/personas.ts:personas` | always |
+| `plugin-sources.jsonl` | `memory/units/record-plugin-source.ts:recordPluginSources` | always |
 | `project-situations/*` | `memory/pages/project-situations.ts:projectSituations` | always |
 | `publications.jsonl` | `memory/units/record-publication.ts:recordPublication` | always |
 | `read-replies/*` | `memory/people/store-reply.ts:storeReply` | single synchronous append calls |
@@ -81,6 +82,7 @@ What each writer is for, and a line is never rewritten:
   (`convertInstructionsToV2`, his yes of 17 Dec 2026) runs once at Life's start (`convertInstructionsAtStart`, before the watcher, the night and the agent service), whole, under the lock with a backup, then is deleted.
   `convertDailyTodoLimit` (his yes of 22 Dec 2026) appends one line at Life's start, before the settings drop `autoAddDaily`: his recorded words, else Life's own line marked `via: "converted"`; a limit of 0 is one `auto_add` off line in `ledger.jsonl` instead.
 - `publications.jsonl`: `recordPublication`, from `publishUnits`.
+- `plugin-sources.jsonl`: `recordPluginSources`, from `writeUnits`, before writing a plugin source's units when its kind or label differs from its last line.
 - `icon-picks.jsonl`: `pickIcons` (`memory/ledger/pick-icons.ts`; matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
   and `keptMatterVersions` remain parseable but have no matter reader.

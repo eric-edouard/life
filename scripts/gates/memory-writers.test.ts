@@ -97,6 +97,7 @@ const LOCKS = new Set([
   `${STORE}memory-lock:nightLocked`,
   `${STORE}memory-lock:lockedWhenFree`,
   `${ROOT}host/commands/memory-command:runLockedStep`,
+  `${ROOT}host/watcher/watch-index:indexLocked`,
 ]);
 const FUNCTION_INIT = new Set(
   "ArrowFunctionExpression FunctionExpression ClassExpression".split(" ")

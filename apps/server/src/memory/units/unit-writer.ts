@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { newestIn, writeJson } from "../../core/files";
+import type { PluginSource } from "../../records/plugin-source";
 import { Unit } from "../../records/unit";
 import type { Store } from "../../voice-server/voice-store";
 import { loadTruth, TRUTH } from "../identity/read-truth";
@@ -12,8 +13,17 @@ import type { Evidence } from "./gather";
 import { voiceUnits } from "./gather";
 import { preparePassages } from "./passage-writer";
 import { readUnitDays } from "./read-units";
+import { recordPluginSources } from "./record-plugin-source";
 import { recordPublication } from "./record-publication";
-import { isStoredOnly, kindOf, sourceOf, SOURCES } from "./sources";
+import {
+  isBuiltinSource,
+  isStoredOnly,
+  kindOf,
+  readPluginSources,
+  sourceByName,
+  sourceOf,
+  SOURCES,
+} from "./sources";
 import { applyRules } from "./unit-rules";
 import { isFrozen } from "./units";
 
@@ -77,6 +87,29 @@ export async function writeUnits(
       text: `${lines.join("\n")}\n`,
     };
   });
+  const seen = readPluginSources();
+  const toRemember = new Map<string, PluginSource>();
+  for (const u of fresh) {
+    if (isBuiltinSource(u.source) || toRemember.has(u.source)) {
+      continue;
+    }
+    const desc = sourceByName(u.source);
+    if (!desc) {
+      continue;
+    }
+    const last = seen.get(u.source);
+    if (!last || last.kind !== desc.kind || last.label !== desc.label) {
+      toRemember.set(u.source, {
+        at: clock().toISOString(),
+        kind: desc.kind,
+        label: desc.label,
+        name: u.source,
+      });
+    }
+  }
+  if (toRemember.size > 0) {
+    recordPluginSources([...toRemember.values()]);
+  }
   await mkdir(UNITS, { recursive: true });
   try {
     await Promise.all(staged.map((s) => Bun.write(`${s.path}.tmp`, s.text)));
