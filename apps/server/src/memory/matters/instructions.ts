@@ -800,7 +800,7 @@ export function lifeVoice(lines: readonly OwnerInstruction[]) {
 }
 
 /** An approvals text as an agent reads it. */
-export const approvalsBlockOf = (text: string) =>
+const approvalsBlockOf = (text: string) =>
   `${readOwnerName()}'s Approvals preference (scope \`${APPROVALS_SCOPE}\`), subject to more specific instructions:\n${text}`;
 
 /** When to act and when to ask first, until his own wording replaces it: that one travels in the standing block. */

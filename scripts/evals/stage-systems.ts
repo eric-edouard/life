@@ -214,14 +214,13 @@ export async function readStageSystem(
     return lifeVoice([]);
   }
   if (stage === "approvals-preference") {
-    // Judged where it is read: under a worker's whole rules on the owner's own Life.
-    const { approvalsBlockOf } =
-      await import("@life/server/src/memory/matters/instructions");
+    // Judged where it is read: under a worker's whole rules on the owner's own Life (same header as `approvalsBlockOf` in instructions.ts).
+    const { readOwnerName } =
+      await import("@life/server/src/models/prompt-parts");
     const { rulesOf } =
       await import("@life/server/src/agent-service/assignments/agent-packet");
-    return `${rulesOf(context.worker, true)}\n\n${approvalsBlockOf(
-      item.approvals ?? briefText("approvals-preference.v1").trim()
-    )}`;
+    const text = item.approvals ?? briefText("approvals-preference.v1").trim();
+    return `${rulesOf(context.worker, true)}\n\n${readOwnerName()}'s Approvals preference (scope \`Life approvals\`), subject to more specific instructions:\n${text}`;
   }
   if (stage === "live-voice") {
     return briefText(file.replace(MD_END, ""));
