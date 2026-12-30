@@ -1,4 +1,4 @@
-# The host brings its helper Macs along [IN PROGRESS]
+# The host brings its helper Macs along [DONE]
 
 Created: 2026-12-29
 Branch: t3/host-brings-helpers-along
@@ -68,6 +68,8 @@ a sleeping Mac (it catches up when it wakes).
 ## Milestones
 
 - [x] H1 Independent plan review clear (f0b9b9ae87, 29 Dec)
-- [ ] H2 Built, strict review clear, landed
-- [ ] H3 Both Macs run it
-- [ ] H4 The next version reaches the MacBook by itself, then once more with Life quit there
+- [x] H2 Built, strict review clear, landed (#6527, 29 Dec)
+- [x] H3 Both Macs run it: 1.7.5, 30 Dec 01:07
+- [x] H4 The next version reaches the MacBook by itself, then once more with Life quit there. 30 Dec: 1.7.6 ran there at
+  05:00:43, 3.5 minutes after the host. 1.8.1 with Life quit at 19:33:56: due at 19:34:38, opened by the collector at
+  20:04:41, running at 20:05:49, signature valid, nobody at that Mac for over two hours

@@ -1,4 +1,4 @@
-# Main's Linux tests run all day, and red ones are repaired [IN PROGRESS]
+# Main's Linux tests run all day, and red ones are repaired [DONE]
 
 Created: 2026-12-28
 Branch: t3/main-tests-watch
@@ -42,5 +42,5 @@ Not in scope: a merge gate, a mail, Mac or Windows suites, and any use of these 
 ## Milestones
 
 - [x] M1 · Independent plan review: its last two findings are in this version, checked again with the PR
-- [ ] M2 · The lane, its tests, docs (`docs/workflow.md`, `docs/releasing.md`), independent PR review, landed, and the third LaunchAgent installed and seen running on the mini
-- [ ] M3 · Seen live: run, failure, repair, green
+- [x] M2 · (#6379) The lane, its tests, docs (`docs/workflow.md`, `docs/releasing.md`), independent PR review, landed, and the third LaunchAgent installed and seen running on the mini
+- [x] M3 · Seen live: run, failure, repair, green (29 Dec: red at 01:23, green again at 01:41; many since)
