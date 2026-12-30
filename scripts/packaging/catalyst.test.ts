@@ -19,12 +19,16 @@ import {
 
 const ROOT = join(import.meta.dir, "../..");
 
+const MESSAGE_PICTURES = "com.apple.developer.usernotifications.communication";
+
 const makeProfileXml = ({
   appId = `FA22AU429R.${CATALYST_BUNDLE_ID}`,
+  grantsMessagePictures = false,
   keychainGroups = ["FA22AU429R.*"],
   teamId = "FA22AU429R",
 }: {
   appId?: string;
+  grantsMessagePictures?: boolean;
   keychainGroups?: string[];
   teamId?: string;
 } = {}): string => `<plist version="1.0"><dict>
@@ -38,6 +42,7 @@ const makeProfileXml = ({
     <array>
       ${keychainGroups.map((g) => `<string>${g}</string>`).join("\n      ")}
     </array>
+    ${grantsMessagePictures ? `<key>${MESSAGE_PICTURES}</key>\n    <true/>` : ""}
   </dict>
 </dict></plist>`;
 
@@ -106,6 +111,7 @@ describe("Mac Catalyst packaging contract", () => {
     expect(extractProfileTeamId("<plist><dict></dict></plist>")).toBeNull();
     expect(validateProvisioningProfile(valid)).toEqual({
       applicationIdentifier: `FA22AU429R.${CATALYST_BUNDLE_ID}`,
+      grantsMessagePictures: false,
       teamId: "FA22AU429R",
     });
 
@@ -115,6 +121,7 @@ describe("Mac Catalyst packaging contract", () => {
       )
     ).toEqual({
       applicationIdentifier: `FA22AU429R.${CATALYST_BUNDLE_ID}`,
+      grantsMessagePictures: false,
       teamId: "FA22AU429R",
     });
 
@@ -138,8 +145,8 @@ describe("Mac Catalyst packaging contract", () => {
     <key>com.apple.security.app-sandbox</key>
     <true/>
 </dict></plist>`;
-    expect(buildCatalystEntitlementsXml(base, null)).toBe(base);
-    const merged = buildCatalystEntitlementsXml(base, "FA22AU429R");
+    expect(buildCatalystEntitlementsXml(base, null, false)).toBe(base);
+    const merged = buildCatalystEntitlementsXml(base, "FA22AU429R", false);
     expect(merged).toContain("com.apple.application-identifier");
     expect(merged).toContain(`FA22AU429R.${CATALYST_BUNDLE_ID}`);
     expect(merged).toContain("keychain-access-groups");
@@ -263,23 +270,27 @@ describe("Mac Catalyst packaging contract", () => {
         })
       ).rejects.toThrow("keychain-access-groups");
 
-      // Matching profile succeeds and writes merged Keychain entitlements.
-      let provisionedEnt = "";
-      await signEmbeddedCatalystApp(embedded, {
-        decodeProfile: () => Promise.resolve(makeProfileXml()),
-        entitlementsFile: ent,
-        identity: "Developer ID Application: Example Team (FA22AU429R)",
-        provisioningProfile: profilePath,
-        sign: noop,
-        signWith: (entFile) => {
-          provisionedEnt = entFile;
-          return Promise.resolve();
-        },
-      });
-      expect(provisionedEnt).toBe(`${ent}.provisioned.plist`);
-      const merged = await readFile(provisionedEnt, "utf8");
-      expect(merged).toContain(`FA22AU429R.${CATALYST_BUNDLE_ID}`);
-      expect(merged).toContain("keychain-access-groups");
+      // Matching profile succeeds and writes merged Keychain entitlements, claiming message pictures only when granted.
+      for (const grantsMessagePictures of [false, true]) {
+        let provisionedEnt = "";
+        await signEmbeddedCatalystApp(embedded, {
+          decodeProfile: () =>
+            Promise.resolve(makeProfileXml({ grantsMessagePictures })),
+          entitlementsFile: ent,
+          identity: "Developer ID Application: Example Team (FA22AU429R)",
+          provisioningProfile: profilePath,
+          sign: noop,
+          signWith: (entFile) => {
+            provisionedEnt = entFile;
+            return Promise.resolve();
+          },
+        });
+        expect(provisionedEnt).toBe(`${ent}.provisioned.plist`);
+        const merged = await readFile(provisionedEnt, "utf8");
+        expect(merged).toContain(`FA22AU429R.${CATALYST_BUNDLE_ID}`);
+        expect(merged).toContain("keychain-access-groups");
+        expect(merged.includes(MESSAGE_PICTURES)).toBe(grantsMessagePictures);
+      }
     } finally {
       await rm(dir, { force: true, recursive: true });
     }

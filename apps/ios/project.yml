@@ -311,7 +311,8 @@ targets:
     platform: iOS
     sources:
       - Widgets
-      - Shared
+      - path: Shared
+        excludes: [ChatNotificationPicture.swift]
       # A face's app, drawn as in the app, and Life's type (`assets/fonts`), for the Home Screen widget.
       - Life/DesignSystem/NetworkMark.swift
       - Life/Marks.xcassets
@@ -367,7 +368,8 @@ targets:
     platform: iOS
     sources:
       - NotificationService
-      # The hues of a face with no picture (`DrawnFace`).
+      # The chat's picture, and the hues of a face with none (`DrawnFace`).
+      - Shared/ChatNotificationPicture.swift
       - Shared/Palette.swift
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
@@ -389,6 +391,7 @@ targets:
         PRODUCT_NAME: LifeNotificationService
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NOTIFICATION_SERVICE"
         INFOPLIST_KEY_CFBundleDisplayName: Life
     info:
       path: NotificationService/Info.plist

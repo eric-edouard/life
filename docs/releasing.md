@@ -487,7 +487,9 @@ publishes, so anyone can check that a file was built from that tag by that workf
   `SPARKLE_ED_PRIVATE_KEY` (`generate_keys -x <file>` exports it), `LIFE_GOOGLE_CLIENT_JSON` (the OAuth client's JSON), `LIFE_TELEGRAM_APP_JSON`
   (`{"api_id": 1, "api_hash": "…"}` from my.telegram.org; without it, each person needs Telegram keys of their own),
   `LIFE_CATALYST_PROFILE_BASE64` (the Developer ID provisioning profile of `com.ericedouard.life.desktop`, in base64; it
-  names the certificate above, so a new certificate needs a new profile).
+  names the certificate above, so a new certificate needs a new profile. It grants
+  `com.apple.developer.usernotifications.communication`, which puts a chat's picture in front of its notification: the
+  app claims it only when the profile grants it).
 
 A release whose voice server contract changed (`apps/voice-server/openapi.json`) must say so: Life reads the
 voice server only through that contract, and an older installed server refuses the new calls.

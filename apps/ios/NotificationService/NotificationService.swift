@@ -144,45 +144,17 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return
         }
         hold { $0.written(byChatMessage: payload, raw: read, life: life, client: client) }
-        let (picture, origin) = await Self.picture(of: payload, for: target)
+        let found = await ChatNotificationPicture.find(for: payload) { ids in
+            try await Self.api.readPeopleAndOrganizationPictures(ids, for: target, timeout: Self.pictureSeconds)
+        }
         let received = lock.withLock { pending?.received }
         deliver { written in
-            do {
-                let shown = try ChatMessageNotification.communication(written, from: payload, picture: picture)
-                recordChat("notification.written", ["picture": origin, "front": "yes"], since: received)
-                return shown
-            } catch {
-                recordChat(
-                    "notification.written", ["picture": origin, "front": "refused \((error as NSError).code)"],
-                    since: received)
-                return NotificationFace.adding(
-                    ChatMessageNotification.face(of: payload), to: written, from: AppGroup.pictures)
-            }
+            let (content, outcome) = ChatNotificationPicture.adding(found, to: written, from: payload)
+            recordChat("notification.written", outcome, since: received)
+            return content
         }
     }
 
-    /// The chat's picture and where it came from: the phone's copy, else Life's (never kept here: `PictureCache` alone
-    /// keeps them, with its rule for hidden people), else its initial.
-    private static func picture(of payload: ChatMessageNotificationPayload, for target: PairingTarget) async -> (
-        Data, String
-    ) {
-        if let id = payload.chatPicture?.oneID, Party.Picture.isID(id) {
-            let kept = FileManager.default.contents(atPath: Party.Picture.file(id, in: AppGroup.pictures).path)
-            if let square = kept.flatMap(NotificationFace.square) { return (square, "phone") }
-            do {
-                let sent = try await api.readPeopleAndOrganizationPictures([id], for: target, timeout: pictureSeconds)
-                if let square = sent.pictures.first(where: { $0.id == id }).flatMap({ NotificationFace.square($0.data) }
-                ) {
-                    return (square, "life")
-                }
-            } catch {
-                return (
-                    DrawnFace.png(name: payload.name, isGroup: payload.isGroup), "initial \(MCPError.of(error).kind)"
-                )
-            }
-        }
-        return (DrawnFace.png(name: payload.name, isGroup: payload.isGroup), "initial")
-    }
     /// How long the picture may go without an answer; a dropped connection is tried once more.
     private static let pictureSeconds: TimeInterval = 4
 

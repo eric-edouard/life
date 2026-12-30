@@ -138,6 +138,9 @@ function extractEntitlementsDict(profilePlistXml: string): string | null {
   return null;
 }
 
+/** Lets macOS draw a chat's picture in front of its notification (`ChatMessageNotification.communication`). */
+const MESSAGE_PICTURES = "com.apple.developer.usernotifications.communication";
+
 /**
  * Validates that a decoded provisioning profile authorizes `bundleId` and its Data Protection Keychain access group.
  * Checks `TeamIdentifier`, `Entitlements["com.apple.application-identifier"]`, and `Entitlements["keychain-access-groups"]`.
@@ -145,7 +148,11 @@ function extractEntitlementsDict(profilePlistXml: string): string | null {
 export function validateProvisioningProfile(
   profilePlistXml: string,
   bundleId = CATALYST_BUNDLE_ID
-): { applicationIdentifier: string; teamId: string } {
+): {
+  applicationIdentifier: string;
+  grantsMessagePictures: boolean;
+  teamId: string;
+} {
   const teamId = extractProfileTeamId(profilePlistXml);
   if (teamId === null) {
     throw new Error("Provisioning profile has no TeamIdentifier");
@@ -181,16 +188,24 @@ export function validateProvisioningProfile(
       `Provisioning profile keychain-access-groups (${kcGroups.join(", ") || "none"}) does not authorize "${expectedAppId}"`
     );
   }
-  return { applicationIdentifier: expectedAppId, teamId };
+  return {
+    applicationIdentifier: expectedAppId,
+    grantsMessagePictures: entitlements.includes(
+      `<key>${MESSAGE_PICTURES}</key>`
+    ),
+    teamId,
+  };
 }
 
 /**
  * Merges `Catalyst.entitlements` with provisioning-profile Keychain entitlements when a profile is embedded.
  * Without a profile, restricted Keychain entitlements are omitted so AMFI/codesign do not reject the bundle.
+ * `grantsMessagePictures` is the profile's own word: macOS refuses to open an app that claims what its profile lacks.
  */
 export function buildCatalystEntitlementsXml(
   baseXml: string,
   teamId: string | null,
+  grantsMessagePictures: boolean,
   bundleId = CATALYST_BUNDLE_ID
 ): string {
   if (teamId === null) {
@@ -205,6 +220,9 @@ export function buildCatalystEntitlementsXml(
     `    <array>`,
     `        <string>${teamId}.${bundleId}</string>`,
     `    </array>`,
+    ...(grantsMessagePictures
+      ? [`    <key>${MESSAGE_PICTURES}</key>`, `    <true/>`]
+      : []),
   ].join("\n");
   const idx = baseXml.lastIndexOf("</dict>");
   if (idx === -1) {
@@ -293,7 +311,10 @@ export async function signEmbeddedCatalystApp(
     const decoded = await (decodeProfile
       ? decodeProfile(provisioningProfile)
       : execOk(["security", "cms", "-D", "-i", provisioningProfile]));
-    const { teamId } = validateProvisioningProfile(decoded, CATALYST_BUNDLE_ID);
+    const { grantsMessagePictures, teamId } = validateProvisioningProfile(
+      decoded,
+      CATALYST_BUNDLE_ID
+    );
     const destProfile = join(
       embeddedApp,
       "Contents",
@@ -303,7 +324,8 @@ export async function signEmbeddedCatalystApp(
     if (isSigned) {
       const mergedXml = buildCatalystEntitlementsXml(
         await readFile(entitlementsFile, "utf-8"),
-        teamId
+        teamId,
+        grantsMessagePictures
       );
       effectiveEntitlements = `${entitlementsFile}.provisioned.plist`;
       await writeFile(effectiveEntitlements, mergedXml);

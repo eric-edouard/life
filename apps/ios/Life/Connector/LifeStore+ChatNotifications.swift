@@ -2,6 +2,7 @@ import Foundation
 import LifeMessaging
 import LifeTransport
 import LifeWire
+import MacLink
 import UserNotifications
 
 extension LifeStore {
@@ -82,8 +83,11 @@ extension LifeStore {
                 info[ChatMessageNotification.isPassiveKey] = true
             }
             content.userInfo = info
-            let faced = NotificationFace.adding(
-                ChatMessageNotification.face(of: payload), to: content, from: AppGroup.pictures)
+            let found = await ChatNotificationPicture.find(for: payload) { [api] ids in
+                try await api.readPeopleAndOrganizationPictures(ids)
+            }
+            let (faced, outcome) = ChatNotificationPicture.adding(found, to: content, from: payload)
+            AppEvents.record("notification.written", outcome.merging(["push": "chat"]) { own, _ in own })
             do {
                 try await UNUserNotificationCenter.current().add(
                     UNNotificationRequest(identifier: payload.pushId, content: faced, trigger: nil))
