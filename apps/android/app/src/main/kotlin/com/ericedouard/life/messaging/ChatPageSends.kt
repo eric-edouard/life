@@ -552,7 +552,7 @@ private fun WritingDraftBubble(step: String, onStop: () -> Unit) {
 }
 
 @Composable
-private fun DraftControlRow(
+internal fun DraftControlRow(
     draft: ChatPageDraft,
     chat: PageChat?,
     answers: DraftAnswers,
@@ -611,7 +611,7 @@ private fun DraftControlRow(
             when (control) {
                 DraftBarState.Control.STOP -> Pill("Stop", primary = false, onClick = onStop)
                 DraftBarState.Control.DISCARD -> answers.discard?.let { discard ->
-                    val enabled = !isBusy && !isLifeOutOfReach
+                    val enabled = !isBusy && !isHeld && !isLifeOutOfReach
                     IconButton(
                         onClick = { onDiscard(discard) },
                         enabled = enabled,
@@ -626,7 +626,7 @@ private fun DraftControlRow(
                     }
                 }
                 DraftBarState.Control.CHANGE -> if (draft.canRevise) {
-                    val enabled = !isBusy && !isLifeOutOfReach
+                    val enabled = !isBusy && !isHeld && !isLifeOutOfReach
                     IconButton(
                         onClick = onToggleChange,
                         enabled = enabled,
