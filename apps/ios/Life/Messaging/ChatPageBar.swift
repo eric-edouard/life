@@ -78,8 +78,7 @@ struct ChatPageBar: ViewModifier {
                     // buttons stay 100% inside hit-test bounds instead of clipped above `.safeAreaBar` by negative padding.
                     let overflow = max(
                         0, duoPortraitTopPadding + Metrics.tapTarget + Metrics.Spacing.s - windowTopInset)
-                    // Never of no height, or the system draws no edge at all.
-                    ScrollEdgePocket(edge: .top)
+                    Color.clear
                         .frame(maxWidth: .infinity)
                         .frame(height: max(overflow, Metrics.Spacing.s))
                         .allowsHitTesting(false)
@@ -90,9 +89,6 @@ struct ChatPageBar: ViewModifier {
             .safeAreaInset(edge: .top, spacing: Metrics.Spacing.zero) {
                 if isDesktop {
                     headerRow
-                        .background(alignment: .top) {
-                            TopScrollBlurOverlay(screen: .chatList, minBarFoot: 36)
-                        }
                 }
             }
             .overlay(alignment: .top) {
