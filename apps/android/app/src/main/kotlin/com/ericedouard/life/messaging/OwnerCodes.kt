@@ -301,11 +301,20 @@ internal class OwnerCodes(
     suspend fun open(item: Item? = null, save: Boolean = false, code: String? = null, acknowledged: Boolean = false, remove: Boolean = false, showKey: Boolean = false, presenter: Any? = null) {
         if (busy) return
         val session = active ?: return
+        val reference = item?.sensitive == true && item.record == null && !save && !remove && !showKey
+        if (reference) {
+            expiry?.cancel()
+            recoveryCode = null
+        }
         val token = generation
         val client = api()?.takeIf { it.pairingId == pairing } ?: return
         fun checkVisit() {
             check(token == generation && active === session && client.pairingId == api()?.pairingId)
-            session.authorized()
+            check(session.remaining() > 0)
+        }
+        fun scheduleLock() {
+            expiry?.cancel()
+            expiry = scope.launch { delay(session.remaining()); lock() }
         }
         busy = true
         hide()
@@ -317,13 +326,10 @@ internal class OwnerCodes(
                 check(token == generation)
                 val fresh = item?.sensitive == true || remove || showKey
                 // Opening a linked reference already requires a fresh check inside MessageVault.
-                if (refused || item?.sensitive != true || item.record != null || save || showKey || remove) {
+                if (refused || !reference) {
                     session.authenticate(showKey || remove || (fresh && item?.record != null && !save))
                     checkVisit()
-                }
-                if (fresh || expiry?.isActive != true) {
-                    expiry?.cancel()
-                    expiry = scope.launch { delay(30_000); lock() }
+                    if (!reference && (fresh || expiry?.isActive != true)) scheduleLock()
                 }
                 if (refused) {
                     client.readCodeSaves()
@@ -337,6 +343,7 @@ internal class OwnerCodes(
                 if (item != null && item.record == null && !save) {
                     val result = session.open(item.row)
                     checkVisit()
+                    if (reference) scheduleLock()
                     revealed = result.message
                     hasSource = result.offlineVerified == null
                     verified = result.offlineVerified

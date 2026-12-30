@@ -65,10 +65,14 @@ class ChatPageModelTest {
             }
         }
         val prompts = java.util.concurrent.atomic.AtomicInteger()
+        val clock = java.util.concurrent.atomic.AtomicLong(1L)
+        var approve: suspend () -> Boolean = { clock.addAndGet(35_000); true }
+        lateinit var currentVisit: VaultSession.Visit
         fun controller() = OwnerCodes(this, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
             deviceKey = { if (it.startsWith("copies.")) copies else linked },
             newSession = { pairing ->
-                val visit = VaultSession.Visit({ 1L }) { prompts.incrementAndGet(); true }
+                val visit = VaultSession.Visit(clock::get) { prompts.incrementAndGet(); approve() }
+                currentVisit = visit
                 VaultSession(this, pairing, api, MessageVault(folder, pairing, linked, visit::approve), visit)
             })
         val codes = controller()
@@ -88,8 +92,25 @@ class ChatPageModelTest {
             codes.open(sensitive)
             assertTrue(codes.hasSource && codes.revealed?.value == null)
             assertEquals(1, prompts.get())
+            assertEquals(30_000L, currentVisit.remaining())
+            clock.addAndGet(29_999)
+            assertEquals(1L, currentVisit.remaining())
             codes.open(sensitive)
             assertEquals(2, prompts.get())
+            assertEquals(30_000L, currentVisit.remaining())
+            approve = { false }
+            codes.open(sensitive)
+            assertTrue(!codes.unlocked && !codes.hasSource)
+            val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val resume = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            approve = { started.complete(Unit); resume.await() }
+            val pending = launch { codes.open(sensitive) }
+            kotlinx.coroutines.withTimeout(5_000) { started.await() }
+            codes.lock()
+            resume.complete(true)
+            pending.join()
+            assertTrue(!codes.unlocked && !codes.hasSource && !currentVisit.active())
+            approve = { true }
             codes.updateHidden(hidden)
             assertTrue(codes.items.isEmpty())
             codes.open()
