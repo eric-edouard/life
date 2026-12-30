@@ -1,4 +1,4 @@
-# A draft's composer sends his own message; editing is its own mode [IMPLEMENTING]
+# A draft's composer sends his own message; editing is its own mode [REVIEWING]
 
 Created: 2026-12-30
 Updated: 2026-12-30
@@ -127,4 +127,4 @@ Mail drafts, matter pages, the thread's inline drafts, the server, merging and r
 - [x] Android · D02
 - [x] Docs and tests · D03
 - [x] Real screens and PR · D04
-- [ ] The editor as one card · D05
+- [x] The editor as one card · D05
