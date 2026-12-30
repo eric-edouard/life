@@ -138,6 +138,14 @@ class MessageVaultTest {
             val token = page(message.copy(text = "API key: synthetictoken"))
             assertTrue(runCatching { restarted.open(row, recovery) { token } }.isFailure)
             val change = page(message.copy(text = "Password: changed42"))
+            assertTrue(restarted.rows().isEmpty())
+            restarted.capture(page(), current)
+            restarted.open(row, recovery) { change }
+            val edited = restarted.rows().single()
+            assertEquals("changed42", restarted.open(edited) { throw LifeError.Failed("Gateway", 502) }.message.value)
+            assertTrue(runCatching { restarted.open(edited) { throw LifeError.Failed("Denied", 403) } }.isFailure)
+            assertTrue(runCatching { restarted.open(edited) { throw LifeError.Refused("no chat Messaging lists holds this message.") } }.isFailure)
+            assertTrue(restarted.rows().isEmpty())
             for (refused in listOf(change, page(message.copy(hidden = true)), page(message.copy(deleted = ChatMessage.Deleted(Instant.EPOCH))),
                 page(message.copy(unavailable = ChatMessage.Unavailable())), page(header = chat.copy(marks = ChatRow.Marks(hiddenInLife = true))),
                 page(header = chat.copy(personNotify = PageChat.PersonNotify("person:test", hiddenInLife = true))))) {
@@ -239,7 +247,28 @@ class MessageVaultTest {
             assertTrue(runCatching { other.reconcile(host, VaultRecovery()) }.isFailure)
             assertTrue(other.reconcile(host, replacement).isEmpty())
             assertTrue(replacement.restore(other.saves.records.single().decoded()).message.matches(message))
+            assertNull(parseCodeSaves("null"))
+            assertTrue(runCatching { parseCodeSaves("broken") }.isFailure)
+            val stale = VaultCopies.read(file)
+            val pending = recovery.seal(message, Instant.now())
+            val newer = CodeSaves.Record(recovery.seal(message, Instant.now()))
+            stale.prepare(pending, record.id, recovery)
+            val latest = CodeSaves(recovery.identity, listOf(newer), listOf(record.id))
+            assertTrue(stale.reconcile(latest, recovery).isEmpty())
+            assertEquals(listOf(newer), stale.saves.records)
+            assertEquals(pending.id, stale.pending?.save?.id)
+            stale.remove(newer.id)
+            stale.remove(pending.id)
+            assertNull(stale.pending)
+            assertEquals(setOf(newer.id, pending.id), stale.reconcile(latest, recovery).mapNotNull { it.remove }.toSet())
             other.remove(record.id)
+            val removed = root.resolve("other")
+            assertSame(LifeError.Unreachable, runCatching {
+                other.sync(removed, replacement, { throw LifeError.Unreachable }) { fail("Unexpected send") }
+            }.exceptionOrNull())
+            val afterRestart = VaultCopies.read(removed)
+            assertTrue(afterRestart.saves.records.isEmpty())
+            assertTrue(record.id in afterRestart.saves.deleted)
             assertEquals(record.id, other.reconcile(host, replacement).single().remove)
             assertTrue(restarted.reconcile(other.saves, unlocked).isEmpty())
             assertTrue(restarted.saves.records.isEmpty())

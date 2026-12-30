@@ -102,7 +102,9 @@ internal class MessageVault(
             .filter { it.extension == "sealed" }.map { stored(it.nameWithoutExtension).row }.sortedByDescending { it.at }
     }
 
-    private fun row(message: VaultMessage, person: String?): Row {
+    fun identifier(ref: String) = digest(scope + ref)
+
+    fun row(message: VaultMessage, person: String?): Row {
         val network = message.id.removePrefix("msg:").substringBefore('|')
         return Row(digest(scope + message.id), message.kind, message.at, network.takeIf { it in networks } ?: "chat",
             digest(scope + message.chat), person?.let { digest(scope + it) })
@@ -157,7 +159,13 @@ internal class MessageVault(
         val original = evidence.message
         val page = try {
             current(original.id)
-        } catch (_: LifeError.Unreachable) {
+        } catch (error: LifeError) {
+            if (error is LifeError.Refused && (error.isAlreadyRemoved || error.reason.startsWith("no chat Messaging lists holds "))) {
+                writer.withLock {
+                    if (ticket == period && stored(label.id).sealed == record.sealed) Files.delete(file(label.id).toPath())
+                }
+            }
+            if (error !== LifeError.Unreachable && !(error is LifeError.Failed && error.isGateways)) throw error
             return writer.withLock {
                 currentCoroutineContext().ensureActive()
                 check(preserve == null && original.value != null && ticket == period && stored(label.id).sealed == record.sealed)
@@ -176,9 +184,13 @@ internal class MessageVault(
                 error("Message has changed")
             }
             if (preserve != null) {
+                if (original.value != null && !checked.matches(original)) {
+                    Files.delete(file(label.id).toPath())
+                    if (checked.kind == original.kind) save(checked, page.chat.personNotify?.person, ticket)
+                }
                 check(when (original.kind) {
-                    VaultMessage.Kind.PhraseReference, VaultMessage.Kind.PhraseCopy -> checked.kind == VaultMessage.Kind.PhraseCopy
-                    VaultMessage.Kind.KeyReference, VaultMessage.Kind.KeyCopy -> checked.kind == VaultMessage.Kind.KeyCopy
+                    VaultMessage.Kind.PhraseReference -> checked.kind == VaultMessage.Kind.PhraseCopy
+                    VaultMessage.Kind.KeyReference -> checked.kind == VaultMessage.Kind.KeyCopy
                     else -> checked.kind == original.kind
                 })
                 val prepared = preserve.seal(checked, java.time.Instant.now())

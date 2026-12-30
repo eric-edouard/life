@@ -293,6 +293,7 @@ class Chats(
     internal fun resolvedChatPage(target: ChatTarget, around: String? = null): ChatPageModel? =
         if (target.chat == null && target.person == null && around != null) messagePages[around] else pages[target]
 
+    internal var invalidateCode: (suspend (Set<String>) -> Unit)? = null
     internal var vaultSession: VaultSession? = null
 
     private fun newPageModel(target: ChatTarget) =
@@ -477,6 +478,7 @@ class Chats(
         page.setHidden(message.id, isHidden)
         return try {
             api.changeChatMarks(listOf(ReadTo(message.chat, null)), if (isHidden) "hide" else "unhide", JsonArray(listOf(JsonPrimitive(message.id))))
+            if (isHidden) invalidateCode?.invoke(setOf(message.id))
             null
         } catch (e: LifeError) {
             page.setHidden(message.id, !isHidden)

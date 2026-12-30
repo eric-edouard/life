@@ -27,6 +27,15 @@ extension NetworkReach {
 @preconcurrency
 @MainActor @Observable
 public final class MessagingStore {
+    public let codes = OwnerCodes()
+
+    func bindCodes(capture: ((ChatPage) -> Void)?) {
+        for store in [list, archived] + Array(filtered.values) {
+            store.vaultCapture = capture
+            store.vaultHide = { [weak self] refs in await self?.codes.invalidate(refs) }
+        }
+    }
+
     public let list: ChatListStore
     /// Archived chats have a separate cursor.
     public let archived: ChatListStore
@@ -119,6 +128,8 @@ public final class MessagingStore {
             marks: list.marksStore, filterId: filterId)
         store.isOutOfReach = { [weak self] in self?.isOutOfReach() == true }
         store.showsHiddenInLife = { [weak self] in self?.showsHiddenInLife() == true }
+        store.vaultCapture = list.vaultCapture
+        store.vaultHide = list.vaultHide
         filtered[filterId] = store
         return store
     }

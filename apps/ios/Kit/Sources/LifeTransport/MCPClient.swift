@@ -594,7 +594,7 @@ public struct MCPClient: Sendable {
             case let status
             where
                 (path.hasPrefix("sign-in") || path.hasPrefix("admin/") || path.hasPrefix("vault/")
-                || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
+                || path == "code-saves" || path.hasPrefix("backup") || path.hasPrefix("computer-sign-in"))
                 && [400, 403, 409, 413].contains(status):
                 throw MCPError.failed(words(data))
             // The Mac's disk is full, or his chat can't take the file, in Life's own words.

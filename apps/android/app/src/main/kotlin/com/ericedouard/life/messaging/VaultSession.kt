@@ -24,7 +24,7 @@ internal class VaultSession(
         @Volatile private var expires = 0L
         @Volatile private var generation = UUID.randomUUID()
 
-        fun close() {
+        @Synchronized fun close() {
             generation = UUID.randomUUID()
             expires = 0L
         }
@@ -33,9 +33,12 @@ internal class VaultSession(
             if (!fresh && active()) return true
             close()
             val started = generation
-            if (!checkOwner() || generation != started) return false
-            expires = android.os.SystemClock.elapsedRealtime() + 30_000
-            return true
+            if (!checkOwner()) return false
+            return synchronized(this) {
+                if (generation != started) return false
+                expires = android.os.SystemClock.elapsedRealtime() + 30_000
+                true
+            }
         }
 
         fun active() = android.os.SystemClock.elapsedRealtime() < expires
@@ -60,6 +63,12 @@ internal class VaultSession(
     @Volatile var saveFailed = false
         private set
 
+    val enabled get() = ticket != null
+    fun label(message: VaultMessage) = vault.row(message, null)
+    fun identifier(ref: String) = vault.identifier(ref)
+    suspend fun authenticate(fresh: Boolean) = check(checkNotNull(visit).approve(fresh))
+    fun authorized() = check(visit?.active() == true)
+
     private fun current() = checkNotNull(api()).also { check(it.pairingId == pairing) }
 
     suspend fun start(enroll: Boolean) = withContext(Dispatchers.IO) {
@@ -79,6 +88,8 @@ internal class VaultSession(
         }
     }
 
+    var onCapture: (suspend () -> Unit)? = null
+
     fun capture(): ((ChatPageRead) -> Unit)? {
         val grant = ticket ?: return null
         return { page ->
@@ -87,7 +98,10 @@ internal class VaultSession(
                     if (ticket != grant) return@launch
                     current()
                     vault.capture(page, grant)
-                    if (ticket == grant) saveFailed = false
+                    if (ticket == grant) {
+                        saveFailed = false
+                        withContext(Dispatchers.Main.immediate) { if (ticket == grant) onCapture?.invoke() }
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {

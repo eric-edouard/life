@@ -1,13 +1,12 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.phoneOnly
-import com.ericedouard.life.connector.readable
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import com.ericedouard.life.connector.LifeError
 import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.jsonObject
 
 @Serializable
 internal class CodeSaves(val vault: String, val records: List<Record>, val deleted: List<String>) {
@@ -21,8 +20,18 @@ internal class CodeSaves(val vault: String, val records: List<Record>, val delet
     class Change(val vault: String, val save: Record? = null, val remove: String? = null)
 }
 
-internal suspend fun LifeAPI.readCodeSaves(): CodeSaves? = readable(phoneOnly("/code-saves", null, 15))
+internal suspend fun LifeAPI.readCodeSaves(): CodeSaves? = exchange("/code-saves", { get() }, cancelCallOnCancel = true) { response ->
+    val source = response.body.source()
+    if (source.request(8 * 1024 * 1024L + 1)) throw LifeError.Failed("Encrypted saves are full.")
+    parseCodeSaves(source.readUtf8())
+}
+
+internal fun parseCodeSaves(body: String): CodeSaves? = try {
+    Json.decodeFromString<CodeSaves?>(body)
+} catch (_: IllegalArgumentException) {
+    throw LifeError.Failed("Life's answer is not readable.")
+}
 
 internal suspend fun LifeAPI.changeCodeSaves(change: CodeSaves.Change) {
-    phoneOnly("/code-saves", Json.encodeToJsonElement(change).jsonObject, 15)
+    exchange("/code-saves", { post(Json.encodeToString(change).toRequestBody("application/json".toMediaType())) }) { Unit }
 }

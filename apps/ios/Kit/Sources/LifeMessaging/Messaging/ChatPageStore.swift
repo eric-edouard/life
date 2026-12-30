@@ -765,6 +765,7 @@ public final class ChatPageStore {
             set(message.id, hidden: !isHidden)
             return false
         }
+        if isHidden { await list.vaultHide?([message.id.description]) }
         return true
     }
 

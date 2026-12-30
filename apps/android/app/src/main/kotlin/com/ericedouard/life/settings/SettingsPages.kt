@@ -206,6 +206,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
             }
         }
     SettingsPath.Updates -> UpdatesPage(app)
+    SettingsPath.Codes -> OwnerCodesPage(app)
     SettingsPath.Vault -> SavedLoginsPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)

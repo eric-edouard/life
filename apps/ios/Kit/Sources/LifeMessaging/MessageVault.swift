@@ -50,11 +50,12 @@ actor MessageVault {
         }
     }
 
-    init(root: URL, origin: String, client: String, testingKey: (any VaultKey)? = nil) throws {
+    init(root: URL, origin: String, client: String, testingKey: (any VaultKey)? = nil, visit: VaultVisit? = nil) throws
+    {
         guard !origin.isEmpty, !client.isEmpty else { throw VaultFailure.unavailable }
         scope = Self.digest("\(origin.utf8.count):\(origin)\(client)")
         directory = root.appendingPathComponent(scope, isDirectory: true)
-        key = testingKey ?? EnclaveVaultKey(scope: scope)
+        key = testingKey ?? EnclaveVaultKey(scope: scope, visit: visit)
     }
 
     func resume() throws {
@@ -92,7 +93,9 @@ actor MessageVault {
 
     func ticket() -> UUID? { period }
 
-    private func row(_ message: VaultMessage, person: String?) -> Row {
+    nonisolated func identifier(_ ref: String) -> String { Self.digest(scope + ref) }
+
+    nonisolated func row(_ message: VaultMessage, person: String?) -> Row {
         let network = message.id.source
         return Row(
             id: Self.digest(scope + message.id.description), kind: message.kind, at: message.at,
@@ -176,21 +179,35 @@ actor MessageVault {
                 try stored(label.id).sealed == record.sealed
             else { throw VaultFailure.stale }
             return (original, nil, evidence.verified)
+        } catch let error as MCPError {
+            if case .refused(let text) = error, text.hasPrefix("no chat Messaging lists holds "),
+                ticket == period, try stored(label.id).sealed == record.sealed
+            {
+                try FileManager.default.removeItem(at: url(label.id))
+            }
+            throw error
         }
         try Task.checkCancellation()
         guard ticket == period, try stored(label.id).sealed == record.sealed else { throw VaultFailure.stale }
         guard
             let match = page.messages.first(where: { $0.id == original.id }),
-            let checked = VaultMessage.read(match, in: page, explicit: preserve != nil || label.kind.isCopy),
+            let checked = VaultMessage.read(match, in: page, explicit: preserve != nil),
             checked.chat == original.chat, checked.at == original.at
         else {
             try FileManager.default.removeItem(at: url(label.id))
             throw VaultFailure.stale
         }
         if let preserve {
+            if let value = original.value,
+                checked != original || checked.value.map({ Data($0.utf8) }) != Data(value.utf8)
+            {
+                try FileManager.default.removeItem(at: url(label.id))
+                if checked.kind == original.kind {
+                    try save(checked, person: page.chat.personNotify?.person, ticket: ticket)
+                }
+            }
             switch (original.kind, checked.kind) {
-            case (.phraseReference, .phraseCopy), (.phraseCopy, .phraseCopy),
-                (.keyReference, .keyCopy), (.keyCopy, .keyCopy):
+            case (.phraseReference, .phraseCopy), (.keyReference, .keyCopy):
                 break
             default: guard checked.kind == original.kind else { throw VaultFailure.stale }
             }

@@ -65,7 +65,7 @@ internal class VaultCopies private constructor(
     }
 
     fun remove(id: String) {
-        check(change == null && state.records.any { it.id == id })
+        if (change?.save?.id == id) change = null else check(state.records.any { it.id == id })
         state = CodeSaves(state.vault, state.records.filterNot { it.id == id }, state.deleted + id)
     }
 
@@ -98,8 +98,7 @@ internal class VaultCopies private constructor(
                     check(records[save.id] == save && (pending.remove == null || pending.remove in deleted))
                     change = null
                 }
-                else -> {
-                    check(pending.remove !in deleted)
+                pending.remove !in deleted -> {
                     changes.add(pending)
                 }
             }
@@ -115,6 +114,7 @@ internal suspend fun VaultCopies.sync(
     read: suspend () -> CodeSaves?,
     send: suspend (CodeSaves.Change) -> Unit,
 ) {
+    write(file)
     repeat(2) { attempt ->
         currentCoroutineContext().ensureActive()
         val host = read()

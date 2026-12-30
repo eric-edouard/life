@@ -120,7 +120,19 @@ private func vaultPage(
     await #expect(throws: VaultFailure.self) {
         try await restarted.open(row, reason: "save", preserve: recovery) { _ in token }
     }
+    #expect(try await restarted.rows().isEmpty)
     let changed = try vaultPage("Password: changed42")
+    try await restarted.capture(page, ticket: current)
+    _ = try await restarted.open(row, reason: "save", preserve: recovery) { _ in changed }
+    let edited = try #require(try await restarted.rows().first)
+    let latest = try await restarted.open(edited, reason: "show") { _ in throw MCPError.unreachable }
+    #expect(latest.message.value == "changed42")
+    await #expect(throws: MCPError.self) {
+        try await restarted.open(edited, reason: "show") { _ in
+            throw MCPError.refused("no chat Messaging lists holds this message.")
+        }
+    }
+    #expect(try await restarted.rows().isEmpty)
     let hidden = try vaultPage("Password: syntheticviolet", hidden: true)
     for refusal in ["chat", "person", "deleted", "unavailable"] {
         let refused = try vaultPage("Password: syntheticviolet", refusal: refusal)
@@ -336,7 +348,29 @@ private func vaultPage(
     #expect(throws: VaultFailure.self) { try other.reconcile(host, using: VaultRecovery()) }
     #expect(try other.reconcile(host, using: replacement).isEmpty)
     #expect(try replacement.restore(#require(other.saves.records.first)).message == message)
+    var stale = other
+    let pending = try recovery.seal(message, verified: Date())
+    let newer = try recovery.seal(message, verified: Date())
+    try stale.prepare(pending, replacing: record.id, using: recovery)
+    let latest = CodeSaves(vault: recovery.identity, records: [newer], deleted: [record.id])
+    #expect(try stale.reconcile(latest, using: recovery).isEmpty)
+    #expect(stale.saves.records == [newer])
+    #expect(stale.pending?.save == pending)
+    try stale.remove(newer.id)
+    try stale.remove(pending.id)
+    #expect(stale.pending == nil)
+    #expect(Set(try stale.reconcile(latest, using: recovery).compactMap(\.remove)) == [newer.id, pending.id])
     try other.remove(record.id)
+    let removed = root.appendingPathComponent("other")
+    do {
+        try await other.sync(at: removed, using: replacement, read: { throw MCPError.offline }) { _ in
+            Issue.record("No send while offline")
+        }
+        Issue.record("An unreachable host cannot confirm removal")
+    } catch MCPError.offline {}
+    let afterRestart = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: removed))
+    #expect(afterRestart.saves.records.isEmpty)
+    #expect(afterRestart.saves.deleted.contains(record.id))
     #expect(try other.reconcile(host, using: replacement).first?.remove == record.id)
     #expect(try restarted.reconcile(other.saves, using: unlocked).isEmpty)
     #expect(restarted.saves.records.isEmpty)

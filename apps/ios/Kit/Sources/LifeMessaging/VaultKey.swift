@@ -1,6 +1,7 @@
 import Foundation
 import LocalAuthentication
 import Security
+import os
 
 enum VaultFailure: Error { case unavailable, stale }
 
@@ -11,7 +12,48 @@ protocol VaultKey: Sendable {
     func forget() throws
 }
 
+final class VaultVisit: Sendable {
+    private let held = OSAllocatedUnfairLock<(LAContext, ContinuousClock.Instant)?>(uncheckedState: nil)
+
+    func close() {
+        held.withLockUnchecked { state in
+            state?.0.invalidate()
+            state = nil
+        }
+    }
+
+    func authenticate(reason: String, fresh: Bool) async throws {
+        if fresh { close() }
+        if context != nil { return }
+        let next = LAContext()
+        held.withLockUnchecked { state in
+            state?.0.invalidate()
+            state = (next, .now)
+        }
+        guard try await next.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) else {
+            throw VaultFailure.unavailable
+        }
+        try Task.checkCancellation()
+        try held.withLockUnchecked { state in
+            guard state?.0 === next else { throw VaultFailure.stale }
+            state = (next, .now + .seconds(30))
+        }
+    }
+
+    var context: LAContext? {
+        held.withLockUnchecked { state in
+            guard let (context, end) = state, end > .now else { return nil }
+            return context
+        }
+    }
+}
+
 struct EnclaveVaultKey: VaultKey {
+    let visit: VaultVisit?
+    init(scope: String, visit: VaultVisit? = nil) {
+        self.scope = scope
+        self.visit = visit
+    }
     let scope: String
     private var query: [String: Any] {
         [
@@ -72,9 +114,15 @@ struct EnclaveVaultKey: VaultKey {
     }
 
     func open(_ data: Data, reason: String) throws -> Data {
-        let context = LAContext()
-        context.localizedReason = reason
-        defer { context.invalidate() }
+        let context: LAContext
+        if let visit {
+            guard let granted = visit.context else { throw VaultFailure.stale }
+            context = granted
+        } else {
+            context = LAContext()
+            context.localizedReason = reason
+        }
+        defer { if visit == nil { context.invalidate() } }
         guard
             let clear = SecKeyCreateDecryptedData(
                 try key(context), .eciesEncryptionCofactorX963SHA256AESGCM, data as CFData, nil)

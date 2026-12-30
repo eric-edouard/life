@@ -1,0 +1,361 @@
+import Foundation
+import LifeTransport
+import LifeWire
+import Observation
+
+@MainActor @Observable
+public final class OwnerCodes {
+    public struct Item: Identifiable {
+        let row: MessageVault.Row
+        let record: CodeSaves.Record?
+        public var id: String { record?.id ?? row.id }
+        public var saved: Bool { record != nil }
+        public var date: Date { row.at }
+        public var network: String { row.network }
+        public var sensitive: Bool { row.kind.isCopy || row.kind == .phraseReference || row.kind == .keyReference }
+        public var title: String {
+            switch row.kind {
+            case .wifi: "Wi-Fi password"
+            case .door: "Door code"
+            case .gate: "Gate code"
+            case .password: "Password"
+            case .token: "API key"
+            case .phraseCopy, .phraseReference: "Recovery phrase"
+            case .keyCopy, .keyReference: "Private key"
+            }
+        }
+    }
+
+    public private(set) var items: [Item] = []
+    public private(set) var enabled = false
+    public private(set) var unlocked = false
+    public private(set) var value: String?
+    public private(set) var showing: String?
+    public private(set) var lastVerified: Date?
+    public private(set) var source: MessageRef?
+    public private(set) var chat: ChatRef?
+    public private(set) var failure: String?
+    public private(set) var busy = false
+    public private(set) var recoveryCode: String?
+    public private(set) var needsKey = false
+    public private(set) var pending = false
+
+    private let visit = VaultVisit()
+    private weak var messaging: MessagingStore?
+    private var vault: MessageVault?
+    private var pairing: PairedLife?
+    private var api: (any LifeAPI)?
+    private var expiry: Task<Void, Never>?
+    private var generation = UUID()
+    private var saved: [Item] = []
+    private var root: URL { URL.applicationSupportDirectory.appendingPathComponent("message-vault") }
+    private var copies: URL { URL.applicationSupportDirectory.appendingPathComponent("code-copies") }
+    private var reason: String { "Show codes and passwords" }
+
+    public func lock() {
+        expiry?.cancel()
+        visit.close()
+        generation = UUID()
+        unlocked = false
+        hide()
+        recoveryCode = nil
+        needsKey = false
+    }
+
+    public func hide() {
+        value = nil
+        showing = nil
+        source = nil
+        chat = nil
+        lastVerified = nil
+    }
+
+    public func pair(_ life: PairedLife?, messaging: MessagingStore, api: any LifeAPI, forget: Bool = false) {
+        lock()
+        messaging.bindCodes(capture: nil)
+        self.messaging = messaging
+        self.api = api
+        pairing = life
+        let old = vault
+        vault = nil
+        enabled = false
+        pending = false
+        saved = []
+        items = []
+        failure = nil
+        if let life, let client = life.target.clientID {
+            vault = try? MessageVault(
+                root: root, origin: life.target.origin.absoluteString, client: client, visit: visit)
+        }
+        let next = vault
+        let directory = root
+        Task {
+            do {
+                if let old, forget { try await old.disable() }
+                guard pairing == life else { return }
+                if next != nil || forget { try MessageVault.sweep(root: directory, keeping: next) }
+                guard let next else { return }
+                try await next.resume()
+                try await bind(next)
+            } catch { failure = "Couldn’t open the codes on this device." }
+        }
+    }
+
+    private func bind(_ active: MessageVault) async throws {
+        let ticket = await active.ticket()
+        let rows = try await active.rows()
+        guard vault === active, pairing == messaging?.pairedLife() else { throw VaultFailure.stale }
+        enabled = ticket != nil
+        items =
+            saved + rows.filter { row in !saved.contains { $0.row.id == row.id } }.map { Item(row: $0, record: nil) }
+        guard let ticket else { messaging?.bindCodes(capture: nil); return }
+        messaging?.bindCodes { [weak self] page in
+            Task {
+                guard let self, self.vault === active else { return }
+                do {
+                    try await active.capture(page, ticket: ticket)
+                    try await self.bind(active)
+                } catch VaultFailure.stale {} catch { self.failure = "Couldn’t update these codes." }
+            }
+        }
+    }
+
+    public func invalidate(_ refs: Set<String>) async {
+        guard let vault, !refs.isEmpty else { return }
+        lock()
+        messaging?.bindCodes(capture: nil)
+        items = saved
+        do {
+            try await vault.invalidate(refs)
+            try await bind(vault)
+        } catch { failure = "Couldn’t update these codes." }
+    }
+
+    private func check(_ token: UUID) throws {
+        try Task.checkCancellation()
+        guard token == generation, pairing != nil, pairing == messaging?.pairedLife(), visit.context != nil
+        else { throw VaultFailure.stale }
+    }
+
+    private func run(fresh: Bool, _ work: (MessageVault, any LifeAPI, PairingTarget, UUID) async throws -> Void) async {
+        guard !busy, let vault, let api, let target = pairing?.target else { return }
+        busy = true
+        defer { busy = false }
+        let token = generation
+        failure = nil
+        hide()
+        do {
+            let start = fresh || visit.context == nil
+            try await visit.authenticate(reason: reason, fresh: fresh)
+            try check(token)
+            if start {
+                expiry?.cancel()
+                expiry = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                    self?.lock()
+                }
+            }
+            try await work(vault, api, target, token)
+            try check(token)
+            unlocked = true
+        } catch {
+            if generation == token {
+                lock()
+                if case MCPError.failed("Encrypted saves are full") = error {
+                    failure = "Encrypted saves are full. Cancel the pending save or delete a copy."
+                } else {
+                    failure =
+                        pending
+                        ? "Still waiting for your computer to confirm the save."
+                        : "Couldn’t verify access. Check your device lock and connection."
+                }
+            }
+        }
+    }
+
+    public func remove(_ item: Item?) async {
+        await run(fresh: true) { vault, api, target, token in
+            let local = copies.appendingPathComponent("records")
+            var journal = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: local))
+            guard let id = item?.record?.id ?? journal.pending?.save?.id else { throw VaultFailure.stale }
+            let key = EnclaveVaultKey(scope: "copies." + journal.saves.vault, visit: visit)
+            _ = try journal.unlock(key, reason: reason)
+            try check(token)
+            try journal.remove(id)
+            try journal.write(to: local)
+            saved.removeAll { $0.id == id }
+            pending = journal.pending != nil
+            try await bind(vault)
+            try await useCopies(
+                nil, save: false, code: nil, acknowledged: false,
+                vault: vault, api: api, target: target, token: token)
+        }
+    }
+
+    public func enable() async {
+        await run(fresh: true) { vault, _, _, _ in
+            try await vault.enable(reason: reason)
+            try await bind(vault)
+        }
+    }
+
+    public func disable() async {
+        guard let vault else { return }
+        lock()
+        messaging?.bindCodes(capture: nil)
+        do {
+            try await vault.disable()
+            try await bind(vault)
+        } catch { failure = "Couldn’t turn off automatic saving." }
+    }
+
+    public func show(_ item: Item, save: Bool = false, code: String? = nil, acknowledged: Bool = false) async {
+        await run(fresh: item.sensitive) { vault, api, target, token in
+            if save || item.saved {
+                try await self.useCopies(
+                    item, save: save, code: code, acknowledged: acknowledged,
+                    vault: vault, api: api, target: target, token: token)
+                return
+            }
+            let opened = try await vault.open(item.row, reason: reason) { ref in
+                try await api.readMessagingChatPage(
+                    nil, before: nil, after: nil, around: ref, limit: 1, includeHidden: false)
+            }
+            try check(token)
+            showing = item.id
+            value = opened.message.value
+            source = opened.message.id
+            chat = opened.message.chat
+            lastVerified = opened.offlineVerified
+        }
+    }
+
+    public func cited(in text: String) -> [Item] {
+        guard let vault, !items.isEmpty, text.contains("life:msg:") else { return [] }
+        let ids = Set(
+            text.matches(of: /\]\(life:(msg:[^\s)]+)\)/).compactMap { match -> String? in
+                guard let ref = String(match.1).removingPercentEncoding, MessageRef(ref) != nil else { return nil }
+                return vault.identifier(ref)
+            })
+        return items.filter { ids.contains($0.row.id) }
+    }
+
+    public func matching(_ words: String) -> [Item] {
+        let terms = words.split(whereSeparator: { $0.isWhitespace })
+        guard !terms.isEmpty else { return [] }
+        return items.filter { item in
+            terms.allSatisfy { (item.title + " " + item.network).localizedCaseInsensitiveContains(String($0)) }
+        }
+    }
+
+    public func unlock(code: String? = nil, acknowledged: Bool = false) async {
+        await run(fresh: false) { vault, api, target, token in
+            try await useCopies(
+                nil, save: false, code: code, acknowledged: acknowledged,
+                vault: vault, api: api, target: target, token: token)
+            try await bind(vault)
+        }
+    }
+
+    private func useCopies(
+        _ item: Item?, save: Bool, code: String?, acknowledged: Bool,
+        vault: MessageVault, api: any LifeAPI, target: PairingTarget, token: UUID
+    ) async throws {
+        let local = copies.appendingPathComponent("records")
+        let manager = FileManager.default
+        var journal =
+            manager.fileExists(atPath: local.path)
+            ? try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: local)) : nil
+        let host: CodeSaves?
+        var offline = false
+        do {
+            host = try await api.readCodeSaves(for: target)
+        } catch MCPError.offline, MCPError.unreachable {
+            guard !save, code == nil else { throw VaultFailure.unavailable }
+            host = nil
+            offline = true
+        }
+        try check(token)
+        let binding = copies.appendingPathComponent("pairing")
+        let scope = MessageVault.digest(target.origin.absoluteString + "|" + (target.clientID ?? ""))
+        let known = (try? Data(contentsOf: binding)) == Data(scope.utf8)
+        if offline && !known { if item != nil { throw VaultFailure.stale }; return }
+        if let journal, let host, journal.saves.vault != host.vault { throw VaultFailure.stale }
+        if journal == nil {
+            if host != nil && code == nil { needsKey = true; return }
+            if host == nil && !save { return }
+            let newKey = try code.map { try VaultRecovery(code: $0) } ?? VaultRecovery()
+            if let host {
+                guard host.vault == newKey.identity else { throw VaultFailure.stale }
+                for record in host.records { _ = try newKey.restore(record) }
+            }
+            let key = EnclaveVaultKey(scope: "copies." + newKey.identity, visit: visit)
+            journal = try VaultCopies.enroll(newKey, key: key, at: local, reason: reason)
+        }
+        guard var journal else { throw VaultFailure.stale }
+        let key = EnclaveVaultKey(scope: "copies." + journal.saves.vault, visit: visit)
+        let recovery = try journal.unlock(key, reason: reason)
+        try check(token)
+        needsKey = false
+        let kept = copies.appendingPathComponent("acknowledged")
+        if host == nil && !known && !acknowledged {
+            recoveryCode = recovery.code
+            return
+        }
+        if acknowledged || host != nil {
+            try Data(recovery.identity.utf8).write(to: kept, options: .atomic)
+            recoveryCode = nil
+        }
+        if !offline {
+            guard (try? Data(contentsOf: kept)) == Data(recovery.identity.utf8) else {
+                recoveryCode = recovery.code
+                return
+            }
+            try Data(scope.utf8).write(to: binding, options: .atomic)
+            let read: @Sendable () async throws -> CodeSaves? = { [weak self] in
+                guard let self else { throw VaultFailure.stale }
+                try await self.check(token)
+                return try await api.readCodeSaves(for: target)
+            }
+            let send: @Sendable (CodeSaves.Change) async throws -> Void = { [weak self] change in
+                guard let self else { throw VaultFailure.stale }
+                try await self.check(token)
+                try await api.changeCodeSaves(change, for: target)
+            }
+            saved = []
+            items.removeAll { $0.saved }
+            pending = journal.pending != nil
+            try await journal.sync(at: local, using: recovery, initial: host, read: read, send: send)
+            try check(token)
+            if let item, save {
+                let opened = try await vault.open(item.row, reason: reason, preserve: recovery) { ref in
+                    try await api.readMessagingChatPage(
+                        nil, before: nil, after: nil, around: ref, limit: 1, includeHidden: false)
+                }
+                try check(token)
+                guard let record = opened.prepared else { throw VaultFailure.stale }
+                try journal.prepare(record, replacing: item.record?.id, using: recovery)
+                try journal.write(to: local)
+                pending = true
+                try await journal.sync(at: local, using: recovery, read: read, send: send)
+                guard journal.saves.records.contains(record) else { throw VaultFailure.stale }
+            }
+        }
+        try check(token)
+        pending = journal.pending != nil
+        saved = try journal.saves.records.map { record in
+            Item(row: vault.row(try recovery.restore(record).message, person: nil), record: record)
+        }
+        try await bind(vault)
+        try check(token)
+        if !save, let item, let record = item.record {
+            guard saved.contains(where: { $0.record == record }) else { throw VaultFailure.stale }
+            let opened = try recovery.restore(record)
+            showing = item.id
+            value = opened.message.value
+            source = opened.message.id
+            chat = opened.message.chat
+            lastVerified = offline ? opened.verified : nil
+        }
+    }
+}

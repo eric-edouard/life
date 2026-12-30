@@ -70,6 +70,7 @@ extension LifeStore {
         // matters/affectedMatters; union `target` as fallback if the settings refresh fails transiently.
         await refreshSettings()
         let effectiveHidden = hiddenInLife.including(target)
+        await messaging.codes.invalidate(effectiveHidden.chatRefs.union(effectiveHidden.personRefs))
         await Self.removeDeliveredNotificationsMatching(
             hidden: effectiveHidden,
             cardsByRef: preHideSnapshot.cardsByRef,
@@ -164,6 +165,7 @@ extension LifeStore {
     /// Resets temporary reveal and dismisses hidden pages whenever the app backgrounds so hidden items never linger
     /// in navigation stacks, memory, `ThreadNotificationCache`, or disk caches, and stale responses cannot recache.
     func resetHiddenStateForBackground(door: OutsideThreadDoor) {
+        messaging.codes.lock()
         let wasRevealed = showsHiddenInLife
         let canonical = settings.value?.hiddenInLife
         let hidden = canonical ?? .init()

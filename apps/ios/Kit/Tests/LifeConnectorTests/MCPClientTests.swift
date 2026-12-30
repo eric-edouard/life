@@ -1033,3 +1033,19 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
             method: "GET", path: "/status/overview", query: [], body: nil, contentType: nil, timeout: 20, for: target)
     }
 }
+
+@Test func messageVaultTransport() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let api = client(host: host) { request in
+        if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+        guard request.url.path == "/code-saves" else { return Reply(status: 404) }
+        guard request.headers.values.contains("Bearer access-2") else { return Reply(status: 401) }
+        if request.method == "GET" { return .json("null") }
+        return Reply(status: 413, chunks: [Data("Encrypted saves are full".utf8)])
+    }
+    #expect(try await api.readCodeSaves(for: target) == nil)
+    await #expect(throws: MCPError.failed("Encrypted saves are full")) {
+        try await api.changeCodeSaves(.init(vault: "synthetic", save: nil, remove: "test"), for: target)
+    }
+}

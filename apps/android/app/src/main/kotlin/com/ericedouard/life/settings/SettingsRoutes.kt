@@ -76,6 +76,7 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object SpeechToText : SettingsPath
     @Serializable data object TextAndSpacing : SettingsPath
     @Serializable data object Updates : SettingsPath
+    @Serializable data object Codes : SettingsPath
     @Serializable data object Vault : SettingsPath
     @Serializable data object VoiceRecognition : SettingsPath
     @Serializable data object Plugins : SettingsPath

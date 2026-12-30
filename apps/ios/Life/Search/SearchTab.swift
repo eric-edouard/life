@@ -45,6 +45,7 @@ struct SearchTab: View {
             .searchPageBackground()
             .toastsUnderHeader()
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
+                ForEach(life.messaging.codes.matching(words).prefix(3)) { LockedCodeLink(item: $0) }
                 let kinds = life.search.board.sections.map(\.kind)
                 if !kinds.isEmpty {
                     SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }

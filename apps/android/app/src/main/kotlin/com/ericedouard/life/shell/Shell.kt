@@ -262,7 +262,7 @@ private fun SearchRoute(app: App) {
     val search = app.store.search
     PageFrame(app, "Search", isRoot = true, field = { SearchField(search, app.dictationHost, app.pages, Tab.Search) }) { padding ->
         SearchList(
-            search, app.thread, app.people, app.hiddenInLife, app.store.settingsModel.view, app.chats.pictures, app.toasts, padding,
+            app, search, app.thread, app.people, app.hiddenInLife, app.store.settingsModel.view, app.chats.pictures, app.toasts, padding,
             pendantPlace = com.ericedouard.life.pendant.pendantPlace(app),
             open = app::openFind,
             ask = { words ->

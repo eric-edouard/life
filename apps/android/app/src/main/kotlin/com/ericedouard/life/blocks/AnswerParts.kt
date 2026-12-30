@@ -75,7 +75,10 @@ fun AnswerParts(
     if (parts.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         for (part in parts) when (part) {
-            is AnswerPart.Words -> AnswerWords(app, part.markdown)
+            is AnswerPart.Words -> {
+                AnswerWords(app, part.markdown)
+                for (item in app.codes.cited(part.markdown)) com.ericedouard.life.settings.LockedCodeLink(app, item)
+            }
             is AnswerPart.Block -> when (val block = part.block) {
                 is LifeBlock.Contact -> ContactBlock(block, app.toasts::say)
                 is LifeBlock.Links -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

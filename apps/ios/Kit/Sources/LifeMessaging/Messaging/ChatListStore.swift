@@ -19,6 +19,7 @@ public final class ChatListStore {
         var sources: [String]?
     }
 
+    @ObservationIgnored var vaultHide: ((Set<String>) async -> Void)?
     @ObservationIgnored var vaultCapture: ((ChatPage) -> Void)?
     public let isArchived: Bool
     /// Only the chats this chat filter keeps out of his list; nil: every chat.

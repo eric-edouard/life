@@ -48,7 +48,11 @@ struct VaultCopies: Codable {
     }
 
     mutating func remove(_ id: String) throws {
-        guard pending == nil, saves.records.contains(where: { $0.id == id }) else { throw VaultFailure.stale }
+        if pending?.save?.id == id {
+            pending = nil
+        } else if !saves.records.contains(where: { $0.id == id }) {
+            throw VaultFailure.stale
+        }
         saves.records.removeAll { $0.id == id }
         saves.deleted.append(id)
     }
@@ -84,8 +88,7 @@ struct VaultCopies: Codable {
             } else if let echoed = records[save.id] {
                 guard echoed == save, pending.remove.map(deleted.contains) ?? true else { throw VaultFailure.stale }
                 self.pending = nil
-            } else {
-                guard pending.remove.map({ !deleted.contains($0) }) ?? true else { throw VaultFailure.stale }
+            } else if pending.remove.map({ !deleted.contains($0) }) ?? true {
                 changes.append(pending)
             }
         }
@@ -98,12 +101,14 @@ extension VaultCopies {
     /// The caller pins both operations to the authenticated pairing for this visit.
     mutating func sync(
         at file: URL, using recovery: VaultRecovery,
-        read: @Sendable () async throws -> CodeSaves?,
+        initial: CodeSaves? = nil, read: @Sendable () async throws -> CodeSaves?,
         send: @Sendable (CodeSaves.Change) async throws -> Void
     ) async throws {
+        try write(to: file)
         for attempt in 0...1 {
             try Task.checkCancellation()
-            let host = try await read()
+            let host: CodeSaves?
+            if attempt == 0, let initial { host = initial } else { host = try await read() }
             try Task.checkCancellation()
             let changes: [CodeSaves.Change]
             do {

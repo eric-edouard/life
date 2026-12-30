@@ -368,6 +368,7 @@ final class LifeStore {
             await self?.answer(request, for: life, delivery: .sendNow) ?? .idle
         }
         messaging.pairedLife = { [weak self] in self?.pairedLife }
+        messaging.codes.pair(pairedLife, messaging: messaging, api: api)
         messaging.commitDraftEdit = { [weak self] submission, life in
             await self?.commitDraftEdit(submission, for: life)
         }
@@ -817,6 +818,7 @@ final class LifeStore {
                 received: { self.unlock.read($0, from: token) }
             ) { [api] in try await api.readSettings(ifNot: $0) } == .succeeded
         if answered, let client, client == pairedClientID, let view = settings.value {
+            await messaging.codes.invalidate(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
             let usageBeforeRead = usagePeriod.since
             let errorsBeforeRead = errorPeriod.since
             usagePeriod.read(
@@ -1043,6 +1045,7 @@ final class LifeStore {
     func forgetPairing() {
         tokens.clear()
         macPassword.sweep(keeping: nil)
+        messaging.codes.pair(nil, messaging: messaging, api: api, forget: true)
         guard pairedOrigin != nil else { return }
         reachability.setPairing(origin: nil, clientID: nil)
         unlock.paired(nil)
@@ -1055,6 +1058,7 @@ final class LifeStore {
     func restoreProtectedCachesIfNeeded() {
         if pairedOrigin == nil, let endpoint = tokens.reload()?.endpoint {
             reachability.setPairing(origin: endpoint.origin, clientID: endpoint.clientID)
+            messaging.codes.pair(pairedLife, messaging: messaging, api: api)
             cards.setPairingScope(origin: endpoint.origin, clientID: endpoint.clientID)
             hostMove.syncPairing(origin: endpoint.origin, clientID: endpoint.clientID)
             unlock.paired(endpoint.computer)
@@ -1135,6 +1139,7 @@ final class LifeStore {
         reachability.resetConnection()
         parties.startOver()
         messaging.startOver(cache: Self.chatListCache(tokens))
+        messaging.codes.pair(pairedLife, messaging: messaging, api: api)
         composers.startOver()
         runs.startOver(pairing: parties.generation.current)
     }

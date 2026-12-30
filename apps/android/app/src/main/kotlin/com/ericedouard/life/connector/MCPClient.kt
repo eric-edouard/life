@@ -201,8 +201,7 @@ class MCPClient(
                     }
                     response.use { answer ->
                         val source = answer.body.source()
-                        val limit = if (path == "/code-saves" && body == null) 8 * 1024 * 1024L else MAX_PLAIN_BYTES
-                        if (source.request(limit + 1)) throw LifeError.Failed("Life's answer is too long.")
+                        if (source.request(MAX_PLAIN_BYTES + 1)) throw LifeError.Failed("Life's answer is too long.")
                         Reply(answer.code, source.readUtf8(), answer.headers)
                     }
                 }
