@@ -13,7 +13,7 @@ internal final class LiveVoiceVoices {
         @ObservationIgnored internal var demo: [LiveVoiceVoice]?
     #endif
 
-    @ObservationIgnored private weak var life: LifeStore?
+    @ObservationIgnored internal private(set) weak var life: LifeStore?
 
     internal init(life: LifeStore) {
         self.life = life

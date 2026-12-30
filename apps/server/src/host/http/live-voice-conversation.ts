@@ -8,27 +8,30 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isObject } from "../../core/settings-schema";
+import { lookUpNameForVoice } from "../../memory/people/people-reads";
 import { PluginManifest } from "../../plugins/contract";
 import { PluginHostRpcError } from "../../plugins/host-rpc";
 import {
   isValidPcmBase64,
-  type LiveVoiceProcessHandle,
   runLiveVoiceShortCall,
   startLiveVoiceProcess,
 } from "../../plugins/plugin-process";
+import type { LiveVoiceProcessHandle } from "../../plugins/plugin-process";
 import { readPluginSecrets } from "../../plugins/plugin-secrets";
 import { readPluginSettings } from "../../plugins/plugin-settings";
 import { findEnabledLiveVoicePlugin } from "../../plugins/plugin-state";
 import {
   LIVE_VOICE_MAX_SPEED,
   LIVE_VOICE_MIN_SPEED,
-  type LiveVoiceEndReason,
-  type LiveVoiceEvent,
   LiveVoiceExchange,
-  type LiveVoiceInfo,
-  type LiveVoiceInputRequest,
-  type LiveVoiceScreenRequest,
   LiveVoiceVoicesResponse,
+} from "../../wire/live-voice";
+import type {
+  LiveVoiceEndReason,
+  LiveVoiceEvent,
+  LiveVoiceInfo,
+  LiveVoiceInputRequest,
+  LiveVoiceScreenRequest,
 } from "../../wire/live-voice";
 import type {
   MainSessionAnswer,
@@ -39,12 +42,11 @@ import type {
 import { isPairedClient } from "../connector/oauth-store";
 import {
   defaultIsOpenDraftCard,
-  type LiveVoiceContext,
   liveVoiceNewsReader,
-  lookUpNameForVoice,
   readLiveVoiceContext,
   speechWordsOf,
 } from "./live-voice-context";
+import type { LiveVoiceContext } from "./live-voice-context";
 import { askLifeMainSession, keepVoiceExchange } from "./tools/agent-tools";
 
 // One subprocess per live voice conversation, owned by the gateway.

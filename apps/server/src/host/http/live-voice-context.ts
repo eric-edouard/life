@@ -5,13 +5,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
-import { namesHeardAs } from "../../memory/people/names-heard";
-import { nameable, readPeople } from "../../memory/people/read-people";
-import {
-  hiddenSubjectsOf,
-  isPersonHidden,
-  readChatMarksFileNow,
-} from "../../memory/reads/hidden-visibility";
+import { readPeople } from "../../memory/people/read-people";
 import { localTime } from "../../memory/time/zone-store";
 import { briefText } from "../../models/prompt-parts";
 import { blockSplitter } from "../../wire/answer-blocks";
@@ -163,7 +157,9 @@ export async function readLiveVoiceContext(
   readThread = readThreadForVoice
 ): Promise<LiveVoiceContext> {
   // Read now, so the first name he says is looked up in memory already warm.
-  void readPeople().catch(() => undefined);
+  void readPeople().catch((error: unknown) => {
+    log("live-voice.people-unread", errorOf(error));
+  });
   const conversation = await withTimeout(readThread(), CONTEXT_TIMEOUT_MS);
   const now = clock().toISOString();
   const background = [`Current local date and time: ${localTime(now)}`];
@@ -227,27 +223,4 @@ export function liveVoiceNewsReader(
     });
     return news.length > 0 ? news.join("\n---\n") : undefined;
   };
-}
-
-/**
- * The people, organizations and projects `said` sounds like, their names alone, for a voice that heard it: in code, from
- * what is already in memory, so it answers before the voice draws breath. None he hid, and none when that can't be read.
- */
-export async function lookUpNameForVoice(said: string): Promise<string[]> {
-  const people = await readPeople();
-  let marks;
-  try {
-    marks = readChatMarksFileNow({ mustRead: true });
-  } catch (error) {
-    log("live-voice.hidden-unreadable", errorOf(error));
-    return [];
-  }
-  const hidden = hiddenSubjectsOf(marks, people.canon);
-  const known = [
-    ...nameable(people)
-      .map((p) => ({ aliases: p.aliases, name: p.name, ref: `person:${p.id}` }))
-      .filter((p) => !isPersonHidden(hidden, people.canon, p.ref)),
-    ...people.truth.projects.map((p) => ({ aliases: [], name: p.name })),
-  ];
-  return [...new Set(namesHeardAs(said, known).map((p) => p.name))];
 }

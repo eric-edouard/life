@@ -45,6 +45,7 @@ struct RootView: View {
     @Environment(HostMoveState.self) private var hostMove
     @Environment(PartyBook.self) private var parties
     @Environment(Toasts.self) private var toasts
+    @Environment(LiveVoiceSession.self) private var talk
     @Environment(ReadStore<PersonNow>.self) private var person
     @Environment(ReadStore<Matter>.self) private var matters
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -935,7 +936,7 @@ struct RootView: View {
                         Motion.animate { thread.replyTarget = nil }
                     },
                     liveVoice: threadLiveVoice(isNaming: isNaming, isEditingDraft: isEditingDraft),
-                    liveVoiceSession: fieldOwner == .thread ? life.liveVoiceSession : nil,
+                    liveVoiceSession: fieldOwner == .thread ? talk : nil,
                     pickQuickEdit: { label in
                         cards.setDraftEditWords(label)
                         send(label, owner: owner, edit: edit)
@@ -1561,7 +1562,7 @@ struct RootView: View {
         guard fieldOwner == .thread, !isNaming, !isEditingDraft, life.liveVoiceInfo != nil else { return nil }
         return ComposerLiveVoice(
             isAvailable: true,
-            isActive: life.liveVoiceSession.isOpen,
+            isActive: talk.isOpen,
             start: { startLiveVoice(greets: false) }
         )
     }

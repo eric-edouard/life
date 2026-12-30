@@ -33,7 +33,6 @@
 
         @Environment(LiveVoiceVoices.self) private var voices
         @Environment(ThreadRequests.self) private var cards
-        @Environment(LifeStore.self) private var life
         @State private var text = ""
         @State private var attachments: [AskAttachment] = []
         @FocusState private var focused: Bool
@@ -271,7 +270,7 @@
         }
 
         private func applyInitialState() {
-            life.liveVoiceInfo = LiveVoiceInfo(id: "gemini-live", name: "Gemini Live")
+            voices.life?.liveVoiceInfo = LiveVoiceInfo(id: "gemini-live", name: "Gemini Live")
             if state == "plugin-card" || state == "plugin-row" || state == "plugin-row-answered" {
                 if let item = state == "plugin-row-answered" ? Self.demoPluginAskAnswered : Self.demoPluginAskOpen {
                     _ = cards.hold(item, at: .now)
