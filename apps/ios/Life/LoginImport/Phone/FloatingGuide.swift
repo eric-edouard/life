@@ -13,7 +13,7 @@ import SwiftUI
     private var pictures: [CGImage] = []
     private var step = 0
 
-    /// New pictures (light, dark, larger text): the step stays.
+    /// New pictures (light, dark): the step stays.
     func show(_ pictures: [CGImage]) {
         self.pictures = pictures
         draw()

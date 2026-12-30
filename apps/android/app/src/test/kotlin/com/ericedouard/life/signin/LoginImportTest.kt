@@ -109,6 +109,9 @@ class LoginImportTest {
         assertEquals("new", kept(item(shop, "sam", "new", 200), item(shop, "sam", "old", 100)))
         // A missing date proves nothing.
         assertEquals("first", kept(item(shop, "sam", "first"), item(shop, "sam", "dated", 200)))
+        // Never edited: the day it was made counts.
+        val made = item(shop, "sam", "made", 300).replace("\"modifiedAt\":300", "\"modifiedAt\":null,\"creationAt\":300")
+        assertEquals("made", kept(item(shop, "sam", "old", 100), made))
 
         suspend fun bring(password: String, at: Long?) = logins.importBatch(listOf(ImportCandidate("shop.example.test", "sam", password, at)))
         suspend fun held() = (logins.read(logins.list().single()) as SavedLogins.Read.Password).words
