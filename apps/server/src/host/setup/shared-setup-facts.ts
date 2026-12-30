@@ -17,7 +17,12 @@ import {
 /** What the facts say of a step, before a skip or an opened Mac step. */
 export type SetupStepFact =
   | { isTested: boolean; state: "done" }
-  | { by?: "phone"; reason?: string; state: "broken" | "needed" }
+  | {
+      by?: "phone";
+      problem?: BackupProblem;
+      reason?: string;
+      state: "broken" | "needed";
+    }
   | { state: "unknown" }
   | { state: "working" }
   /** He turned it off by its own setting: `undo` turns it on again. */
@@ -64,6 +69,7 @@ export function backupStepOf(
     return done(last?.okAt !== undefined);
   }
   return {
+    ...(isPasswordRead && problem !== undefined ? { problem } : {}),
     reason:
       isPasswordRead && problem !== undefined
         ? REPAIR[problem]

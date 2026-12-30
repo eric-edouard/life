@@ -1,15 +1,13 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { z } from "zod";
-
 import { readJson, writeJson } from "../../core/files";
 import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import {
+import type {
   HostComputer,
-  type SatelliteLiveState,
-  SatelliteUpdateState,
+  SatelliteHeartbeat,
+  SatelliteLiveState,
 } from "../../wire/host-computer";
 import { readPairedApps, revokePairedApp } from "./oauth-store";
 
@@ -20,36 +18,6 @@ export const SATELLITE_STATUS_FILE = join(
   LIFE_STATE_DIR,
   "satellite-status.json"
 );
-
-const SEMVER = z
-  .string()
-  .max(32)
-  .regex(/^\d+\.\d+\.\d+$/u);
-
-// Intentionally non-strict so newer helpers adding optional fields never look offline on older primaries.
-export const SatelliteHeartbeat = z.object({
-  appVersion: SEMVER.optional(),
-  availableVersion: SEMVER.optional(),
-  collectors: z
-    .object({
-      photos: z.boolean(),
-      screenWords: z.boolean(),
-    })
-    .strict(),
-  files: z.boolean().optional(),
-  hostComputer: HostComputer.optional(),
-  missingPermissions: z
-    .array(z.enum(["screen_recording", "full_disk_access"]))
-    .max(4),
-  name: z.string().trim().min(1).max(80),
-  paused: z.boolean(),
-  photosSynced: z.number().int().nonnegative().optional(),
-  photosTotal: z.number().int().nonnegative().optional(),
-  shape: z.enum(["laptop", "mini"]).optional(),
-  state: z.enum(["awake", "sleeping"]),
-  updateState: SatelliteUpdateState.optional(),
-});
-export type SatelliteHeartbeat = z.infer<typeof SatelliteHeartbeat>;
 
 export const SATELLITE_OFFLINE_MS = 15 * 60 * 1000;
 

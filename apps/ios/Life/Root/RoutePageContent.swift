@@ -27,7 +27,15 @@ import SwiftUI
             case .pendant: PendantView()
             case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
             case .settingsPage(let page): SettingsPageView(page: page)
-            default: EmptyView()
+            // Sheets, pickers and dialogs presented modally over the root (never pushed here).
+            case .ownerVoiceClips, .voiceNamePicker, .settingInfo, .settingDetail, .voiceLanguages,
+                .computerSleepNow, .computerBackup, .computerUnlock, .computerSpeechModels,
+                .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
+                .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
+                .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
+                .loginImport, .photos, .camera, .computerScreen, .messageVersions,
+                .pluginAnnotation, .leavePluginChat, .forward, .pairOtherOptions, .gallery:
+                EmptyView()
             }
         }
     }

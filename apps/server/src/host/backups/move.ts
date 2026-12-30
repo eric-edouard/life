@@ -34,6 +34,7 @@ import {
 } from "../../core/settings";
 import { LOCK as MEMORY_LOCK } from "../../memory/store/memory-lock";
 import { SOURCES } from "../../memory/units/sources";
+import { MOVE_STAGES } from "../../wire/settings/mac-step-catalog";
 import {
   HOMESERVER_YAML,
   inBridgeTurn,
@@ -726,7 +727,7 @@ export async function prepareMove(
   let committed = false;
   try {
     drainCodeSaves(machineDir);
-    emitMoveProgress(deps, 0, "quiescing", "Stopping background services");
+    emitMoveProgress(deps, 0, "quiescing", MOVE_STAGES.leave[0]);
     await quiesceHostWriters(deps);
     await waitForMemoryLockFree(
       deps.memoryLockPath ?? MEMORY_LOCK,
@@ -741,7 +742,7 @@ export async function prepareMove(
         )
     );
     backfillPhotoFingerprintsBestEffort(deps);
-    emitMoveProgress(deps, 1, "backup_life", "Saving memory and archive");
+    emitMoveProgress(deps, 1, "backup_life", MOVE_STAGES.leave[1]);
     const lifeResult = await (deps.backup ?? backup)();
     if (
       lifeResult.state !== "ok" ||
@@ -761,7 +762,7 @@ export async function prepareMove(
       RESTIC_PASSWORD: password,
       RESTIC_REPOSITORY: repository,
     };
-    emitMoveProgress(deps, 2, "backup_voice", "Saving voice recordings");
+    emitMoveProgress(deps, 2, "backup_voice", MOVE_STAGES.leave[2]);
     const runExec = resticExecutor(repository, deps.exec);
     const voiceSnapshotId = await snapshotVoiceIntoRepo(
       resticBin,
@@ -788,7 +789,7 @@ export async function prepareMove(
           : "Failed to save encrypted move handoff snapshot."
       );
     }
-    emitMoveProgress(deps, 3, "parking", "Parking this computer");
+    emitMoveProgress(deps, 3, "parking", MOVE_STAGES.leave[3]);
     const parkedAt = clock().toISOString();
     const voiceField =
       voiceSnapshotId !== null && voiceSnapshotId.length > 0

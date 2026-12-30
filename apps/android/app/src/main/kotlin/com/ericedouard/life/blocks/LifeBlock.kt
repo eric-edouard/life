@@ -76,6 +76,8 @@ sealed interface LifeBlock {
     ) : LifeBlock
 
     companion object {
+        /** Highest answer-block catalog version this app can draw (server `server_enums.json` `LifeBlock.catalog`). */
+        const val CATALOG = 7
         private const val MAX_HTML_BYTES = 64_000
         private const val MAX_FALLBACK_BYTES = 1_000
         private const val MAX_TITLE = 120

@@ -88,6 +88,23 @@ public enum CaptureCondition: Sendable, Equatable {
     case recordingStopped
     case recordingControlFailed(RecordingFailure)
 
+    /// What a low pendant means for `kind`: Limitless stops when full; Omi replaces the oldest.
+    public static func pendantLowLine(freeFraction: Double, for kind: DeviceKind) -> String {
+        let free = freeFraction.formatted(.percent.precision(.fractionLength(0)))
+        return switch kind {
+        case .limitless: "\(free) free. It stops recording when full."
+        case .omi: "\(free) free. When full, new audio replaces the oldest."
+        }
+    }
+
+    /// What a full pendant means for `kind`: Limitless stops recording; Omi replaces the oldest.
+    public static func pendantFullLine(for kind: DeviceKind) -> String {
+        switch kind {
+        case .limitless: "It stopped recording. It records again once its audio is in Life."
+        case .omi: "New audio replaces the oldest until it syncs. Keep it near your phone."
+        }
+    }
+
     /// Scanning this long without finding a known Pendant is "not found".
     public static let noPendantAfter: TimeInterval = 60
     /// Services this slow to come up are worth saying.

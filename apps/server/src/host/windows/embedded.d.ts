@@ -312,7 +312,15 @@ declare module "*/setup-move.js" {
   export function isMoveSourceActiveElsewhere(
     S: Record<string, unknown>
   ): boolean;
-  export function movePageHtml(S: Record<string, unknown>): string;
+  export function movePageHtml(
+    S: Record<string, unknown>,
+    moveStages?: { arrive?: readonly string[]; leave?: readonly string[] }
+  ): string;
+  export function stageListHtml(
+    stages: readonly string[] | undefined,
+    currentIdx: number,
+    detail: string | undefined
+  ): string;
   export function parseMoveJson(
     out: string
   ): Record<string, unknown> | Record<string, unknown>[] | null;

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { MOVE_STAGES } from "../../wire/settings/mac-step-catalog";
 import { MoveError } from "../backups/move";
 import { buildMoveCommand } from "../commands/move-command";
 import { isSetupCommand } from "./setup-server";
@@ -10,6 +11,7 @@ import {
   movePageHtml,
   parseMoveJson,
   parseMoveProgressLine,
+  stageListHtml,
 } from "./setup/setup-move.js";
 
 const makeStorage = () => {
@@ -554,5 +556,68 @@ describe("Windows Move UI controls & real progress (C2)", () => {
       error: "Running on another computer",
       ok: false,
     });
+  });
+
+  test("move stage labels come from MOVE_STAGES, include added server stages, and show streamed label when missing or unknown", () => {
+    const leaveHtml = movePageHtml({
+      app: { started: true },
+      moveBusy: "preparing",
+      moveMode: "leave",
+      moveStage: 3,
+      settings: { backup: { repository: "C:\\OneDrive\\restic" } },
+    });
+    for (const label of MOVE_STAGES.leave) {
+      expect(leaveHtml).toContain(label);
+    }
+
+    const arriveHtml = movePageHtml({
+      app: { started: false },
+      moveBusy: "restoring",
+      moveMode: "arrive",
+      moveStage: 3,
+    });
+    for (const label of MOVE_STAGES.arrive) {
+      expect(arriveHtml).toContain(label);
+    }
+
+    // A stage added on the server reaches the Windows page with no client change.
+    const extendedHtml = movePageHtml(
+      {
+        app: { started: false },
+        moveBusy: "restoring",
+        moveMode: "arrive",
+        moveStage: 4,
+      },
+      {
+        arrive: [...MOVE_STAGES.arrive, "Verifying restored search index"],
+        leave: MOVE_STAGES.leave,
+      }
+    );
+    expect(extendedHtml).toContain("Verifying restored search index");
+    expect(extendedHtml).toContain('class="move-stage now"');
+
+    // Missing labels fall back to the streamed detail label, never a blank or fake list.
+    const missingHtml = movePageHtml(
+      {
+        app: { started: false },
+        moveBusy: "restoring",
+        moveMode: "arrive",
+        moveStage: 1,
+        moveStageDetail: "Unpacking memory and archive",
+      },
+      {}
+    );
+    expect(missingHtml).toContain("Unpacking memory and archive");
+    expect(missingHtml).not.toContain("Unlocking your backup");
+    expect(stageListHtml(undefined, 0, undefined)).toBe("");
+
+    // An unknown stage index beyond the list still renders its streamed label.
+    const unknownStageHtml = stageListHtml(
+      MOVE_STAGES.leave,
+      9,
+      "Compacting snapshot"
+    );
+    expect(unknownStageHtml).toContain("Compacting snapshot");
+    expect(unknownStageHtml).toContain('class="move-stage now"');
   });
 });

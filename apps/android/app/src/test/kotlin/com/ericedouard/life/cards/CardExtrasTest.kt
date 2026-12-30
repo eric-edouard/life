@@ -295,4 +295,22 @@ class CardExtrasTest {
         assertEquals(5, threadBottomIndex(lineCount = 5, hasPeopleRow = false))
         assertEquals(6, threadBottomIndex(lineCount = 5, hasPeopleRow = true))
     }
+
+    @Test fun typedNameUsesNamingPeopleAndNeverMatchesOwnerOrOrganization() {
+        val owner = person("person:me", "Alex")
+        val friend = person("person:friend", "Sam")
+        val org = person("org:acme", "Acme", kind = Party.Kind.ORGANIZATION)
+        val card = baseCard(ref = "r1", group = RequestForOwnerGroup.VOICE, title = "Who spoke?", question = "Who was that?")
+        // Owner's name is never matched as an existing person; it resolves as a new name.
+        val ownerMatch = typedName(card, listOf(owner, friend, org), "  alex  ")
+        assertEquals(TypedName.New("alex"), ownerMatch)
+        // Organization is excluded on voice cards.
+        val orgMatch = typedName(card, listOf(owner, friend, org), "Acme")
+        assertEquals(TypedName.New("Acme"), orgMatch)
+        // Eligible person matches case-insensitively.
+        val personMatch = typedName(card, listOf(owner, friend, org), "sam")
+        assertEquals(TypedName.Person(friend), personMatch)
+        // Blank input returns null.
+        assertNull(typedName(card, listOf(owner, friend, org), "   "))
+    }
 }
