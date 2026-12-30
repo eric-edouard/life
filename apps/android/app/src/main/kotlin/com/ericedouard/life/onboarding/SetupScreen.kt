@@ -86,7 +86,8 @@ fun SetupScreen(app: App) {
     val isUpdatingPendant = omiUpdateStep.isRunning
 
     val flow = remember(setup) { OnboardingFlowMachine(setup.dayStage, scope) }
-    val walk = buildWalk(app, settingsModel.view, settingsModel.integrations, reportedPendantState)
+    var hasSavedLogins by remember { mutableStateOf<Boolean?>(null) }
+    val walk = buildWalk(app, settingsModel.view, settingsModel.integrations, reportedPendantState, hasSavedLogins)
     var previousWalk by remember { mutableStateOf(walk) }
     var isResuming by remember { mutableStateOf(false) }
 
@@ -109,6 +110,7 @@ fun SetupScreen(app: App) {
             HealthConnectReader.grantedPermissions(app.getApplication<Application>())
         }.getOrDefault(emptySet())
         app.store.setHealthGranted(granted)
+        hasSavedLogins = app.store.savedLogins.list().isNotEmpty()
         setup.refresh()
         scope.launch { settingsModel.refresh() }
         scope.launch { settingsModel.refreshIntegrations() }
@@ -146,7 +148,7 @@ fun SetupScreen(app: App) {
         }
         isResuming = true
         reread()
-        val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations, app.store.reportedPendant.state.value)
+        val currentWalk = buildWalk(app, settingsModel.view, settingsModel.integrations, app.store.reportedPendant.state.value, hasSavedLogins)
         val resumed = currentWalk.resume(saved, setup.laterSetupPages)
         val landed: DayStage = if (resumed != null) {
             visited.clear()
@@ -259,7 +261,7 @@ fun SetupScreen(app: App) {
     // Phone permission steps already render their own exit control in the page body; an active Omi update has none.
     val canLeaveLater = activePage != null &&
         !isUpdatingPendant &&
-        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place) &&
+        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place, SetupPage.RecordingPrivacy, SetupPage.Logins) &&
         walk.standing(activePage) != SetupWalk.Standing.Lit
 
     BackHandler(canGoBack, goBack)
@@ -375,6 +377,16 @@ fun SetupScreen(app: App) {
                                             SetupPage.Pendant -> DayPendantPage(app, isLit, onLeave)
                                             SetupPage.Voice -> VoicePage(app, walk, isLit, onLeave)
                                             SetupPage.RecordingPrivacy -> RecordingPrivacyOnboardingPage(app, onLeave)
+                                            SetupPage.Logins -> DayLoginsPage(
+                                                app = app,
+                                                isLit = isLit,
+                                                onImported = {
+                                                    scope.launch {
+                                                        hasSavedLogins = app.store.savedLogins.list().isNotEmpty()
+                                                    }
+                                                },
+                                                leave = onLeave,
+                                            )
                                             else -> Unit
                                         }
                                     }
@@ -445,6 +457,7 @@ private fun buildWalk(
     view: SettingsView?,
     integrations: List<Integration>?,
     reportedState: com.ericedouard.life.pendant.ReportedPendantState = app.store.reportedPendant.state.value,
+    hasSavedLogins: Boolean? = null,
 ): SetupWalk {
     val steps = view?.setupSteps
     val list = when {
@@ -464,13 +477,16 @@ private fun buildWalk(
     val application = app.getApplication<Application>()
     val healthAvailability = HealthConnectReader.availability(application)
     // Interview runs in the thread once setup finishes.
-    // Omit Health when unavailable on this device; Place is shown to everyone.
+    // Omit Health when unavailable on this device; omit logins until the device store has been read.
     val phone = buildMap {
         put("notifications", hasNotifications)
         if (healthAvailability != HealthAvailability.Unavailable) {
             put("health", hasHealthStep)
         }
         put("location", hasLocationStep)
+        if (hasSavedLogins != null) {
+            put("logins", hasSavedLogins)
+        }
     }
     return SetupWalk(
         list = list,

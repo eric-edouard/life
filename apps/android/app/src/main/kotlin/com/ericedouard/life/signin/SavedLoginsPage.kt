@@ -1,5 +1,7 @@
 package com.ericedouard.life.signin
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -24,6 +27,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.onboarding.LoginImportReviewDialog
+import com.ericedouard.life.onboarding.loginImportSummary
+import com.ericedouard.life.onboarding.readAndParseImportCsv
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.AskForChange
 import com.ericedouard.life.settings.PlainRow
@@ -94,12 +100,36 @@ private fun ComputerPasswordPart(app: App, onKeptChanged: (Boolean) -> Unit) {
 @Composable
 private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
     val saved = app.store.savedLogins
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var count by remember { mutableStateOf<Int?>(null) }
     /** Null until his check let him see them. */
     var shown by remember { mutableStateOf<List<SavedLogin>?>(null) }
     var toDelete by remember { mutableStateOf<SavedLogin?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var importParsed by remember { mutableStateOf<ImportParseResult?>(null) }
+    var importStatus by remember { mutableStateOf<String?>(null) }
+
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val parsed = readAndParseImportCsv(context, uri)
+            if (parsed == null) {
+                importStatus = "Life couldn’t read that file."
+                return@launch
+            }
+            if (parsed.candidates.isEmpty()) {
+                importStatus = if (parsed.truncated) {
+                    "That file is too large to import."
+                } else {
+                    "No website logins were found in that file."
+                }
+            } else {
+                importStatus = null
+                importParsed = parsed
+            }
+        }
+    }
 
     suspend fun read() {
         val logins = saved.list()
@@ -147,6 +177,24 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
                 read()
             }
         }
+    }
+    Pill("Import logins", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+        importStatus = null
+        importPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain"))
+    }
+    importStatus?.let { Said(it) }
+    importParsed?.let { parsed ->
+        LoginImportReviewDialog(
+            app = app,
+            parsed = parsed,
+            onDismiss = { importParsed = null },
+            onComplete = { outcome ->
+                importParsed = null
+                val (title, detail) = loginImportSummary(outcome)
+                importStatus = "$title. $detail"
+                scope.launch { read() }
+            },
+        )
     }
 }
 

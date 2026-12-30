@@ -256,4 +256,21 @@ struct SetupWalkTests {
             hasPendantHere: true, myConversationsNeeds: "local_speech")
         #expect(needsLocal.standing(.recordingPrivacy) == .absent)
     }
+
+    @Test func loginsStepSitsRightAfterRecordingPrivacyAndSkipsCleanly() {
+        var phone = Self.phone
+        phone["logins"] = false
+        let openLogins = SetupWalk(
+            list: steps(), integrations: [], phone: phone,
+            hasPendantHere: true, myConversationsNeeds: "nothing", hasAnsweredRecordingPrivacy: true)
+        #expect(openLogins.standing(.logins) == .open)
+        #expect(openLogins.next(after: .recordingPrivacy, later: []) == .logins)
+        #expect(openLogins.next(after: .recordingPrivacy, later: [.logins]) == nil)
+        #expect(openLogins.phoneDayPages.contains(.logins))
+        #expect(!openLogins.phoneLeft.contains(.logins))
+
+        phone["logins"] = true
+        let savedLogins = SetupWalk(list: steps(), integrations: [], phone: phone, hasPendantHere: true)
+        #expect(savedLogins.standing(.logins) == .lit)
+    }
 }

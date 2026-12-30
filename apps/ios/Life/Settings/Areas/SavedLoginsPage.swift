@@ -17,6 +17,7 @@ struct SavedLoginsPage: View {
     @State private var isReading = true
     /// The paired computer's password is kept here: its one row, to delete it.
     @State private var isPasswordKept = false
+    @State private var importStatusLine: String?
 
     var body: some View {
         let count = shown?.count ?? life.savedLogins.list().count
@@ -39,6 +40,22 @@ struct SavedLoginsPage: View {
                             : "\(count) logins on this \(DestinationCopy.device)")
                     Button(showWords, action: show).buttonStyle(.pill(.filled))
                 }
+            }
+            Button("Import logins") {
+                importStatusLine = nil
+                openLoginImportPicker(
+                    door: door,
+                    onError: { importStatusLine = $0 },
+                    onComplete: { outcome in
+                        let summary = loginImportSummary(outcome, device: DestinationCopy.device)
+                        importStatusLine = "\(summary.title). \(summary.detail)"
+                        if shown != nil { shown = life.savedLogins.list() }
+                    })
+            }
+            .buttonStyle(.pill(.quiet))
+            .padding(.top, Metrics.Spacing.s)
+            if let importStatusLine {
+                SettingsNoteLine(text: importStatusLine)
             }
             SettingsRowButton(
                 title: "1Password", detail: onePassword,

@@ -45,6 +45,7 @@ data class SetupWalk(
         SetupPage.Google -> of("google")
         SetupPage.Voice -> voiceStanding()
         SetupPage.RecordingPrivacy -> recordingPrivacyStanding()
+        SetupPage.Logins -> onPhone("logins")
         SetupPage.Chats -> chatsStanding()
         SetupPage.Health -> onPhone("health")
         SetupPage.Notifications -> onPhone("notifications")
