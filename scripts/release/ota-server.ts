@@ -270,6 +270,22 @@ const readPhoneBuild = async (
   }
 };
 
+/** Every build number Life uploaded to TestFlight, from its own receipts (`testflight-state.ts`), none when unreadable. */
+const readTestFlightBuilds = (host: OtaHostConfig | undefined): Set<string> => {
+  if (host === undefined) {
+    return new Set();
+  }
+  const kept = readJson<{
+    confirmed?: { buildNumber: string }[];
+    manualAttempts?: { buildNumber: string }[];
+  }>(join(host.repoDir, ".git/life-release/testflight.json"), {});
+  return new Set(
+    [...(kept.confirmed ?? []), ...(kept.manualAttempts ?? [])].map(
+      ({ buildNumber }): string => buildNumber
+    )
+  );
+};
+
 const phoneReaderOf = (voice: OtaConfig["voice"]): PhoneReader =>
   voice === undefined
     ? (): Promise<PhoneState> => Promise.resolve(undefined)
@@ -724,6 +740,7 @@ const statusResponseOf = async (
     readPhoneOffer(server.config.publicDir, server.readHost, isProbe(req)),
     phoneNowOf(server),
   ]);
+  const testFlight = readTestFlightBuilds(server.config.host);
   const status = statusOf(
     latest,
     readEvents(server.config.eventsPath),
@@ -736,7 +753,9 @@ const statusResponseOf = async (
       ...(host === undefined ? {} : { host }),
       making: readMaking(server.config),
       page: versionInPage(server.page),
-      phones: reported,
+      phones: reported?.map((p: PhoneReport): PhoneReport =>
+        testFlight.has(p.build) ? { ...p, isTestFlight: true } : p
+      ),
     },
     { headers: NO_STORE }
   );

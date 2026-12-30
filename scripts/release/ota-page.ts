@@ -172,6 +172,8 @@ function draw() {
     button.textContent = view.action.label;
     button.className = view.action.primary ? "button" : "button quiet";
   }
+  $("other").hidden = !view.other;
+  if (view.other) { $("other").href = view.other.href; $("other").textContent = view.other.label; }
   const meter = $("meter");
   meter.hidden = view.fill === undefined;
   meter.classList.toggle("wait", view.fill === 0);
@@ -220,7 +222,7 @@ function draw() {
     const fresh = since ? all.filter((c) => Date.parse(c.at) > since) : all;
     const older = since ? all.filter((c) => Date.parse(c.at) <= since) : [];
     const whose = shownFresh && phones.length > 1 ? phoneNameOf(shownFresh.model) : "your iPhone";
-    $("newTitle").textContent = since && better.length ? "New for " + whose : "What's new";
+    $("newTitle").textContent = since && better.length && !shownFresh.isTestFlight ? "New for " + whose : "What's new";
     $("olderTitle").textContent = "Already on " + whose;
     $("changes").replaceChildren(...fresh.map(item));
     $("changes").hidden = !fresh.length;
@@ -264,14 +266,17 @@ async function refresh() {
   const isMaking = reached && status.making && status.making.isRunning;
   timer = setTimeout(refresh, live ? 1500 : isMaking || !reached ? 4000 : 15000);
 }
-$("install").addEventListener("click", () => {
+const followInstall = (event) => {
+  if (event.currentTarget.href.startsWith("itms-beta:")) return;
   tappedAt = Date.now();
   if (detectedModel) {
     fetch("/installing", { method: "POST", body: JSON.stringify({ model: detectedModel }), keepalive: true }).catch(() => {});
   }
   draw();
   setTimeout(refresh, 800);
-});
+};
+$("install").addEventListener("click", followInstall);
+$("other").addEventListener("click", followInstall);
 $("more").addEventListener("click", () => { showAll = true; draw(); });
 // iOS freezes a Home Screen copy in the background: every way back asks the Mac again at once.
 const isVisible = () => document.visibilityState === "visible";
@@ -379,6 +384,7 @@ const otaLandingHtml = (opts: { title: string }): string => {
       <div class="meter" id="meter" hidden><span></span></div>
       <div class="flow" id="flow" hidden></div>
       <a class="button" id="install" hidden>Install</a>
+      <a class="button quiet" id="other" hidden></a>
     </section>
     <section class="next" id="next" aria-live="polite" hidden>
       <p><span id="nextTitle"></span><small id="nextDetail"></small></p>

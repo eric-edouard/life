@@ -639,8 +639,8 @@ async function main() {
   // After the marker: a job killed while queued for the lane is a wait too.
   await inHeavyLane("release");
   const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
-  // The release this commit is past, as TestFlight's builds are named: his iPhone never took a "1.0" over TestFlight's 1.8.0
-  // (30 Dec 2026: three installs asked for, none downloaded).
+  // The release this commit is past, as TestFlight's builds are named. It does not make iOS take this build over a
+  // TestFlight copy: nothing does (`testFlightViewOf` in ota-view.ts).
   const marketingVersion = latestMergedVersionTagOf(ROOT);
   const otaDir = join(VOICE_SUPPORT_DIR, APP.otaDirName);
   const publicDir = join(otaDir, "public");
