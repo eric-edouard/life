@@ -44,7 +44,7 @@ package struct ActivityDrawingCopy: Sendable {
 
     /// Opens with the copy and keeps nothing: only the app holds what it accepted.
     package func draw(_ account: String, edit: (inout ActivityBinding?) throws -> Void) throws {
-        guard let copy = try? read(account) else { throw ActivityFailure.unavailable }
+        let copy = try read(account)
         var held: ActivityBinding? = copy
         try edit(&held)
         guard held?.generation == copy.generation else { throw ActivityFailure.unavailable }
@@ -55,13 +55,18 @@ package struct ActivityDrawingCopy: Sendable {
         let file = folder.appending(path: account)
         guard let held, held.key != nil else {
             do { try FileManager.default.removeItem(at: file) } catch CocoaError.fileNoSuchFile {}
-            return try save()
+            try save()
+            return
         }
         try save()
         // The app can accept an update before the widget draws the one before: only an end closes an activity here.
         let copy = ActivityBinding(
             owner: "", generation: held.generation, key: held.key, receipts: held.receipts.filter { $1.event == "end" })
-        guard (try? read(account)) != copy else { return }
+        do {
+            if try read(account) == copy { return }
+        } catch {
+            // Missing or damaged: written again below.
+        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var excluded = URLResourceValues()
         excluded.isExcludedFromBackup = true
