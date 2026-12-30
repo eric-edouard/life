@@ -69,7 +69,7 @@ export const OPENAI_REALTIME_VOICES: readonly ListedVoice[] = [
     name: "Cedar",
   },
   {
-    detail: "Balanced and neutral",
+    detail: "Balanced and even",
     gender: "neutral",
     id: "alloy",
     name: "Alloy",

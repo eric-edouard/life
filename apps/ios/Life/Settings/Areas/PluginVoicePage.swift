@@ -392,6 +392,8 @@ private struct VoicePickerRow: View {
                 .glassEffect(.control.interactive(), in: .circle)
                 .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
                 .contentShape(.rect)
+                // The disc, not its larger tap area, lines up with the chips above.
+                .padding(.leading, (Metrics.ratingMark - Metrics.tapTarget) / 2)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isPlaying ? "Stop \(voice.name)" : "Play \(voice.name)")

@@ -474,7 +474,7 @@
         private static let chatGPTVoices: [LiveVoiceVoice] = [
             LiveVoiceVoice(id: "marin", name: "Marin", detail: "Natural and expressive", gender: .female),
             LiveVoiceVoice(id: "cedar", name: "Cedar", detail: "Warm and steady", gender: .male),
-            LiveVoiceVoice(id: "alloy", name: "Alloy", detail: "Balanced and neutral", gender: .neutral),
+            LiveVoiceVoice(id: "alloy", name: "Alloy", detail: "Balanced and even", gender: .neutral),
             LiveVoiceVoice(id: "ash", name: "Ash", detail: "Clear and confident", gender: .male),
             LiveVoiceVoice(id: "echo", name: "Echo", detail: "Smooth and resonant", gender: .male),
         ]
