@@ -12,14 +12,12 @@ When two goals pull apart, the higher one wins.
 1. **The invariants.** Nothing of the owner's is lost, leaked or acted on wrongly ([AGENTS.md, Invariants](../AGENTS.md#invariants)).
    Privacy, security, data and send gates always block, on main as everywhere.
 2. **Value reaches the owner fast.** Reviewed work with a shown outcome lands on main now and he has it within minutes.
-   A builder never waits on CI, a cache, cleanup, promotion or devices.
+   Only the required static check can hold a merge for CI. Slow suites, cleanup, promotion and devices run separately.
 3. **Production is verified.** Only a main snapshot that passed every check, in full, becomes production. That is where
    correctness is enforced, after the fact, in batches.
 4. **Tidiness comes later.** Style findings are listed, never blocking. A daily cleanup works them down.
 
-**The landing question is only: does this change add value?** A failing test, build, lint or hosted run on a PR, new
-or inherited, never holds a landing on main: name it in the proof and land. Only an invariant gate, the door, a
-required review or a change that doesn't deliver holds it.
+Follow the [landing rules](../AGENTS.md#landing-on-main-read-this-before-you-hold-anything-back). The merge tool checks the exact PR head against the [static gate](../scripts/doors/static-gate.ts). Record slow suite failures in the proof for repair before production.
 
 Main is the dev branch, and it is allowed to be red. A failing gate on main is normal traffic: the tests lane finds it
 within about 20 minutes, else the promoter in its next batch, and a repair lands through main. What main must never do is ship a broken app to the owner's devices, and
@@ -67,13 +65,14 @@ sequenceDiagram
 
   B->>B: worktree from origin/main, bun install --ignore-scripts
   B->>Mac: single test files
-  opt a repo-wide gate, a suite, or a finished Swift change
-    B->>GH: gh workflow run portable.yml -f group=...
-    GH-->>B: Life CI / group on the head (never waited on)
+  opt non-direct PR
+    B->>GH: dispatch group=static on the PR head
   end
+
   B->>Rv: the exact head
   Rv-->>B: Result: clear (strict paths: an independent Reviewer)
   B->>Door: tools/merge-pr.sh NUMBER
+  Door->>GH: verify static gate for non-direct PRs
   Door->>Door: holds, conflicts, privacy scan, retirement, lock
   Door->>Main: squash with Reviewed-landing and Shown-outcome
   Door-->>B: done, move on (post-land measurement runs detached)
@@ -86,13 +85,13 @@ What the door wants is in [Contributing, Owner publication](../CONTRIBUTING.md#o
 - **Strict paths** (the `strict` list in `.work-on-code.json`: agent service, connector, prompts, doors, gates,
   workflows, release) name one `Reviewer:` who neither built nor directed the change.
 - **A fix carries its regression case;** a boundary change shows its rejection too.
-- **Pending Life CI never blocks a landing.** Neither does a failed one, new or inherited: name it in the proof,
-  and it is repaired on main.
+- Slow suites run separately and never delay a merge.
+
 - **Routine, reversible changes** (docs, `directToMain` paths) can go straight up with `tools/push-main.sh`. Anything
   touching access, private data, sends, persistence, migrations, prompts, dependencies, gates, signing or release
   takes a PR.
 
-Once the change is on main, the builder stops. Nothing it did waits for production. To see it on the owner's Mac now,
+Landing ends a merge-only task. If the owner requested delivery or live verification, continue to that outcome. To see it on the owner's Mac now,
 ask once with `tools/release-main.sh now mac` ([Releasing](releasing.md)).
 
 ## Where to run a check
@@ -184,7 +183,8 @@ flowchart TD
   C1 --> C2["One repair builder per signature per 6 hours,<br/>and a short mail to him"]
   F -->|"a style finding"| S1["Printed as listed:, never blocks"]
   S1 --> S2["Daily cleanup lowers the ceilings<br/>(at most 3 small PRs)"]
-  F -->|"a check on your PR"| H1{"Does the change add value?"}
+  F -->|"a required static check"| G["Follow the landing rules above"]
+  F -->|"a slow suite on your PR"| H1{"Does the change add value?"}
   H1 -->|"yes"| H2["Name the failure in the proof and land:<br/>the repair cycle fixes it"]
   H1 -->|"it breaks an invariant"| H3["Fix it first:<br/>privacy, security, data, sends"]
 ```
