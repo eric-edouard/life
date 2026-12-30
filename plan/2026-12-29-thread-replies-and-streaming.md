@@ -1,7 +1,7 @@
-# Thread replies, message order and streaming words [IMPLEMENTING]
+# Thread replies, message order and streaming words [DONE]
 
 Created: 2026-12-29
-Updated: 2026-12-29
+Updated: 2026-12-30
 Branch: t3/reply-header (R1), then one branch for each milestone
 
 ## Goal
@@ -72,6 +72,10 @@ Reviewed 29 Dec 2026 (reshape); every blocker is folded in below.
 
 ## Milestones
 
-- [ ] Reply header · R1
-- [ ] Message order · R2
-- [ ] Words and working line · R3
+- [x] Reply header · R1
+- [x] Message order · R2
+- [x] Words and working line · R3
+
+## Outcome
+
+Landed in #6488, #6486, #6491 and #6490, then verified independently.
