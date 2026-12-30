@@ -54,6 +54,11 @@ jobs:
               cd "$folder"
               zip=$(basename dist/Life-*.zip)
               version=${zip#Life-}
+              if [[ "$folder" = target ]]; then
+                test "$version" = 1.7.5.zip
+                # The build artifact precedes feed assembly. Exercise that step on a disposable copy only.
+                bun -e 'import {embedAppcastReleaseNotes} from "./scripts/release/embed-release-notes.ts"; const path="dist/updates/appcast.xml"; const xml=await Bun.file(path).text(); if(xml.includes("<sparkle:rollbackShape>")) throw Error("Unexpected assembled feed"); await Bun.write(path,embedAppcastReleaseNotes(xml,"1.7.5","Disposable upgrade rehearsal"))'
+              fi
               LIFE_VERSION=${version%.zip} bun scripts/release/check-rollback-shape.ts
               ditto -x -k "dist/$zip" "$RUNNER_TEMP/$folder"
               codesign -d --entitlements :- "$RUNNER_TEMP/$folder/Life.app" | python3 -c 'import sys,plistlib; data=sys.stdin.buffer.read();p=plistlib.loads(data) if data else {};print("Entitlement bytes",len(data));print("Host explicit groups",bool(p.get("keychain-access-groups")),"application ID",bool(p.get("com.apple.application-identifier")))'
