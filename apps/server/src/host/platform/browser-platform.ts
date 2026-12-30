@@ -39,13 +39,15 @@ export interface VerifyLifeBrowserOptions {
 
 /**
  * Pinned lowercase hex SHA-256 digests for Chrome for Testing 159.0.8154.112 (`win64`) core binaries.
- * Covers both the launcher (`chrome.exe`) and browser engine (`chrome.dll`) beside it.
+ * Covers the launcher (`chrome.exe`), early-load helper (`chrome_elf.dll`), and browser engine (`chrome.dll`).
  */
 export const PINNED_WINDOWS_CFT_FILES: Readonly<Record<string, string>> = {
   "chrome.dll":
     "da802f416f2f3c071c20bd88bd6ee583fde9026fecb674e7f09a2a19f7e43290",
   "chrome.exe":
     "4b1329067f1aff5e187ddee67383f26281951f6435569cd5129659b7b429d521",
+  "chrome_elf.dll":
+    "9a4716912ae66017fdf4a0fbedab4756bf9909800f9f3cde0b4e34f9cbd92668",
 };
 
 /** Life's self-signed Chrome for Testing executable candidates (bundled app copy first, then managed state dir). */

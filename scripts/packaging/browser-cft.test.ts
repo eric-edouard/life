@@ -4,11 +4,14 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { sha256Hex } from "@life/server/src/core/hash";
+
 import {
   CFT_ENTITLEMENTS_PLIST,
   CFT_VERSION,
   cftDownloadUrlOf,
   cftPinOf,
+  isFrameworkMainBinary,
   macSignOrderOf,
   stageChromeForTestingWindows,
   stripProprietaryComponents,
@@ -80,20 +83,53 @@ test("cftPinOf returns pinned SHA-256 digests for all three platforms", () => {
   }
 });
 
-test("stageChromeForTestingWindows unpacks, strips Widevine, and verifies chrome.exe + chrome.dll", async () => {
+test("isFrameworkMainBinary recognizes both unversioned and versioned framework main binaries", () => {
+  expect(
+    isFrameworkMainBinary(
+      "/app/Contents/Frameworks/Google Chrome for Testing Framework.framework/Versions/159.0.8154.112/Google Chrome for Testing Framework"
+    )
+  ).toBe(true);
+  expect(
+    isFrameworkMainBinary(
+      "/app/Contents/Frameworks/Google Chrome for Testing Framework.framework/Google Chrome for Testing Framework"
+    )
+  ).toBe(true);
+  expect(
+    isFrameworkMainBinary(
+      "/app/Contents/Frameworks/Google Chrome for Testing Framework.framework/Versions/159.0.8154.112/Helpers/chrome_crashpad_handler"
+    )
+  ).toBe(false);
+});
+
+test("stageChromeForTestingWindows unpacks, strips Widevine, and verifies pinned SHA-256 digests", async () => {
   const root = await mkdtemp(join(tmpdir(), "life-cft-win-stage-"));
   const dest = join(root, "browser");
+  const expectedFiles = {
+    "chrome.dll": sha256Hex("dll"),
+    "chrome.exe": sha256Hex("exe"),
+    "chrome_elf.dll": sha256Hex("elf"),
+  };
+  const syntheticUnpack = async (_pin: unknown, staging: string) => {
+    const unpacked = join(staging, "chrome-win64");
+    await mkdir(join(unpacked, "WidevineCdm"), { recursive: true });
+    await writeFile(join(unpacked, "WidevineCdm", "LICENSE"), "proprietary");
+    await writeFile(join(unpacked, "chrome.exe"), "exe");
+    await writeFile(join(unpacked, "chrome.dll"), "dll");
+    await writeFile(join(unpacked, "chrome_elf.dll"), "elf");
+  };
   try {
-    await stageChromeForTestingWindows(dest, async (_pin, staging) => {
-      const unpacked = join(staging, "chrome-win64");
-      await mkdir(join(unpacked, "WidevineCdm"), { recursive: true });
-      await writeFile(join(unpacked, "WidevineCdm", "LICENSE"), "proprietary");
-      await writeFile(join(unpacked, "chrome.exe"), "exe");
-      await writeFile(join(unpacked, "chrome.dll"), "dll");
-    });
+    await stageChromeForTestingWindows(dest, syntheticUnpack, expectedFiles);
     expect(existsSync(join(dest, "chrome.exe"))).toBe(true);
     expect(existsSync(join(dest, "chrome.dll"))).toBe(true);
+    expect(existsSync(join(dest, "chrome_elf.dll"))).toBe(true);
     expect(existsSync(join(dest, "WidevineCdm"))).toBe(false);
+
+    await expect(
+      stageChromeForTestingWindows(dest, syntheticUnpack, {
+        ...expectedFiles,
+        "chrome_elf.dll": "0".repeat(64),
+      })
+    ).rejects.toThrow("pinned SHA-256 verification");
   } finally {
     await rm(root, { force: true, recursive: true });
   }

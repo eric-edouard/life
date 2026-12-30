@@ -1,11 +1,14 @@
 import { existsSync, realpathSync } from "node:fs";
 import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { basename, join, sep } from "node:path";
+import { join, sep } from "node:path";
 
 import type { Pin } from "@life/server/src/core/pinned";
 import { cachedDownload } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
-import { PINNED_WINDOWS_CFT_FILES } from "@life/server/src/host/platform/browser-platform";
+import {
+  PINNED_WINDOWS_CFT_FILES,
+  verifyLifeBrowserOutcome,
+} from "@life/server/src/host/platform/browser-platform";
 
 import { isMachOFile } from "./bundled-tools";
 
@@ -129,10 +132,18 @@ const isAppMainBinary = (filePath: string): boolean => {
   );
 };
 
-const isFrameworkMainBinary = (filePath: string): boolean => {
-  const name = basename(filePath);
-  const parent = basename(join(filePath, ".."));
-  return filePath.includes(".framework") && `${name}.framework` === parent;
+export const isFrameworkMainBinary = (filePath: string): boolean => {
+  const parts = filePath.split(sep);
+  const name = parts.at(-1);
+  if (name === undefined || name === "") {
+    return false;
+  }
+  const frameworkDir = `${name}.framework`;
+  // Unversioned (`X.framework/X`) or versioned (`X.framework/Versions/<v>/X`).
+  return (
+    parts.at(-2) === frameworkDir ||
+    (parts.at(-3) === "Versions" && parts.at(-4) === frameworkDir)
+  );
 };
 
 /**
@@ -263,12 +274,15 @@ export async function stageChromeForTestingMac(options: {
 }
 
 /**
- * Downloads (with SHA-256 pin), unpacks, strips Widevine, and verifies `chrome.exe` + `chrome.dll`
- * into `destDir` (`resources/browser` on Windows).
+ * Downloads (with SHA-256 pin), unpacks, strips Widevine, and verifies pinned Windows core binaries
+ * (`chrome.exe`, `chrome_elf.dll`, `chrome.dll`) against their SHA-256 digests in `destDir` (`resources/browser`).
  */
 export async function stageChromeForTestingWindows(
   destDir: string,
-  unpack: (pin: Pin, dest: string) => Promise<void>
+  unpack: (pin: Pin, dest: string) => Promise<void>,
+  expectedWindowsFiles: Readonly<
+    Record<string, string>
+  > = PINNED_WINDOWS_CFT_FILES
 ): Promise<void> {
   const staging = join(destDir, "..", ".cft-win-staging");
   await rm(staging, { force: true, recursive: true });
@@ -281,10 +295,14 @@ export async function stageChromeForTestingWindows(
     }
     await stripProprietaryComponents(unpacked);
     await cp(unpacked, destDir, { recursive: true });
-    for (const fileName of Object.keys(PINNED_WINDOWS_CFT_FILES)) {
-      if (!existsSync(join(destDir, fileName))) {
-        throw new Error(`windows: staged CfT missing ${fileName}`);
-      }
+    const outcome = await verifyLifeBrowserOutcome(
+      join(destDir, "chrome.exe"),
+      { expectedWindowsFiles, windows: true }
+    );
+    if (outcome !== "ok") {
+      throw new Error(
+        `windows: staged CfT failed pinned SHA-256 verification (${outcome})`
+      );
     }
   } finally {
     await rm(staging, { force: true, recursive: true });
