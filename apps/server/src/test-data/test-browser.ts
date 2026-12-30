@@ -14,6 +14,7 @@ import { pipeOf } from "../host/platform/browser-pipe";
 import {
   CdpContextResult,
   CdpSessionResult,
+  CdpTargetCreated,
   CdpTargetResult,
 } from "./test-browser-network";
 import { TestPage } from "./test-browser-page";
@@ -73,6 +74,12 @@ export class TestBrowser {
         }
       });
     }
+    listen("Target.targetCreated", (params) => {
+      const { targetInfo } = CdpTargetCreated.parse(params);
+      for (const page of this.pages.values()) {
+        page.handleTarget(targetInfo);
+      }
+    });
   }
 
   async newPage(options?: TestBrowserContextOptions): Promise<TestPage> {
@@ -228,7 +235,9 @@ export async function launchTestBrowser(options?: {
     });
     const { listen, send } = pipeOf(proc, () => gone);
     await send("Browser.getVersion", {});
-    return new TestBrowser(proc, profileDir, send, listen);
+    const browser = new TestBrowser(proc, profileDir, send, listen);
+    await send("Target.setDiscoverTargets", { discover: true });
+    return browser;
   } catch (error: unknown) {
     try {
       await rm(profileDir, { force: true, recursive: true });

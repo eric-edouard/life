@@ -1,9 +1,10 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
 
 import { z } from "zod";
 
-import { findTestBrowserExecutable } from "./test-browser";
+import type { TestPage } from "./test-browser";
+import { findTestBrowserExecutable, launchTestBrowser } from "./test-browser";
 import { isElementVisibleExpr } from "./test-browser-locator";
 
 test("findTestBrowserExecutable finds standard Linux Chrome/Chromium paths when no Life or desktop sign-in browser exists", () => {
@@ -93,4 +94,69 @@ test("isElementVisibleExpr treats a closed <details> itself as visible while hid
   expect(evalVisible(summary)).toBe(true);
   expect(evalVisible(hiddenChild)).toBe(false);
   expect(evalVisible(nestedDetails)).toBe(false);
+});
+
+const browser = await launchTestBrowser({
+  throwOnMissing: process.env.GITHUB_ACTIONS === "true",
+});
+afterAll(() => browser?.close());
+const testWithBrowser = browser === null ? test.skip : test;
+
+const pageOf = async (html: string): Promise<TestPage> => {
+  if (browser === null) {
+    throw new Error("No test browser");
+  }
+  const page = await browser.newPage({ viewport: { height: 400, width: 400 } });
+  page.setDefaultTimeout(300);
+  await page.evaluate((body: string) => {
+    document.body.innerHTML = body;
+  }, html);
+  return page;
+};
+
+testWithBrowser(
+  "a click never reaches a covered button, and lands once the cover is gone",
+  async () => {
+    const page = await pageOf(
+      `<button id="go" onclick="this.textContent = 'clicked'">Go</button><div id="cover" style="position:fixed;inset:0"></div>`
+    );
+    const go = page.locator("#go");
+    await expect(go.click()).rejects.toThrow("covered by <div id=cover>");
+    expect(await go.textContent()).toBe("Go");
+    const later = go.click({ timeout: 5000 });
+    await page.evaluate(() => document.querySelector("#cover")?.remove());
+    await later;
+    expect(await go.textContent()).toBe("clicked");
+    await page.close();
+  }
+);
+
+testWithBrowser(
+  "reading a missing control or picking a missing option fails",
+  async () => {
+    const page = await pageOf("<select><option>One</option></select>");
+    await expect(page.locator("#gone").isEnabled()).rejects.toThrow(
+      "timed out"
+    );
+    await expect(page.locator("#gone").isChecked()).rejects.toThrow(
+      "timed out"
+    );
+    await expect(page.locator("select").selectOption("Two")).rejects.toThrow(
+      "no option"
+    );
+    await page.close();
+  }
+);
+
+testWithBrowser("a window the page opens is reported", async () => {
+  const page = await pageOf(
+    `<button onclick="window.open('about:blank')">Open</button>`
+  );
+  const opened = Promise.withResolvers<string>();
+  page.context().on("page", () => {
+    opened.resolve("opened");
+  });
+  await page.locator("button").click();
+  expect(await opened.promise).toBe("opened");
+  await page.close();
 });

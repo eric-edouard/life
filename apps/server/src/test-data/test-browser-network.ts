@@ -136,6 +136,14 @@ export const CdpEvalResult = z.object({
 
 export const CdpScreenshotResult = z.object({ data: z.string() });
 export const CdpContextResult = z.object({ browserContextId: z.string() });
+export const CdpTargetCreated = z.object({
+  targetInfo: z.object({
+    browserContextId: z.string().optional(),
+    targetId: z.string(),
+    type: z.string(),
+  }),
+});
+
 export const CdpTargetResult = z.object({ targetId: z.string() });
 export const CdpSessionResult = z.object({ sessionId: z.string() });
 

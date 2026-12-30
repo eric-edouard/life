@@ -20,6 +20,7 @@ import {
   TestLocator,
 } from "./test-browser-locator";
 import type {
+  CdpTargetCreated,
   RouteEntry,
   RouteHandler,
   TestRequest,
@@ -238,13 +239,28 @@ export class TestPage {
     return await this.evalExpr<string>("document.documentElement.outerHTML");
   }
 
+  /** Tells `context().on("page")` of a window this page's context opened. */
+  handleTarget(opened: z.infer<typeof CdpTargetCreated>["targetInfo"]): void {
+    if (
+      opened.type === "page" &&
+      opened.browserContextId === this.browserContextId &&
+      opened.targetId !== this.targetId
+    ) {
+      this.events.emit("page");
+    }
+  }
+
   context(): {
     close: () => Promise<void>;
-    on: (event: string, fn: () => unknown) => void;
+    on: (event: "page", fn: () => unknown) => void;
   } {
     return {
       close: () => this.close(),
-      on: () => undefined,
+      on: (event, fn) => {
+        this.events.on(event, () => {
+          fn();
+        });
+      },
     };
   }
 
