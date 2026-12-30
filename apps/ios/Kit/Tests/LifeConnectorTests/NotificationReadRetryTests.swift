@@ -1,5 +1,5 @@
 import Foundation
-import LifeTransport
+@testable import LifeTransport
 import LifeWire
 import Synchronization
 import Testing
@@ -9,10 +9,18 @@ struct NotificationReadRetryTests {
         let clock = Mutex(ContinuousClock.now)
         let timeouts = Mutex<[TimeInterval]>([])
         let attempts = Mutex(0)
+        // Only advance the virtual clock for the short retry backoff; keep per-attempt deadline timers parked.
+        let fakeSleep: @Sendable (Duration) async throws -> Void = { duration in
+            if duration < .seconds(1) {
+                clock.withLock { $0 = $0.advanced(by: duration) }
+                return
+            }
+            try await Task.sleep(for: .seconds(60))
+        }
 
         let chatRead: String = try await NotificationReadRetry.run(
             now: { clock.withLock { $0 } },
-            sleep: { duration in clock.withLock { $0 = $0.advanced(by: duration) } }
+            sleep: fakeSleep
         ) { timeout in
             timeouts.withLock { $0.append(timeout) }
             let attempt = attempts.withLock { value -> Int in
@@ -35,12 +43,18 @@ struct NotificationReadRetryTests {
         // Same retry behavior on the owner-request path (`OwnerRequestNotification.read`).
         let cardClock = Mutex(ContinuousClock.now)
         let cardAttempts = Mutex(0)
+        let cardSleep: @Sendable (Duration) async throws -> Void = { duration in
+            if duration < .seconds(1) {
+                cardClock.withLock { $0 = $0.advanced(by: duration) }
+                return
+            }
+            try await Task.sleep(for: .seconds(60))
+        }
         let target = PairingTarget(origin: URL(string: "https://life.example.test")!, clientID: "phone-1")
-        let cardRead = await OwnerRequestNotification.read(pushId: "push-1", pairedWith: target) {
-            _ in
+        let cardRead = await OwnerRequestNotification.read(pushId: "push-1", pairedWith: target) { _ in
             try await NotificationReadRetry.run(
                 now: { cardClock.withLock { $0 } },
-                sleep: { duration in cardClock.withLock { $0 = $0.advanced(by: duration) } }
+                sleep: cardSleep
             ) { _ in
                 let attempt = cardAttempts.withLock { value -> Int in
                     value += 1
@@ -57,14 +71,84 @@ struct NotificationReadRetryTests {
         #expect(cardRead?.badge == 3)
     }
 
+    @Test func hungAttemptOrRefreshIsCutOffAtHardDeadlineAndRetriesCleanly() async throws {
+        let attempts = Mutex(0)
+        let result: String = try await NotificationReadRetry.run(
+            totalBudget: 1.0,
+            firstAttempt: 0.05,
+            retryDelay: .milliseconds(10)
+        ) { _ in
+            let attempt = attempts.withLock { value -> Int in
+                value += 1
+                return value
+            }
+            if attempt == 1 {
+                // Simulates a stuck token refresh or nested transport retry that ignores `timeout`.
+                try await Task.sleep(for: .seconds(5))
+            }
+            return "recovered"
+        }
+        #expect(result == "recovered")
+        #expect(attempts.withLock { $0 } == 2)
+    }
+
+    @Test func realMCPClientNestedConnectionDropSharesSingleElapsedDeadline() async throws {
+        let host = newHost()
+        let seenTimeouts = Mutex<[TimeInterval]>([])
+        let calls = Mutex(0)
+        let urlSession = Stub.session(host: host) { _ in
+            let n = calls.withLock { value -> Int in
+                value += 1
+                return value
+            }
+            if n == 1 {
+                Thread.sleep(forTimeInterval: 0.08)
+                return Reply(failure: .networkConnectionLost)
+            }
+            return .json(resultMessage(#"{"requestsForOwner":[],"waiting":1}"#))
+        }
+        let creds = credentials(host: host)
+        let life = LifeSession(
+            store: MemoryStore(creds),
+            oauth: LifeOAuth(session: urlSession, now: { epoch }), now: { epoch })
+        var mcp = MCPClient(session: life, urlSession: urlSession)
+        let originalReadBody = mcp.readBody
+        mcp.readBody = { request, reportConnectionLost in
+            seenTimeouts.withLock { $0.append(request.timeoutInterval) }
+            return try await originalReadBody(request, reportConnectionLost)
+        }
+        let api = MCPLifeAPI(client: mcp)
+        let target = PairingTarget(creds.endpoint)
+
+        let reply = try await NotificationReadRetry.run(
+            totalBudget: 1.0,
+            firstAttempt: 0.5,
+            retryDelay: .milliseconds(10)
+        ) { timeout in
+            try await api.readPendingOwnerRequests(pushId: "push-1", for: target, timeout: timeout)
+        }
+        #expect(reply.contains("\"waiting\":1"))
+        let recorded = seenTimeouts.withLock { $0 }
+        #expect(recorded.count == 2)
+        // Second internal retry inside `MCPClient` received a strictly smaller remaining timeout than attempt 1.
+        #expect(recorded[1] < recorded[0])
+    }
+
     @Test func exhaustedDeadlineSkipsSecondAttemptAndNonTransientNeverRetries() async {
         let clock = Mutex(ContinuousClock.now)
         let attempts = Mutex(0)
+        let fakeSleep: @Sendable (Duration) async throws -> Void = { duration in
+            if duration < .seconds(1) {
+                clock.withLock { $0 = $0.advanced(by: duration) }
+                return
+            }
+            try await Task.sleep(for: .seconds(60))
+        }
 
         await #expect(throws: MCPError.unreachable) {
             let _: String = try await NotificationReadRetry.run(
                 now: { clock.withLock { $0 } },
-                sleep: { duration in clock.withLock { $0 = $0.advanced(by: duration) } }
+                sleep: fakeSleep
             ) { _ in
                 attempts.withLock { $0 += 1 }
                 clock.withLock { $0 = $0.advanced(by: .seconds(22)) }
@@ -76,7 +160,7 @@ struct NotificationReadRetryTests {
         let refusedAttempts = Mutex(0)
         await #expect(throws: MCPError.refused("denied")) {
             let _: String = try await NotificationReadRetry.run(
-                sleep: { _ in }
+                sleep: fakeSleep
             ) { _ in
                 refusedAttempts.withLock { $0 += 1 }
                 throw MCPError.refused("denied")

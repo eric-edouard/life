@@ -1,8 +1,8 @@
 import Foundation
 
 /// Deadline-aware retry for `NotificationService` reads inside iOS's ~28 s extension window:
-/// caps attempt 1 so a dropped Mac Link dial fails fast and leaves room for one redialed retry
-/// plus PR #6553's 4 s chat-picture fetch before `serviceExtensionTimeWillExpire`.
+/// enforces a hard elapsed-time ceiling on each attempt (covering nested transport retries and token refresh waits)
+/// so a dropped Mac Link dial fails fast and leaves room for one redialed retry plus the 4 s chat-picture fetch.
 public enum NotificationReadRetry {
     public static let totalBudgetSeconds: TimeInterval = 22
     public static let firstAttemptSeconds: TimeInterval = 11
@@ -14,13 +14,15 @@ public enum NotificationReadRetry {
         firstAttempt: TimeInterval = firstAttemptSeconds,
         retryDelay: Duration = .milliseconds(retryDelayMilliseconds),
         now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now },
-        sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        read: @Sendable (TimeInterval) async throws -> Value
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        read: @escaping @Sendable (TimeInterval) async throws -> Value
     ) async throws -> Value {
         let start = now()
         let firstTimeout = min(firstAttempt, totalBudget)
         do {
-            return try await read(firstTimeout)
+            return try await bounded(seconds: firstTimeout, sleep: sleep) {
+                try await read(firstTimeout)
+            }
         } catch {
             guard MCPError.of(error).isTransient else { throw error }
             let elapsedBeforeSleep = seconds(from: start, to: now())
@@ -29,7 +31,28 @@ public enum NotificationReadRetry {
             try await sleep(retryDelay)
             let remaining = totalBudget - seconds(from: start, to: now())
             guard remaining >= minimumRetrySeconds else { throw error }
-            return try await read(min(firstAttempt, remaining))
+            let secondTimeout = min(firstAttempt, remaining)
+            return try await bounded(seconds: secondTimeout, sleep: sleep) {
+                try await read(secondTimeout)
+            }
+        }
+    }
+
+    /// Hard ceiling per attempt: cancels the inner work if nested transport retries or token refresh exceed `seconds`.
+    private static func bounded<Value: Sendable>(
+        seconds: TimeInterval,
+        sleep: @escaping @Sendable (Duration) async throws -> Void,
+        operation: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        try await withThrowingTaskGroup(of: Value.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await sleep(.seconds(seconds))
+                throw MCPError.unreachable
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw MCPError.unreachable }
+            return first
         }
     }
 
