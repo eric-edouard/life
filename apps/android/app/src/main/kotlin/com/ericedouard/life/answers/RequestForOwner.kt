@@ -179,6 +179,9 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val ends: Ends? = null,
         /** The asker's plain no; on a card of several picks it answers alone. */
         val plainNo: Boolean = false,
+        /** Server-decided proof-review mark, emitted on every option only on cards with `reviewFiles`.
+         * Null on a card with `reviewFiles` (older computer) fails closed and counts as requiring proof. */
+        val requiresProofReview: Boolean? = null,
         /** Only the draft goes: nothing is sent, the reply stays owed. */
         val discards: Boolean = false,
         val role: Role? = null,

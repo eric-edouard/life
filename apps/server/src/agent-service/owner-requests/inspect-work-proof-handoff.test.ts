@@ -528,6 +528,10 @@ test("revised multi-page PDF agreement: survives worker finish + cleanup, reject
     // Wire projection shows both PDFs available; download returns exact PDF bytes; ?form=thumb on PDF returns 404.
     const wire = agentQuestionCheckOf(v2Stored, { statuses: {} });
     expect(wire.reviewFiles).toHaveLength(2);
+    expect(wire.options.map((o) => [o.id, o.requiresProofReview])).toEqual([
+      ["sign", true],
+      ["drop", false],
+    ]);
     expect(wire.reviewFiles?.[0]).toMatchObject({
       available: true,
       changed: true,
@@ -948,6 +952,9 @@ test("option artwork variants bind per-option proof independently; unrelated fil
   const plainStored = must(readAll().get(plain.id), "plain card");
   const plainWire = agentQuestionCheckOf(plainStored, { statuses: {} });
   expect("reviewFiles" in plainWire).toBe(false);
+  expect(plainWire.options.every((o) => !("requiresProofReview" in o))).toBe(
+    true
+  );
   const plainVersion = agentQuestionVersionOf(plainStored);
   const answeredPlain = await answerSubmittedRequest(
     plain.id,
@@ -1323,4 +1330,54 @@ test("revising a proof-bound draft without d.revision preserves original sinceOf
     ...cursorAt(t2),
     sameSecond: [`msg-at-${t2.getTime()}`],
   });
+});
+
+test("proof-mark-ignores-names: an asker's id, label or plan decline never lifts the proof, on the wire, on his answer or on silence", async () => {
+  const { assignment } = setupOpenWorker("disguised approval worker");
+  const proofPath = writeAsset("disguised.png", makePng("disguised-v1"));
+  const ask = {
+    ask: "Approve proof",
+    context: "Attached proof.",
+    deadline: ahead(DAY),
+    onSilence: null as string | null,
+    options: [
+      { id: "wait", label: "Approve" },
+      { id: "decline", label: "Go ahead" },
+      { icon: "later" as const, id: "tomorrow", label: "Tomorrow" },
+    ],
+    plan: [{ by: "agent" as const, text: "Ship the change" }],
+    push: "none" as const,
+    question: "Approve this proof?",
+    recommended: "wait",
+    reviewFiles: [{ name: "disguised.png", path: proofPath }],
+    title: "Disguised approval",
+  };
+  for (const onSilence of ["wait", "decline"]) {
+    await expect(
+      submitAgentRequest(t.agentService, assignment, { ...ask, onSilence })
+    ).rejects.toThrow("proof-bound approval option");
+  }
+
+  const card = await submitAgentRequest(t.agentService, assignment, ask);
+  recordDelivered(card.id, { verdict: "deliver" });
+  const stored = must(readAll().get(card.id), "disguised card");
+  const wire = agentQuestionCheckOf(stored, { statuses: {} });
+  expect(wire.options.map((o) => [o.id, o.requiresProofReview])).toEqual([
+    ["wait", true],
+    ["decline", true],
+    ["tomorrow", false],
+    ["drop", false],
+  ]);
+
+  const version = agentQuestionVersionOf(stored);
+  const fileId = must(card.attachedFiles?.[0], "disguised proof file").id;
+  rmSync(askFilePathOf(fileId), { force: true });
+  const answer = (id: string) =>
+    answerSubmittedRequest(card.id, [id], undefined, {
+      version: { named: version, shown: version },
+      via: "connector",
+    });
+  await expect(answer("wait")).rejects.toThrow("required proof");
+  await expect(answer("decline")).rejects.toThrow("required proof");
+  expect((await answer("tomorrow"))[0]).toMatchObject({ kind: "answered" });
 });

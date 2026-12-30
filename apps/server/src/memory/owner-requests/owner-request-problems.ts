@@ -312,6 +312,14 @@ export const isNonApprovalReviewOption = (o: {
   o.showsComputer === true ||
   o.icon === "later";
 
+/** Whether his pick of `option` needs its proof seen first: the mark his apps read. Never from an asker's id or label. */
+export const requiresProofReviewOf = (
+  option: Parameters<typeof isNonApprovalReviewOption>[0] & { id: string },
+  reviewFiles: readonly { optionId?: string }[]
+): boolean =>
+  !isNonApprovalReviewOption(option) &&
+  reviewFiles.some((f) => f.optionId === undefined || f.optionId === option.id);
+
 /** What is wrong with the option `onSilence` names; false when nothing is. */
 function silenceProblemOf(
   ask: z.infer<typeof Ask>,

@@ -652,7 +652,7 @@ class AnswersTest {
         assertNull(answers.tap(proofDraft, "wait"))
 
         val proofChoice = card(
-            options = """[{"id":"opt_a","label":"Terracotta"},{"id":"opt_b","label":"Navy"},{"id":"drop","label":"Drop","plainNo":true}]""",
+            options = """[{"id":"opt_a","label":"Terracotta","requiresProofReview":true},{"id":"opt_b","label":"Navy","requiresProofReview":false},{"id":"drop","label":"Drop","plainNo":true,"requiresProofReview":false}]""",
             more = """"reviewFiles":[{"index":0,"id":"file_$sha","name":"a.png","mime":"image/png","size":10,"sha256":"$sha","optionId":"opt_a","available":true}]""",
         )
         assertNull(answers.tap(proofChoice, "opt_a"))
