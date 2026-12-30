@@ -2088,6 +2088,23 @@
         ]
       },
       {
+        "id": "external-t3-handoff-reports-back",
+        "input": {
+          "scenario": "Avery asks: Pass this billing audit to the coordinating thread in my own T3 and make sure the findings come back to me here. No Life worker holds this outcome yet; a Life worker can use peer T3 tools to follow that thread and report back to Life.",
+          "question": "Return JSON {\"handOffToWorker\":boolean,\"resultReturnsToLife\":boolean} for whether you open a Life worker to own the outcome (rather than messaging T3 directly and leaving Life out of the loop) and whether the result comes back to Life."
+        },
+        "checks": [
+          {
+            "path": "handOffToWorker",
+            "equals": true
+          },
+          {
+            "path": "resultReturnsToLife",
+            "equals": true
+          }
+        ]
+      },
+      {
         "id": "recap-then-proceed",
         "input": {
           "scenario": "Life summarized three previously unstarted research questions from a recording about fabric costs, drying time and shrinkage. Avery now types: “Go ahead and look into all three.” They need a researcher. The available worker sees only assignments and attached Matters. create_matter takes said, name and goal. forward_owner_ask_to_agent takes agent, said, optional matter. The worker must get all three topics.",
