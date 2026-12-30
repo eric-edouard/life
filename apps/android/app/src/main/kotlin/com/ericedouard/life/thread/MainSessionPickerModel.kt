@@ -137,6 +137,7 @@ data class MainSessionPickerModel(
                 exactAskLife?.agent?.modelId != null -> exactAskLife.agent.modelId
                 liveModelName != null -> accountChoices.firstOrNull {
                     it.agent?.model?.equals(liveModelName, ignoreCase = true) == true ||
+                        it.agent?.modelName?.equals(liveModelName, ignoreCase = true) == true ||
                         it.agent?.modelId?.equals(liveModelName, ignoreCase = true) == true
                 }?.agent?.modelId ?: defaultSelection?.model?.takeIf { m -> accountChoices.any { it.agent?.modelId == m } } ?: accountChoices.firstOrNull()?.agent?.modelId
                 defaultSelection?.model != null && accountChoices.any { it.agent?.modelId == defaultSelection.model } -> defaultSelection.model
