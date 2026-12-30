@@ -638,3 +638,17 @@ and retries. Use phoneNeedsReachableAddress in both eligibility checks
 and test fixtures, keeping all grant and phone checks. Verify all five
 gates, synthetic confirmation, Swift enrollment and unsigned Apple builds.
 No visual or stored data changes. Installed checks follow promotion.
+
+## Windows installed pairing fixture
+
+The offline phone passed the setup page's opaque display handle to the
+gateway parser. Reproduced the null string error with a synthetic handle.
+Keep the shipped setup, phone parser and all gateway assertions unchanged.
+Reuse the browser's in-memory canvas and jsQR scan from #6701. Check
+the exact displayed code against both the opaque response and native QR
+on initial mint and renewal. Require the host key, relay, origin and phone
+proof, rejecting direct-only links in this native gateway fixture. Mask
+both QR types and the code on every saved setup image, including failures.
+Keep credentials out of diagnostics. Test genuine synthetic QR rendering,
+stale codes and malformed inputs. Verify the offline Windows job without
+promotion. The separate installer check owns handle and SVG safety.

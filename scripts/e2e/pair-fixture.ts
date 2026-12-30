@@ -47,6 +47,34 @@ const parsePairLink = (link: string): PairLink => {
   };
 };
 
+/** The setup page gets a handle only. The offline phone needs the matching native QR. */
+export function assertNativePairingQr(
+  reply: string,
+  shown: string | null,
+  decoded: string
+): void {
+  const handle =
+    /^life:\/\/pair\?code=([A-Za-z0-9]{6})&qr=[a-f0-9-]+\r?\nexit: 0$/u.exec(
+      reply.trim()
+    );
+  const fields = URL.parse(decoded)?.searchParams;
+  if (
+    !shown ||
+    handle?.[1] !== shown ||
+    !decoded.startsWith("life://pair?") ||
+    fields?.size !== 5 ||
+    fields.get("code") !== shown ||
+    !URL.canParse(fields.get("life") ?? "") ||
+    !URL.canParse(fields.get("relay") ?? "") ||
+    !/^[a-f0-9]{64}$/u.test(fields.get("mac") ?? "") ||
+    !/^[A-Za-z0-9_-]{43}$/u.test(fields.get("phoneProof") ?? "")
+  ) {
+    throw new Error(
+      "Expected an opaque setup handle and matching native phone QR"
+    );
+  }
+}
+
 /** The few fields the phone reads of each answer, as `LifeOAuth` and `MCPClient` decode them. */
 const RESOURCE = z.object({
   authorization_servers: z.array(z.string()).min(1),
