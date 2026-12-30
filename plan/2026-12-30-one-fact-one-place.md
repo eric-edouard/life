@@ -87,7 +87,7 @@ Not in this work until he answers: deleting the behaviour baseline (after its un
 - [x] Agent facts · C (#6730, merged as `1377983b24`)
 - [x] Phones say what is true · D (#6733, merged as `1be908831c`)
 - [ ] Deletion gaps · I (building)
-- [ ] Move stages · F (building)
+- [ ] Move stages · F (#6736, in review)
 - [ ] Helper Mac · G (#6735, in review)
 - [ ] Proof viewed, per option · E (building)
 - [ ] Tidy · H (after the others)
