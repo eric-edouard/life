@@ -138,6 +138,7 @@
     "mac-feed-lane",
     "mac-feed-late-tag",
     "mac-feed-no-mac-is-no-failure",
+    "mac-feed-offers-overtaken-build",
     "mac-feed-refuses-bad-build",
     "mac-offered-promoted-version",
     "settled-one-definition",

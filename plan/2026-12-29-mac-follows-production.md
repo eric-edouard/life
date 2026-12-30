@@ -6,6 +6,8 @@ Status: plan review clear (revision 3, 29 Dec 2026). Exposure: Strict (signed bu
 
 The owner, 29 Dec 2026: "anything that gets promoted to production should do a bundle swap like it used to do from main". The newest promoted version is offered on his own Mac without a public release. Each contains all before it, so one overtaken before its build is skipped. He chose one tap per update (29 Dec 2026). Public releases stay his word alone.
 
+**Changed 30 Dec 2026:** waiting for the newest build alone offered nothing while promotions came hourly and builds took about 90 minutes (1.7.6 was built, then dropped for 1.7.7, then 1.7.8). While the newest is waited for, the newest one already built is now offered.
+
 ## What revision 1 got wrong
 
 It built and signed on his Mac, then swapped with `swap-life.sh`. That needed the release key on an always-on Mac, could roll an older app back over migrated data, and raced Sparkle. The review blocked it. Two things that already exist avoid all three:

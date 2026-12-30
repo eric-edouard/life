@@ -349,6 +349,7 @@ mac_feed() {
   # Shorter than the phone lane waits for this lock.
   out=$(child feed timeout -k 30 8m bun scripts/release/mac-feed.ts $HEAD 2>&1 | mask) || rc=$?
   [[ $out == *"OFFERED "* ]] && say "mac offered ${out##*OFFERED }"
+  [[ $out == *", overtaken, not offered: "* ]] && say "mac update $(excerpt $out)"
   # 3: that version failed three times (it tries again every 6 hours). Anything else goes again by itself.
   (( rc == 3 )) || return 0
   say "mac update feed FAILED at ${HEAD:0:9}: $(excerpt $out)"
