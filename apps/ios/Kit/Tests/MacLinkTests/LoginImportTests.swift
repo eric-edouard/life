@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import LocalAuthentication
 import Security
@@ -44,24 +45,130 @@ import Testing
     #expect(badUtf8.rejected == 1)
 }
 
+private func basic(_ account: String?, _ password: String?) -> ASImportableCredential {
+    func field(_ value: String?) -> ASImportableEditableField? {
+        value.map { ASImportableEditableField(id: nil, fieldType: .string, value: $0) }
+    }
+    return .basicAuthentication(.init(userName: field(account), password: field(password)))
+}
+
+private func dated(_ password: String, _ changed: TimeInterval?) -> ASImportableItem {
+    ASImportableItem(
+        id: Data([2]), lastModified: changed.map(Date.init(timeIntervalSince1970:)), title: "Made up",
+        scope: .init(urls: [URL(string: "https://shop.example.test")!]), credentials: [basic("sam", password)])
+}
+
+@Test func theLastChangedPasswordOfOneLoginWins() {
+    func kept(_ items: ASImportableItem...) -> String? {
+        let parsed = LoginImport.parseTransfer([
+            ASImportableAccount(id: Data([1]), userName: "", email: "", collections: [], items: items)
+        ])
+        #expect(parsed.candidates.count == 1 && parsed.duplicates == items.count - 1)
+        return parsed.candidates.first?.password
+    }
+    #expect(kept(dated("old", 100), dated("new", 200)) == "new")
+    #expect(kept(dated("new", 200), dated("old", 100)) == "new")
+    #expect(kept(dated("first", 100), dated("same day", 100)) == "first")
+    // A missing date proves nothing.
+    #expect(kept(dated("first", nil), dated("dated", 200)) == "first")
+    #expect(kept(dated("first", 100), dated("undated", nil)) == "first")
+}
+
+@MainActor @Test func aSavedLoginGivesWayOnlyToANewerPassword() async throws {
+    let origin = try #require(SavedLogins.Origin(URL(string: "https://shop.example.test")))
+    func outcome(held: String?, incoming: TimeInterval?) async -> ImportBatchResult {
+        let items = FakeSavedLoginItems()
+        var row = FakeSavedLoginItems.row("shop.example.test", account: "sam", ref: "ref")
+        row[kSecAttrComment as String] = held
+        items.rows = [row]
+        let result = await SavedLogins(items: items, hasPasscode: { true }).importBatch(
+            [
+                ImportCandidate(
+                    origin: origin, account: "sam", password: "in",
+                    changedAt: incoming.map(Date.init(timeIntervalSince1970:)))
+            ], reason: "Save")
+        #expect(items.updated.count == result.updated)
+        return result
+    }
+    let kept = ImportBatchResult(saved: 0, updated: 0, skipped: 1, failed: 0)
+    #expect(
+        await outcome(held: "100.0", incoming: 200) == ImportBatchResult(saved: 0, updated: 1, skipped: 0, failed: 0))
+    #expect(await outcome(held: "200.0", incoming: 100) == kept)
+    #expect(await outcome(held: "100.0", incoming: nil) == kept)
+    #expect(await outcome(held: "", incoming: 200) == kept)
+    #expect(await outcome(held: nil, incoming: 200) == kept)
+}
+
+private func transfer(_ items: [(urls: [String], credentials: [ASImportableCredential])]) -> ImportParseResult {
+    LoginImport.parseTransfer([
+        ASImportableAccount(
+            id: Data([1]), userName: "", email: "", collections: [],
+            items: items.map { item in
+                ASImportableItem(
+                    id: Data([2]), title: "Made up",
+                    scope: .init(urls: item.urls.compactMap { URL(string: $0) }), credentials: item.credentials)
+            })
+    ])
+}
+
+@Test func transferKeepsOneLoginPerSiteAndLeavesTheRestBehind() {
+    let parsed = transfer([
+        // Two sites, one of them twice, its password untouched.
+        (
+            ["https://shop.example.test/a", "https://shop.example.test/b", "pay.example.test"],
+            [basic(" sam@example.test ", " p w ")]
+        ),
+        // Two accounts on one site.
+        (["https://mail.example.test"], [basic("one", "1"), basic("two", "2")]),
+        // The same login again.
+        (["https://shop.example.test"], [basic("sam@example.test", "other")]),
+        // Left behind, once each.
+        (["http://plain.example.test"], [basic("sam", "x")]),
+        (["https://sam:secret@url.example.test"], [basic("sam", "x")]),
+        (["androidapp://com.example.test"], [basic("sam", "x")]),
+        ([], [basic("sam", "x")]),
+        (["https://nopass.example.test"], [basic("sam", nil)]),
+        (["https://nouser.example.test"], [basic(nil, "x")]),
+        (["https://long.example.test"], [basic("sam", String(repeating: "x", count: 1_025))]),
+        (["https://codes.example.test"], []),
+    ])
+    #expect(
+        parsed.candidates.map(\.id) == [
+            "shop.example.test|sam@example.test", "pay.example.test|sam@example.test",
+            "mail.example.test|one", "mail.example.test|two",
+        ])
+    #expect(parsed.candidates.first?.password == " p w ")
+    #expect(parsed.rejected == 8)
+    #expect(parsed.duplicates == 1)
+    #expect(!parsed.truncated)
+    #expect(!"\(parsed)".contains(" p w "))
+}
+
+@Test func transferStopsAtTheLimit() {
+    let parsed = transfer((0...LoginImport.maxRows).map { (["https://s\($0).example.test"], [basic("sam", "x")]) })
+    #expect(parsed.candidates.count == LoginImport.maxRows)
+    #expect(parsed.truncated)
+}
+
 @MainActor @Test func importBatchSharesOneAuthContextAndStopsImmediatelyOnCancel() async throws {
     let items = FakeSavedLoginItems()
-    items.rows = [
-        FakeSavedLoginItems.row("a.example.test", account: "alex@example.test", ref: "ref-a"),
-        FakeSavedLoginItems.row("b.example.test", account: "alex@example.test", ref: "ref-b"),
-    ]
+    let held = ["a", "b"].map { name in
+        FakeSavedLoginItems.row("\(name).example.test", account: "alex@example.test", ref: "ref-\(name)")
+            .merging([kSecAttrComment as String: "100.0"]) { $1 }
+    }
+    items.rows = held
     let logins = SavedLogins(items: items, hasPasscode: { true })
 
     let aOrigin = try #require(SavedLogins.Origin(URL(string: "https://a.example.test/")))
     let bOrigin = try #require(SavedLogins.Origin(URL(string: "https://b.example.test/")))
     let cOrigin = try #require(SavedLogins.Origin(URL(string: "https://c.example.test/")))
 
+    let later = Date(timeIntervalSince1970: 200)
     let replaceBatch = [
-        ImportCandidate(origin: aOrigin, account: "alex@example.test", password: "p1"),
-        ImportCandidate(origin: bOrigin, account: "alex@example.test", password: "p2"),
+        ImportCandidate(origin: aOrigin, account: "alex@example.test", password: "p1", changedAt: later),
+        ImportCandidate(origin: bOrigin, account: "alex@example.test", password: "p2", changedAt: later),
     ]
-    let replaceResult = await logins.importBatch(
-        replaceBatch, conflictPolicy: .replaceExisting, reason: "Replace logins")
+    let replaceResult = await logins.importBatch(replaceBatch, reason: "Replace logins")
     #expect(replaceResult == ImportBatchResult(saved: 0, updated: 2, skipped: 0, failed: 0))
     #expect(items.updated.count == 2)
     let firstCtx = items.updated[0].query[kSecUseAuthenticationContext as String] as? LAContext
@@ -70,15 +177,11 @@ import Testing
 
     // Cancel on the first update stops immediately without touching remaining items.
     let cancelling = FakeSavedLoginItems()
-    cancelling.rows = [
-        FakeSavedLoginItems.row("a.example.test", account: "alex@example.test", ref: "ref-a"),
-        FakeSavedLoginItems.row("b.example.test", account: "alex@example.test", ref: "ref-b"),
-    ]
+    cancelling.rows = held
     cancelling.updateStatus = errSecUserCanceled
     let cancelLogins = SavedLogins(items: cancelling, hasPasscode: { true })
     let cancelled = await cancelLogins.importBatch(
         replaceBatch + [ImportCandidate(origin: cOrigin, account: "sam@example.test", password: "p3")],
-        conflictPolicy: .replaceExisting,
         reason: "Replace logins")
     #expect(cancelled == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 3))
     #expect(cancelling.updated.count == 1)

@@ -198,6 +198,8 @@ final class LifeStore {
     @ObservationIgnored let toasts = Toasts()
     /// Logins saved in this phone's Keychain (Vault 3b), and the one typed login waiting on his Save.
     @ObservationIgnored let savedLogins = SavedLogins()
+    /// Imports that saved something since launch: a page that lists or counts logins reads them again.
+    var loginImports = 0
     /// The paired computer's password, kept for "Run once" behind Face ID.
     #if DEBUG
         @ObservationIgnored let macPassword = E2E.macPassword() ?? MacPassword()

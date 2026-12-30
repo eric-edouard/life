@@ -9,7 +9,8 @@ import Foundation
 /// the microphone a dictation opened after it.
 @MainActor
 public final class AudioSessionOwner {
-    public enum Use: Sendable { case playback, recording, conversation }
+    /// `silentFilm` is a picture with no sound, floating over other apps: his music goes on.
+    public enum Use: Sendable { case playback, recording, conversation, silentFilm }
 
     public struct Lease: Equatable, Sendable {
         let id: Int
@@ -123,6 +124,7 @@ public final class AudioSessionOwner {
                 switch use {
                 // `.playback` plays through the ring/silent switch, which mutes the default `.soloAmbient`.
                 case .playback?: try session.setCategory(.playback, mode: .spokenAudio)
+                case .silentFilm?: try session.setCategory(.playback, mode: .moviePlayback, options: .mixWithOthers)
                 case .recording?:
                     try session.setCategory(.record, mode: .measurement)
                     // iOS mutes every haptic while the microphone is open unless asked not to: the tap that stops a

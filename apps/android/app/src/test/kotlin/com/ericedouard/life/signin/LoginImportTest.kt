@@ -66,6 +66,60 @@ class LoginImportTest {
         assertEquals(1, badQuote.rejected)
     }
 
+    private fun transfer(vararg items: String) = LoginImport.parseTransfer("""{"version":{"major":1},"accounts":[{"items":[${items.joinToString()}]}]}""")
+
+    private fun item(url: String, account: String?, password: String?, modified: Long? = null): String {
+        fun field(name: String, value: String?) = value?.let { ",\"$name\":{\"fieldType\":\"string\",\"value\":\"$it\"}" }.orEmpty()
+        return """{"title":"Made up"${modified?.let { ",\"modifiedAt\":$it" }.orEmpty()},"scope":{"urls":[$url]},
+            "credentials":[{"type":"basic-auth"${field("username", account)}${field("password", password)}}]}"""
+    }
+
+    @Test fun aTransferKeepsOneLoginPerSiteAndLeavesTheRestBehind() {
+        val parsed = transfer(
+            item("\"https://shop.example.test/a\",\"https://shop.example.test/b\",\"pay.example.test\"", " sam@example.test ", " p w "),
+            item("\"https://shop.example.test\"", "sam@example.test", "other"),
+            item("\"http://plain.example.test\"", "sam", "x"),
+            item("\"https://sam:secret@url.example.test\"", "sam", "x"),
+            item("\"https://nopass.example.test\"", "sam", null),
+            item("\"https://nouser.example.test\"", null, "x"),
+            item("", "sam", "x"),
+            """{"scope":{"urls":["https://key.example.test"]},"credentials":[{"type":"passkey","username":"sam"}]}""",
+            """{"scope":{"androidApps":[{"bundleId":"test.example"}]},"credentials":[{"type":"basic-auth"}]}""",
+        )!!
+        assertEquals(listOf("shop.example.test|sam@example.test", "pay.example.test|sam@example.test"), parsed.candidates.map { it.id })
+        assertEquals(" p w ", parsed.candidates[0].password)
+        assertEquals(7, parsed.rejected)
+        assertEquals(1, parsed.duplicates)
+        assertFalse(parsed.toString().contains(" p w "))
+    }
+
+    @Test fun aTransferThatIsNotOneIsRefusedAndAHugeOneStops() {
+        assertEquals(null, LoginImport.parseTransfer("not json"))
+        assertEquals(null, LoginImport.parseTransfer("[]"))
+        assertEquals(null, LoginImport.parseTransfer(" ".repeat(LoginImport.MAX_TRANSFER_CHARS + 1)))
+        val many = transfer(*Array(LoginImport.MAX_ROWS + 1) { item("\"https://s$it.example.test\"", "sam", "x") })!!
+        assertEquals(LoginImport.MAX_ROWS, many.candidates.size)
+        assertTrue(many.truncated)
+    }
+
+    @Test fun theLastChangedPasswordWinsInATransferAndOverASavedLogin() = runBlocking {
+        val shop = "\"https://shop.example.test\""
+        fun kept(vararg items: String) = transfer(*items)!!.candidates.single().password
+        assertEquals("new", kept(item(shop, "sam", "old", 100), item(shop, "sam", "new", 200)))
+        assertEquals("new", kept(item(shop, "sam", "new", 200), item(shop, "sam", "old", 100)))
+        // A missing date proves nothing.
+        assertEquals("first", kept(item(shop, "sam", "first"), item(shop, "sam", "dated", 200)))
+
+        suspend fun bring(password: String, at: Long?) = logins.importBatch(listOf(ImportCandidate("shop.example.test", "sam", password, at)))
+        suspend fun held() = (logins.read(logins.list().single()) as SavedLogins.Read.Password).words
+        assertEquals(1, bring("first", 100).saved)
+        assertEquals(1, bring("undated", null).skipped)
+        assertEquals(1, bring("older", 50).skipped)
+        assertEquals("first", held())
+        assertEquals(1, bring("newer", 200).updated)
+        assertEquals("newer", held())
+    }
+
     @Test fun importBatchUsesOnePromptStopsOnCancelAndReadsBackWithPerUseUnlock() = runBlocking {
         val batch = listOf(
             ImportCandidate("billing.example.test", "alex@example.test", "pass-1"),
@@ -74,7 +128,7 @@ class LoginImportTest {
         )
         assertEquals(
             ImportBatchResult(saved = 2, updated = 0, skipped = 1, failed = 0),
-            logins.importBatch(batch, ImportConflictPolicy.KeepExisting),
+            logins.importBatch(batch),
         )
         // Entire multi-login batch used exactly ONE biometric prompt.
         assertEquals(1, asked.size)

@@ -106,29 +106,7 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
     var shown by remember { mutableStateOf<List<SavedLogin>?>(null) }
     var toDelete by remember { mutableStateOf<SavedLogin?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var importParsed by remember { mutableStateOf<ImportParseResult?>(null) }
     var importStatus by remember { mutableStateOf<String?>(null) }
-
-    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val parsed = readAndParseImportCsv(context, uri)
-            if (parsed == null) {
-                importStatus = "Life couldn’t read that file."
-                return@launch
-            }
-            if (parsed.candidates.isEmpty()) {
-                importStatus = if (parsed.truncated) {
-                    "That file is too large to import."
-                } else {
-                    "No website logins were found in that file."
-                }
-            } else {
-                importStatus = null
-                importParsed = parsed
-            }
-        }
-    }
 
     suspend fun read() {
         val logins = saved.list()
@@ -177,24 +155,13 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
             }
         }
     }
-    Pill("Import logins", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
-        importStatus = null
-        importPicker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain"))
+    val startImport = rememberLoginImport(saved, onProblem = { importStatus = it }) { outcome, isFile ->
+        val (title, detail) = loginImportSummary(outcome, isFile)
+        importStatus = "$title. $detail".trim()
+        scope.launch { read() }
     }
+    Pill("Import logins", primary = false, Modifier.inset.padding(vertical = 4.dp), onClick = startImport)
     importStatus?.let { Said(it) }
-    importParsed?.let { parsed ->
-        LoginImportReviewDialog(
-            savedLogins = saved,
-            parsed = parsed,
-            onDismiss = { importParsed = null },
-            onComplete = { outcome ->
-                importParsed = null
-                val (title, detail) = loginImportSummary(outcome)
-                importStatus = "$title. $detail"
-                scope.launch { read() }
-            },
-        )
-    }
 }
 
 /** Explicitly opted-in retained browser sessions kept on his computer (`GET /sign-in/sessions`, `POST /sign-in/sessions/revoke`). */

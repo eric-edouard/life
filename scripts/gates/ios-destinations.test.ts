@@ -212,6 +212,7 @@ function checkDestinations(config: z.infer<typeof project>) {
     "LifeNotificationService",
     "LifeNotificationContent",
     "LifeShare",
+    "LifeLoginImport",
   ]) {
     expect(
       all

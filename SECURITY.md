@@ -1258,6 +1258,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   then in his iPhone's Keychain (`SavedLogins`, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.userPresence`), or on Android in Life's own private storage, its password sealed
   by a Keystore key each use of which asks for his fingerprint, face or screen lock (`KeystoreLoginKey`); the site and account name are not;
   the Mac never holds it, and it goes out only through his sign-in form's `POST /sign-in` on his tap.
+  He can also bring logins from another password app (30 Dec 2026): that app sends them on his tap, through iOS's
+  Credential Exchange (`LifeLoginImport` makes iOS list Life and answers no AutoFill request) or Android's Credential
+  Transfer (its Google Play services part, on the phone), or he picks a file. They are parsed in memory on the phone,
+  shown without their passwords, and only the ones he saves are written, to the same store. Passkeys, codes, cards and
+  notes are dropped. Nothing goes to the Mac or any server.
 - A session in his own app (his token) asks a draft card (`submit_request_for_owner`, as `owner`) and answers it with
   `answer_request_for_owner` once he approved the exact text in its chat, which sends it (his word of 19 Nov 2026). A page or
   message the client reads could steer it into both: the gate is the client's honesty about his yes, policy not

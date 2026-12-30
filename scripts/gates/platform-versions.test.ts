@@ -17,6 +17,7 @@ const IOS_INFO_PLISTS = [
   "apps/ios/NotificationService/Info.plist",
   "apps/ios/NotificationContent/Info.plist",
   "apps/ios/Share/Info.plist",
+  "apps/ios/LoginImport/Info.plist",
   "apps/ios/Watch/App/Info.plist",
   "apps/ios/Watch/Widgets/Info.plist",
 ] as const;
@@ -184,7 +185,7 @@ describe("cross-platform deterministic version alignment", () => {
     expect(checkSh).toContain("versionCode='$code' versionName='$version'");
   });
 
-  test("iOS project.yml and all 7 Info.plists bind CFBundleShortVersionString to $(MARKETING_VERSION)", async () => {
+  test("iOS project.yml and all 8 Info.plists bind CFBundleShortVersionString to $(MARKETING_VERSION)", async () => {
     const project = IOS_PROJECT_SCHEMA.parse(
       YAML.parse(await read("apps/ios/project.yml"))
     );
@@ -197,6 +198,7 @@ describe("cross-platform deterministic version alignment", () => {
       "LifeNotificationService",
       "LifeNotificationContent",
       "LifeShare",
+      "LifeLoginImport",
       "LifeWatch",
       "LifeWatchWidgets",
     ]) {

@@ -63,6 +63,7 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     #expect(item[kSecAttrPort as String] == nil)
     #expect(item[kSecAttrAccount as String] as? String == "someone@example.test")
     #expect(item[kSecValueData as String] as? Data == Data("synthetic-pass".utf8))
+    #expect(item[kSecAttrComment as String] as? String == "1000000.0")
     #expect(item[kSecAttrAccessible as String] == nil)
     let access = item[kSecAttrAccessControl as String] as CFTypeRef?
     #expect(access.map { CFGetTypeID($0) } == SecAccessControlGetTypeID())
@@ -71,7 +72,9 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
 
 @MainActor @Test func aPortIsKeptOnlyWhenNotTheDefault() throws {
     let other = try #require(SavedLogins.Origin(URL(string: "https://billing.example.test:8443")))
-    #expect(SavedLogins.newItem(other, account: "a", password: "p")?[kSecAttrPort as String] as? Int == 8443)
+    #expect(
+        SavedLogins.newItem(other, account: "a", password: "p", changedAt: nil)?[kSecAttrPort as String] as? Int == 8443
+    )
 }
 
 @MainActor @Test func anExistingLoginIsUpdatedInPlaceByItsHandle() async throws {
@@ -83,7 +86,7 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     #expect(await logins.savePending(ref: "ask_1", reason: "Update the login", now: now))
     let update = try #require(items.updated.first)
     #expect(update.query[kSecValuePersistentRef as String] as? Data == Data("a".utf8))
-    #expect(update.changes.keys.sorted() == [kSecValueData as String])
+    #expect(update.changes.keys.sorted() == [kSecAttrComment as String, kSecValueData as String].sorted())
     #expect(items.added.isEmpty)
 }
 

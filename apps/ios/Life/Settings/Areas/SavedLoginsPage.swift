@@ -17,7 +17,6 @@ struct SavedLoginsPage: View {
     @State private var isReading = true
     /// The paired computer's password is kept here: its one row, to delete it.
     @State private var isPasswordKept = false
-    @State private var importStatusLine: String?
     @State private var retainedSessions: [SiteSignIn.RetainedSession] = []
     @State private var sessionsReadError: String?
     @State private var revokeStatusLine: String?
@@ -44,22 +43,9 @@ struct SavedLoginsPage: View {
                     Button(showWords, action: show).buttonStyle(.pill(.filled))
                 }
             }
-            Button("Import logins") {
-                importStatusLine = nil
-                openLoginImportPicker(
-                    door: door,
-                    onError: { importStatusLine = $0 },
-                    onComplete: { outcome in
-                        let summary = loginImportSummary(outcome, device: DestinationCopy.device)
-                        importStatusLine = "\(summary.title). \(summary.detail)"
-                        if shown != nil { shown = life.savedLogins.list() }
-                    })
-            }
-            .buttonStyle(.pill(.quiet))
-            .padding(.top, Metrics.Spacing.s)
-            if let importStatusLine {
-                SettingsNoteLine(text: importStatusLine)
-            }
+            Button("Import logins") { door.open(.loginSources, zoom: .system) }
+                .buttonStyle(.pill(.quiet))
+                .padding(.top, Metrics.Spacing.s)
             if !retainedSessions.isEmpty || sessionsReadError != nil || revokeStatusLine != nil {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text("Signed in on your computer")
@@ -88,6 +74,7 @@ struct SavedLoginsPage: View {
         // Read again once its sheet is gone: he may have connected it there.
         .task(id: door.isSettingsUncovered) { if door.isSettingsUncovered { await read() } }
         .onAppear { isPasswordKept = life.isMacPasswordKept }
+        .onChange(of: life.loginImports) { if shown != nil { shown = life.savedLogins.list() } }
         .onDisappear { shown = nil }
     }
 

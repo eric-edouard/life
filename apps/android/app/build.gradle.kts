@@ -86,6 +86,8 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.compose)
     implementation(libs.code.scanner)
+    implementation(libs.credential.transfer)
+    implementation(libs.credential.transfer.play)
     // The scanner brings 1.1, too old for the way this app asks for permissions.
     constraints { implementation(libs.fragment) }
     implementation(libs.commonmark)

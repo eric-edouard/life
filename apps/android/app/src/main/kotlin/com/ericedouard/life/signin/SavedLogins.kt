@@ -28,7 +28,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * Batch-imported logins wrap an ephemeral batch AES key under `LoginKey` in `wrappedKey` so one unlock saves the
  * whole batch while every read still requires a fresh per-use Keystore unlock. */
 @Serializable
-data class SavedLogin(val site: String, val account: String, val sealed: String, val wrappedKey: String? = null) {
+data class SavedLogin(
+    val site: String, val account: String, val sealed: String, val wrappedKey: String? = null,
+    /** When its password last changed, in seconds since 1970, if known: he typed it here, or its password app said. */
+    val changedAt: Long? = null,
+) {
     val words: String get() = "Sign in with saved login · $account"
 
     fun isFor(site: String, account: String) = this.site == site && this.account == account
@@ -114,7 +118,7 @@ class SavedLogins(
             check("Save your login for ${login.site}", cipher) is Outcome.Passed && withContext(Dispatchers.IO) {
                 cipher.updateAAD(boundTo(login.site, login.account))
                 val sealed = Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(password.toByteArray()))
-                change { kept -> kept.filterNot { it.isFor(login.site, login.account) } + SavedLogin(login.site, login.account, sealed) }
+                change { kept -> kept.filterNot { it.isFor(login.site, login.account) } + SavedLogin(login.site, login.account, sealed, changedAt = System.currentTimeMillis() / 1000) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -184,14 +188,12 @@ class SavedLogins(
 
     /** Saves a bounded batch of validated imported logins with ONE biometric unlock and ONE atomic commit.
      * Each password is sealed with an ephemeral 256-bit AES-GCM batch key wrapped under Keystore `LoginKey`,
-     * so every subsequent `read()` still requires a fresh per-use hardware unlock. */
-    suspend fun importBatch(
-        candidates: List<ImportCandidate>,
-        conflictPolicy: ImportConflictPolicy = ImportConflictPolicy.KeepExisting,
-    ): ImportBatchResult {
+     * so every subsequent `read()` still requires a fresh per-use hardware unlock. A login already saved here stays, unless
+     * the imported password is known to be newer. */
+    suspend fun importBatch(candidates: List<ImportCandidate>): ImportBatchResult {
         if (candidates.isEmpty()) return ImportBatchResult(0, 0, 0, 0)
         if (!hasScreenLock()) return ImportBatchResult(0, 0, 0, candidates.size)
-        val existingIds = list().map { "${it.site}|${it.account}" }.toSet()
+        val existing = list().associateBy { "${it.site}|${it.account}" }
         val seen = mutableSetOf<String>()
         val toWrite = mutableListOf<ImportCandidate>()
         var preSkipped = 0
@@ -201,7 +203,7 @@ class SavedLogins(
                 preSkipped += 1
                 continue
             }
-            if (candidate.id in existingIds && conflictPolicy == ImportConflictPolicy.KeepExisting) {
+            if (existing[candidate.id]?.let { !candidate.isNewerThan(it.changedAt) } == true) {
                 preSkipped += 1
                 continue
             }
@@ -227,22 +229,17 @@ class SavedLogins(
                     dataCipher.init(Cipher.ENCRYPT_MODE, batchSpec, GCMParameterSpec(128, iv))
                     dataCipher.updateAAD(boundTo(candidate.site, candidate.account))
                     val sealed = Base64.getEncoder().encodeToString(iv + dataCipher.doFinal(candidate.password.toByteArray()))
-                    SavedLogin(candidate.site, candidate.account, sealed, wrappedKey)
+                    SavedLogin(candidate.site, candidate.account, sealed, wrappedKey, candidate.changedAt)
                 }
                 var saved = 0
                 var updated = 0
-                var skipped = preSkipped
                 val committed = change { kept ->
                     val current = kept.toMutableList()
                     for (entry in sealedEntries) {
                         val idx = current.indexOfFirst { it.isFor(entry.site, entry.account) }
                         if (idx >= 0) {
-                            if (conflictPolicy == ImportConflictPolicy.KeepExisting) {
-                                skipped += 1
-                            } else {
-                                current[idx] = entry
-                                updated += 1
-                            }
+                            current[idx] = entry
+                            updated += 1
                         } else {
                             current += entry
                             saved += 1
@@ -251,7 +248,7 @@ class SavedLogins(
                     current
                 }
                 if (committed) {
-                    ImportBatchResult(saved = saved, updated = updated, skipped = skipped, failed = 0)
+                    ImportBatchResult(saved = saved, updated = updated, skipped = preSkipped, failed = 0)
                 } else {
                     ImportBatchResult(saved = 0, updated = 0, skipped = preSkipped, failed = toWrite.size)
                 }
