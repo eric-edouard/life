@@ -175,7 +175,7 @@ export const RESOLVE_STEPS_FN = `function resolveSteps(steps) {
 export const isElementVisibleExpr = `(el) => {
   if (!el || !(el instanceof Element)) return false;
   if (typeof el.checkVisibility === "function" && !el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) return false;
-  const closedDetails = el.closest("details:not([open])");
+  const closedDetails = el.parentElement?.closest("details:not([open])");
   if (closedDetails && !el.closest("summary")) return false;
   let cur = el;
   while (cur && cur instanceof Element) {
