@@ -308,3 +308,45 @@ test("recovery headers of any case protect consecutive word lists", () => {
     }
   }
 });
+
+test("assignment spacing stays horizontal and preserves unrelated words", () => {
+  for (const space of [" ", "\u00a0", "\u202f", "\u2009"]) {
+    const prompt = `Gate code${space}:${space}`;
+    const benign = `Order${space}: 12345678`;
+    expect(redact(`${prompt}9274\n${benign}`)).toBe(
+      `[line removed: looked like a secret]\n${benign}`
+    );
+    expect(redactSpokenSecrets(`${prompt}9274. ${benign}`)).toBe(
+      `${prompt}[secret removed]. ${benign}`
+    );
+    expect(redactSpokenTurns([prompt, "9274. Meet at noon"])).toEqual([
+      prompt,
+      "[secret removed]. Meet at noon",
+    ]);
+    expect(redactSpokenSecrets(`${prompt}92${space}74`)).toBe(
+      `${prompt}[secret removed]`
+    );
+    expect(redact(`Gate code is${space}9274`)).not.toContain("9274");
+    const key = `Private key${space}:${space}`;
+    expect(redactSpokenTurns([key, "syntheticvalue"])).toEqual([
+      key,
+      "[secret removed]",
+    ]);
+    const unrelated = `Ask about the gate code${space}\n: 12345678`;
+    expect(redact(unrelated)).toBe(unrelated);
+    expect(redactSpokenSecrets(unrelated)).toBe(unrelated);
+  }
+});
+
+for (const label of ["Gate code", "Private key", "Password", "PIN"]) {
+  test(`source protects ${label} values across spaced line breaks`, () => {
+    for (const space of ["\u00a0", "\u202f"]) {
+      const after = `Order${space}: 12345678`;
+      const value = label === "PIN" ? "4826" : "syntheticvalue";
+      const split = label === "PIN" ? `\n${space}` : `${space}\r\n`;
+      const safe = redact(`${label}:${split}${value}\n${after}`);
+      expect(safe).not.toContain(value);
+      expect(safe.endsWith(`\n${after}`)).toBe(true);
+    }
+  });
+}

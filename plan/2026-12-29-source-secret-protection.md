@@ -89,3 +89,9 @@ For agent memory search and other callers, require visible query support for mas
 ## Transcript continuation, 2026-12-30
 
 A plain readFetch with a blank first turn and later speech stopped with no continuation. Keep the final no-words message only on the last empty page. Otherwise use the existing bounded page renderer and next turn offset, preserving timed clips, deletion checks, evidence, waits and pending states. Test blank, missing and fully cut turns through later speech and the final stop. No data or format change.
+
+## Chat assignment spacing, 2026-12-30
+
+- [x] Protect credential assignments with nonbreaking spacing through source and speech reads · D9
+
+A synthetic gate code with a narrow nonbreaking space before the colon reached a translation request as context. Device parsers trim these spaces from assignment labels. The shared source and speech detectors must recognize horizontal Unicode space separators around the existing assignment separators, including spoken is/est separators, grouped digits, trailing prompts and next-line or next-turn values. Keep recognition line-local and preserve ordinary text byte for byte. Use the existing regexes, no normalization of returned prose or source changes. Check the actual translator's requested words and neighboring context on synthetic assignments, inline and split spoken values, next-line source values after Gate code, Private key, Password and PIN with nonbreaking spacing on either side of the line break, and unchanged benign punctuation and following lines. No schema, cache, migration, permissions or app changes. One host path for fresh and upgraded installs. Revert restores the earlier gap.
