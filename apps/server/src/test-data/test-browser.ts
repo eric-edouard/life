@@ -110,19 +110,12 @@ export class TestBrowser {
     if (options?.viewport !== undefined) {
       await page.setViewportSize(options.viewport);
     }
-    if (
-      options?.colorScheme !== undefined ||
-      options?.reducedMotion !== undefined
-    ) {
-      await page.emulateMedia({
-        ...(options.colorScheme !== undefined
-          ? { colorScheme: options.colorScheme }
-          : {}),
-        ...(options.reducedMotion !== undefined
-          ? { reducedMotion: options.reducedMotion }
-          : {}),
-      });
-    }
+    await page.emulateMedia({
+      ...(options?.colorScheme !== undefined
+        ? { colorScheme: options.colorScheme }
+        : {}),
+      reducedMotion: options?.reducedMotion ?? "no-preference",
+    });
     if (options?.permissions !== undefined && options.permissions.length > 0) {
       const mapped = options.permissions.map((p) =>
         p === "clipboard-read"
