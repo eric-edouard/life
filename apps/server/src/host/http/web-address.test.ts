@@ -64,7 +64,7 @@ test("the phone's proof route takes his phone's token only, never an agent's, a 
   expect(await macRes.text()).toBe("a Mac app cannot prove a phone install");
 });
 
-const local = createStatusReads(() => Promise.resolve(null), 46_201);
+const local = createStatusReads(() => Promise.resolve(null), { port: 46_201 });
 
 test("setup's asks are read strictly on the local port: an unknown op or a long name is 400 before the relay is asked", async () => {
   for (const body of [
