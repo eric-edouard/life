@@ -448,6 +448,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "added with live spoken wake cancellation; sent only with stop and wakeStart when live previews detect a spoken cancel (omitted on manual cancel and normal asks).",
   "ask_life.closed":
     "v0.14.0 MainSessionAskFields was .strict() and rejected closed; sent only with wakeStart on a Hey Life request that ended because he turned to something else (omitted otherwise); normal asks are unaffected.",
+  "ask_life.confirmVoice":
+    "v0.14.0 MainSessionAskFields was .strict() and rejects confirmVoice; added in #6748 for his 'That was me' tap on a refused Hey Life wake (phone only, sent alone, omitted otherwise); an older host refuses that tap while normal asks are unaffected.",
   "ask_life.fromNotification":
     "v0.14.0 MainSessionAskFields was .strict() and rejects fromNotification; sent only with a tap on a question's answer in a notification: an older host refuses that tap and the phone keeps it to send from the app; normal asks are unaffected.",
   "ask_life.handed":
