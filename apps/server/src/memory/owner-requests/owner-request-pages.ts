@@ -46,9 +46,9 @@ export const TOOL_RECIPIENT_RULE = RECIPIENT_RULE.replace(
   "who {{owner}} last"
 ).replace("ask him", "ask {{owner}}");
 
-/** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v12.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`, `visual`; and `push`, its own prompt). */
+/** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v13.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`, `visual`; and `push`, its own prompt). */
 const PAGES: Record<string, string> = Object.fromEntries([
-  ...briefText("ask-pages.v12", [], {
+  ...briefText("ask-pages.v13", [], {
     answerIcons: ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", "),
     lifeActIcons: LIFE_ACT_ICONS.join(", "),
     owner: "{{owner}}",

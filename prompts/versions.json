@@ -24,10 +24,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-admin-page: ask-admin-page-never-runs-or-asks-password, ask-admin-page-no-result-yet; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026)",
     "sha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a"
   },
-  "ask-pages.v12.md": {
+  "ask-pages.v13.md": {
     "receipt": "prompts/rechecks/ask-pages.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 2/2 passed (live claude/haiku, fabricated inputs). v12: two-mode payment guidance (agent books/pays on approval vs manual owner payment) on top of v11 visual guidance",
-    "sha256": "18deedbd31b26fc619ea4a30627efe987d1bb0a1357f4b1586ce88c90af8ca2f"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 4/4 passed (live claude/haiku, fabricated inputs). v13: how to lay out a card's visual inside Life's locked frame, and to look at it with `life visual` before asking",
+    "sha256": "131a7ed8ce1828b35ae6213d3ee67e345d871d1753e0691ff2c39efd4c5024c9"
   },
   "ask-push-page.v2.md": {
     "receipt": "prompts/rechecks/ask-push-page.json",
