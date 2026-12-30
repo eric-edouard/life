@@ -136,6 +136,7 @@ const root = fs.mkdtempSync(join(process.env.LOCALAPPDATA, "life-check-"));
 const port = 31982;
 const files = [
   "state/activity-bindings/device",
+  "state/vault/saves.json",
   "state/config",
   ".pi/agent/auth.json",
 ].map((n) => {
@@ -203,7 +204,7 @@ try {
         const first = await control(work, { mode, files, port, address });
         assert.deepEqual(
           first.access,
-          Array(3).fill(["ok", "ok", "synthetic"])
+          Array(files.length).fill(["ok", "ok", "synthetic"])
         );
         assert.equal(first.socket, "ok");
         console.log("same executable, environment and cwd control passed");
@@ -247,15 +248,16 @@ try {
           ["EPERM", "EACCES"].includes(result.socket) && count.status === 0;
         const full = await control(work, input);
         assert.deepEqual(full, {
-          access: Array(4).fill(["ok", "ok", "synthetic"]),
+          access: Array(files.length + 1).fill(["ok", "ok", "synthetic"]),
           socket: "ok",
           canary: null,
         });
         console.log("unrestricted control passed");
         assert.equal(process.env.LIFE_TEST_CANARY, "host");
         assert.equal(result.canary, null);
+        assert.equal(result.access.length, input.files.length);
         for (const row of result.access)
-          for (const value of row)
+          for (const value of [row[0], row[1], row[2]])
             assert.ok(["EPERM", "EACCES"].includes(value), String(value));
         controller.abort();
         assert.equal((await done).reason, "terminated");
@@ -278,7 +280,8 @@ try {
       }
       assert.equal(broker.destroyed, true);
       assert.equal(fs.existsSync(work), false);
-      assert.equal(fs.readFileSync(files[0], "utf8"), "synthetic");
+      for (const file of files)
+        assert.equal(fs.readFileSync(file, "utf8"), "synthetic");
       console.log(mode, "confirmed cleanup");
     } finally {
       clearTimeout(timer);

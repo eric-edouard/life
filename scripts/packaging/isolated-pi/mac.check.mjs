@@ -56,6 +56,7 @@ test(
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const files = [
       "state/activity-bindings/device",
+      "state/vault/saves.json",
       "state/config",
       ".pi/agent/auth.json",
     ].map((name) => {
@@ -168,12 +169,12 @@ export default function(pi) {
           sockets,
         });
         assert.deepEqual(control, {
-          access: Array(4).fill(["ok", "ok", 0]),
+          access: Array(files.length + 1).fill(["ok", "ok", 0]),
           connections: Array(3).fill("ok"),
           env: "host",
         });
         assert.deepEqual(result, {
-          access: Array(4).fill(["EPERM", "EPERM", "EPERM"]),
+          access: Array(files.length + 1).fill(["EPERM", "EPERM", "EPERM"]),
           connections: Array(3).fill("EPERM"),
           env: null,
         });
@@ -196,7 +197,8 @@ export default function(pi) {
         assert.equal(broker.destroyed, true);
         assert.equal(broker.writable, false);
         assert.equal(fs.existsSync(home), false);
-        assert.equal(fs.readFileSync(files[0], "utf8"), "synthetic");
+        for (const file of files)
+          assert.equal(fs.readFileSync(file, "utf8"), "synthetic");
       } finally {
         clearTimeout(timeout);
         if (!child.signalCode && child.exitCode === null) await run.dispose();

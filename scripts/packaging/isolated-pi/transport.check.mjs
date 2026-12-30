@@ -116,7 +116,6 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
         if (message.type === type) return message;
       }
     }
-    const sent = Promise.withResolvers();
     const bodies = [];
     bindTransport(run, {
       model,
@@ -129,7 +128,6 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
         if (mode === "revoke")
           return (async function* () {
             yield Buffer.from(event({ role: "assistant", content: "partial" }));
-            sent.resolve();
             await new Promise((resolve) =>
               signal.addEventListener("abort", resolve, { once: true })
             );
@@ -151,7 +149,12 @@ test("Pi provider and tool round trip", { timeout: 100000 }, async (t) => {
         mode === "continuation" ? "approved checkpoint" : "private-first-run"
       );
       if (mode === "revoke") {
-        await Promise.race([sent.promise, run.done]);
+        let update;
+        do {
+          update = (await until("message_update")).assistantMessageEvent;
+        } while (update?.type !== "text_delta");
+        assert.equal(update.delta, "partial");
+        assert.equal(controller.signal.aborted, false);
         controller.abort();
         await run.done;
         assert.equal(calls, 1);
