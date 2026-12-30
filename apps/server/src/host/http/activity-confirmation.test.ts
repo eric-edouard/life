@@ -44,12 +44,12 @@ const clients: Record<string, Omit<Stored["clients"][string], "redirects">> = {
 
 beforeEach(() => {
   const saved = readOAuthState();
-  const windows = hostPlatform.windows;
+  const windows = hostPlatform.phoneNeedsReachableAddress;
   const now = spyOn(time, "clock").mockReturnValue(new Date(start));
   const address = spyOn(connector, "connectorOrigin").mockReturnValue(origin);
-  hostPlatform.windows = true;
+  hostPlatform.phoneNeedsReachableAddress = true;
   onTestFinished(() => {
-    hostPlatform.windows = windows;
+    hostPlatform.phoneNeedsReachableAddress = windows;
     now.mockRestore();
     address.mockRestore();
     updateOAuthState(() => saved);
@@ -220,7 +220,7 @@ test("Windows offers one direct grant only. Its local-only QR survives cancellat
   expect(body.expiresAt).toBe(new Date(start + PAIRING_MS).toISOString());
   expect(issueActivityConfirmation(clientId)).toEqual(offer);
   expect(credential()).toBe(saved);
-  hostPlatform.windows = false;
+  hostPlatform.phoneNeedsReachableAddress = false;
   expect(readActivityConfirmations()).toEqual([]);
   expect(await hint()).toEqual({ confirmationRequired: false });
   expect((await post(clientId)).status).toBe(409);

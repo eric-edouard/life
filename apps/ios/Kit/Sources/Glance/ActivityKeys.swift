@@ -36,7 +36,20 @@ enum ActivityFailure: Error { case invalid, unavailable }
 
 /// The phone and widget share only this Keychain group. A short lock serializes read/replace across processes.
 public struct ActivityKeys: Sendable {
-    public static let device = ActivityKeys(transaction: transact)
+    public static func device(directory: URL?) -> ActivityKeys {
+        ActivityKeys { account, edit in
+            guard let directory else { throw ActivityFailure.unavailable }
+            try transact(account, directory: directory, edit: edit)
+        }
+    }
+
+    public func registration(
+        owner: String, enabled: Bool, replacing: Int64?, above: Int64
+    ) throws -> (generation: Int64, key: Data?) {
+        let held = try binding(owner: owner, enabled: enabled, replacing: replacing, above: above)
+        return (held.generation, held.key)
+    }
+
     package let transaction: @Sendable (String, (inout ActivityBinding?) throws -> Void) throws -> Void
 
     package init(transaction: @escaping @Sendable (String, (inout ActivityBinding?) throws -> Void) throws -> Void) {
@@ -76,10 +89,10 @@ public struct ActivityKeys: Sendable {
         }
     }
 
-    private static func transact(_ account: String, edit: (inout ActivityBinding?) throws -> Void) throws {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "LifeActivityKeyGroup") as? String,
-            let files = Bundle.main.object(forInfoDictionaryKey: "LifeAppGroup") as? String,
-            let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: files)
+    private static func transact(_ account: String, directory: URL, edit: (inout ActivityBinding?) throws -> Void)
+        throws
+    {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "LifeActivityKeyGroup") as? String
         else { throw ActivityFailure.unavailable }
         let fd = open(
             directory.appending(path: "activity-key.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)

@@ -50,7 +50,7 @@ nonisolated enum AppGroup {
 
     /// The group's folder; nil where the group isn't provisioned. The Mac app has no group and no extension, yet macOS
     /// answers a path it can't write: there each caller uses the app's own folder.
-    private static var container: URL? {
+    static var container: URL? {
         ProcessInfo.processInfo.isMacCatalystApp
             ? nil : FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id)
     }

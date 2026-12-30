@@ -9,7 +9,7 @@ import SwiftUI
 struct ActivityConfirmationRow: View {
     private enum Step { case row, instructions, scanning, confirm, working, expired, failed, ready }
 
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeSettingsActions.self) private var actions
     @Environment(\.scenePhase) private var scenePhase
     @State private var offer: ActivityOffer?
     @State private var code: ActivityConfirmation?
@@ -36,7 +36,7 @@ struct ActivityConfirmationRow: View {
             }
         }
         .animation(Motion.standard, value: step)
-        .task(id: life.pairedTarget) { await observeAvailability() }
+        .task(id: actions.pairedTarget) { await observeAvailability() }
         .onChange(of: scenePhase) { refreshWhenActive() }
     }
 
@@ -61,10 +61,10 @@ struct ActivityConfirmationRow: View {
     }
 
     private func checkEligibility() async {
-        guard life.pairedTarget != nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard actions.pairedTarget != nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let current: ActivityOffer?
         do {
-            current = try await life.api.readActivityOffer()
+            current = try await actions.readActivityOffer()
         } catch {
             // An unverified phone must not be offered a scan.
             current = nil
@@ -124,10 +124,9 @@ struct ActivityConfirmationRow: View {
                 .task {
                     guard let code, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
                     do {
-                        try await life.api.confirmActivity(code)
+                        try await actions.confirmActivity(code)
                         guard !Task.isCancelled else { return }
                         step = .ready
-                        Task { [life] in await life.sendLiveActivityTokens() }
                     } catch MCPError.gone {
                         if !Task.isCancelled { step = .expired }
                     } catch {

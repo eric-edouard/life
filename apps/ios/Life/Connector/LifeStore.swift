@@ -235,7 +235,11 @@ final class LifeStore {
             ?? MCPLifeAPI(
                 client: MCPClient(
                     session: (tokens as? LifeToken) === Self.sharedTokens
-                        ? Self.sharedSession : LifeSession(store: tokens)))
+                        ? Self.sharedSession : LifeSession(store: tokens),
+                    activityRegistration: { owner, enabled, replacing, above in
+                        try ActivityKeys.device(directory: AppGroup.container).registration(
+                            owner: owner, enabled: enabled, replacing: replacing, above: above)
+                    }))
         self.api = api
         uploads = Uploads(
             stayAwake: {
@@ -1090,7 +1094,9 @@ final class LifeStore {
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
         if PhoneServices.needsPhoneSetup {
-            do { try ActivityKeys.device.forget() } catch { appEvent("life_activity.binding_clear_failed", [:]) }
+            do { try ActivityKeys.device(directory: AppGroup.container).forget() } catch {
+                appEvent("life_activity.binding_clear_failed", [:])
+            }
         }
         showsHiddenInLife = false
         hiddenContent.reset()

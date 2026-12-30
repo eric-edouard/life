@@ -1,5 +1,4 @@
 import Wire
-import Glance
 import LifeWire
 import Foundation
 import MacLink
@@ -124,7 +123,9 @@ public struct MCPClient: Sendable {
     public static let macLinkRequiredReason =
         "Passwords leave this phone only over Life’s encrypted link. Pair it again by scanning the code on your computer."
 
-    var activityKeys = ActivityKeys.device
+    public typealias ActivityRegistration =
+        @Sendable (String, Bool, Int64?, Int64) throws -> (generation: Int64, key: Data?)
+    private let activityRegistration: ActivityRegistration
     var enrollment = ActivityEnrollment.device
     let session: LifeSession
     let http: LifeHTTP
@@ -138,9 +139,11 @@ public struct MCPClient: Sendable {
 
     public init(
         session: LifeSession, urlSession: URLSession? = nil,
+        activityRegistration: @escaping ActivityRegistration = { _, _, _, _ in throw MCPError.notPaired },
         events: @escaping @Sendable (String, [String: String]) -> Void = AppEvents.record
     ) {
         self.session = session
+        self.activityRegistration = activityRegistration
         self.events = events
         http = LifeHTTP(session: urlSession ?? MacLinkURLProtocol.makeURLSession())
         readBody = { [http] in try await http.data(for: $0, reportConnectionLost: $1) }
@@ -574,7 +577,7 @@ public struct MCPClient: Sendable {
         let owner = pairing.activityOwner
         guard pairing.macLink != nil || enrollment.read(owner) != nil else { throw MCPError.notPaired }
         let target = PairingTarget(origin: pairing.origin, clientID: pairing.clientID)
-        let binding = try activityKeys.binding(owner: owner, enabled: true)
+        let binding = try activityRegistration(owner, true, nil, 0)
         guard let key = binding.key else { throw MCPError.notPaired }
         let body = Body(askId: askId, token: hex, generation: binding.generation, activityKey: key)
         do {
@@ -583,8 +586,7 @@ public struct MCPClient: Sendable {
             guard stale.generation >= binding.generation, try await session.pairing(for: target) == pairing else {
                 throw MCPError.notPaired
             }
-            _ = try activityKeys.binding(
-                owner: owner, enabled: true, replacing: binding.generation, above: stale.generation)
+            _ = try activityRegistration(owner, true, binding.generation, stale.generation)
             throw ActivityKeyRenewed()
         }
     }
@@ -592,7 +594,7 @@ public struct MCPClient: Sendable {
     /// Erase local authority before a potentially offline DELETE. Older clears cannot retire a renewed registration.
     internal func clearLiveActivityTokens() async throws {
         let pairing = try await session.pairing()
-        let binding = try activityKeys.binding(owner: pairing.activityOwner, enabled: false)
+        let binding = try activityRegistration(pairing.activityOwner, false, nil, 0)
         try await registerActivity(
             "DELETE", pairing: pairing, body: JSONEncoder().encode(["generation": binding.generation]))
     }

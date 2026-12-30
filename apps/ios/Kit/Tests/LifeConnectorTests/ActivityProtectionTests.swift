@@ -15,7 +15,17 @@ func isolatedActivityKeys() -> ActivityKeys {
     }
 }
 
+private enum MissingGroup: ActivityKeyDirectory {
+    static var container: URL? { nil }
+}
+
 struct ActivityProtectionTests {
+    @Test func missingGroupCannotRegister() {
+        #expect(throws: (any Error).self) {
+            try ActivityKeys.device(directory: nil).registration(owner: "test", enabled: true, replacing: nil, above: 0)
+        }
+    }
+
     @Test func authenticatedHostAnswerRedrawsAndOnlyTheCurrentPairCanOpenIt() throws {
         let url = LifeActivityPushContractTests.fixture.deletingLastPathComponent()
             .appending(path: "activity-deflate-vectors.json")
@@ -39,7 +49,7 @@ struct ActivityProtectionTests {
         let local = try ActivityPacket.local(state, keys: keys)
         #expect(try local.open(keys: keys, now: now) == state)
         #expect(throws: (any Error).self) {
-            try JSONDecoder().decode(ProtectedActivityContent.self, from: JSONEncoder().encode(state))
+            try JSONDecoder().decode(ProtectedActivityContent<MissingGroup>.self, from: JSONEncoder().encode(state))
         }
         let clear = try AES.GCM.open(
             AES.GCM.SealedBox(combined: try #require(Data(base64Encoded: vectors[0]))),

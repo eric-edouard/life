@@ -72,8 +72,8 @@ final class LifeActivityHost {
 
     /// What the app does to an activity, off the main actor.
     fileprivate enum Change: Sendable {
-        case update(ActivityContent<ProtectedActivityContent>, alert: AlertConfiguration?)
-        case end(ActivityContent<ProtectedActivityContent>?, ActivityUIDismissalPolicy)
+        case update(ActivityContent<LifeActivityAttributes.ContentState>, alert: AlertConfiguration?)
+        case end(ActivityContent<LifeActivityAttributes.ContentState>?, ActivityUIDismissalPolicy)
     }
 
     init() {
@@ -200,7 +200,7 @@ final class LifeActivityHost {
     }
 
     @concurrent nonisolated private static func requestAsk(
-        _ initial: ActivityContent<ProtectedActivityContent>
+        _ initial: ActivityContent<LifeActivityAttributes.ContentState>
     ) async throws -> String {
         try Activity.request(attributes: LifeActivityAttributes(), content: initial, pushType: .token).id
     }
@@ -349,7 +349,7 @@ final class LifeActivityHost {
 
     private func endNow(_ activity: String) { changes.yield(Job(change: .end(nil, .immediate), id: activity)) }
 
-    private func content(_ state: LifeActivityState) -> ActivityContent<ProtectedActivityContent> {
+    private func content(_ state: LifeActivityState) -> ActivityContent<LifeActivityAttributes.ContentState> {
         ActivityContent(state: .init(local: state), staleDate: state.staleAt(now: .now))
     }
 
