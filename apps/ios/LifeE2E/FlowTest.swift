@@ -28,9 +28,10 @@ class FlowTest: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         executionTimeAllowance = 90
-        dir = URL(filePath: "/tmp/voice-e2e/\(type(of: self))")
+        // One folder per account: another's can't be written, and every step would silently never come.
+        dir = URL(filePath: "/tmp/voice-e2e-\(getuid())/\(type(of: self))")
         try? FileManager.default.removeItem(at: dir)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
     override func tearDown() async throws {

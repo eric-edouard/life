@@ -37,7 +37,9 @@ import XCTest
     /// accessibility frame is not where it is drawn.
     private func tops() -> [CGFloat] {
         ["Dinner at 8 tonight?", Self.bubbles[2]].map { words in
-            app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch.frame.minY
+            // A button while a tap edits it, "Sending: …" once it goes: the bubble either way.
+            app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", words)).firstMatch.frame
+                .minY
         }
     }
 
