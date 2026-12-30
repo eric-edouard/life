@@ -21,7 +21,7 @@ Life combines two local searches on your computer:
 
 Ask Life and connected assistants get related summaries first, then matching facts, messages, emails, notes and recordings. They can limit a search to dates and open a result to read the original words. If [screen words](../sources/screen-time-and-screen-words.md) are on, these searches cover them too; registered agents do not get them. Deleted items and hidden sources are left out.
 
-The **Search** tab in the iPhone and Android apps shows people, projects, matters, settings, earlier requests to Life, screen words, mail, notes, photos and words said out loud. Chats have their own search.
+The **Search** tab in the iPhone and Android apps shows people, projects, matters, settings, earlier requests to Life, screen words, mail, notes, photos and words said out loud. When a result matches a code you kept in **Codes and passwords**, it appears locked and reveals only after you unlock with biometrics or your passcode on that device. Chats have their own search.
 
 ## When search by meaning is off or busy
 

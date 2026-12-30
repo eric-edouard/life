@@ -24,8 +24,8 @@ For an ordinary notification, the host sends a push payload containing only a ty
 
 | Party | Ordinary push | Live Activity |
 | --- | --- | --- |
-| Push relay | Push token, type, loudness, identifier, host IP address | Plaintext Live Activity fields |
-| Apple | Push token, type, loudness, identifier, plus a fixed text for its type | Plaintext Live Activity fields |
+| Push relay | Push token, type, loudness, identifier, host IP address | Push token, topic, size, event, priority, generation, sequence, timing, fixed start alert and AES-256-GCM ciphertext |
+| Apple | Push token, type, loudness, identifier, plus a fixed text for its type | Push token, topic, size, event, priority, generation, sequence, timing, fixed start alert and AES-256-GCM ciphertext |
 | Google | Push token, type, loudness, identifier | Never sent |
 
 The identifier is 16 hexadecimal characters of an HMAC-SHA-256 of the id of a request, an appointment or a chat. A push that removes request or chat notifications can carry up to 100 identifiers, and a fixed notice carries none. The HMAC key stays on the host. The push schema has no field for a name, title or text, and the push relay rejects any other shape.
@@ -43,11 +43,11 @@ The push relay holds the app's sending keys and stores no pushes. An installatio
 
 Some notification types always show a fixed text, such as an exact alert or an available update. The encrypted connection can pass through a connection relay (iroh), which cannot decrypt it and is separate from the push relay.
 
-## Live Activity exception
+## Encrypted Live Activities on iPhone
 
-iOS renders a Live Activity directly from the push payload, so its text is sent inside the push. The push relay and Apple receive it in plain text: the ask, Life's current step, the first line of the answer or why it ended, and up to three agents' task titles, steps and providers. Each text field is truncated at 300 characters; an agent's task title and step are truncated at 80 characters, and a provider name at 40 characters.
+iOS updates a Live Activity from the push payload itself, so the host compresses each snapshot and encrypts it with AES-256-GCM using a separate key for each paired iPhone before sending. The push relay and Apple see only the ciphertext, delivery metadata (push token, topic, size, event, priority, generation, sequence, timing) and a fixed start alert. Only that iPhone and its widget share the device-only decryption key in the Keychain. There is no plaintext fallback.
 
-This applies to asks started with "Hey Life" or typed in the app. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the host, and Life stops sending their text. If the phone is offline, this happens when it reconnects. Android builds its live notification on the phone, so Google never receives that text.
+This applies to asks started with "Hey Life" or typed in the app. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the host, and Life stops sending updates. If the phone is offline, this happens when it reconnects. Android builds its live notification on the phone, so Google never receives that text.
 
 ## Limits
 

@@ -28,7 +28,9 @@ Pick your main AI in **Settings**, **AI usage**, or fine-tune roles in **Setting
 | **AI by project** | Which AI account and model a life area or project starts on, and which accounts may be handed its work |
 | **Backup AI** | Account Ask Life can continue on when its usual account reaches its usage limit; chosen on the computer |
 
-With OpenRouter, you can also pick another model for the memory from the list of models that fit.
+With OpenRouter, you can also pick another model for the memory from the list of models that fit. Automatic recommendations use only verified zero-retention hosts; if those hosts are unavailable, automatic selection waits without counting a backfill failure.
+
+You can also change Ask Life's AI provider, model and thinking effort inline from the pill at the top of the **Life** tab.
 
 Photos library analysis runs locally on your computer without sending photos to a cloud AI provider.
 

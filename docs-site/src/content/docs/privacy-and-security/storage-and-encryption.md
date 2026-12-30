@@ -6,6 +6,7 @@ code:
   - apps/server/src/core/secret.ts
   - apps/server/src/core/restic.ts
   - apps/server/src/host/backups/*.ts
+  - apps/server/src/host/http/code-save-routes.ts
   - apps/server/src/memory/store/commit-memory.ts
   - apps/ios/Kit/Sources/MacLink/Keychain.swift
   - apps/ios/Kit/Sources/MacLink/SavedLogins.swift
@@ -24,15 +25,16 @@ The files are in `~/Library/Application Support/Life` on a Mac, and `%LOCALAPPDA
 | Words on screen, if you turn that on | No |
 | Imported ChatGPT and Claude conversations | No |
 | Keys, sign-ins and passwords for services | No. On a Mac, only your user can open the files |
+| Saved copies in **Codes and passwords** | Yes, with your separate Vault recovery key; the computer holds only ciphertext, record IDs, sizes and deleted IDs |
 | Backups | Yes |
 
 The memory's version history is a local Git repository. Life refuses to save new versions if someone adds a remote.
 
 ## Backups
 
-If you turn on backup, Life encrypts a copy every night, then puts it in the cloud folder you chose. Only your recovery key opens it. Life keeps the key on your computer to make the backups. Keep another copy somewhere else. On iPhone, it can also sync through iCloud Keychain.
+If you turn on backup, Life builds a temporary plaintext staging copy, encrypts it into the cloud folder you chose, and removes the staged files after each snapshot attempt. Only your recovery key opens the backup. Life keeps the key on your computer to make the backups. Keep another copy somewhere else. On iPhone, it can also sync through iCloud Keychain; Android keeps saved recovery keys in local Keystore and can reveal them offline after device authentication.
 
-Regular backups leave out keys and sign-ins. Moving to a new computer is different: that backup includes connection keys and your OpenRouter key, encrypted. It can stay in your backup folder after the move.
+Regular backups leave out keys and sign-ins, and include any encrypted copies you saved in **Codes and passwords**. Moving to a new computer is different: that backup includes connection keys and your OpenRouter key, encrypted. Preparing a Mac to move does not copy a backup key to iCloud. It can stay in your backup folder after the move.
 
 ## On your phone
 

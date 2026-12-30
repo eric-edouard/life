@@ -8,11 +8,11 @@ code:
   - apps/server/src/host/connector/oauth-store.ts
 ---
 
-Life keeps your memory on your computer and encrypts traffic between your computer and your phone. It does not encrypt the files on your computer, and agents run there with your own access.
+Life keeps your memory on your computer and encrypts traffic between your computer and your phone. It does not encrypt the files on your computer, and agents run there with your own access unless you switch **Access for new agent work** to **Isolated**.
 
 ## What Life protects against
 
-- A relay reading your traffic. Phone and web traffic is encrypted until it reaches your computer or phone. Live Activities on iPhone are the exception.
+- A relay reading your traffic. Phone, web and iPhone Live Activity traffic is encrypted until it reaches your computer or phone.
 - Your cloud storage reading your backups. If you turn on backup, Life encrypts it on your computer first.
 - An unknown sender starting work on your computer. An agent on that work can only read your memory. It cannot use the shell, your files or the web.
 - Duplicate sends. Life sends an approved draft once and does not repeat an unconfirmed send.
@@ -22,7 +22,7 @@ Life keeps your memory on your computer and encrypts traffic between your comput
 - Someone using your unlocked computer, or malware running as you. Your memory, archives and keys are readable files.
 - Someone using your unlocked phone. They can read your chats and approve drafts. If screen control is on, they can also use your computer.
 - A malicious text that reaches an agent with full access, through work you started or an assistant you connected.
-- An agent or plugin that misbehaves. Both run as your computer user. They can read your files and use other apps.
+- An agent with full access or a plugin that misbehaves. Both run as your computer user and can read your files and use other apps. Switching **Access for new agent work** to **Isolated** runs supported OpenRouter agent turns in an OS sandbox with approved Life lookups only.
 - Your AI provider. It receives the text and files Life sends it.
 - An assistant you connect, such as ChatGPT or Claude. Life treats it as you: it can read your memory and chats, approve drafts, change most settings and start agents with full access to your computer. Deleting from memory and approving or turning on a plugin need you in the Life app.
 

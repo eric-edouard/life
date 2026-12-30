@@ -7,6 +7,7 @@ code:
   - apps/voice-identity/app.py
   - apps/voice-server/src/naming/naming-queue.ts
   - apps/voice-server/src/naming/naming-thresholds.ts
+  - apps/voice-server/src/naming/owner-voice-clip.ts
   - apps/voice-server/src/speakers/decide.ts
   - apps/voice-server/src/speakers/recognition.ts
   - apps/voice-server/src/speakers/sample-quality.ts
@@ -30,7 +31,7 @@ The diagram shows a 2D projection. The actual comparison uses cosine similarity 
 | Close to a voice already named nearby in the conversation | 0.7 | 0.1 |
 | Joining a cluster of unnamed voices | 0.68 on average | None |
 
-Each person has one centroid embedding per conversation, and a new voice is compared against the two nearest. Only confirmed clips of 3 seconds or more count. An automatic match never updates a voice profile.
+Each person has one centroid embedding per conversation, and a new voice is compared against the two nearest. Confirmed clips of 3 seconds or more count; once the owner already has at least one 3-second sample, owner-confirmed clips of 1.5 seconds or more count too. An automatic match never updates a voice profile.
 
 A voice stays unnamed if it is more than 0.05 closer to voices the owner marked as strangers and has a similarity above 0.6 to them. The owner's own turns are also checked individually.
 

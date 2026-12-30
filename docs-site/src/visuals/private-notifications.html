@@ -1,4 +1,4 @@
-<figure class="scene" id="private-notifications" aria-label="Four parties in a row: the host, the push relay, Apple or Google, and the phone. A push payload passes all four without notification text. The phone fetches the draft text from the host over an encrypted connection. An exception bar below shows a Live Activity on iPhone.">
+<figure class="scene" id="private-notifications" aria-label="Four parties in a row: the host, the push relay, Apple or Google, and the phone. A push payload passes all four without notification text. The phone fetches the draft text from the host over an encrypted connection. A bar below shows encrypted Live Activity updates on iPhone.">
 <style>
 #private-notifications .parties { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1.15fr; gap: 0 1.5rem; }
 #private-notifications .party { display: flex; flex-direction: column; }
@@ -62,7 +62,7 @@
     <p class="run words trace"><span>Draft text</span></p>
     <p class="run ask"><span><code>9c41…</code></span></p>
   </div>
-  <div class="live"><b>Exception: Live Activity on iPhone</b><div class="bar trace"><i class="path trace" data-flow="8"></i><span>Voice ask text</span><span>Relay reads it</span><span>Apple reads it</span><span>Voice ask text</span></div></div>
+  <div class="live"><b>Live Activity on iPhone (encrypted per phone)</b><div class="bar trace"><i class="path trace" data-flow="8"></i><span>Encrypted snapshot</span><span>Ciphertext + metadata</span><span>Ciphertext + metadata</span><span>Decrypted on iPhone</span></div></div>
 </div>
 <ol class="beats">
 <li>The host has a draft awaiting approval. Its text stays on the host.</li>
@@ -72,6 +72,6 @@
 <li>Over the encrypted connection, the phone requests the notification for that identifier.</li>
 <li>The host returns the draft text over the encrypted connection, bypassing the relay, Apple and Google.</li>
 <li>The phone displays the draft text. If the fetch fails, the fixed fallback text stays.</li>
-<li>A Live Activity on iPhone is an exception: its text passes through the push relay and Apple in plain text.</li>
+<li>A Live Activity on iPhone carries a compressed, AES-256-GCM encrypted snapshot bound to that phone's key; the push relay and Apple see only ciphertext, delivery metadata and a fixed start alert, and only that iPhone decrypts it.</li>
 </ol>
 </figure>

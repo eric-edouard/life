@@ -55,14 +55,14 @@ Life can notify you directly about new messages and reactions from your connecte
 ## Access by party
 
 - Regular pushes (iPhone and Android): Life's push relay, Apple and Google see device tokens, priority, type and an ID. Your phone fetches text over an end-to-end encrypted link.
-- Live Activities (iPhone): Your question, progress step, first line of the answer and agent titles pass in plain text through Life's push relay and Apple.
+- Live Activities (iPhone): Your question, progress step, first line of the answer and agent titles are compressed and encrypted with a per-phone AES-256-GCM key before leaving your computer. Life's push relay and Apple see only ciphertext, delivery metadata and a fixed start alert; only that iPhone decrypts them.
 - Ongoing notifications (Android): Built locally on the phone from ID-only pushes.
 
 ## Privacy and security
 
 - Reads: Open cards, deadlines, standing instructions, calendar and Focus state.
 - Stored: Preferences and delivery records stay on your computer. Shown notifications stay on your phone until cleared.
-- Leaves your computer: Tokens, types, priorities and IDs go to Life's push relay, Apple and Google. iPhone Live Activities leave in plain text. The nightly report goes through your own Google account if you turned its email on. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Leaves your computer: Tokens, types, priorities, IDs and encrypted iPhone Live Activity snapshots go to Life's push relay, Apple and Google. The nightly report goes through your own Google account if you turned its email on. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You choose the interruption level and OS permissions. Code enforces delivery rules; the AI suggests urgency.
 - Turn it off: Pick **Only what I ask** in **Settings**, **Interruptions**, disable notifications in OS Settings, or turn off Live Activities for Life in iPhone Settings.
 - Limits: Anyone with your unlocked phone can read shown notifications. On Android, notification-listener apps can read text and tap actions.

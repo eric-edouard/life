@@ -22,6 +22,8 @@ Download `Life.apk`, allow your browser to install it, then scan the QR code on 
 
 The phone then connects to your computer over an encrypted link. Life also tries to register a web address for your computer. Pairing works even if that registration fails.
 
+During phone onboarding, you can optionally import website logins from a Google Password Manager or Chrome CSV export directly into Android Keystore (see [Website sign-in](../agents-and-ai/website-sign-in.md)).
+
 After setup, the empty conversation asks who matters most to you right now, what you are working on and one thing you want off your plate. Answer it, or tap **Later**. Life adds the people you name, and saves a goal only after you tap yes.
 
 ## Permissions

@@ -30,6 +30,7 @@ Shown when a pendant is paired. More controls live under **Voice and alerts**.
 | **Light brightness** | How bright the pendant's recording light glows |
 | **Recording privacy** | What Life keeps of what the pendant hears |
 | **Speech to text** | Transcribes recordings on your computer, in the cloud, or hybrid |
+| **Local speech models** | Allows Life to download local speech transcription and voice recognition models onto this Mac (off until you agree, or already present on disk) |
 | **“Hey Life” questions** | Where "Hey Life" clips are transcribed |
 | **Transcribe audio** | Turns audio transcription on or off |
 | **Hey Life** | Listens for "Hey Life" spoken requests |
@@ -117,6 +118,7 @@ More controls live under **Accounts and models**.
 | **OpenRouter memory model** | Specific OpenRouter model used for memory |
 | **Speed** | OpenRouter speed preference |
 | **Agent AI** | Default provider and model for agents |
+| **Access for new agent work** | Chooses **Full Access** (default) or **Isolated** (OS-sandboxed OpenRouter Pi workspace with approved Life lookups only) |
 | **Ask Life AI** | Provider and model for Ask Life |
 | **Spending limit** | Monthly amount in dollars after which Life slows or stops background work |
 | **Background work limit** | Subscription usage percentage where background work pauses |
@@ -174,7 +176,9 @@ All three reporting switches start off. Earlier versions turned them on automati
 | --- | --- |
 | **Whose voice counts** | Checks your voice on "Hey Life" only, or on every word |
 | **Unlock from iPhone** (**Unlock from phone** on Android) | Saves your Mac password on your phone behind biometrics |
-| **Saved logins** | Website passwords saved on your phone and 1Password connection |
+| **Saved logins** | Website passwords saved on your phone (including CSV import) and 1Password connection |
+| **Codes and passwords** | Keeps codes from messages you open behind device lock, with optional encrypted saves under a Vault recovery key |
+| **Plugins** | Lists local plugins, lets you review and turn them on or off, and sets allowed chats and plugin fields |
 | **Connected apps** | Lists and revokes paired phones, Macs, satellites and assistants |
 
 Next: [Overview](../privacy-and-security/overview.md).

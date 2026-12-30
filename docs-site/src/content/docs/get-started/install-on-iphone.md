@@ -22,6 +22,8 @@ Install the app through Apple's TestFlight, then scan the QR code on your comput
 
 The iPhone then connects to your computer over an encrypted link. Life also tries to register a web address for your computer. If Apple's check of the app fails, Life waits about a day before it tries again. The app works without it.
 
+During phone onboarding, you can optionally import website logins from a Google Password Manager or Chrome CSV export directly into your iPhone Keychain (see [Website sign-in](../agents-and-ai/website-sign-in.md)).
+
 After setup, the empty conversation asks who matters most to you right now, what you are working on and one thing you want off your plate. Answer it, or tap **Later**. Life adds the people you name, and saves a goal only after you tap yes.
 
 ## Permissions
@@ -45,7 +47,7 @@ Life asks for some permissions during setup, and for others when you first use a
 
 - Reads: What you allow above, and your memory from the computer.
 - Stored: Keys and passwords are in the iPhone's Keychain. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
-- Leaves your computer: Traffic with your phone is end-to-end encrypted. Live Activities are the exception: their text passes through Life's push relay and Apple. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Leaves your computer: Traffic with your phone is end-to-end encrypted. Live Activities send compressed, AES-256-GCM encrypted snapshots (keyed per paired iPhone) plus delivery metadata and a fixed start alert through Life's push relay and Apple; only that iPhone decrypts them. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You, by scanning the code and granting each permission.
 - Turn it off: Remove the iPhone in **Settings**, **Security**, **Connected apps**.
 - Limits: Anyone holding your unlocked iPhone can read your chats and approve drafts. If screen control is on, they can also use your computer. Keep the QR code private while it is shown.

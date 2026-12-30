@@ -9,7 +9,7 @@ code:
   - apps/server/src/host/connector/peer-*.ts
 ---
 
-Life's relays carry encrypted traffic they cannot read, except Live Activities on iPhone. A paired app, another Life and a public link each get different access.
+Life's relays carry encrypted traffic they cannot read. A paired app, another Life and a public link each get different access.
 
 ## Relays
 
@@ -17,7 +17,7 @@ Life's relays carry encrypted traffic they cannot read, except Live Activities o
 | --- | --- | --- |
 | Phone relay | Your phone reaches your computer. On the same network they connect directly when possible | No |
 | Web relay | Assistants and public links reach your computer | No |
-| Push relay | Notifications | Only Live Activities on iPhone |
+| Push relay | Notifications and encrypted iPhone Live Activities | No |
 
 Your web address, `<name>.hostedbyme.app`, is public: every certificate is listed in public logs. Choose a name that does not identify you if that matters. Life checks those logs once a day for a certificate it did not request, and retries hourly if a check fails. A false one could go unnoticed until that check succeeds.
 
