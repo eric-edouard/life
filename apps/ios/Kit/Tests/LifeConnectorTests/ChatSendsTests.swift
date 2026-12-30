@@ -81,10 +81,10 @@ private typealias Flag = Box<Bool>
 
 @MainActor private func sends(
     _ entry: Entry, now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) },
-    rise: @escaping @Sendable () async -> Void = {}
+    rise: @escaping @Sendable () async -> Void = {}, rest: @escaping @Sendable () async -> Void = {}
 ) -> ChatSends {
     let answer: ChatSends.AnswerSend = { answer, _, asked in await entry.answer(answer, asked) }
-    let sends = ChatSends(now: now, newest: { _ in msg(9) }, rise: rise, answerSend: answer)
+    let sends = ChatSends(now: now, newest: { _ in msg(9) }, rise: rise, rest: rest, answerSend: answer)
     sends.giveBack = { entry.returned.append($0) }
     return sends
 }
@@ -437,7 +437,10 @@ private func agentDraft(
     sends.shown(byCards: ["dec_a": 2])
     #expect(sends.activeDraft("dec_a") != nil)
     sends.shown(byCards: ["dec_a": 3])
-    #expect(sends.activeDraft("dec_a") == nil)
+    // Its row stands a beat longer, then closes.
+    #expect(sends.activeDraft("dec_a").map(sends.isAllLanded) == true)
+    while sends.activeDraft("dec_a") != nil { await Task.yield() }
+    #expect(sends.settledDrafts == ["dec_a"])
     await entry.end(.answered(ref: "dec_1", try sent()))
     await typed.value
 }
@@ -1102,28 +1105,36 @@ private func landed(by ref: String) throws -> ChatMessage {
     let mine = try landed(by: "dec_a")
     for count in 1...3 {
         sends.shown(byCards: ["dec_a": count])
-        #expect(sends.captioned(mine) == nil, "\(count) of 4 landed")
+        #expect(sends.captioned(in: [mine]) == nil, "\(count) of 4 landed")
+        #expect(sends.holdsLine(over: mine), "no date line opens over it either")
     }
     // Someone else's, or an older one of his, arriving mid-set keeps its own.
     let other = try landed(by: "dec_z")
-    #expect(sends.captioned(other) == other.id)
+    #expect(sends.captioned(in: [other]) == other.id)
+    // The message before the set keeps its own: closing its room would move the chat.
+    #expect(sends.captioned(in: [other, mine]) == other.id)
+    // All there, but Life still confirms: the row stands, and nothing comes under it yet.
     sends.shown(byCards: ["dec_a": 4])
-    #expect(sends.captioned(mine) == mine.id)
+    #expect(sends.captioned(in: [mine]) == nil)
     await entry.end(.answered(ref: "dec_a", try sent()))
     _ = await answer.value
+    while sends.activeDraft("dec_a") != nil { await Task.yield() }
+    #expect(sends.captioned(in: [mine]) == mine.id && !sends.holdsLine(over: mine))
 
-    // One bubble: as before, said as it lands.
+    // One bubble: said once its row closed.
     let one = try agentDraft(["One"], ref: "dec_b")
     let single = Task {
         await sends.answerDraft(.card(AnswerRequest(ref: "dec_b", options: ["send"])), ref: "dec_b", shown: one)
     }
     while entry.asked.count < 2 { await Task.yield() }
-    #expect(sends.captioned(mine) == mine.id)
+    #expect(sends.captioned(in: [mine]) == mine.id)
     sends.shown(byCards: ["dec_b": 1])
     let only = try landed(by: "dec_b")
-    #expect(sends.captioned(only) == only.id)
+    #expect(sends.captioned(in: [only]) == nil)
     await entry.end(.answered(ref: "dec_b", try sent()))
     _ = await single.value
+    while sends.activeDraft("dec_b") != nil { await Task.yield() }
+    #expect(sends.captioned(in: [only]) == only.id)
 }
 
 /// Stopped midway, what went says so under its last; its rest sent again, the set is going once more.
@@ -1141,13 +1152,13 @@ private func landed(by ref: String) throws -> ChatMessage {
     failure.stopped = try result("answer_request_for_owner_stopped").stopped
     await entry.end(.answered(ref: "dec_a", .failed(failure, steps: [])))
     _ = await first.value
-    #expect(sends.captioned(mine) == mine.id)
+    #expect(sends.captioned(in: [mine]) == mine.id)
     let rest = try agentDraft(["Two", "Three"], ref: "dec_r", remainderOf: "dec_a")
     let second = Task {
         await sends.answerDraft(.card(AnswerRequest(ref: "dec_r", options: ["send"])), ref: "dec_r", shown: rest)
     }
     while entry.asked.count < 2 { await Task.yield() }
-    #expect(sends.captioned(mine) == nil)
+    #expect(sends.captioned(in: [mine]) == nil)
     await entry.end(.answered(ref: "dec_r", try sent()))
     _ = await second.value
 }

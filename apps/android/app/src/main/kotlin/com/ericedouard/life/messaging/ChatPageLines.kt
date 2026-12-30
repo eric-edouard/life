@@ -122,12 +122,14 @@ fun deliveryCaption(delivery: String?): String? = when (delivery) {
     else -> null
 }
 
-/** The id of the owner's newest non-line message, which alone carries the delivery caption (`MessageRow.swift`). */
-fun newestOwnMessageId(messages: List<ChatMessage>): String? =
-    messages.lastOrNull { it.fromMe && !it.isLine }?.id
-
-/** Whether his newest message says how far it went: not while what he sends still stands under it (`ChatSends.captioned`). */
-internal fun isNewestCaptioned(sends: ChatSends): Boolean = sends.standing.isEmpty() && sends.activeDrafts.isEmpty()
+/** The message that says how far it went (`ChatSends.captioned`): his newest, unless what he types still stands under it.
+ * While a draft goes, the one before it keeps its own: gone, it would move the chat. */
+internal fun captionedMessageId(messages: List<ChatMessage>, sends: ChatSends): String? {
+    if (sends.standing.isNotEmpty()) return null
+    val last = messages.lastOrNull { it.fromMe && !it.isLine && !sends.holdsLine(it) } ?: return null
+    val isStopped = last.sentByCard != null && sends.activeDrafts.values.any { it.draft.remainderOf == last.sentByCard }
+    return last.id.takeUnless { isStopped }
+}
 
 /** What waits out of sight at a chat's foot (`NewMessagesPill.swift` / `ChatDraftReveal.waitingPill`). */
 sealed interface WaitingPill {

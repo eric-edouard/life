@@ -64,14 +64,13 @@ import XCTest
         XCTAssertEqual(send.label, "Send", "one word: the chat is right there")
         XCTAssertFalse(text("Goes to").exists, "no line about where it goes")
         eachOnce("drafted")
+        let drawn = tops()
         send.tap()
         // His tap is answered; Life's next read no longer has the draft, and nothing landed yet.
         step(1)
-        vanishes(send, "the row under it, once it goes")
         eachOnce("the draft gone from Life's read")
         appears(sent(Self.bubbles[0]), "its first bubble sent, in place")
         eachOnce("its first part confirmed")
-        let drawn = tops()
         stands(drawn, captions: 0, "0 landed")
         // Its first part lands: that bubble leaves the foot for its message.
         step(2)

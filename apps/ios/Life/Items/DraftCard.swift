@@ -141,7 +141,7 @@ struct DraftCard: View {
                     }
                 )
                 .appears(Motion.fade)
-            } else if !(context == .chat && (state == .sending || state == .done)) {
+            } else {
                 answerBar(draft, state: state)
             }
         }

@@ -1,0 +1,77 @@
+package com.ericedouard.life.messaging
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import com.ericedouard.life.answers.Draft
+import com.ericedouard.life.answers.DraftDelivery
+import java.time.Instant
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Regression case `draft-send-moves-nothing`: a translated draft of three, sent after an hour of quiet, stands still from
+ * his tap to its last message, each bubble with its translation. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-mdpi")
+class DraftSendStillTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val words = listOf("Perfecto, nos vemos allí a las ocho", "Yo llevo el vino y algo de postre para todos", "Guárdame un sitio, por favor")
+    private val english = listOf("Perfect, see you there at eight", "I'll bring the wine and some dessert for everyone", "Save me a seat, please")
+    private val draft = Draft(to = "Ana", channel = "instagram", bubbles = words, translations = english)
+    private val tappedAt = Instant.parse("2026-12-09T12:00:00Z")
+    private val before = ChatMessage("instagram:a/1", "instagram:a", tappedAt.minusSeconds(6_000), fromMe = false, text = "Dinner at 8 tonight?")
+    private val pictures = ChatPictures(api = { null }, decode = { null })
+
+    private var landed by mutableStateOf(0)
+    private var delivery by mutableStateOf<DraftDelivery>(DraftDelivery.NotSent)
+
+    /** Where each bubble and the foot's end stand. */
+    private fun places() = (words + english).map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() } +
+        rule.onNodeWithTag("foot").getUnclippedBoundsInRoot().run { copy(top = bottom) }
+
+    @Test fun nothingMovesAsEachBubbleGoesAndLands() {
+        val zone = ZoneId.of("Europe/Paris")
+        rule.setContent {
+            val sent = words.take(landed).mapIndexed { i, text ->
+                ChatMessage(
+                    "instagram:a/${i + 2}", "instagram:a", tappedAt.plusSeconds(i + 1L), fromMe = true, text = text,
+                    translation = ChatMessage.Translation(into = "en", text = english[i]), sentByCard = "dec_a",
+                )
+            }
+            Column(Modifier.fillMaxWidth().testTag("foot")) {
+                // As the page draws them: its rows, no date line while the draft stands, then what has not landed.
+                for (row in messageRows(listOf(before) + sent, emptySet(), zone)) MessageView(
+                    row, isGroup = false, delivery = null, time = "", isFlashed = false, pictures,
+                    jump = {}, openVersions = {}, canHide = false, hide = null,
+                )
+                DraftMessages(
+                    draft, note = null, after = sent.lastOrNull() ?: before, sentAtMs = tappedAt.toEpochMilli(), landed = landed,
+                    delivery = delivery, zone = zone, translateInto = "en", formatting = emptyList(), pictures = pictures,
+                )
+            }
+        }
+        val drafted = places()
+        for (count in 0..words.size) {
+            delivery = DraftDelivery.Handed(bubbles = count, confirmed = count)
+            rule.waitForIdle()
+            assertEquals("$count confirmed", drafted, places())
+            landed = count
+            rule.waitForIdle()
+            assertEquals("$count landed", drafted, places())
+        }
+    }
+}

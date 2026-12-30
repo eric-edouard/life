@@ -10,8 +10,8 @@ import SwiftUI
 /// that did not go stays in place, Not sent with its reason and Try again, or May have gone with its app. Each of Life's
 /// drafts is one bubble from his tap on the sparkle to its message (`ChatSends.slot`): it launches from the field while
 /// Life writes, holds the draft, and turns solid where it stands, whatever the page's next read says
-/// (`ChatSends.activeDrafts`). It draws with the page's own gaps and date line, so a message that takes its place moves
-/// nothing.
+/// (`ChatSends.activeDrafts`). It draws with the page's own gaps, so a message that takes its place moves nothing: from
+/// his tap to its last message the whole foot stands still, then its row closes as "Sent" and any date line come.
 struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
@@ -38,16 +38,20 @@ struct ChatPageSends: View {
             }
             ForEach(slots) { slot in
                 let sent = slot.id == firstSent ? slot.active : nil
-                let isDated = sent.map { page.opensLine(at: $0.sentAt, after: sends.sentBefore(nil)) } ?? false
+                // Joined to his last message before he sends as after, so his tap moves nothing.
+                let at = sent?.sentAt ?? life.now()
                 let joins: Bool =
-                    !isDated && slot.id == slots.first?.id && sends.standing.isEmpty
-                    && sent.map { continuesRun($0.draft.draft?.channel, at: $0.sentAt) } ?? false
-                if isDated, let sent { dateLine(at: sent.sentAt) }
+                    slot.id == slots.first?.id && sends.standing.isEmpty
+                    && !page.opensLine(at: at, after: sends.sentBefore(nil))
+                    && continuesRun(slot.draft?.draft?.channel, at: at)
+                let isAllLanded = slot.active.map(sends.isAllLanded) ?? false
                 draftCard(slot, joins: joins, reply: reply)
-                    .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
+                    .padding(
+                        .top, isAllLanded ? Metrics.Spacing.zero : joins ? Metrics.Spacing.optical : Metrics.Spacing.row
+                    )
                     .appears(
-                        slot.active == nil ? Self.launch : Self.launchThenGone,
-                        reduced: slot.active == nil ? Self.fadeThenClose : Self.fadeThenGone)
+                        slot.active == nil ? Self.launch : isAllLanded ? Self.rowCloses : Self.launchThenGone,
+                        reduced: slot.active == nil || isAllLanded ? Self.fadeThenClose : Self.fadeThenGone)
             }
         }
         .motion(Motion.turn, value: slots.map(\.pose))
@@ -89,6 +93,9 @@ struct ChatPageSends: View {
         removal: AnyTransition(DraftRemoval(scales: false)).animation(Motion.leave))
     /// Sent, its messages took its place: nothing of it fades over them.
     private static let launchThenGone = AnyTransition.asymmetric(insertion: rises, removal: .identity)
+    /// Every message of it shows: its row, all that is left, closes with the page's own glide.
+    private static let rowCloses = AnyTransition.asymmetric(
+        insertion: rises, removal: AnyTransition(DraftRemoval(scales: false)).animation(Motion.turn))
     /// The same under Reduce Motion: it fades in where it stands.
     private static let fadeThenGone = AnyTransition.asymmetric(insertion: Motion.fade, removal: .identity)
     private static let rises = AnyTransition(MessageArrival(way: .fromField)).animation(Motion.turn)

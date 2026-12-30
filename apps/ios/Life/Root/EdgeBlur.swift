@@ -26,24 +26,26 @@ enum PhoneLayout {
 /// | Status bar | top | on the rail | top | on the rail |
 /// | Tabs | bottom | on the rail | bottom | on the rail |
 /// | Life, top | blur and fade | blur and fade | blur and fade | blur and fade |
-/// | A chat, top | nothing | nothing | nothing | nothing |
+/// | A chat, top | drawn blur | drawn blur | drawn blur | drawn blur |
 /// | Chat list, top | drawn blur and fade | drawn blur and fade | drawn blur and fade | drawn blur and fade |
 /// | All three, bottom | both | blur and fade | both | blur and fade |
 /// | Work pill on Life | above the edge | in the edge | in the edge | in the edge |
 ///
 /// The system's edge follows its bar, so it is shorter by itself where the status bar or the tabs are on the rail. The
-/// chat list's drawn blur follows its bar too, down to the foot of the network filters.
+/// chat list's drawn blur follows its bar too, down to the foot of the network filters, and a chat's to its header's.
 ///
 /// Every other screen has the system's blur and fade, whatever the layout. The computer's screen has a fade without
 /// blur (`ComputerScreenScrim`).
 enum EdgeBlur {
-    enum Screen { case life, chatList }
+    enum Screen { case life, chatList, chat }
 
     /// iOS's soft scroll edge: blurs, and fades to the page's color (black in dark mode). As tall as the bar over it.
     case systemBlurAndFade
     /// Life's `ProgressiveBlur` over the system's, measured from the screen's edge. It only blurs, so a blue bubble keeps
     /// its blue.
     case both(drawnHeight: CGFloat)
+    /// Life's alone, the system's hidden: only blurs, never a black fade.
+    case drawnBlur(height: CGFloat)
     /// Life's alone, the system's hidden: blurs, and dims toward the page's color without ever reaching it, so what
     /// passes stays visible.
     case drawnBlurAndFade(height: CGFloat)
@@ -55,6 +57,9 @@ enum EdgeBlur {
         // The system's edge has faded out by the filters, where rows ran sharp behind them, and is near black at the
         // title. This one melts away just under the filters, with no line where it ends (owner, 27 Dec 2026).
         case .chatList: .drawnBlurAndFade(height: barFoot + Metrics.Spacing.xl)
+        // iOS drops its own edge while a page zooms and pops it back after, black, over messages already there. This one
+        // is part of the page, so it comes and goes with it (owner, 30 Dec 2026: "the blur was great", no black).
+        case .chat: .drawnBlur(height: barFoot + Metrics.Spacing.xl)
         }
     }
 
@@ -78,6 +83,7 @@ enum EdgeBlur {
         switch self {
         case .systemBlurAndFade: EmptyView()
         case .both(let height): ProgressiveBlur(edge: edge, height: height, fades: false)
+        case .drawnBlur(let height): ProgressiveBlur(edge: edge, height: height, fades: false)
         case .drawnBlurAndFade(let height): ProgressiveBlur(edge: edge, height: height, fades: true)
         }
     }
@@ -107,7 +113,7 @@ struct BottomTabBlurOverlay: View {
     }
 }
 
-/// The chat list's drawn top edge, over the rows and under the title and the network filters.
+/// The drawn top edge of the chat list or a chat, over the rows and under its title or header.
 struct TopScrollBlurOverlay: View {
     let screen: EdgeBlur.Screen
 

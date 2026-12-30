@@ -336,7 +336,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val canAct = canRunChatAct(app.chats.list.newest?.sendsFromHere, app.thread.outOfReachSince != null)
     val nowInstant = remember(now) { now }
     val today = remember(now, clock.zone) { now.atZone(clock.zone).toLocalDate() }
-    val newestMineId = remember(model.messages) { newestOwnMessageId(model.messages) }
+    val captionedId = captionedMessageId(model.messages, sends)
     val isFarUp by remember(state) { derivedStateOf { state.firstVisibleItemIndex >= 4 } }
     val isAtFootNow by remember(state) { derivedStateOf { state.isAtFoot } }
 
@@ -377,12 +377,14 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 }
                 if (typing.isNotEmpty()) item("typing") { TypingBubble(typing, line.padding(top = 10.dp)) }
                 if (model.isLaterMissing) item("later missing") { MissingPage("Newer messages couldn’t be read.", line) { scope.launch { model.readLater(isAsked = true) } } }
-                itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { _, row ->
+                itemsIndexed(rows, key = { _, row -> row.message.id }, contentType = { _, _ -> "message" }) { index, shownRow ->
+                    // The rest of its set stands right under it, in the foot.
+                    val row = if (index == 0 && sends.isMoreToLand(shownRow.message)) shownRow.copy(closesRun = false) else shownRow
                     Column(if (sends.stoodIn(row.message)) line.animateItem(fadeInSpec = null) else line.animateItem()) {
-                        lineOver(row, today, clock)?.let { ChatLine(it) }
+                        if (!sends.holdsLine(row.message)) lineOver(row, today, clock)?.let { ChatLine(it) }
                         if (row.isFirstUnread) UnreadDivider()
                         MessageView(
-                            row, chat.isGroup, if (row.message.id == newestMineId && isNewestCaptioned(sends)) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
+                            row, chat.isGroup, if (row.message.id == captionedId) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
                             app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
                             canHide = app.thread.outOfReachSince == null, hide = { hide(row.message, it) },
                             outOfReachReason = app.thread.outOfReachReason,

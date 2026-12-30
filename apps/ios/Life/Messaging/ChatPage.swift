@@ -101,6 +101,7 @@ struct ChatPage: View {
         // Stacked, so only what is inside comes and goes: the page's own background and composer never fade with it.
         ZStack(alignment: .bottom) {
             content
+            TopScrollBlurOverlay(screen: .chat)
             BottomTabBlurOverlay(layer: pageID?.uuidString ?? AppTab.messaging.rawValue)
         }
         .background(Palette.bg.ignoresSafeArea())
@@ -224,13 +225,13 @@ struct ChatPage: View {
         // What he is sending stands under it and says its own.
         let sends = messaging.sends(presentation.target)
         let last = page.shown.last?.message.id
-        let newest = sends.captioned(page.shown.last?.message)
+        let newest = sends.captioned(in: page.shown.lazy.map(\.message))
         // The newest message under a date line of its own: the line opens its room, never all at once. Sent from here,
         // his bubble already had it.
         let dated = page.shown.last.flatMap { newest in
             let id = newest.message.id
             let hasLine = pauses.contains(id) || days.last?.items.first?.id == id
-            return hasLine && !sends.stoodIn(for: newest.message) ? id : nil
+            return hasLine && !sends.stoodIn(for: newest.message) && !sends.holdsLine(over: newest.message) ? id : nil
         }
         return ScrollView {
             // The side room is each row's own: around them all, a scroll to the foot lines the rows up with the screen's
@@ -268,6 +269,7 @@ struct ChatPage: View {
             .motion(Motion.standard, value: page.showsHidden)
             .motion(Motion.turn, value: page.arrivals)
             .motion(Motion.turn, value: dated)
+            .motion(Motion.turn, value: sends.settledDrafts)
             .coordinateSpace(.named(ScrollPlace.content))
             .background { EnclosingScrollView(dismissesKeyboardOnDrag: true) { [place] in place.scroll = $0 } }
         }
@@ -330,8 +332,7 @@ struct ChatPage: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(page.isAtNewest ? .bottom : .top, for: .sizeChanges)
-        // Nothing softens a chat's top (owner, 30 Dec 2026). iOS drops its edge while a page zooms and pops it back after, and a
-        // chat opens with messages already under its bar, so it blinked black. Never bring it back here.
+        // Its top is Life's own blur (`EdgeBlur`), never iOS's edge: that one blinked in black once a page had opened.
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .scrollEdgeEffectHidden(true, for: .top)
         // Someone reacted to a message of his he is looking at.
@@ -384,9 +385,12 @@ struct ChatPage: View {
         now: Date, today: Date, calendar: Calendar
     ) -> some View {
         let arrives = page.arrivals.contains(item.id)
-        let comesDated = item.id == last && !messaging.sends(presentation.target).stoodIn(for: item.message)
+        let sends = messaging.sends(presentation.target)
+        let comesDated =
+            item.id == last && !sends.stoodIn(for: item.message)
+            || item.message.sentByCard.map(sends.settledDrafts.contains) == true
         let line: AnyTransition = arrives || comesDated ? LineArrival.comes : .identity
-        if item.id == day.items.first?.id || pauses.contains(item.id) {
+        if item.id == day.items.first?.id || pauses.contains(item.id), !sends.holdsLine(over: item.message) {
             DateSeparator(
                 day: chatDayOf(day.day, now: now, calendar: calendar),
                 time: chatTimeOf(item.message.at, calendar: calendar)

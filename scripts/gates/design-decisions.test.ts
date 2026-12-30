@@ -350,14 +350,17 @@ const checks: Record<string, () => void> = {
       );
       expect(app(screen)).not.toContain("PureBackdropBlur");
     }
-    // Nothing softens a chat's top (owner, 30 Dec 2026): iOS drops its edge during a zoom and pops it back after.
+    // A chat's top is Life's own blur with no black fade (owner, 30 Dec 2026), never iOS's edge, which goes during a zoom
+    // and pops back black after.
     const chat = app("Messaging/ChatPage");
     expect(chat).toContain(".scrollEdgeEffectStyle(.soft, for: .bottom)");
     expect(chat).toContain(".scrollEdgeEffectHidden(true, for: .top)");
-    for (const file of ["Messaging/ChatPage", "Messaging/ChatPageBar"]) {
-      expect(app(file)).not.toContain("TopScrollBlurOverlay");
-      expect(app(file)).not.toContain("ScrollEdgePocket(edge: .top)");
-    }
+    expect(chat).toContain("TopScrollBlurOverlay(screen: .chat)");
+    expect(edges).toContain("case .chat: .drawnBlur(");
+    expect(edges).toMatch(/case \.drawnBlur\(.*fades: false\)/);
+    expect(app("Messaging/ChatPageBar")).not.toContain(
+      "ScrollEdgePocket(edge: .top)"
+    );
     for (const screen of [
       "Settings/SettingsScroll",
       "Settings/Areas/SettingsPageScaffold",
