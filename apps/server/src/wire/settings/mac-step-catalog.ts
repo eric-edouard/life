@@ -74,10 +74,26 @@ const AUTOMATION_ACT_WORDS: Record<AutomationAct, string> = {
   unsend: "Unsend",
 };
 
+/** Stage titles for moving Life between computers, once for the server's progress events, Life.app and Windows' setup page. */
+export const MOVE_STAGES = {
+  arrive: [
+    "Unlocking your backup",
+    "Restoring memory and archive",
+    "Restoring voice recordings",
+    "Finishing up on this computer",
+  ],
+  leave: [
+    "Stopping background services",
+    "Saving memory and archive",
+    "Saving voice recordings",
+    "Parking this computer",
+  ],
+} as const;
+
 /** The one setup catalog, read by Life.app (in `life app`'s answer) and Windows' setup page (`setup-catalog.js`): the
  * pages in order and those a Mac step opens, the languages offered (with the code a computer reports for each), the
  * three answers of "How far back" by the range's place, the AI's picks (`init --engine`'s names) with their
- * words, the web address's suffix, the acts iMessage automation's test proves, and the messaging and voice steps' words. */
+ * words, the web address's suffix, the acts iMessage automation's test proves, and the messaging, voice and move words. */
 export const SETUP_CATALOG = {
   addressSuffix: ".hostedbyme.app",
   aiPicks: [
@@ -123,6 +139,7 @@ export const SETUP_CATALOG = {
     { name: "Other" },
   ],
   messaging: MESSAGING_WORDS,
+  moveStages: MOVE_STAGES,
   outsidePages: SETUP_PAGES,
   teachVoice: TEACH_VOICE_WORDS,
 };

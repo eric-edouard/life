@@ -158,7 +158,7 @@ extension Setup {
             await supervisor.resumeFromMove()
             return
         }
-        moveStage = 4
+        moveStage = catalog?.moveStages?.leave.count ?? moveStage
         moveStageDetail = nil
         moveMode = .resting
         await supervisor.resumeFromMove()
@@ -218,7 +218,7 @@ extension Setup {
             await supervisor.resumeFromMove()
             return false
         }
-        moveStage = 4
+        moveStage = catalog?.moveStages?.arrive.count ?? moveStage
         moveStageDetail = nil
         moveKey = ""
         moveSummary = nil

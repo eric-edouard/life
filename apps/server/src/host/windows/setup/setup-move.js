@@ -4,6 +4,7 @@
 // Follows the owner's locked picks of 25 Dec 2026 (`docs/design/2026-12-25-move-life/README.md`).
 
 import { esc, mark, whyLine } from "./setup-agents.js";
+import SETUP_CATALOG from "./setup-catalog.js";
 
 /**
  * What a move left to reconnect, as `life move summary` reads it (`host/status/move-summary.ts`).
@@ -50,19 +51,9 @@ import { esc, mark, whyLine } from "./setup-agents.js";
  * }} MoveActionDeps
  */
 
-const LEAVE_STAGES = [
-  "Stopping background services",
-  "Saving memory and archive",
-  "Saving voice recordings",
-  "Parking this PC",
-];
-
-const ARRIVE_STAGES = [
-  "Unlocking your backup",
-  "Restoring memory and archive",
-  "Restoring voice recordings",
-  "Finishing up on this PC",
-];
+/** @typedef {{ arrive?: readonly string[], leave?: readonly string[] }} MoveStages */
+/** @type {{ moveStages?: MoveStages }} */
+const CATALOG = SETUP_CATALOG;
 
 const ACTIVE_POLL_MS = 4000;
 
@@ -150,39 +141,48 @@ function movePictureHtml(mode, fillPct) {
 
 /**
  * Ticking stage list rendered beneath the picture while saving or restoring (combined Pick #2 A+B).
- * @param {readonly string[]} stages
+ * If stages are missing or `currentIdx` is past the end, a non-empty `detail` still renders so the screen never goes blank.
+ * @param {readonly string[] | undefined} stages
  * @param {number} currentIdx
  * @param {string | undefined} detail
  */
-function stageListHtml(stages, currentIdx, detail) {
-  return `<ul class="move-stages">${stages
-    .map((label, idx) => {
-      const state =
-        idx < currentIdx ? "done" : idx === currentIdx ? "now" : "wait";
-      const glyph =
-        state === "done"
-          ? '<span class="stage-ok">✓</span>'
-          : state === "now"
-            ? '<span class="spin"></span>'
-            : '<span class="stage-dot"></span>';
-      const extra =
-        state === "now" &&
-        typeof detail === "string" &&
-        detail.length > 0 &&
-        detail !== label
-          ? ` <small>(${esc(detail)})</small>`
-          : "";
-      return `<li class="move-stage ${state}">${glyph}<span>${esc(label)}${extra}</span></li>`;
-    })
-    .join("")}</ul>`;
+export function stageListHtml(stages, currentIdx, detail) {
+  const list = Array.isArray(stages) ? stages : [];
+  const trimmedDetail = typeof detail === "string" ? detail : "";
+  const items = list.map((label, idx) => {
+    const state =
+      idx < currentIdx ? "done" : idx === currentIdx ? "now" : "wait";
+    const glyph =
+      state === "done"
+        ? '<span class="stage-ok">✓</span>'
+        : state === "now"
+          ? '<span class="spin"></span>'
+          : '<span class="stage-dot"></span>';
+    const extra =
+      state === "now" && trimmedDetail.length > 0 && trimmedDetail !== label
+        ? ` <small>(${esc(trimmedDetail)})</small>`
+        : "";
+    return `<li class="move-stage ${state}">${glyph}<span>${esc(label)}${extra}</span></li>`;
+  });
+  if (
+    (list.length === 0 || currentIdx >= list.length) &&
+    trimmedDetail.length > 0
+  ) {
+    items.push(
+      `<li class="move-stage now"><span class="spin"></span><span>${esc(trimmedDetail)}</span></li>`
+    );
+  }
+  return items.length > 0
+    ? `<ul class="move-stages">${items.join("")}</ul>`
+    : "";
 }
 
-/** @param {number} stage */
-function progressPct(stage) {
-  if (stage <= 0) {
+/** @param {number} stage @param {number} count */
+function progressPct(stage, count) {
+  if (stage <= 0 || count <= 0) {
     return 8;
   }
-  return Math.min(100, Math.round((stage / 4) * 100));
+  return Math.min(100, Math.round((stage / count) * 100));
 }
 
 /**
@@ -287,8 +287,10 @@ function moveListHtml(summary) {
 /**
  * Renders the full Move Life step (leave / resting / arrive / restored).
  * @param {MoveUiState} S
+ * @param {MoveUiState} S
+ * @param {MoveStages | undefined} [moveStages]
  */
-export function movePageHtml(S) {
+export function movePageHtml(S, moveStages = CATALOG.moveStages) {
   const mode = effectiveMoveMode(S);
 
   if (mode === "restored") {
@@ -329,11 +331,12 @@ export function movePageHtml(S) {
     }
     const busy = S.moveBusy === "preparing";
     const stage = S.moveStage ?? 0;
-    const pct = busy ? progressPct(stage) : 0;
+    const leaveStages = moveStages?.leave ?? [];
+    const pct = busy ? progressPct(stage, leaveStages.length) : 0;
     return `${mark()}<h2 class="q">Move to another computer</h2>
       <p class="lead">Life will save a fresh encrypted backup of your memory, archive and voice recordings, then rest on this PC.</p>
       ${movePictureHtml("leave", pct)}
-      ${busy ? stageListHtml(LEAVE_STAGES, stage, S.moveStageDetail) : '<div class="tile"><div class="say">Messages deleted for everyone while Life is resting can’t be kept, so open Life on your new computer soon after.</div><div class="say">Connected Lives, saved logins and bridges, and your Unlock password stay on this PC. You can set them up again on your new computer.</div></div>'}
+      ${busy ? stageListHtml(leaveStages, stage, S.moveStageDetail) : '<div class="tile"><div class="say">Messages deleted for everyone while Life is resting can’t be kept, so open Life on your new computer soon after.</div><div class="say">Connected Lives, saved logins and bridges, and your Unlock password stay on this PC. You can set them up again on your new computer.</div></div>'}
       <div class="chips chips-start">
         <button type="button" class="chip" data-move-prepare${busy ? " disabled" : ""}>${busy ? "Saving and resting…" : "Prepare to move"}</button>
       </div>
@@ -345,7 +348,8 @@ export function movePageHtml(S) {
   const selected = S.moveFolder ?? selectedMoveSource(S)?.folder ?? "";
   const busy = S.moveBusy === "restoring";
   const stage = S.moveStage ?? 0;
-  const pct = busy ? progressPct(stage) : 0;
+  const arriveStages = moveStages?.arrive ?? [];
+  const pct = busy ? progressPct(stage, arriveStages.length) : 0;
   const sourceCards =
     sources.length > 0
       ? `<div class="opts">${sources
@@ -383,7 +387,7 @@ export function movePageHtml(S) {
 
   return `${mark()}<h2 class="q">Move your Life here</h2>
     <p class="lead">Life restores your memory, archive and recordings on this PC. Choose the newest verified backup that includes your changes. Items you removed after that backup can return.</p>
-    ${busy ? `${movePictureHtml("arrive", pct)}${stageListHtml(ARRIVE_STAGES, stage, S.moveStageDetail)}` : sourceCards}
+    ${busy ? `${movePictureHtml("arrive", pct)}${stageListHtml(arriveStages, stage, S.moveStageDetail)}` : sourceCards}
     ${
       busy
         ? ""
@@ -706,7 +710,7 @@ export function createMoveActions({
         S.moveStageDetail = "";
         return;
       }
-      S.moveStage = 4;
+      S.moveStage = CATALOG.moveStages?.leave?.length ?? S.moveStage;
       S.moveStageDetail = "";
       S.moveMode = "resting";
       await readApp();
@@ -777,7 +781,7 @@ export function createMoveActions({
         S.moveStageDetail = "";
         return;
       }
-      S.moveStage = 4;
+      S.moveStage = CATALOG.moveStages?.arrive?.length ?? S.moveStage;
       S.moveStageDetail = "";
       S.moveKey = "";
       S.moveSummary = null;

@@ -226,6 +226,20 @@
       },
       "title": "Any messaging apps?"
     },
+    "moveStages": {
+      "arrive": [
+        "Unlocking your backup",
+        "Restoring memory and archive",
+        "Restoring voice recordings",
+        "Finishing up on this computer"
+      ],
+      "leave": [
+        "Stopping background services",
+        "Saving memory and archive",
+        "Saving voice recordings",
+        "Parking this computer"
+      ]
+    },
     "outsidePages": [
       "address",
       "agents",

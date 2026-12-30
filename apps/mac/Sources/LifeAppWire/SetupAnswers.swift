@@ -138,6 +138,17 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
         public let words: String
     }
 
+    /// Stage titles for moving Life between computers (`MOVE_STAGES`), in order.
+    public struct MoveStages: Codable, Equatable, Sendable {
+        public let leave: [String]
+        public let arrive: [String]
+
+        public init(leave: [String], arrive: [String]) {
+            self.leave = leave
+            self.arrive = arrive
+        }
+    }
+
     public let firstRunPages: [String]
     public let outsidePages: [String]
     public let languages: [Language]
@@ -149,6 +160,8 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
     public let teachVoice: TeachVoiceWords?
     /// The Messaging step's words; none from a made-up catalog.
     public let messaging: MessagingWords?
+    /// Move Life stage titles; none from an older server or made-up catalog.
+    public let moveStages: MoveStages?
 
     public func initialLanguage(for code: String?) -> String? {
         (languages.first { $0.code != nil && $0.code == code } ?? languages.first { $0.code == "en" })?.name
