@@ -128,7 +128,7 @@ async function upgrade(zip: string, next: string) {
   const modern = old === "1.7.0";
   must(["open", APP]);
   await until(`${old} to serve`, 240, isServing);
-  const oldVoice = await until("voice to answer", 180, voicePid);
+  await until("voice to answer", 180, voicePid);
   say(`${old} serves, with voice`);
   for (const change of CHANGES) {
     const { key, value } = change;
@@ -204,7 +204,8 @@ async function upgrade(zip: string, next: string) {
 
   // 2. The new one in its place.
   await quit();
-  // Read once nothing of the old version writes any more.
+  // Voice can restart during setup and outlive the app. Sample it just before replacement.
+  const oldVoice = await voicePid();
   const was = {
     agents: String(one(AGENTS_DB, "pragma user_version")),
     migrations: String(
