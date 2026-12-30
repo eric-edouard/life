@@ -1,7 +1,7 @@
 {
-  "codeSha256": "7f46da8998a864b2f71877491af3baa1f0b1ab5effd9e74e2f8f728fc2c2b2c6",
+  "codeSha256": "9f25c8e87b905188d5babed4b33f9c6576cf889b3a08ab28098d44fe52e80001",
   "engine": "claude",
-  "file": "ask-pages.v12.md",
+  "file": "ask-pages.v13.md",
   "mode": "live",
   "model": "haiku",
   "outcomes": [
@@ -18,10 +18,24 @@
       "outputSha256": "3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14",
       "passed": true,
       "systemSha256": "87f0026e8c1ac4f94f911020724de9792860cf7a2af971e15507cc64b31de416"
+    },
+    {
+      "id": "ask-pages-visual-is-looked-at-first",
+      "inputSha256": "e4f8d689060160eeebf86d1c255a52475a07deb999ea4c00f74db3d034b7ad83",
+      "outputSha256": "a4d7c834c6bdde5703eb2bb86afa39439d9b8bfa1e2b0809463ec84e3810663b",
+      "passed": true,
+      "systemSha256": "59f65d3823066d62ca8ce06619ca194d5e6bc75a8fd58d13dde230fe3c615355"
+    },
+    {
+      "id": "ask-pages-visual-without-a-shell-still-asks",
+      "inputSha256": "30eb33352798a73f0d867adf96834725c4ad997d27b0073c234a3942caee507f",
+      "outputSha256": "740d5554a235f509b4bffb761f22d1a7002730c6cba22bc7bc3964bc125ce2d1",
+      "passed": true,
+      "systemSha256": "59f65d3823066d62ca8ce06619ca194d5e6bc75a8fd58d13dde230fe3c615355"
     }
   ],
   "outputs": "prompts/rechecks/ask-pages.calls.json",
-  "outputsSha256": "eae0956ac795523438c8520ace0f095a2f1930f6632fa06758d3fcf6fc7e7696",
-  "promptSha256": "18deedbd31b26fc619ea4a30627efe987d1bb0a1357f4b1586ce88c90af8ca2f",
-  "realCalls": 2
+  "outputsSha256": "59cc2b7b33d0849d2a942c4305f8998135f6da439d15430b9772030e1ca2aedf",
+  "promptSha256": "7bfaddb6e4fb41195de6d4432c2c69e829aa5549454e152c6a053274a4270949",
+  "realCalls": 4
 }
