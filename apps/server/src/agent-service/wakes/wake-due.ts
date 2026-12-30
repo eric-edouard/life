@@ -38,6 +38,7 @@ import {
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
+import { isScopedPrePromptRefusal } from "../../core/pre-prompt-refusal";
 import {
   initiativeSince,
   readPreferences,
@@ -303,7 +304,10 @@ async function wake(
     result.isMoot !== true &&
     result.why !== "cancelled"
   ) {
-    if (result.refusal !== undefined) {
+    if (
+      result.refusal !== undefined &&
+      !isScopedPrePromptRefusal(result.refusal.reason)
+    ) {
       recordBlock(due.a.runtime, result.why);
     }
     recordRefusedStart(db, due.a, s, result);
@@ -311,10 +315,17 @@ async function wake(
   return result.kind === "started" || result.kind === "settled";
 }
 
+const isIsolatedAccess = (): boolean =>
+  (settings() as { agentAccess?: string }).agentAccess === "isolated";
+
+const isIsolatedSessionRef = (ref: string): boolean =>
+  ref.startsWith("life-isolated-");
+
 /**
  * The open session of assignment `s` that turn `turn` may resume, or null when it starts a fresh one: judged reminders
- * always start fresh (`readReminderPacket`), a full turn never resumes a `reads` session and a `reads` turn never
- * resumes a full one (power flips rotate to a fresh session), and a session holding words he deleted is never resumed.
+ * always start fresh (`readReminderPacket`), isolated turns and prior `life-isolated-` sessions never natively resume
+ * across grants or modes, a full turn never resumes a `reads` session and a `reads` turn never resumes a full one
+ * (power flips rotate to a fresh session), and a session holding words he deleted is never resumed.
  */
 const resumedSessionOf = (
   db: AgentService["db"],
@@ -327,7 +338,7 @@ const resumedSessionOf = (
   },
   turn: number
 ): { link: string; ref: string } | null => {
-  if (s.reminder_id !== null) {
+  if (s.reminder_id !== null || isIsolatedAccess()) {
     return null;
   }
   const power = activeTurnCredentialOf(db, turn)?.power ?? "reads";
@@ -340,6 +351,7 @@ const resumedSessionOf = (
     isReads
   );
   return candidate &&
+    !isIsolatedSessionRef(candidate.ref) &&
     canResumeWork(db, s, candidate.ref, turn) &&
     isReadsSession(db, s.agent_id, candidate.ref) === isReads &&
     isSessionClearOfDeletions(db, s.agent_id, candidate.ref)
@@ -536,7 +548,11 @@ export async function wakeDue(agentService: AgentService) {
           refusal: { reason: "check_unavailable" as const },
         }))
         .then((blocked) => {
-          recordBlock(runtime, blocked?.detail ?? null);
+          if (!blocked) {
+            recordBlock(runtime, null);
+          } else if (!isScopedPrePromptRefusal(blocked.refusal.reason)) {
+            recordBlock(runtime, blocked.detail);
+          }
           return blocked;
         });
       refusals.set(runtime, r);

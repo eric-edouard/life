@@ -61,11 +61,13 @@ export const PRE_PROMPT_FAILURE_CATEGORY: Record<
 > = {
   account_mismatch: "ask_refused_account_mismatch",
   account_unavailable: "ask_refused_account_unavailable",
-  model_paused: "ask_refused_check_unavailable",
   check_unavailable: "ask_refused_check_unavailable",
+  isolated_unavailable: "ask_refused_account_unavailable",
   memory_only: "ask_refused_memory_only",
   missing_host_hooks: "ask_refused_missing_host_hooks",
+  model_paused: "ask_refused_check_unavailable",
   model_unavailable: "ask_refused_model_unavailable",
+  previous_work_unconfirmed: "ask_refused_check_unavailable",
   signed_out: "ask_refused_signed_out",
 };
 

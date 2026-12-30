@@ -9,6 +9,7 @@ import { asDataOf } from "../../core/data-tag";
 import { newId } from "../../core/hash";
 import { callOwnerSituation } from "../../host/matters/running-matters-call";
 import { readOwnerName } from "../../models/prompt-parts";
+import { presentPrePromptRefusal } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { standingAgentOf } from "../assignments/role-agents";
 import { sessionAgentFor } from "../assignments/session-agent";
@@ -81,6 +82,7 @@ export async function runChatTurn(
     switches: ChatSwitches;
     signal: AbortSignal;
     update: (text: string) => void;
+    onRefusal?: (text: string) => void;
     onStep?: (step: ChatStep | undefined) => void;
     dispatched: () => void;
   }
@@ -236,9 +238,19 @@ export async function runChatTurn(
         };
       },
     });
-    return result.kind === "settled" && result.end.ok
-      ? undefined
-      : (why ?? chatFailureOf(""));
+    if (result.kind === "settled" && result.end.ok) {
+      return undefined;
+    }
+    if (
+      result.kind === "refused" &&
+      result.reason === "cancelled" &&
+      result.refusal !== undefined
+    ) {
+      const refusalText = presentPrePromptRefusal(result.refusal).text;
+      input.onRefusal?.(refusalText);
+      return refusalText;
+    }
+    return why ?? chatFailureOf("");
   } finally {
     writing(db, () => closeOpenAssignment(db, id, { outcome: label }));
   }

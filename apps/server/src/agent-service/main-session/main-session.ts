@@ -94,6 +94,7 @@ import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { mainSessionDigest, warmRunningMatters } from "./main-session-digest";
 import {
   carriedOf,
+  isIsolatedAccess,
   missedExchangesOf,
   sessionForAsk,
 } from "./main-session-fresh";
@@ -152,6 +153,7 @@ type AskPhase = "queued" | "opening" | "running" | "settled";
 
 interface ActiveAsk {
   abort: AbortController;
+  accessMode: "full" | "isolated";
   cancelRun?: () => Promise<void>;
   /** Its answer, once its turn is under way. */
   ended?: Promise<MainSessionAnswer>;
@@ -256,9 +258,11 @@ async function steerIntoTurn(
     running?.launched;
     running = currentAskOf.get(db)
   ) {
+    const isSameMode =
+      running.accessMode === (isIsolatedAccess() ? "isolated" : "full");
     const opening = running.phase === "opening" ? running.launched : undefined;
     const steer =
-      opening === undefined && running.ended !== undefined
+      isSameMode && opening === undefined && running.ended !== undefined
         ? running.steer
         : undefined;
     const taken = await steer?.(ask, entry, say);
@@ -291,10 +295,12 @@ async function steerIntoTurn(
     const waited = await waitForTurn(
       opening
         ? opening.promise
-        : Promise.race([
-            running.ended ?? running.launched.promise,
-            ...(running.moved ? [running.moved.promise] : []),
-          ]),
+        : isSameMode
+          ? Promise.race([
+              running.ended ?? running.launched.promise,
+              ...(running.moved ? [running.moved.promise] : []),
+            ])
+          : (running.ended ?? running.launched.promise),
       handle.abort.signal
     );
     if (waited === "aborted") {
@@ -304,6 +310,7 @@ async function steerIntoTurn(
     }
   }
   // No turn: this ask claims the next before any await, so the asks woken with it steer into it.
+  handle.accessMode = isIsolatedAccess() ? "isolated" : "full";
   markHandleOpening(handle);
   currentAskOf.set(db, handle);
   return undefined;
@@ -501,9 +508,13 @@ const steerOf =
     ref: string,
     state: TurnState,
     turn: number,
+    accessMode: "full" | "isolated",
     restateOpenItems: () => void
   ) =>
   async (next: Ask, nextEntry: number, say: (l: MainSessionLine) => void) => {
+    if (accessMode !== (isIsolatedAccess() ? "isolated" : "full")) {
+      return;
+    }
     linkThreadEntryTurn(db, nextEntry, turn);
     const words = wordsOf(db, next, nextEntry);
     state.words.push(words);
@@ -850,7 +861,10 @@ async function runMainAsk(
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
-        const opened = await sessionForAsk(db, runtime, a);
+        const isolated = isIsolatedAccess();
+        const accessMode = isolated ? "isolated" : "full";
+        handle.accessMode = accessMode;
+        const opened = await sessionForAsk(db, runtime, a, isolated);
         const session = opened.ref;
         const isFresh = session === null;
         const moved = movedLinesOf(agentService, move)
@@ -926,20 +940,22 @@ async function runMainAsk(
           },
           signal,
           isFresh,
-          (suggestionText) => {
-            const latest = latestRootThreadEntryOf(db);
-            if (
-              latest &&
-              latest.deleted_at === null &&
-              latest.answered_at !== null &&
-              latest.turn_id === turn
-            ) {
-              writePrivate(
-                AGENT_SERVICE_PROMPT_SUGGESTION,
-                JSON.stringify({ entry: latest.id, text: suggestionText })
-              );
-            }
-          }
+          isolated
+            ? undefined
+            : (suggestionText) => {
+                const latest = latestRootThreadEntryOf(db);
+                if (
+                  latest &&
+                  latest.deleted_at === null &&
+                  latest.answered_at !== null &&
+                  latest.turn_id === turn
+                ) {
+                  writePrivate(
+                    AGENT_SERVICE_PROMPT_SUGGESTION,
+                    JSON.stringify({ entry: latest.id, text: suggestionText })
+                  );
+                }
+              }
         );
         void digest.follow(run);
         const cancelRun = async () => {
@@ -955,8 +971,14 @@ async function runMainAsk(
         handle.phase = "running";
         handle.moved ??= Promise.withResolvers<void>();
         handle.cancelRun = cancelRun;
-        handle.steer = steerOf(db, runtime, run.ref, state, turn, () =>
-          digest.restateOpenItems(run.ref)
+        handle.steer = steerOf(
+          db,
+          runtime,
+          run.ref,
+          state,
+          turn,
+          accessMode,
+          () => digest.restateOpenItems(run.ref)
         );
         handle.launched?.resolve();
         if (signal.aborted) {
@@ -1362,6 +1384,7 @@ export function askLife(
     say({ kind: "status", state: "received" });
     const handle: ActiveAsk = {
       abort: new AbortController(),
+      accessMode: isIsolatedAccess() ? "isolated" : "full",
       entry,
       phase: "queued",
       startedAt: received,

@@ -114,6 +114,8 @@ function refusedOf(refusal: PrePromptRefusal): Trouble {
       };
     case "model_paused":
     case "model_unavailable":
+    case "isolated_unavailable":
+    case "previous_work_unconfirmed":
       return { kind: "agent", reason: presentPrePromptRefusal(refusal).text };
     default: {
       const unreachable: never = refusal.reason;

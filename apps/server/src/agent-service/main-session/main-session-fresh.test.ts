@@ -1,19 +1,32 @@
-import { afterAll, beforeEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+} from "bun:test";
 import { rmSync } from "node:fs";
 
 import { appendJsonl } from "../../core/jsonl";
+import * as settingsModule from "../../core/settings";
 import { setSettings } from "../../core/settings";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { rulesOf } from "../assignments/agent-packet";
+import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
   ahead,
+  ANA,
   flush,
+  on,
   seeding,
   setup,
 } from "../test-support/test-agent-service";
+import { wakeDue } from "../wakes/wake-due";
 import { askLife, keepMainSession } from "./main-session";
 import { carriedOf } from "./main-session-fresh";
 
@@ -218,5 +231,238 @@ describe.each([
     const fresh = await asked("Try again");
     expect(fresh.ref).not.toBe(first.ref);
     expect(fresh.message).toContain('"asked":"Compare the offers"');
+  });
+});
+
+describe("isolated mode session selection, rotation and cross-mode steering", () => {
+  let isolatedMode = false;
+  let settingsSpy: ReturnType<typeof spyOn> | undefined;
+  const realSettings = settingsModule.settings;
+
+  const setIsolated = (value: boolean) => {
+    isolatedMode = value;
+  };
+
+  beforeEach(() => {
+    isolatedMode = false;
+    open(false);
+    settingsSpy = spyOn(settingsModule, "settings").mockImplementation(() => {
+      const base = realSettings();
+      return (
+        isolatedMode ? { ...base, agentAccess: "isolated" } : base
+      ) as ReturnType<typeof realSettings>;
+    });
+  });
+
+  afterEach(() => {
+    settingsSpy?.mockRestore();
+    settingsSpy = undefined;
+  });
+
+  it("rotates Full -> Isolated -> Isolated -> Full with fresh carried history, no opposite-mode stop and no isolated native resume", async () => {
+    const fullFirst = await asked("Full access fact: invoice is due Tuesday");
+    expect(fullFirst.ref).toBeDefined();
+
+    // Switch to Isolated: fresh session with carried history, never stops prior Full session.
+    setIsolated(true);
+    let isoCount = 0;
+    const origTalk = t.fake.runtime.talk.bind(t.fake.runtime);
+    t.fake.runtime.talk = async (
+      agent,
+      ref,
+      message,
+      onUpdate,
+      signal,
+      isFresh,
+      onSuggestion
+    ) => {
+      const run = await origTalk(
+        agent,
+        ref,
+        message,
+        onUpdate,
+        signal,
+        isFresh,
+        onSuggestion
+      );
+      if (isolatedMode && ref === null) {
+        isoCount += 1;
+        const isoRef = `life-isolated-main-${isoCount}`;
+        const last = t.fake.said.at(-1);
+        if (last) last.ref = isoRef;
+        // Re-key fake runtime's live run under isoRef so t.fake.hear/exit work via origRef.
+        const origRef = run.ref;
+        return {
+          ...run,
+          ref: isoRef,
+          _origRef: origRef,
+        } as typeof run;
+      }
+      return run;
+    };
+
+    // Helper using actual fake run ref stored in fake.said / runtime
+    const askWithMode = async (words: string) => {
+      let realRef = "";
+      const prevTalk = t.fake.runtime.talk;
+      t.fake.runtime.talk = async (...args) => {
+        const run = await prevTalk(...args);
+        realRef = (run as { _origRef?: string })._origRef ?? run.ref;
+        return run;
+      };
+      try {
+        const answered = askLife(t.agentService, { words }, () => undefined);
+        await flush();
+        const said = t.fake.said.at(-1);
+        t.fake.hear(realRef, { kind: "words", text: "Ok." });
+        t.fake.exit(realRef, true);
+        await answered;
+        advance(1000);
+        return { message: said?.message ?? "", ref: said?.ref };
+      } finally {
+        t.fake.runtime.talk = prevTalk;
+      }
+    };
+
+    const isoFirst = await askWithMode("Check invoice in isolated");
+    expect(isoFirst.ref).toBe("life-isolated-main-1");
+    expect(isoFirst.message).toContain(CARRIED);
+    expect(isoFirst.message).toContain("invoice is due Tuesday");
+    expect(t.fake.stopped).toEqual([]);
+
+    // Repeated Isolated Ask: never natively resumes life-isolated-main-1, starts fresh with carried history.
+    const isoSecond = await askWithMode("Second isolated question");
+    expect(isoSecond.ref).toBe("life-isolated-main-2");
+    expect(isoSecond.message).toContain(CARRIED);
+    expect(isoSecond.message).toContain("Check invoice in isolated");
+    expect(t.fake.stopped).toEqual([]);
+
+    // Switch back to Full Access: never resumes life-isolated-main-2, never calls runtime.stop on it, starts fresh.
+    setIsolated(false);
+    const fullBack = await askWithMode("Back to full access");
+    expect(fullBack.ref).not.toBe("life-isolated-main-2");
+    expect(fullBack.ref?.startsWith("life-isolated-")).toBe(false);
+    expect(fullBack.message).toContain(CARRIED);
+    expect(fullBack.message).toContain("Second isolated question");
+    expect(t.fake.stopped).toEqual([]);
+  });
+
+  it("never steers across modes: queues an opposite-mode ask until the active turn ends, then starts fresh", async () => {
+    const firstPromise = askLife(
+      t.agentService,
+      { key: "full-active", words: "Long full access ask" },
+      () => undefined
+    );
+    await flush();
+    const firstRef = t.fake.said.at(-1)?.ref ?? "";
+    expect(firstRef).not.toBe("");
+
+    // Flip to Isolated while Full Access ask is still running.
+    setIsolated(true);
+    const secondLines: unknown[] = [];
+    const secondPromise = askLife(
+      t.agentService,
+      { key: "iso-queued", words: "Isolated follow-up" },
+      (line) => secondLines.push(line)
+    );
+    await flush();
+
+    // Must NOT steer into the running Full Access turn.
+    expect(t.fake.steered).toEqual([]);
+    expect(secondLines).toContainEqual({ kind: "status", state: "queued" });
+
+    // Finish the Full Access turn; the Isolated ask then starts a fresh turn without stopping the Full session.
+    t.fake.hear(firstRef, { kind: "words", text: "Done full." });
+    t.fake.exit(firstRef, true);
+    expect((await firstPromise).kind).toBe("reply");
+    await flush();
+
+    const secondSaid = t.fake.said.at(-1);
+    expect(secondSaid?.ref).not.toBe(firstRef);
+    expect(secondSaid?.message).toContain(CARRIED);
+    expect(secondSaid?.message).toContain("Long full access ask");
+    expect(t.fake.stopped).toEqual([]);
+
+    t.fake.hear(secondSaid?.ref ?? "", {
+      kind: "words",
+      text: "Done isolated.",
+    });
+    t.fake.exit(secondSaid?.ref ?? "", true);
+    expect((await secondPromise).kind).toBe("reply");
+  });
+
+  it("wakeDue never reuses a Full session in Isolated mode or natively resumes a life-isolated- session in either mode", async () => {
+    setSettings({ agentService: {} });
+    t = setup();
+    const id = await t.waiting(1000);
+    const setWait = async () => {
+      await setAssignmentWakeConditions(
+        t.agentService,
+        on(t.agentService, id),
+        {
+          events: [ANA],
+          reason: "next check",
+          until: ahead(60_000),
+        }
+      );
+    };
+    // Normal Full Access wake creates a warm session.
+    advance(1000);
+    await wakeDue(t.agentService);
+    const fullRef = t.fake.said.at(-1)?.ref ?? "";
+    expect(fullRef).not.toBe("");
+    await setWait();
+    await t.end(id);
+
+    // Switch to Isolated: wake starts a fresh session instead of reusing fullRef.
+    setIsolated(true);
+    const origStart = t.fake.runtime.start.bind(t.fake.runtime);
+    const origSend = t.fake.runtime.send.bind(t.fake.runtime);
+    let isoWakeCount = 0;
+    let totalStarts = 0;
+    let totalSends = 0;
+    let lastOrigWakeRef = "";
+    t.fake.runtime.start = async (agent, message) => {
+      totalStarts += 1;
+      const run = await origStart(agent, message);
+      lastOrigWakeRef = run.ref;
+      if (isolatedMode) {
+        isoWakeCount += 1;
+        return { ...run, ref: `life-isolated-worker-${isoWakeCount}` };
+      }
+      return run;
+    };
+    t.fake.runtime.send = async (agent, ref, message) => {
+      totalSends += 1;
+      return await origSend(agent, ref, message);
+    };
+    advance(60_000);
+    await wakeDue(t.agentService);
+    expect(totalSends).toBe(0);
+    expect(isoWakeCount).toBe(1);
+    expect(t.fake.stopped).toEqual([]);
+    await setWait();
+    t.fake.exit(lastOrigWakeRef, true);
+    await flush();
+
+    // Repeated Isolated wake: starts fresh again, never resumes life-isolated-worker-1.
+    advance(60_000);
+    await wakeDue(t.agentService);
+    expect(totalSends).toBe(0);
+    expect(isoWakeCount).toBe(2);
+    await setWait();
+    t.fake.exit(lastOrigWakeRef, true);
+    await flush();
+
+    // Switch back to Full Access: never resumes life-isolated-worker-2, starts fresh Full session.
+    setIsolated(false);
+    const startsBefore = totalStarts;
+    advance(60_000);
+    await wakeDue(t.agentService);
+    expect(totalSends).toBe(0);
+    expect(totalStarts).toBe(startsBefore + 1);
+    expect(t.fake.stopped).toEqual([]);
+    t.fake.exit(lastOrigWakeRef, true);
+    await flush();
   });
 });
