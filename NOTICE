@@ -119,6 +119,11 @@ Life uses Stagehand (https://github.com/browserbase/stagehand,
 @browserbasehq/stagehand), Copyright (c) 2024 Browserbase Inc., under the MIT
 License, whose text is above.
 
+Life's isolated browser uses Chrome for Testing (Chromium open-source
+components at https://chromium.googlesource.com/chromium/src, Copyright (c)
+The Chromium Authors, under the BSD 3-Clause License, whose text is above;
+proprietary Widevine CDM components are stripped before signing).
+
 The Android app links commonmark-java (https://github.com/commonmark/commonmark-java)
 and its table, task list and strikethrough extensions, unchanged, licensed under
 the BSD 2-Clause License:
