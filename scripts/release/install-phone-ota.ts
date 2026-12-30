@@ -51,10 +51,12 @@ import {
   declaredEntitlements,
   ghIn,
   NoPhoneArchive,
+  setMarketingVersion,
   signAdHoc,
   verifyExportedEntitlements,
 } from "./phone-ci-archive";
 import { LaunchCheckUnavailable } from "./phone-launch-check";
+import { latestMergedVersionTagOf } from "./release-version";
 
 //   bun run install:phone --delivery ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
 //     [--compile-on github]
@@ -637,7 +639,9 @@ async function main() {
   // After the marker: a job killed while queued for the lane is a wait too.
   await inHeavyLane("release");
   const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
-  const marketingVersion: string = project.settings.base.MARKETING_VERSION;
+  // The release this commit is past, as TestFlight's builds are named: his iPhone never took a "1.0" over TestFlight's 1.8.0
+  // (30 Dec 2026: three installs asked for, none downloaded).
+  const marketingVersion = latestMergedVersionTagOf(ROOT);
   const otaDir = join(VOICE_SUPPORT_DIR, APP.otaDirName);
   const publicDir = join(otaDir, "public");
 
@@ -754,6 +758,10 @@ async function main() {
   const build = await resolveOtaArchive(() =>
     command === undefined ? archiveElsewhereOrHere() : archiveAway(command)
   );
+  // Whatever compiled it: named here, then signed again, since the name is part of what a signature seals.
+  const archivedApp = join(archivePath, "Products/Applications/Life.app");
+  await setMarketingVersion(archivedApp, marketingVersion);
+  await signAdHoc(archivedApp, declared);
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>
       archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit)
