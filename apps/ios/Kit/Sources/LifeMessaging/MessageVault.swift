@@ -133,9 +133,9 @@ actor MessageVault {
     }
 
     func open(
-        _ label: Row, reason: String, preserve: Bool = false,
+        _ label: Row, reason: String, preserve: VaultRecovery? = nil,
         current: @Sendable (MessageRef) async throws -> ChatPage
-    ) async throws -> VaultMessage {
+    ) async throws -> (message: VaultMessage, prepared: VaultRecovery.Record?) {
         guard let ticket = period else { throw VaultFailure.stale }
         let record = try stored(label.id)
         let data = try key.open(record.sealed, reason: reason)
@@ -146,21 +146,22 @@ actor MessageVault {
         try Task.checkCancellation()
         guard ticket == period, try stored(label.id).sealed == record.sealed,
             let match = page.messages.first(where: { $0.id == original.id }),
-            let checked = VaultMessage.read(match, in: page, explicit: preserve || label.kind.isCopy),
+            let checked = VaultMessage.read(match, in: page, explicit: preserve != nil || label.kind.isCopy),
             checked.chat == original.chat, checked.at == original.at
         else { throw VaultFailure.stale }
-        if preserve {
+        if let preserve {
             switch (original.kind, checked.kind) {
             case (.phraseReference, .phraseCopy), (.phraseCopy, .phraseCopy),
                 (.keyReference, .keyCopy), (.keyCopy, .keyCopy):
                 break
-            default: throw VaultFailure.stale
+            default: guard checked.kind == original.kind else { throw VaultFailure.stale }
             }
+            let prepared = try preserve.seal(checked, verified: Date())
             try save(checked, ticket: ticket)
-            return checked
+            return (checked, prepared)
         }
         guard checked == original, checked.value.map({ Data($0.utf8) }) == original.value.map({ Data($0.utf8) })
         else { throw VaultFailure.stale }
-        return original
+        return (original, nil)
     }
 }

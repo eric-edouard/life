@@ -20,6 +20,31 @@ class MessageVaultTest {
         override fun forget() { pair = null }
     }
 
+    @Test fun recovery() {
+        // Same authenticated record as the Apple test, including its exact combining sequence.
+        val recovery = VaultRecovery.from("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc")
+        val bytes = java.util.Base64.getDecoder().decode("CQkJCQkJCQkJCQkJXKft8JzK4wzTBfFLj43NvrjMEJpTgJasVdoj1aFbMFj/x4SrgyYIKl3QzXcwDpC9Gzr/+G7gyz0RTS21N2JYtF1NuyKrTYXNvMLzVs+I94ZqhrlyiSvmyxzTI+N9vS8Dz/C2X0h/pytUpOVhDo4pc4k0OU2r6InRWu7UmzyFLbSJcpyfNa0=")
+        // Produced by VaultRecovery.seal on Apple using the synthetic recovery code above.
+        val apple = VaultRecovery.Record("a096d76a3874428b89cedd6d5e01b653", java.util.Base64.getDecoder().decode("K6uIyKOQwoHZLyPNIPWvrGSbw932Ct9fQFhC07/WIV8WwlTy+TnBNBRhQduSj00TYPozrq3NoE0rxoKjzkmd4WZbUpUFOc0c/X6gNk2TpZmt+aJTE8r1nj0Lu7nCxjSGUKasx55EE0NdtgbyHyISFhZHFki43fIM2ltJooarNLPb5jQtdYUGImcFQiLdOCuG0MXeQJxq4Qj9xEr+EbFBuXtbI8veYtR3Kz4XoHIS02KbmmpTQ3jTfF4KKeZk19JK8IQ0Wu6rsgXbj+3D4+/oCjST/6A="))
+        val wifi = recovery.restore(apple)
+        assertTrue(wifi.message.value == "synthetic802" && wifi.message.kind == VaultMessage.Kind.Wifi)
+        assertEquals(123000L, wifi.verified.toEpochMilli())
+        val id = "a".repeat(32)
+        val record = VaultRecovery.Record(id, bytes)
+        val opened = recovery.restore(record)
+        assertTrue(opened.message.value == "a\u0301b\u0301")
+        assertEquals(456L, opened.verified.toEpochMilli())
+        assertEquals(123L, opened.message.at.toEpochMilli())
+        assertTrue(runCatching { VaultRecovery().restore(record) }.isFailure)
+        assertTrue(runCatching { VaultRecovery.from("") }.isFailure)
+        assertTrue(runCatching { VaultRecovery.from("B".repeat(43)) }.isFailure)
+        assertTrue(runCatching { recovery.restore(VaultRecovery.Record("b".repeat(32), bytes)) }.isFailure)
+        val tampered = bytes.clone().apply { this[13] = (this[13].toInt() xor 1).toByte() }
+        for (bad in listOf(tampered, bytes.copyOf(bytes.size - 1), ByteArray(65537))) {
+            assertTrue(runCatching { recovery.restore(VaultRecovery.Record(id, bad)) }.isFailure)
+        }
+    }
+
     @Test fun assignments() {
         for (text in listOf("OTP: 123456", "Password: 123456", "forgot my password", "API key: a b", "Door code: 1234\nOTP: 5678",
             "Password: test;OTP:123456", "Card: 4111111111111111", "pin this message")) {
@@ -75,23 +100,40 @@ class MessageVaultTest {
             val other = make("two")
             other.resume()
             assertNull(other.ticket())
-            assertTrue(restarted.open(row) { page() }.value == "syntheticviolet")
+            val shown = restarted.open(row) { page() }
+            assertTrue(shown.message.value == "syntheticviolet")
+            assertNull(shown.prepared)
+            val recovery = VaultRecovery()
+            val recipient = VaultRecovery.from(recovery.code)
+            val record = checkNotNull(restarted.open(row, recovery) { page() }.prepared)
+            val restored = recipient.restore(record)
+            assertTrue(restored.message.value == "syntheticviolet")
+            assertTrue(restored.verified > restored.message.at)
+            assertFalse(record.sealed.decodeToString().contains("syntheticviolet"))
             allowed = false
             var fetched = false
             assertTrue(runCatching { restarted.open(row) { fetched = true; page() } }.isFailure)
+            assertTrue(runCatching { restarted.open(row, recovery) { fetched = true; page() } }.isFailure)
             assertFalse(fetched)
             allowed = true
+            val keyPage = page(message.copy(text = "Private key: syntheticprivatekeysyntheticprivatekey"))
+            other.enable()
+            other.capture(keyPage, checkNotNull(other.ticket()))
+            val keySave = other.open(other.rows().single(), recovery) { keyPage }
+            assertEquals(VaultMessage.Kind.KeyCopy, recipient.restore(checkNotNull(keySave.prepared)).message.kind)
             val change = page(message.copy(text = "Password: changed42"))
             for (refused in listOf(change, page(message.copy(hidden = true)), page(message.copy(deleted = ChatMessage.Deleted(Instant.EPOCH))),
                 page(message.copy(unavailable = ChatMessage.Unavailable())), page(header = chat.copy(marks = ChatRow.Marks(hiddenInLife = true))),
                 page(header = chat.copy(personNotify = PageChat.PersonNotify("person:test", hiddenInLife = true))))) {
                 assertTrue(runCatching { restarted.open(row) { refused } }.isFailure)
+                if (refused !== change) assertTrue(runCatching { restarted.open(row, recovery) { refused } }.isFailure)
                 assertNull(VaultMessage.read(refused.messages.single(), refused)?.takeIf { refused !== change })
             }
             val bytes = file.readBytes()
             for (cut in listOf(true, null)) {
                 val partial = page(message.copy(text = "Password: syntheticviolet  ", cut = cut))
                 restarted.capture(partial, current)
+                assertTrue(runCatching { restarted.open(row, recovery) { partial } }.isFailure)
                 assertTrue(file.readBytes().contentEquals(bytes))
                 assertTrue(runCatching { restarted.open(row) { partial } }.isFailure)
             }
@@ -100,7 +142,9 @@ class MessageVaultTest {
             val phrase = page(message.copy(text = "Recovery phrase: alpha beta gamma delta one two three four five six seven eight"))
             restarted.capture(phrase, current)
             val ref = restarted.rows().single()
-            assertEquals(VaultMessage.Kind.PhraseCopy, restarted.open(ref, preserve = true) { phrase }.kind)
+            val saved = restarted.open(ref, recovery) { phrase }
+            assertEquals(VaultMessage.Kind.PhraseCopy, saved.message.kind)
+            assertTrue(recipient.restore(checkNotNull(saved.prepared)).message.matches(saved.message))
             restarted.capture(phrase, current)
             assertEquals(VaultMessage.Kind.PhraseCopy, restarted.rows().single().kind)
             val copy = restarted.rows().single()
@@ -109,15 +153,15 @@ class MessageVaultTest {
             restarted.capture(replacement, current)
             assertTrue(runCatching { restarted.open(copy) { replacement } }.isFailure)
             val different = page(message.copy(text = "Private key: syntheticprivatekeysyntheticprivatekey"))
-            assertTrue(runCatching { restarted.open(copy, preserve = true) { different } }.isFailure)
-            val updated = restarted.open(copy, preserve = true) { replacement }
-            assertTrue(updated.value?.startsWith("oak ") == true)
-            assertTrue(restarted.open(copy) { replacement }.matches(updated))
+            assertTrue(runCatching { restarted.open(copy, preserve = recovery) { different } }.isFailure)
+            val updated = restarted.open(copy, preserve = recovery) { replacement }
+            assertTrue(updated.message.value?.startsWith("oak ") == true)
+            assertTrue(restarted.open(copy) { replacement }.message.matches(updated.message))
             restarted.disable()
             restarted.enable()
             assertTrue(runCatching { restarted.capture(page(), current) }.isFailure)
             val before = restarted.rows().single()
-            assertTrue(runCatching { restarted.open(before) { restarted.disable(); phrase } }.isFailure)
+            assertTrue(runCatching { restarted.open(before, recovery) { restarted.disable(); phrase } }.isFailure)
             key.forget()
             assertTrue(runCatching { restarted.enable() }.isFailure)
             assertTrue(file.exists())

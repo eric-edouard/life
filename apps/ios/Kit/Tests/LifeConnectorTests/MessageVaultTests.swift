@@ -82,8 +82,27 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
     try await other.resume()
     #expect(await other.ticket() == nil)
     let shown = try await restarted.open(row, reason: "show") { _ in page }
-    #expect(shown.value == "syntheticviolet")
+    #expect(shown.message.value == "syntheticviolet")
+    #expect(shown.prepared == nil)
+    let recovery = VaultRecovery()
+    let recipient = try VaultRecovery(code: recovery.code)
+    let saving = try await restarted.open(row, reason: "save", preserve: recovery) { _ in page }
+    let record = try #require(saving.prepared)
+    let restored = try recipient.restore(record)
+    #expect(restored.message.value == "syntheticviolet")
+    #expect(restored.verified > restored.message.at)
+    #expect(record.sealed.range(of: Data("syntheticviolet".utf8)) == nil)
+    await #expect(throws: VaultFailure.self) {
+        try await restarted.open(row, reason: "deny", preserve: recovery) { _ in page }
+    }
     await #expect(throws: VaultFailure.self) { try await restarted.open(row, reason: "deny") { _ in page } }
+    let keyPage = try vaultPage("Private key: syntheticprivatekeysyntheticprivatekey")
+    try await other.enable(reason: "enable")
+    try await other.capture(keyPage, ticket: #require(await other.ticket()))
+    let keyRow = try #require(try await other.rows().first)
+    let keySave = try await other.open(keyRow, reason: "save", preserve: recovery) { _ in keyPage }
+    let keyRecord = try #require(keySave.prepared)
+    #expect(try recipient.restore(keyRecord).message.kind == .keyCopy)
     let changed = try vaultPage("Password: changed42")
     let hidden = try vaultPage("Password: syntheticviolet", hidden: true)
     for refusal in ["chat", "person", "deleted", "unavailable"] {
@@ -91,12 +110,19 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
         let item = try #require(refused.messages.first)
         #expect(VaultMessage.read(item, in: refused) == nil)
         await #expect(throws: VaultFailure.self) { try await restarted.open(row, reason: "show") { _ in refused } }
+        await #expect(throws: VaultFailure.self) {
+            try await restarted.open(row, reason: "save", preserve: recovery) { _ in refused }
+        }
     }
+    let beforeCut = try Data(contentsOf: file)
     for cut in [true, nil] {
         let partial = try vaultPage("Password: syntheticviolet  ", cut: cut)
         try await restarted.capture(partial, ticket: current)
-        #expect(try Data(contentsOf: file) == bytes)
+        #expect(try Data(contentsOf: file) == beforeCut)
         await #expect(throws: VaultFailure.self) { try await restarted.open(row, reason: "show") { _ in partial } }
+        await #expect(throws: VaultFailure.self) {
+            try await restarted.open(row, reason: "save", preserve: recovery) { _ in partial }
+        }
     }
     for refused in [changed, hidden] {
         await #expect(throws: VaultFailure.self) { try await restarted.open(row, reason: "show") { _ in refused } }
@@ -106,8 +132,10 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
     let phrase = try vaultPage("Recovery phrase: alpha beta gamma delta one two three four five six seven eight")
     try await restarted.capture(phrase, ticket: current)
     let ref = try #require(try await restarted.rows().first)
-    let saved = try await restarted.open(ref, reason: "save", preserve: true) { _ in phrase }
-    #expect(saved.kind == .phraseCopy)
+    let saved = try await restarted.open(ref, reason: "save", preserve: recovery) { _ in phrase }
+    #expect(saved.message.kind == .phraseCopy)
+    let phraseRecord = try #require(saved.prepared)
+    #expect(try recipient.restore(phraseRecord).message == saved.message)
     try await restarted.capture(phrase, ticket: current)
     #expect(try await restarted.rows().first?.kind == .phraseCopy)
     let copy = try #require(try await restarted.rows().first)
@@ -116,18 +144,18 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
     await #expect(throws: VaultFailure.self) { try await restarted.open(copy, reason: "show") { _ in replacement } }
     let different = try vaultPage("Private key: syntheticprivatekeysyntheticprivatekey")
     await #expect(throws: VaultFailure.self) {
-        try await restarted.open(copy, reason: "save", preserve: true) { _ in different }
+        try await restarted.open(copy, reason: "save", preserve: recovery) { _ in different }
     }
-    let updated = try await restarted.open(copy, reason: "save", preserve: true) { _ in replacement }
-    #expect(updated.value?.hasPrefix("oak ") == true)
+    let updated = try await restarted.open(copy, reason: "save", preserve: recovery) { _ in replacement }
+    #expect(updated.message.value?.hasPrefix("oak ") == true)
     let reopened = try await restarted.open(copy, reason: "show") { _ in replacement }
-    #expect(reopened == updated)
+    #expect(reopened.message == updated.message)
     try await restarted.disable()
     try await restarted.enable(reason: "enable")
     await #expect(throws: VaultFailure.self) { try await restarted.capture(page, ticket: current) }
     let before = try #require(try await restarted.rows().first)
     await #expect(throws: VaultFailure.self) {
-        try await restarted.open(before, reason: "show") { _ in
+        try await restarted.open(before, reason: "save", preserve: recovery) { _ in
             try await restarted.disable()
             return phrase
         }
@@ -166,7 +194,7 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
     let shown = try await vault.open(row, reason: "show") { id in
         try await life.readMessagingChatPage(nil, before: nil, after: nil, around: id, limit: 1, includeHidden: false)
     }
-    #expect(shown.value == "4512")
+    #expect(shown.message.value == "4512")
     #expect(saves.count == 1)
     page.close()
     store.showsHiddenInLife = { true }
@@ -188,4 +216,31 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
     #expect(removed.count == 1)
     try MessageVault.sweep(root: root, keeping: nil) { removed.append($0) }
     #expect(Set(removed).count == 2)
+}
+
+@Test func messageVaultRecovery() throws {
+    // Shared synthetic AES-GCM vector. A combining sequence accepted at capture on Android.
+    let recovery = try VaultRecovery(code: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc")
+    let bytes = try #require(
+        Data(
+            base64Encoded:
+                "CQkJCQkJCQkJCQkJXKft8JzK4wzTBfFLj43NvrjMEJpTgJasVdoj1aFbMFj/x4SrgyYIKl3QzXcwDpC9Gzr/+G7gyz0RTS21N2JYtF1NuyKrTYXNvMLzVs+I94ZqhrlyiSvmyxzTI+N9vS8Dz/C2X0h/pytUpOVhDo4pc4k0OU2r6InRWu7UmzyFLbSJcpyfNa0="
+        ))
+    let id = String(repeating: "a", count: 32)
+    let record = VaultRecovery.Record(id: id, sealed: bytes)
+    let opened = try recovery.restore(record)
+    #expect(opened.message.value?.utf8.elementsEqual("a\u{301}b\u{301}".utf8) == true)
+    #expect(opened.verified == Date(timeIntervalSince1970: 0.456))
+    #expect(opened.message.at == Date(timeIntervalSince1970: 0.123))
+    #expect(throws: VaultFailure.self) { try VaultRecovery().restore(record) }
+    #expect(throws: VaultFailure.self) { try VaultRecovery(code: "") }
+    #expect(throws: VaultFailure.self) { try VaultRecovery(code: String(repeating: "B", count: 43)) }
+    #expect(throws: VaultFailure.self) {
+        try recovery.restore(.init(id: String(repeating: "b", count: 32), sealed: bytes))
+    }
+    var tampered = bytes
+    tampered[13] ^= 1
+    for bad in [tampered, Data(bytes.dropLast()), Data(count: 65537)] {
+        #expect(throws: VaultFailure.self) { try recovery.restore(.init(id: id, sealed: bad)) }
+    }
 }

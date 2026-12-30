@@ -74,7 +74,7 @@ internal class VaultSession(
         }
     }
 
-    suspend fun open(row: MessageVault.Row, preserve: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun open(row: MessageVault.Row, preserve: VaultRecovery? = null) = withContext(Dispatchers.IO) {
         val grant = checkNotNull(ticket)
         current()
         vault.open(row, preserve) { ref ->

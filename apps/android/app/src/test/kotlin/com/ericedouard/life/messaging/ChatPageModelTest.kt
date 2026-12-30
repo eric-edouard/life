@@ -69,7 +69,7 @@ class ChatPageModelTest {
                 active
             }
             val row = session.rows().single()
-            val shown = session.open(row)
+            val shown = session.open(row).message
             assertEquals(id(1), shown.id)
             assertTrue(shown.value == "4512")
             assertEquals(id(1), words("around").last())

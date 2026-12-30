@@ -1,6 +1,7 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.WireInstant
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -13,8 +14,16 @@ internal class VaultMessage(
     val kind: Kind,
     val value: String?,
 ) {
-    enum class Kind {
-        Password, Wifi, Token, Door, Gate, PhraseReference, KeyReference, PhraseCopy, KeyCopy;
+    @Serializable enum class Kind {
+        @SerialName("password") Password,
+        @SerialName("wifi") Wifi,
+        @SerialName("token") Token,
+        @SerialName("door") Door,
+        @SerialName("gate") Gate,
+        @SerialName("phrase_reference") PhraseReference,
+        @SerialName("key_reference") KeyReference,
+        @SerialName("phrase_copy") PhraseCopy,
+        @SerialName("key_copy") KeyCopy;
         val isCopy get() = this == PhraseCopy || this == KeyCopy
     }
 

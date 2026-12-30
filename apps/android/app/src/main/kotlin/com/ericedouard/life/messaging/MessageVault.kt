@@ -120,7 +120,9 @@ internal class MessageVault(
         for (item in page.messages) VaultMessage.read(item, page)?.let { save(it, ticket) }
     }
 
-    suspend fun open(label: Row, preserve: Boolean = false, current: suspend (String) -> ChatPageRead): VaultMessage {
+    class Opened(val message: VaultMessage, val prepared: VaultRecovery.Record?)
+
+    suspend fun open(label: Row, preserve: VaultRecovery? = null, current: suspend (String) -> ChatPageRead): Opened {
         val (ticket, record, cipher) = writer.withLock {
             Triple(checkNotNull(period), stored(label.id), key.decryptor())
         }
@@ -139,19 +141,20 @@ internal class MessageVault(
             currentCoroutineContext().ensureActive()
             check(ticket == period && stored(label.id).sealed == record.sealed)
             val match = page.messages.single { it.id == original.id }
-            val checked = checkNotNull(VaultMessage.read(match, page, preserve || label.kind.isCopy))
-            if (preserve) {
+            val checked = checkNotNull(VaultMessage.read(match, page, preserve != null || label.kind.isCopy))
+            if (preserve != null) {
                 check(checked.chat == original.chat && checked.at == original.at)
                 check(when (original.kind) {
                     VaultMessage.Kind.PhraseReference, VaultMessage.Kind.PhraseCopy -> checked.kind == VaultMessage.Kind.PhraseCopy
                     VaultMessage.Kind.KeyReference, VaultMessage.Kind.KeyCopy -> checked.kind == VaultMessage.Kind.KeyCopy
-                    else -> false
+                    else -> checked.kind == original.kind
                 })
+                val prepared = preserve.seal(checked, java.time.Instant.now())
                 save(checked, ticket)
-                checked
+                Opened(checked, prepared)
             } else {
                 check(checked.matches(original))
-                original
+                Opened(original, null)
             }
         }
     }
