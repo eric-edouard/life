@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { newestIn, writeJson } from "../../core/files";
 import type { PluginSource } from "../../records/plugin-source";
+import { PluginSourceKindSchema } from "../../records/plugin-source";
 import { Unit } from "../../records/unit";
 import type { Store } from "../../voice-server/voice-store";
 import { loadTruth, TRUTH } from "../identity/read-truth";
@@ -94,14 +95,15 @@ export async function writeUnits(
       continue;
     }
     const desc = sourceByName(u.source);
-    if (!desc) {
+    const kind = PluginSourceKindSchema.safeParse(desc?.kind).data;
+    if (!(desc && kind)) {
       continue;
     }
     const last = seen.get(u.source);
-    if (!last || last.kind !== desc.kind || last.label !== desc.label) {
+    if (!last || last.kind !== kind || last.label !== desc.label) {
       toRemember.set(u.source, {
         at: clock().toISOString(),
-        kind: desc.kind,
+        kind,
         label: desc.label,
         name: u.source,
       });

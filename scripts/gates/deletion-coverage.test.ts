@@ -72,7 +72,7 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
   },
   "icon-picks.jsonl": {
     mechanism: "none",
-    why: "SF Symbol icon choices only, no message words",
+    why: "a pick and its short line are found only by the digest of the exact text of a matter or card still shown",
   },
   "imported.jsonl": {
     mechanism: "none",
@@ -89,8 +89,9 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
     why: "excludes deleted evidence refs at read time",
   },
   "ledger.jsonl": {
-    mechanism: "none",
-    why: "to-do backend ledger; deletion removes linked items via `deletion-door.ts`",
+    file: "host/agents/action-log.ts",
+    mechanism: "atRead",
+    why: "his quoted words and an entry's titles are listed only when neither is gone or cut",
   },
   "matter-log.jsonl": {
     file: "memory/matters/matter-index.ts",
@@ -133,9 +134,9 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
     why: "coverage metadata (days and source names) only, no content",
   },
   "read-replies/*": {
-    file: "memory/appointments/arrival-appointments.ts",
+    file: "memory/people/conversation-summaries.ts",
     mechanism: "atRead",
-    why: "drops replies whose unit or every message is gone (`isGone`)",
+    why: "summaries of gone or cut turns are dropped, as are arrival appointments and day records; the voice namings hold who spoke, no words; mention replies are the `mentions` gap",
   },
   "requests-for-owner.jsonl": {
     file: "memory/needs-owner/owner-request-model.ts",
@@ -164,14 +165,6 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
     file: "memory/units/sources.ts",
     mechanism: "atRead",
     why: "read through `deletedReadOf` / `deletedEventsOf` like every chat source",
-  },
-  "unresolved.jsonl": {
-    mechanism: "none",
-    why: "unresolved extraction bookkeeping only, never shown to users",
-  },
-  "verdicts.jsonl": {
-    mechanism: "none",
-    why: "unit rule verdicts only, no message words",
   },
   "zones.jsonl": {
     mechanism: "none",
@@ -234,6 +227,10 @@ const DERIVED_COVERAGE: Record<string, Coverage> = {
  * misreported as covered, and stays visible until fixed.
  */
 const KNOWN_GAPS: Record<string, string> = {
+  "unresolved.jsonl":
+    "memory/people/read-people.ts reads each `nameAsWritten` without checking whether its unit is deleted",
+  "verdicts.jsonl":
+    "memory/pages/pages.ts and memory/reads/read-area-page.ts count the `topics` of units without checking whether they are deleted",
   mentions:
     "memory/people/mentions.ts reads stored `quote` and `line` (full message text) without filtering deleted units (`isGone`) or message cuts",
 };
@@ -308,17 +305,15 @@ const checkCoverage = (entries: Record<string, Coverage>): string[] => {
 test("deletion-coverage: every store in memory-writers.json and DERIVED_STORES is classified", () => {
   const writers = writersInventory();
   const derived = derivedInventory();
-  expect(unlistedOf(writers, MEMORY_COVERAGE)).toEqual([]);
-  expect(unlistedOf(derived, { ...DERIVED_COVERAGE, ...KNOWN_GAPS })).toEqual(
-    []
-  );
-  // Stale entries fail too.
+  const listed = { ...MEMORY_COVERAGE, ...DERIVED_COVERAGE, ...KNOWN_GAPS };
+  expect(unlistedOf([...writers, ...derived], listed)).toEqual([]);
+  // Stale entries fail too, and a known gap is never also claimed as covered.
   expect(
-    Object.keys(MEMORY_COVERAGE).filter((k) => !writers.includes(k))
+    Object.keys(listed).filter((k) => ![...writers, ...derived].includes(k))
   ).toEqual([]);
   expect(
-    Object.keys({ ...DERIVED_COVERAGE, ...KNOWN_GAPS }).filter(
-      (k) => !derived.includes(k)
+    Object.keys(KNOWN_GAPS).filter(
+      (k) => k in MEMORY_COVERAGE || k in DERIVED_COVERAGE
     )
   ).toEqual([]);
 });

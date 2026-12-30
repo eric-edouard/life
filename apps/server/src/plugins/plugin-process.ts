@@ -19,6 +19,7 @@ import {
 import { isObject } from "../core/settings-schema";
 import type { PaymentsBackend } from "../payments/contract";
 import { Payment, PaymentsSync } from "../payments/contract";
+import { PluginSourceKindSchema } from "../records/plugin-source";
 import { SourceEvent } from "../records/source";
 import type { Holding } from "../sources/shared/contract";
 import {
@@ -43,7 +44,6 @@ import {
   HoldingSchema,
   NewestSchema,
   PluginActionProposalSchema,
-  PluginSourceKindSchema,
   PluginToolMetaSchema,
   parsePluginToolAnswer,
 } from "./contract";

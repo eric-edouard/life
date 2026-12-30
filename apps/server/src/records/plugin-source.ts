@@ -5,23 +5,19 @@ import { isoDateTime } from "./fields";
 
 // Memory's record of plugin sources it wrote units for (memory/plugin-sources.jsonl, docs/SCHEMA.md).
 
-const PluginSourceKind = z.enum([
-  "agent",
+/** The kinds of source a plugin may declare (`plugins/contract.ts`). */
+export const PluginSourceKindSchema = z.enum([
   "chat",
   "mail",
   "own_writing",
-  "screen",
-  "physical",
   "photos",
-  "repo",
-  "voice",
 ]);
 
 /** A plugin source's last declared kind and label, so stored units keep both after the plugin is gone. */
 export const PluginSource = z
   .object({
     at: isoDateTime,
-    kind: PluginSourceKind,
+    kind: PluginSourceKindSchema,
     label: z.string(),
     name: SourceName,
   })

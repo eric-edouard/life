@@ -4,6 +4,7 @@ import { PluginId } from "../core/plugin-id";
 import { isObject } from "../core/settings-schema";
 import type { PaymentsBackend } from "../payments/contract";
 import { isoDateTime } from "../records/fields";
+import type { PluginSourceKindSchema } from "../records/plugin-source";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest } from "../sources/shared/contract";
 import { IntegrationAppearanceSchema } from "../wire/integration";
@@ -225,13 +226,6 @@ export const PluginManifest = z
   );
 
 export type PluginManifest = z.infer<typeof PluginManifest>;
-
-export const PluginSourceKindSchema = z.enum([
-  "chat",
-  "mail",
-  "own_writing",
-  "photos",
-]);
 
 export type PluginSourceKind = z.infer<typeof PluginSourceKindSchema>;
 

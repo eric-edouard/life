@@ -122,41 +122,55 @@ test("gone plugin source with no remembered line reads as chat and damaged file 
   expect(sourceOf(unknown).label).toBe("Recovered");
 });
 
-test("deleting words of a gone plugin unit removes them and hides its communication style", async () => {
-  for (const remember of [true, false]) {
+const writeStyle = (page: string) =>
+  writeJson(communicationStylePath(page), {
+    built: BUILT,
+    inputs: "0123456789abcdef",
+    lines: [
+      {
+        kind: null,
+        quotes: [{ at: `${DAY}T10:00:00.000Z`, text: "secret beacon" }],
+        text: "Short lines.",
+        writer: "them",
+      },
+    ],
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
+    page,
+    schemaVersion: 2,
+  });
+
+test("deleting words of a gone plugin's units reaches the same people and styles as while it was loaded", async () => {
+  const [known] = (await loadTruth()).people;
+  if (!known) {
+    throw new Error("the made-up truth has no one");
+  }
+  const styles = ["person:test-ana", `person:${known.id}`];
+  const reach = async (state: "loaded" | "remembered" | "unremembered") => {
     rmSync(PLUGIN_SOURCES_PATH, { force: true });
     rmSync(CORRECTIONS, { force: true });
     rmSync(UNITS, { force: true, recursive: true });
-    rmSync(COMMUNICATION_STYLES, { force: true, recursive: true });
-
+    for (const page of styles) {
+      writeStyle(page);
+    }
     const unregister = registerSource(
       pluginDescriptor(PLUGIN, "chat", "Test Plugin Chat")
     );
-    const unit = pluginUnit(PLUGIN, "dm-ana");
-    const stylePath = communicationStylePath("person:test-ana");
-    writeJson(stylePath, {
-      built: BUILT,
-      inputs: "0123456789abcdef",
-      lines: [
-        {
-          kind: null,
-          quotes: [{ at: `${DAY}T10:00:00.000Z`, text: "secret beacon" }],
-          text: "Short lines.",
-          writer: "them",
-        },
-      ],
-      madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
-      page: "person:test-ana",
-      schemaVersion: 2,
-    });
+    const withAna = pluginUnit(PLUGIN, "dm-ana");
+    // With no one named, a 1:1 may be with anyone who has a page.
+    const unsaid = {
+      ...pluginUnit(PLUGIN, "dm-unknown"),
+      id: "unit_0000000000a2",
+      people: [],
+    };
     try {
-      await writeUnits([DAY], [unit]);
-      if (!remember) {
+      await writeUnits([DAY], [withAna, unsaid]);
+      if (state === "unremembered") {
         rmSync(PLUGIN_SOURCES_PATH, { force: true });
       }
-      unregister();
-      const target = unit.id;
-      const ask = { refs: [target], said: "delete this" };
+      if (state !== "loaded") {
+        unregister();
+      }
+      const ask = { refs: [withAna.id, unsaid.id], said: "delete these" };
       const host = { addOnShownDerivedOf: () => Promise.resolve([]) };
       const preview = await deleteFromMemory(ask, host);
       if (!("confirm" in preview)) {
@@ -164,16 +178,23 @@ test("deleting words of a gone plugin unit removes them and hides its communicat
           `expected preview confirm, got ${JSON.stringify(preview)}`
         );
       }
-      const done = await deleteFromMemory(
-        { ...ask, confirm: preview.confirm },
-        host
-      );
-      expect("deleted" in done || !("error" in done)).toBe(true);
-      expect(readStyleOf("person:test-ana")).toBeUndefined();
+      await deleteFromMemory({ ...ask, confirm: preview.confirm }, host);
+      for (const page of styles) {
+        expect(readStyleOf(page)).toBeUndefined();
+      }
       const deleted = readCorrections().find((c) => c.kind === "deleted");
-      expect(deleted?.shown).toContain("communication-style:person:test-ana");
+      return {
+        refs: deleted?.refs,
+        shown: [...(deleted?.shown ?? [])].toSorted(),
+      };
     } finally {
       unregister();
     }
+  };
+  const loaded = await reach("loaded");
+  for (const page of styles) {
+    expect(loaded.shown).toContain(`communication-style:${page}`);
   }
+  expect(await reach("remembered")).toEqual(loaded);
+  expect(await reach("unremembered")).toEqual(loaded);
 });
