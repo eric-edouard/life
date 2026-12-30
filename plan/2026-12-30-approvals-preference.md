@@ -90,6 +90,9 @@ covers the steps it needs, so a silent repo no longer stops a branch push or its
 does. The brief says so and the case's expected answer changed with it. Merging still follows the preference, so
 `worker-repo-rules-grant-nothing` now uses work nobody asked for: a repo's file still can't authorize that merge.
 
+Workers registered before 28 Dec keep an older stored brief that puts every outward step on a card. The shared brief,
+read fresh each turn, now says the preference holds over such a line, so no stored brief is rewritten.
+
 ## Milestones
 
 - [x] Plan review · A1
