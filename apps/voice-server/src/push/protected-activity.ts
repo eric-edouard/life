@@ -8,6 +8,20 @@ import type {
 } from "@life/push-relay/push";
 import { z } from "zod";
 
+export function badActivityToken(status: number, body: string) {
+  if (status !== 400) return false;
+  try {
+    return z
+      .object({ reason: z.literal("BadDeviceToken") })
+      .safeParse(JSON.parse(body)).success;
+  } catch {
+    return false;
+  }
+}
+const retired = z.strictObject({
+  paired: z.literal(true),
+  retired: z.literal(true),
+});
 const binding = z
   .object({
     paired: z.literal(true),
@@ -61,34 +75,53 @@ export const protectedActivitySender =
     const { LIFE_PAIRED_CHECK_TOKEN: bearer, LIFE_PAIRED_CHECK_URL: url } =
       config;
     const unavailable = { status: 503, body: "ActivityBindingUnavailable" };
-    if (!bearer || !url || !clientId) return unavailable;
-    const response = await fetch(
-      `${url.replace(/\/+$/, "")}/paired-phones/${encodeURIComponent(clientId)}`,
-      {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          authorization: `Bearer ${bearer}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          token,
-          askId: push.event === "start" ? undefined : push.state.id,
-        }),
-        signal: AbortSignal.timeout(2000),
-      }
-    );
-    if (response.status !== 200) return unavailable;
-    const result = binding.safeParse(await response.json());
-    if (!result.success || !current()) return unavailable;
-    const key = Buffer.from(result.data.activityKey, "base64");
-    if (key.length !== 32) return unavailable;
-    try {
-      return dispatch(
-        token,
-        sealActivity(push, key, result.data.generation, sequence)
+    if (
+      bearer === undefined ||
+      bearer === "" ||
+      url === undefined ||
+      url === "" ||
+      clientId === ""
+    )
+      return unavailable;
+    const attempt = async (
+      environment?: "production" | "sandbox"
+    ): Promise<PushResponse> => {
+      const response = await fetch(
+        `${url.replace(/\/+$/, "")}/paired-phones/${encodeURIComponent(clientId)}`,
+        {
+          method: "POST",
+          redirect: "error",
+          headers: {
+            authorization: `Bearer ${bearer}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            token,
+            askId: push.event === "start" ? undefined : push.state.id,
+          }),
+          signal: AbortSignal.timeout(2000),
+        }
       );
-    } finally {
-      key.fill(0);
-    }
+      if (response.status !== 200) return unavailable;
+      const body: unknown = await response.json();
+      if (retired.safeParse(body).success && current())
+        return { status: 410, body: "RetiredActivityToken" };
+      const result = binding.safeParse(body);
+      if (!result.success || !current()) return unavailable;
+      const key = Buffer.from(result.data.activityKey, "base64");
+      if (key.length !== 32) return unavailable;
+      try {
+        return dispatch(token, {
+          ...sealActivity(push, key, result.data.generation, sequence),
+          environment,
+        });
+      } finally {
+        key.fill(0);
+      }
+    };
+    const first = await attempt();
+    if (!badActivityToken(first.status, first.body)) return first;
+    if (first.host !== "production" && first.host !== "sandbox")
+      return unavailable;
+    return attempt(first.host === "production" ? "sandbox" : "production");
   };

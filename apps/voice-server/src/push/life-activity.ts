@@ -29,7 +29,7 @@ import {
   storeStartToken,
   tokenPrefix,
 } from "../store/index";
-import type { ActivitySender } from "./protected-activity";
+import { badActivityToken, type ActivitySender } from "./protected-activity";
 
 /**
  * What became of a state: `taken` once nothing more is owed for it here (sent to every activity, held for an
@@ -70,7 +70,7 @@ export const keptStateOf = (raw: unknown): KeptState | null =>
 const phaseName = (push: LifeActivityPush) =>
   Object.keys(phaseOf(push.state))[0] ?? "unknown";
 const isGone = (status: number, body: string) =>
-  status === 410 || body.includes("BadDeviceToken");
+  status === 410 || badActivityToken(status, body);
 
 /** Result of verifying whether a token's owning OAuth phone client is still paired with Life. */
 export type ClientPairStatus = "paired" | "revoked" | "unavailable";
@@ -99,6 +99,7 @@ export function lifePairedClientCheck({
         `${base}/paired-phones/${encodeURIComponent(clientId)}`,
         {
           headers: { authorization: `Bearer ${token}` },
+          redirect: "error",
           signal: AbortSignal.timeout(PAIRED_CHECK_TIMEOUT_MS),
         }
       );
@@ -157,7 +158,8 @@ export function lifeActivityDelivery(
     push: LifeActivityPush,
     askedAt: number,
     clientId: string | null,
-    seq: number
+    seq: number,
+    retryStart = false
   ): Promise<"sent" | "gone" | "failed"> => {
     const logged = {
       about: "liveActivity",
@@ -169,13 +171,16 @@ export function lifeActivityDelivery(
     };
     const began = performance.now();
     try {
-      if (!clientId) return "failed";
+      if (clientId === null || clientId === "") return "failed";
       const current = () => {
         const ask = readHeyLifeAsk(db, push.state.id);
         if (
           !ask ||
           (ask.isOver && push.event !== "end") ||
-          ask.latestSeq !== seq
+          ask.latestSeq !== seq ||
+          (push.event === "start" &&
+            ((retryStart && activityCountOf(db, push.state.id, clientId) > 0) ||
+              hasNewerAsk(db, askedAt)))
         )
           return false;
         const tokens =
@@ -192,10 +197,10 @@ export function lifeActivityDelivery(
         sequence: push.event === "start" ? 1 : seq + 1,
         current,
       });
-      record(db, "apns.sent", {
+      record(db, response.status === 200 ? "apns.sent" : "apns.failed", {
         ...logged,
         ms: Math.round(performance.now() - began),
-        reason: response.status === 200 ? null : response.body.slice(0, 100),
+        reason: response.status === 200 ? null : "activity_delivery_failed",
         status: response.status,
       });
       if (isGone(response.status, response.body)) {
@@ -255,7 +260,8 @@ export function lifeActivityDelivery(
     clientId: string | null,
     token: string,
     push: LifeActivityPush,
-    askedAt: number
+    askedAt: number,
+    retryStart = false
   ): Promise<"done" | "retry"> => {
     const auth = await authorizeToken(clientId, token, push, askedAt);
     if (auth === "revoked") {
@@ -267,10 +273,17 @@ export function lifeActivityDelivery(
     }
     const ask = readHeyLifeAsk(db, push.state.id);
     if (!ask || ask.isOver || ask.latestSeq !== 1) return "done";
-    const outcome = await sendTo(token, push, askedAt, clientId, ask.latestSeq);
+    const outcome = await sendTo(
+      token,
+      push,
+      askedAt,
+      clientId,
+      ask.latestSeq,
+      retryStart
+    );
     if (outcome === "failed") return "retry";
     if (outcome === "gone") {
-      deleteStartToken(db, token);
+      deleteStartToken(db, token, clientId);
     }
     return "done";
   };
@@ -305,8 +318,13 @@ export function lifeActivityDelivery(
           )
             return;
           if (
-            (await sendStartTo(entry.clientId, entry.token, push, askedAt)) ===
-            "retry"
+            (await sendStartTo(
+              entry.clientId,
+              entry.token,
+              push,
+              askedAt,
+              true
+            )) === "retry"
           ) {
             nextPending.push(entry);
           }
@@ -390,7 +408,7 @@ export function lifeActivityDelivery(
         }
         const outcome = await sendTo(token, sent, askedAt, clientId, seq);
         if (outcome === "gone") {
-          dropHeyLifeToken(db, askId, token);
+          dropHeyLifeToken(db, askId, token, clientId);
         } else if (outcome === "sent") {
           // Only this state: one kept meanwhile stays owed, and goes next in this ask's chain.
           markHeyLifeSent(db, askId, token, seq);

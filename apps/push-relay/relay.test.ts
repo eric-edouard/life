@@ -1,6 +1,8 @@
 import { describe, expect, it, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 
+import { z } from "zod";
+
 import type { PushRequest, PushResponse } from "./apns-request";
 import { apnsPusher, packedActivityToken, PUSH_TOKEN } from "./apns-request";
 import { LifeActivityPush, Push, RelayPush } from "./push";
@@ -370,8 +372,9 @@ test("push-relay-wire-examples-parse: the WIRE.md body example is exactly {token
   const blocks = [...text.matchAll(new RegExp(JSON_BLOCK, "g"))];
   expect(blocks).toHaveLength(2);
   for (const [, json = ""] of blocks) {
-    const { push, token, ...rest } = JSON.parse(json);
-    expect(rest).toEqual({});
+    const { push, token } = z
+      .strictObject({ push: RelayPush, token: z.string() })
+      .parse(JSON.parse(json));
     expect(RelayPush.safeParse(push).success).toBe(true);
     expect((await pushTo(relayOf().fetch)({ push, token })).status).toBe(200);
     expect(RelayPush.safeParse({ ...push, words: "hi" }).success).toBe(false);

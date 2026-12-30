@@ -32,7 +32,10 @@ The host compresses the composed JSON with raw DEFLATE and uses AES-256-GCM with
 UTF-8 authenticated data `2|generation|event|sequence` (substitute decimal numbers and
 the event). The base64 box contains a fresh 12-byte nonce, ciphertext and 16-byte tag.
 The relay checks that both events agree. Only the host retries an activity after checking
-the current binding. Activity tokens use a parity digit and a dot
+the current binding. The response header `apns-environment` identifies the attempted
+Apple host. Only a 400 with reason `BadDeviceToken` permits one freshly sealed retry
+with `push.environment` set to the other host (`sandbox` or `production`).
+Activity tokens use a parity digit and a dot
 followed by base64 of the hex-decoded bytes. Append a zero nibble for an odd
 length and set the digit to 1, otherwise use 0. The example uses dummy bytes. `token` is then the Live Activity's push token, or the app's push-to-start token for
 `event: "start"`; the relay sends it to Apple with `apns-push-type: liveactivity`,

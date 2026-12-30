@@ -231,9 +231,27 @@ Verify a revoked pairing stays revoked. A new trust decision requires
 intentional pairing, never silent reauthorization. Any additional routine
 step blocks cutover. These interactions cannot be verified offline.
 
-## Release migration and simulator check
+## Branch migration and release gates
 
-This release carries test evidence only. Keep the existing disclosure, wire,
+The branch adds private grant-scoped recipient records and phone device-only
+Keychain entries. Voice rows, OAuth grants and outstanding sequences retain
+their stored shapes. There is no conversion of unchanged rows. A fresh phone
+and an upgraded one register the same current tokens and use one sender.
+An existing direct-only grant without independent proof cannot safely enroll
+over the proxy. Preserve the grant and owed state through cancellation.
+Confirm the one-time trusted enrollment method before release.
+
+Host first holds unbound work. Phone first cannot accept the old readable
+wire. The new relay rejects old payloads, and an older sender can still leak
+words even on a rejected request. Block release until writer replacement,
+reader readiness and recovery are coordinated, including direct sends and
+restores. A rollback to a readable writer is unsafe. Repair forward with
+the encrypted reader and sender. Test outstanding work after rotation,
+restoration of an older voice snapshot, and loss of either endpoint.
+
+## Historical migration and simulator check
+
+The earlier offline PRs carried test evidence only. Keep the existing disclosure, wire,
 credentials and stores. No production change, conversion, deletion or new
 permission. Check fresh and upgraded hosts against the supported migration
 chain, including 1.7.0. Trace both orders of phone and host update, relay and
@@ -322,6 +340,13 @@ revocation, send nothing. Test both outcomes of an ambiguous timeout
 (Apple accepted or missed the first attempt). Require one visible result,
 unchanged content, timing and tap, and no replay after acknowledgment or
 restore. Preserve bounded start recovery only while still listening.
+When Apple explicitly rejects the token with BadDeviceToken, preserve the
+shipped development and distribution routing. Return the attempted APNs
+environment to the host on both routes. Only the host may make one
+new attempt in the other environment, after a fresh recipient check and
+seal. Honor that explicit destination over cached routing. Unknown routing
+keeps work pending. The separate sandbox lab path must never switch.
+
 Today the host retries starts only when pairing authorization is
 unavailable, so removing transport retries alone could lose a start.
 

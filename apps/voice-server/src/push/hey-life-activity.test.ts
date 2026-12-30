@@ -84,10 +84,9 @@ const mark = (
   askId?: string
 ) => a.marked(wake, hasActivity, { askId, sourceId: SOURCE });
 const pushed = () =>
-  sent.map(({ push, token }) =>
-    push.kind === "liveActivity"
-      ? `${push.event}:${Object.keys(phaseOf(push.state))[0]}@${token.slice(0, 2)}`
-      : push.kind
+  sent.map(
+    ({ push, token }) =>
+      `${push.event}:${Object.keys(phaseOf(push.state))[0]}@${token.slice(0, 2)}`
   );
 
 beforeEach(() => {
@@ -844,4 +843,30 @@ test("a retried start for an older wake never comes up over a newer ask", async 
   pairStatus = () => "paired";
   await Bun.sleep(20);
   expect(sent).toEqual([]);
+});
+
+test("an ambiguous start never retries for a phone that already registered its activity", async () => {
+  const a = activities([15]);
+  await a.tokenStored(PHONE, undefined, CLIENT_A);
+  await a.tokenStored(OTHER_PHONE, undefined, CLIENT_B);
+  answer = { status: 502, body: "APNsUnreachable" };
+  await mark(a, WAKE, false, ASK);
+  await a.tokenStored(ACTIVITY, ASK, CLIENT_A);
+  answer = { status: 200, body: "" };
+  await Bun.sleep(45);
+  expect(pushed().toSorted()).toEqual([
+    "start:listening@aa",
+    "start:listening@cc",
+    "start:listening@cc",
+  ]);
+});
+
+test("clearing a still-paired phone during backoff cancels its cached start", async () => {
+  const a = activities([15]);
+  await a.tokenStored(PHONE, undefined, CLIENT_A);
+  answer = { status: 502, body: "APNsUnreachable" };
+  await mark(a, WAKE, false, ASK);
+  a.clearTokens({ clientId: CLIENT_A });
+  await Bun.sleep(45);
+  expect(pushed()).toEqual(["start:listening@aa"]);
 });

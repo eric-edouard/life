@@ -45,9 +45,12 @@ export const pushRelayPusher =
       body,
       headers: { "content-type": "application/json" },
       method: "POST",
+      redirect: "error",
       signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
     });
+    const host = response.headers.get("apns-environment");
     return {
+      host: host === "production" || host === "sandbox" ? host : undefined,
       apnsId: response.headers.get("apns-id") ?? undefined,
       body: await response.text(),
       status: response.status,

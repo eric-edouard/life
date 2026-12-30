@@ -271,7 +271,10 @@ export const apnsPusher = (
       }
       return { ...answer, attempts: tried.n, host };
     };
-    const tryFirst = accepted.of(pushToken) ?? environment;
+    const tryFirst =
+      (push.kind === "liveActivity" ? push.environment : undefined) ??
+      accepted.of(pushToken) ??
+      environment;
     const first = await send(tryFirst);
     if (push.kind === "liveActivity") return first;
     if (

@@ -581,7 +581,9 @@ describe("apns-wire-fixtures-route", (): void => {
     setSystemTime(new Date(1_798_000_005_000));
     for (const push of samples) {
       RelayPush.parse(push);
-      const payload = JSON.parse(apnsRequestOf(push, "com.example.life").body);
+      const payload: unknown = JSON.parse(
+        apnsRequestOf(push, "com.example.life").body
+      );
       payloads[push.kind] = payload;
     }
     setSystemTime();

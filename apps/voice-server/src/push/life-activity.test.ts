@@ -26,9 +26,7 @@ let sent: LifeActivityPush[] = [];
 let answer = { body: "", status: 200 };
 let paired: ClientPairStatus = "paired";
 const pusher: ActivitySender = (_token, push: LifeActivityPush) => {
-  if (push.kind === "liveActivity") {
-    sent.push(push);
-  }
+  sent.push(push);
   return Promise.resolve(answer);
 };
 const activities = (retryMs: number[] = []) =>

@@ -2,12 +2,17 @@ import { expect, test, setSystemTime, spyOn } from "bun:test";
 import { createDecipheriv, generateKeyPairSync } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 
-import { activityIdOf, apnsRequestOf } from "@life/push-relay/apns-request";
+import {
+  activityIdOf,
+  apnsPusher,
+  type Transport,
+} from "@life/push-relay/apns-request";
 import {
   LifeActivityState,
   RelayPush,
   SealedActivityPush,
 } from "@life/push-relay/push";
+import { z } from "zod";
 
 import { testConfig, testDb } from "../test-support/testing";
 import { pusherFor } from "./apns";
@@ -48,6 +53,9 @@ for (const route of ["direct", "relay"])
     const env = testDb();
     const now = start + 22000;
     setSystemTime(new Date(now));
+    const privateKey = generateKeyPairSync("ec", {
+      namedCurve: "P-256",
+    }).privateKey.export({ format: "pem", type: "pkcs8" });
     const config = testConfig(endpoint, {
       LIFE_PAIRED_CHECK_TOKEN: "synthetic-check-token",
       LIFE_PAIRED_CHECK_URL: endpoint,
@@ -57,19 +65,23 @@ for (const route of ["direct", "relay"])
         ? {
             APNS_KEY_ID: "KEY1234567",
             APNS_TEAM_ID: "TEAM123456",
-            APNS_PRIVATE_KEY: generateKeyPairSync("ec", {
-              namedCurve: "P-256",
-            }).privateKey.export({ format: "pem", type: "pkcs8" }),
+            APNS_PRIVATE_KEY: privateKey,
           }
         : {}),
     });
     const sent: SealedActivityPush[] = [];
-    let generation = 7;
+    let generation = 6;
     let registered = true;
     const bodies: string[] = [];
-    const apple = (body: string) => {
+    const hosts: string[] = [];
+    const apple: Transport = (origin, { body }) => {
+      hosts.push(origin);
       bodies.push(body);
-      const aps = JSON.parse(body).aps;
+      const { aps } = z
+        .object({
+          aps: z.object({ event: z.string(), "content-state": z.unknown() }),
+        })
+        .parse(JSON.parse(body));
       sent.push(
         SealedActivityPush.parse({
           event: aps.event,
@@ -78,45 +90,71 @@ for (const route of ["direct", "relay"])
           state: aps["content-state"],
         })
       );
-      if (sent.length === 3) throw new Error("timeout");
-      return { status: 200, body: "" };
+      if (sent.length === 1) {
+        generation = 7;
+        return Promise.resolve({
+          status: 400,
+          body: JSON.stringify({ reason: "BadDeviceToken" }),
+        });
+      }
+      if (sent.length === 4) throw new Error("timeout");
+      return Promise.resolve({ status: 200, body: "" });
+    };
+    const forward = apnsPusher(
+      {
+        environment: "production",
+        keyId: "KEY1234567",
+        teamId: "TEAM123456",
+        privateKey,
+      },
+      topic,
+      apple
+    );
+    const intercept = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      if (url === `${endpoint}/paired-phones/phone`) {
+        if (init?.method !== "POST") return Response.json({ paired: true });
+        const request = z
+          .object({ token: z.string(), askId: z.string().optional() })
+          .parse(await new Request(url, init).json());
+        if (
+          request.token !== phone &&
+          (request.token !== activity || request.askId !== id)
+        )
+          return new Response(null, { status: 400 });
+        return Response.json(
+          registered
+            ? {
+                paired: true,
+                generation,
+                activityKey: keyOf(generation).toString("base64"),
+              }
+            : { paired: true }
+        );
+      }
+      if (url !== relay) throw new Error("unexpected request");
+      const text = z.string().parse(init?.body);
+      bodies.push(text);
+      const { push: packet } = z
+        .object({ push: RelayPush })
+        .parse(JSON.parse(text));
+      const answer = await forward(
+        packet.kind === "liveActivity" && packet.event === "start"
+          ? phone
+          : activity,
+        packet
+      );
+      return new Response(answer.body, {
+        status: answer.status,
+        headers: { "apns-environment": answer.host ?? "" },
+      });
     };
     const fetchMock = spyOn(globalThis, "fetch").mockImplementation(
-      async (input, init) => {
-        const url = String(input);
-        if (url === `${endpoint}/paired-phones/phone`) {
-          if (init?.method !== "POST") return Response.json({ paired: true });
-          const request = await new Request(url, init).json();
-          if (
-            request.token !== phone &&
-            (request.token !== activity || request.askId !== id)
-          )
-            return new Response(null, { status: 400 });
-          return Response.json(
-            registered
-              ? {
-                  paired: true,
-                  generation,
-                  activityKey: keyOf(generation).toString("base64"),
-                }
-              : { paired: true }
-          );
-        }
-        if (url !== relay) throw new Error("unexpected request");
-        bodies.push(String(init?.body));
-        const packet = RelayPush.parse(JSON.parse(String(init?.body)).push);
-        apple(apnsRequestOf(packet, topic).body);
-        return new Response("");
-      }
+      Object.assign(intercept, { preconnect: fetch.preconnect })
     );
     try {
       const sender = () =>
-        protectedActivitySender(
-          pusherFor(config, (_, request) =>
-            Promise.resolve(apple(request.body))
-          ),
-          config
-        );
+        protectedActivitySender(pusherFor(config, apple), config);
       const options = {
         isClientPaired: lifePairedClientCheck({
           token: "synthetic-check-token",
@@ -143,21 +181,31 @@ for (const route of ["direct", "relay"])
         isEnd: true,
       });
       expect(result.taken).toBe(false);
-      expect(sent.map((p) => p.event)).toEqual(["start", "update", "end"]);
+      expect(sent.map((p) => p.event)).toEqual([
+        "start",
+        "start",
+        "update",
+        "end",
+      ]);
       registered = false;
       const resumed = lifeActivityDelivery(env.db, sender(), options);
       expect((await resumed.flush(id)).taken).toBe(false);
-      expect(sent).toHaveLength(3);
+      expect(sent).toHaveLength(4);
       registered = true;
       generation = 8;
       expect((await resumed.flush(id)).sent).toBe(true);
       expect((await resumed.flush(id)).sent).toBe(false);
-      expect(sent.map((p) => p.state.generation)).toEqual([7, 7, 7, 8]);
-      expect(sent[2]?.state.sequence).toBe(sent[3]?.state.sequence);
-      expect(sent[2]?.state.box).not.toEqual(sent[3]?.state.box);
+      expect(sent.map((p) => p.state.generation)).toEqual([6, 7, 7, 7, 8]);
+      expect(sent[3]?.state.sequence).toBe(sent[4]?.state.sequence);
+      expect(sent[3]?.state.box).not.toEqual(sent[4]?.state.box);
       const states = sent.map(open);
-      expect(states[2]).toEqual(states[3]);
-      expect(states[3]?.lead).toMatchObject({
+      expect(states[0]).toEqual(states[1]);
+      expect(hosts.slice(0, 2).map((h) => h.includes("sandbox"))).toEqual([
+        route === "direct",
+        route === "relay",
+      ]);
+      expect(states[3]).toEqual(states[4]);
+      expect(states[4]?.lead).toMatchObject({
         heyLife: {
           state: {
             asked: "PRIVATE question",
@@ -165,7 +213,7 @@ for (const route of ["direct", "relay"])
           },
         },
       });
-      expect(bodies).toHaveLength(route === "relay" ? 8 : 4);
+      expect(bodies).toHaveLength(route === "relay" ? 10 : 5);
       for (const body of bodies)
         expect(body).not.toMatch(
           /PRIVATE|heyLife|entry|agentCount|activityKey/

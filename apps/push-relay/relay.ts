@@ -170,7 +170,12 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
         `${about} ${answer.status} ${answer.host ?? "?"} x${answer.attempts ?? 1}\n`
       );
       return new Response(answer.body, {
-        headers: answer.apnsId ? { "apns-id": answer.apnsId } : {},
+        headers: {
+          ...(answer.apnsId ? { "apns-id": answer.apnsId } : {}),
+          ...(push.kind === "liveActivity" && answer.host !== undefined
+            ? { "apns-environment": answer.host }
+            : {}),
+        },
         status: answer.status,
       });
     } catch (error) {

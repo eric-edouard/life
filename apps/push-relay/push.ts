@@ -210,6 +210,7 @@ export const isForGoogle = (push: RelayPush): push is GooglePush =>
 
 /** Only this envelope crosses a network. The composer and pending store use LifeActivityPush. */
 export const SealedActivityPush = LifeActivityPush.extend({
+  environment: z.enum(["sandbox", "production"]).optional(),
   state: z
     .object({
       v: z.literal(2),
