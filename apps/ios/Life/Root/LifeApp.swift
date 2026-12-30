@@ -469,8 +469,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         PhoneServices.registerForPush(application)
         // The Mac drives the Live Activity by push: register tokens over OAuth so revocation invalidates them,
         // and clear them when Live Activities are turned off in iPhone Settings.
+        life.liveActivityTokens = { [activity] in activity.registrationTokens() }
         activity.sendToken = { [life] hex, askId in await life.setLiveActivityToken(hex, askId: askId) }
         activity.clearTokens = { [life] in await life.clearLiveActivityTokens() }
+        Task { [life] in await life.sendLiveActivityTokens() }
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.

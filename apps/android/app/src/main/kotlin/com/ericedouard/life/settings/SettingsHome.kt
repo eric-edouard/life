@@ -25,6 +25,8 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
     @Serializable(with = AccentSerializer::class)
     val accent: Accent? = null,
     val symbol: String? = null,
+    val path: String? = null,
+    val iconPaths: List<String>? = null,
 ) {
     sealed interface Accent {
         data class Solid(val hex: String) : Accent
@@ -112,6 +114,7 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     "tag" -> R.drawable.ic_pinned
     "exclamationmark.triangle" -> R.drawable.ic_stop
     "checkmark.seal" -> R.drawable.ic_tick
+    "ghost", "phantom" -> R.drawable.ic_ghost
     else -> null
 }
 

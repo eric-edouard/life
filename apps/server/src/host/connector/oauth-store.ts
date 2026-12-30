@@ -12,6 +12,8 @@ import { notDone } from "../../core/refused";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../health/owner-changes";
+import { forgetActivityBinding } from "./activity-binding";
+import { createActivityProof, forgetActivityProof } from "./activity-direct";
 
 // File-backed OAuth state (`SECRETS.oauth`): paired apps, refresh grants, signing key and Mac-link phone ids.
 // Shared by the HTTP OAuth issuer (`host/http/oauth.ts`) and non-HTTP host callers without crossing up into `host/http/`.
@@ -99,31 +101,65 @@ export function pair(
   now = clock().getTime(),
   phoneProof?: string,
   satelliteProof?: string,
-  macAppProof?: string
+  macAppProof?: string,
+  direct?: { origin: string; activityProof: string }
 ) {
-  if (!hasSingleKind(agent, phoneProof, satelliteProof, macAppProof))
+  if (
+    (direct && phoneProof === undefined) ||
+    !hasSingleKind(agent, phoneProof, satelliteProof, macAppProof)
+  )
     throw new Error("pairing kinds cannot be combined");
   const code = Array.from(
     { length: 6 },
     () => ALPHABET[randomInt(ALPHABET.length)]
   ).join("");
-  updateOAuthState((s) => ({
-    ...s,
-    pairing: {
-      agent,
-      expires: now + PAIRING_MS,
-      hash: hashPairing(code),
-      id: randomBytes(24).toString("base64url"),
-      phoneProofHash:
-        phoneProof !== undefined ? hashPairing(phoneProof) : undefined,
-      satelliteProofHash:
-        satelliteProof !== undefined ? hashPairing(satelliteProof) : undefined,
-      macAppProofHash:
-        macAppProof !== undefined ? hashPairing(macAppProof) : undefined,
-      tries: 0,
-    },
-  }));
+  const id = randomBytes(24).toString("base64url");
+  if (direct) createActivityProof(id, direct.origin, direct.activityProof);
+  try {
+    updateOAuthState((s) => ({
+      ...s,
+      pairing: {
+        agent,
+        expires: now + PAIRING_MS,
+        hash: hashPairing(code),
+        id,
+        phoneProofHash:
+          phoneProof !== undefined ? hashPairing(phoneProof) : undefined,
+        satelliteProofHash:
+          satelliteProof !== undefined
+            ? hashPairing(satelliteProof)
+            : undefined,
+        macAppProofHash:
+          macAppProof !== undefined ? hashPairing(macAppProof) : undefined,
+        tries: 0,
+      },
+    }));
+  } catch (error) {
+    if (direct) forgetActivityProof(id);
+    throw error;
+  }
   return code;
+}
+
+/** Mint the enrollment proof independently of the phone proof sent over HTTPS. */
+export function pairPhone(directOrigin?: string) {
+  const phoneProof = randomBytes(32).toString("base64url");
+  const direct =
+    directOrigin !== undefined
+      ? {
+          origin: directOrigin,
+          activityProof: randomBytes(32).toString("base64url"),
+        }
+      : undefined;
+  const code = pair(
+    undefined,
+    undefined,
+    phoneProof,
+    undefined,
+    undefined,
+    direct
+  );
+  return { activityProof: direct?.activityProof, code, phoneProof };
 }
 
 /**
@@ -199,11 +235,33 @@ function withOAuthStateAt<T>(
 ): T {
   mkdirSync(dirname(oauthPath), { mode: 0o700, recursive: true });
   const committed = withSyncLock(`${oauthPath}.lock`, () => {
-    const { next, result } = change(readOAuthStateAt(oauthPath));
+    const previous = readOAuthStateAt(oauthPath);
+    const { next, result } = change(previous);
     if (next) {
       const text = `${JSON.stringify(next, null, 2)}\n`;
       if (oauthPath === SECRETS.oauth) {
         writeSecret("oauth", text);
+        const pending = previous.pairing?.id;
+        if (
+          pending !== undefined &&
+          pending !== next.pairing?.id &&
+          !Object.entries(next.grants ?? {}).some(
+            ([id, grant]) => grant.id === pending && isPhoneClient(next, id)
+          )
+        )
+          forgetActivityProof(pending);
+        // Revocation and re-pairing change the grant. An obsolete binding is never authorized even if cleanup fails.
+        for (const id of Object.keys(previous.clients)) {
+          if (
+            isPhoneClient(previous, id) &&
+            (!isPhoneClient(next, id) ||
+              previous.grants?.[id]?.id !== next.grants?.[id]?.id)
+          ) {
+            forgetActivityBinding(id);
+            const grant = previous.grants?.[id]?.id;
+            if (grant !== undefined) forgetActivityProof(grant);
+          }
+        }
       } else {
         writePrivate(oauthPath, text);
       }

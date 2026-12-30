@@ -1,7 +1,7 @@
 import XCTest
 
 /// AW1: while his workers run, the session pill grows a second row with their count, as tall as the buttons beside it,
-/// and opens into one list: Life, each turn with its step, then "Just finished" (glossary, "agent work overview").
+/// and opens into one list: Life, each turn with its step, and recently finished turns (glossary, "agent work overview").
 /// Made-up work (`fixtures/e2e/agent_work.json`).
 @MainActor internal final class AW1AgentWorkTests: FlowTest {
     private static let screen = "life://open?screen=agent-work"
@@ -27,9 +27,9 @@ import XCTest
         shot("closed")
         pill.tap()
         appears(step, "the first turn's step")
-        appears(app.buttons[AID.sessionPillChangeModel], "Change")
+        appears(app.buttons[AID.sessionPillChangeModel], "More")
         appears(text("Subtask"), "a delegated task beside its worker")
-        appears(text("Just finished"), "the finished section")
+        XCTAssertFalse(text("Just finished").exists, "no Just finished separator")
         shot("open")
         step.tap()
         poll("its matter, over the thread") { !self.pill.exists }
@@ -38,14 +38,14 @@ import XCTest
         XCTAssertFalse(step.exists, "closed again")
         pill.tap()
         appears(step, "open")
-        pill.tap()
-        poll("Life's row closes it") { !self.step.exists }
+        app.buttons["Dismiss session details"].firstMatch.tap()
+        poll("tapping outside closes it") { !self.step.exists }
     }
 
     internal func testTheScreenLinkOpensThePillFromAnywhere() {
         launch("AW1", open: Self.screen)
         appears(step, "the agents, on a cold launch")
-        pill.tap()
+        app.buttons["Dismiss session details"].firstMatch.tap()
         poll("closed") { !self.step.exists }
         // The top buttons leave while the pill is open: this one takes a tap once it is all the way back.
         let gear = app.buttons["thread.settings"].firstMatch
@@ -58,7 +58,7 @@ import XCTest
         }
         openLink(Self.screen)
         appears(step, "the agents, from a pushed page")
-        pill.tap()
+        app.buttons["Dismiss session details"].firstMatch.tap()
         poll("closed again") { !self.step.exists }
         element(AID.messagingTab).tap()
         openLink(Self.screen)

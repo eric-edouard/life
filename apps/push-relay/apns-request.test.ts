@@ -9,8 +9,14 @@ import {
   apnsPusher,
   apnsRequestOf,
   lifeActivityPushOf,
+  packedActivityToken,
 } from "./apns-request";
-import { HeyLifeActivityPush, LifeActivityState, RelayPush } from "./push";
+import { LifeActivityPush, LifeActivityState, RelayPush } from "./push";
+import { pushRelayOf } from "./relay";
+import {
+  historicalActivityBody,
+  sealedActivity,
+} from "./test-support/activity-fixture";
 
 const APP_TOPIC = "com.example.app";
 
@@ -150,26 +156,10 @@ test("a Hey Life activity push goes as a Live Activity: its own push type and to
     sent.push(request);
     return Promise.resolve({ body: "", status: 200 });
   });
-  const { state } = lifeActivityPushOf({
-    ask: { ...TYPED, wake: WAKE },
-    event: "start",
-    now: WAKE.end,
-    phase: { listening: {} },
-  });
-  await pusher(TOKEN, {
-    event: "start",
-    kind: "liveActivity",
-    priority: 10,
-    staleAt: 1_798_000_000,
-    state,
-  });
-  await pusher(TOKEN, {
-    event: "end",
-    kind: "liveActivity",
-    priority: 10,
-    state,
-    stays: 300,
-  });
+  const first = sealedActivity("start");
+  const final = sealedActivity("end");
+  await pusher(TOKEN, { ...first, staleAt: 1_798_000_000 });
+  await pusher(TOKEN, { ...final, stays: 300 });
   const LiveActivityBody = z.object({
     aps: z
       .object({
@@ -197,11 +187,12 @@ test("a Hey Life activity push goes as a Live Activity: its own push type and to
   expect(start?.aps).toMatchObject({
     alert: { body: "Life is listening…", title: "Hey Life request heard" },
     "attributes-type": "LifeActivityAttributes",
-    "content-state": state,
+    "content-state": first.state,
     event: "start",
     "input-push-token": 1,
     "stale-date": 1_798_000_000,
   });
+  expect(end?.aps["content-state"]).toEqual(final.state);
   expect(end?.aps.alert).toBeUndefined();
   expect(end?.aps.event).toBe("end");
   expect(
@@ -211,8 +202,66 @@ test("a Hey Life activity push goes as a Live Activity: its own push type and to
   ).toBe(300);
 });
 
-// The relay serves every install at once: on 23 Dec 2026 it refused every state a computer on 0.17.0 pushed.
-test("a voice ask's state reads on a phone and from a computer of either side of 0.17.0", () => {
+test("the APNs sender never reuses an activity packet after a timeout or bad device token", async () => {
+  const attempts: string[] = [];
+  const send = pusherOn("sandbox", (origin) => {
+    attempts.push(origin);
+    return attempts.length === 1
+      ? Promise.reject(new Error("timeout"))
+      : Promise.resolve({ body: BAD_TOKEN, status: 400 });
+  });
+  const push = sealedActivity("update");
+  await expect(send(TOKEN, push)).rejects.toThrow("timeout");
+  expect(attempts).toEqual([SANDBOX]);
+  expect(await send(TOKEN, push)).toMatchObject({
+    attempts: 1,
+    body: BAD_TOKEN,
+    status: 400,
+  });
+  expect(attempts).toEqual([SANDBOX, SANDBOX]);
+});
+
+test("the relay returns an ambiguous activity timeout to the host without resending the packet", async () => {
+  const bodies: string[] = [];
+  const send = pusherOn("sandbox", (_, request) => {
+    bodies.push(request.body);
+    return Promise.reject(new Error("timeout"));
+  });
+  const push = sealedActivity("end");
+  const response = await pushRelayOf(
+    {},
+    send
+  )(
+    new Request("https://example.test/push", {
+      body: JSON.stringify({ push, token: packedActivityToken(TOKEN) }),
+      headers: { "fly-client-ip": "203.0.113.8" },
+      method: "POST",
+    })
+  );
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({ reason: "APNsUnreachable" });
+  expect(bodies).toHaveLength(1);
+  expect(JSON.parse(bodies[0] ?? "")).toMatchObject({
+    aps: { "content-state": push.state, event: push.event },
+  });
+});
+
+test("APNs rejects a mismatched authenticated event and budgets the final JSON", () => {
+  const push = sealedActivity("start");
+  expect(() => apnsRequestOf({ ...push, event: "end" }, APP_TOPIC)).toThrow();
+  const packet = {
+    ...push,
+    state: { ...push.state, box: Buffer.alloc(2865).toString("base64") },
+  };
+  expect(
+    Buffer.byteLength(
+      JSON.stringify({ push: packet, token: packedActivityToken(TOKEN) })
+    )
+  ).toBeLessThanOrEqual(4096);
+  expect(() => apnsRequestOf(packet, APP_TOPIC)).toThrow(RangeError);
+});
+
+test("the historical 0.17.0 display baseline remains measurable but neither clear wire is admitted", () => {
   const Sent = z.object({
     aps: z
       .object({
@@ -223,29 +272,34 @@ test("a voice ask's state reads on a phone and from a computer of either side of
       })
       .loose(),
   });
-  const sentOf = (push: RelayPush) =>
-    Sent.parse(JSON.parse(apnsRequestOf(push, APP_TOPIC).body)).aps;
-  const stateOf = (words: string) =>
+  const sentOf = (push: LifeActivityPush, older = false) =>
+    Sent.parse(historicalActivityBody(push, older)).aps;
+  const stateOf = (
+    words: string,
+    event: LifeActivityPush["event"] = "update"
+  ) =>
     lifeActivityPushOf({
       ask: { ...TYPED, wake: WAKE },
       asked: words,
-      event: "update",
+      event,
       now: WAKE.end,
       phase: { answering: { entry: 10, step: words } },
     });
-  const today = stateOf("Check my flight");
+  const question = "Check my flight";
+  const today = stateOf(question);
   if (!("heyLife" in today.state.lead)) {
     throw new Error("a voice ask leads as one");
   }
   const old = today.state.lead.heyLife.state;
-  // Today's computer: an older phone finds its own keys, today's finds the whole state.
+  expect(RelayPush.safeParse(today).success).toBe(false);
+  // Pre-cutover computer: an older phone finds its own keys, today's finds the whole state.
   expect(sentOf(today)["content-state"]).toEqual({ ...old, ...today.state });
 
   // An older computer: the same two readers, and the activity it starts is the one its phone knows.
   const older = (event: "start" | "end") => {
     const push = { event, kind: "heyLife.activity", state: old } as const;
-    expect(HeyLifeActivityPush.safeParse(push).success).toBe(true);
-    return sentOf(RelayPush.parse(push));
+    expect(RelayPush.safeParse(push).success).toBe(false);
+    return sentOf(stateOf(question, event), true);
   };
   const start = older("start");
   expect(start["attributes-type"]).toBe("HeyLifeActivityAttributes");
@@ -268,14 +322,10 @@ test("a voice ask's state reads on a phone and from a computer of either side of
     throw new Error("a voice ask leads as one");
   }
   const longOld = long.state.lead.heyLife.state;
+  expect(sentOf(long, true)["content-state"]).toEqual(longOld);
   expect(
-    sentOf({ event: "update", kind: "heyLife.activity", state: longOld })[
-      "content-state"
-    ]
-  ).toEqual(longOld);
-  expect(Buffer.byteLength(apnsRequestOf(long, APP_TOPIC).body)).toBeLessThan(
-    4096
-  );
+    Buffer.byteLength(JSON.stringify(historicalActivityBody(long)))
+  ).toBeLessThan(4096);
 });
 
 test("an answer that may still move stays an update that turns stale; an end stays up 5 minutes, a reason 15", () => {
@@ -324,7 +374,8 @@ test("agents alone cost no budget, and go before the ask's own words when a stat
   expect(
     Buffer.byteLength(JSON.stringify({ push: heavy, token: "ab".repeat(80) }))
   ).toBeLessThan(4096);
-  expect(RelayPush.safeParse(heavy).success).toBe(true);
+  expect(LifeActivityPush.safeParse(heavy).success).toBe(true);
+  expect(RelayPush.safeParse(heavy).success).toBe(false);
 });
 
 test("words are cut on a grapheme, never inside an emoji, within the schema's 300 units", () => {

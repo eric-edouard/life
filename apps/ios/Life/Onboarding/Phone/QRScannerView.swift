@@ -9,9 +9,10 @@ struct InlineQRPreview: UIViewControllerRepresentable {
     static let isAvailable = true
     let isActive: Bool
     let onCode: (String) -> Void
+    var accepts: ((String) -> Bool)? = nil
 
     func makeUIViewController(context _: Context) -> CameraQRController {
-        CameraQRController(onCode: onCode)
+        CameraQRController(onCode: onCode, accepts: accepts)
     }
 
     func updateUIViewController(_ uiViewController: CameraQRController, context _: Context) {
@@ -21,13 +22,15 @@ struct InlineQRPreview: UIViewControllerRepresentable {
 
 final class CameraQRController: UIViewController, DataScannerViewControllerDelegate {
     private let onCode: (String) -> Void
+    private let accepts: ((String) -> Bool)?
     private var scanner: DataScannerViewController?
     private var hasDeliveredValid = false
     private var lastRejectedAt: Date = .distantPast
     private var isActive = true
     private var isVisible = false
 
-    init(onCode: @escaping (String) -> Void) {
+    init(onCode: @escaping (String) -> Void, accepts: ((String) -> Bool)?) {
+        self.accepts = accepts
         self.onCode = onCode
         super.init(nibName: nil, bundle: nil)
     }
@@ -116,7 +119,7 @@ final class CameraQRController: UIViewController, DataScannerViewControllerDeleg
     private func receive(_ raw: String) {
         guard isActive, !hasDeliveredValid else { return }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let url = URL(string: trimmed), PairOffer(link: url) != nil {
+        if accepts?(trimmed) ?? (URL(string: trimmed).flatMap { PairOffer(link: $0) } != nil) {
             hasDeliveredValid = true
             Haptics.play(.success)
             onCode(trimmed)

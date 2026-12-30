@@ -17,6 +17,23 @@ public actor LifeSession {
     /// The refresh under way, with the pairing it is for: a caller for another pairing never waits on it.
     private var refreshing: (pairing: LifeEndpoint, task: Task<LifeTokens, any Error>)?
 
+    /// The direct host rejects counters received out of order. Serialize only activity writes on this session.
+    private var activityWrite: Task<Void, any Error>?
+
+    func registerActivity(_ send: @escaping @Sendable () async throws -> Void) async throws {
+        let task = Task { [activityWrite] in
+            _ = await activityWrite?.result
+            try Task.checkCancellation()
+            try await send()
+        }
+        activityWrite = task
+        try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
     public init(
         store: any TokenStore, lockURL: URL? = nil, oauth: LifeOAuth = LifeOAuth(),
         now: @escaping @Sendable () -> Date = { Date() }

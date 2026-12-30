@@ -4,6 +4,7 @@ import { isGoneOf } from "../../agent-service-reads/thread-reads";
 import * as gateway from "../../host/matters/running-matters-call";
 import { setup } from "../test-support/test-agent-service";
 import { checkedTextOf, hearAnswer } from "./main-session-lines";
+import { matterListAnswer } from "./matter-list-answer";
 
 const fence =
   '```life:items\n{"matters":{"state":"open","project":"Garden"}}\n```\n';
@@ -65,6 +66,15 @@ test("the complete ranked list streams and saves as the same safe links, only fo
   } finally {
     call.mockRestore();
   }
+});
+
+test("ordinary items objects like refs pass through untouched", () => {
+  expect(
+    matterListAnswer({
+      json: '{"refs":["unit_000000000777"]}',
+      kind: "items",
+    })
+  ).toBeUndefined();
 });
 
 test("a tool call retires an in-flight list", async () => {

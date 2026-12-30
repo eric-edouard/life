@@ -232,6 +232,12 @@ export interface Runtime {
 }
 
 export interface ChatPlugin {
+  appearance?: {
+    accent?: string | { dark: string; light: string };
+    iconPaths?: string[];
+    path?: string;
+    symbol?: string;
+  };
   chat: {
     model: string;
     request?: Record<string, unknown>;

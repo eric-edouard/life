@@ -1,4 +1,4 @@
-// Offline experiment only. Neither the relay nor a shipping phone accepts this wire.
+// Synthetic vectors for the original experiment and the compressed wire.
 import { expect, test } from "bun:test";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import {
@@ -16,6 +16,7 @@ import { z } from "zod";
 
 import { PUSH_TOKEN, apnsRequestOf, lifeActivityPushOf } from "./apns-request";
 import { LifeActivityPush, LifeActivityState, RelayPush } from "./push";
+import { historicalActivityBody } from "./test-support/activity-fixture";
 
 function reportMeasurement(values: Record<string, unknown>) {
   if (process.env.LIFE_ACTIVITY_MEASURE === "1") {
@@ -137,10 +138,7 @@ function sample(
 const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 function measure(push: LifeActivityPush, packet: Envelope, length: number) {
   const token = "a".repeat(length);
-  const body = z
-    .object({ aps: z.record(z.string(), z.unknown()) })
-    .passthrough()
-    .parse(JSON.parse(apnsRequestOf(push, "example.test").body));
+  const body = historicalActivityBody(push);
   const relay = { token, push: { ...push, state: packet } };
   const token64 = Buffer.from(
     token.padEnd(length + (length % 2), "0"),
@@ -156,7 +154,15 @@ function measure(push: LifeActivityPush, packet: Envelope, length: number) {
     expect(JSON.stringify(payload)).not.toContain("fixture");
     expect(JSON.stringify(payload)).not.toContain(id);
   }
-  expect(RelayPush.safeParse(relay.push).success).toBe(false);
+  const parsed = RelayPush.safeParse(relay.push);
+  expect(parsed.success).toBe(packet.v === 2 && packet.box.length <= 4096);
+  // The uncompressed experiment and out-of-budget cases have no sendable request.
+  const fits = packet.v === 2 && size(apple) <= 4096;
+  const composed =
+    parsed.success && fits
+      ? Buffer.byteLength(apnsRequestOf(parsed.data, "example.test").body)
+      : null;
+  expect(composed).toBe(fits ? size(apple) : null);
   return {
     before: [size({ token, push }), size(body)],
     packedRelay: size({ token64, length, push: relay.push }),
@@ -285,10 +291,14 @@ test("time local composition and authenticated round trips separately from deliv
   const device = pair();
   const open = receiver(id, true);
   const push = sample("update", false);
+  const sealed = RelayPush.parse({
+    ...push,
+    state: seal(push, device, 1, true),
+  });
   const rounds = 100;
   const start = performance.now();
   for (let i = 0; i < rounds; i++) {
-    apnsRequestOf(push, "example.test");
+    apnsRequestOf(sealed, "example.test");
   }
   const baseline = performance.now();
   let state: LifeActivityState | undefined;
@@ -404,12 +414,12 @@ test("simulated host, relay and reader matrix exposes incompatible combinations"
     expect(JSON.stringify(wire).includes("Private synthetic text")).toBe(
       !encryptedHost
     );
-    for (const relay of ["direct", "current", "encrypted"]) {
+    for (const relay of ["direct", "clear", "encrypted"]) {
       const forwarded =
         relay === "direct" ||
-        (relay === "current"
-          ? RelayPush.safeParse(wire).success
-          : envelope.safeParse(state).success);
+        (relay === "clear"
+          ? LifeActivityPush.safeParse(wire).success
+          : RelayPush.safeParse(wire).success);
       for (const encryptedPhone of [false, true]) {
         const delivered =
           forwarded &&
@@ -425,7 +435,7 @@ test("simulated host, relay and reader matrix exposes incompatible combinations"
             ? receiver(id, true)(state, device)
             : null;
         expect(received).toEqual(
-          encryptedHost && relay !== "current" && encryptedPhone
+          encryptedHost && relay !== "clear" && encryptedPhone
             ? push.state
             : null
         );
@@ -483,7 +493,7 @@ test("the shipping composer removes agents once, even when escaped text still ex
   }
 });
 
-test("older conversion and direct Apple composition keep the same spoken lead", () => {
+test("older conversion and encrypted Apple composition preserve the spoken lead", () => {
   const device = pair();
   for (const text of ["Spoken test", "界".repeat(300)]) {
     const current = sample("update", true, text);
@@ -491,21 +501,16 @@ test("older conversion and direct Apple composition keep the same spoken lead", 
     if (!("heyLife" in lead)) {
       throw new Error("expected spoken lead");
     }
-    const older = RelayPush.parse({
-      kind: "heyLife.activity",
-      event: "update",
-      state: lead.heyLife.state,
-    });
-    const bodyOf = (push: RelayPush) =>
+    const bodyOf = (older: boolean) =>
       z
         .object({
           aps: z
             .object({ "content-state": z.record(z.string(), z.unknown()) })
             .passthrough(),
         })
-        .parse(JSON.parse(apnsRequestOf(push, "example.test").body));
-    const legacy = bodyOf(older);
-    const direct = bodyOf(current);
+        .parse(historicalActivityBody(current, older));
+    const legacy = bodyOf(true);
+    const direct = bodyOf(false);
     const converted = legacy.aps["content-state"];
     const baseline = direct.aps["content-state"];
     expect(baseline.lead).toEqual(lead);
@@ -514,7 +519,11 @@ test("older conversion and direct Apple composition keep the same spoken lead", 
     expect(converted.lead !== undefined).toBe(text.length < 300);
     expect(baseline.phase !== undefined).toBe(text.length < 300);
     const packet = seal(current, device, 1, true);
-    const restored = receiver(id, true)(packet, device);
+    const wire = RelayPush.parse({ ...current, state: packet });
+    const aps = z
+      .object({ aps: z.object({ "content-state": envelope }) })
+      .parse(JSON.parse(apnsRequestOf(wire, "example.test").body)).aps;
+    const restored = receiver(id, true)(aps["content-state"], device);
     expect(restored.lead).toEqual(lead);
     reportMeasurement({
       olderApple: size(legacy),

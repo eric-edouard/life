@@ -29,6 +29,9 @@ declare module "*/setup.js" {
 declare module "*/setup-actions.js" {
   export function googleSignInWhy(said: string): string;
   export function createSetupActions(ctx: Record<string, unknown>): {
+    activityScanTap: (action: string) => Promise<void>;
+    clearActivityScan: () => void;
+    syncActivityScan: (step: string) => void;
     connectAll: (signal?: AbortSignal) => Promise<void>;
     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>;
     deferAi: () => Promise<void>;

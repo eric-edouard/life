@@ -350,11 +350,22 @@ export const owedTokensOf = (
     .all();
 
 /** How many activities ask `askId` has. */
-export const activityCountOf = (db: Db, askId: string): number =>
+export const activityCountOf = (
+  db: Db,
+  askId: string,
+  clientId?: string
+): number =>
   db
     .select({ n: sql<number>`count(*)` })
     .from(heyLifeActivityToken)
-    .where(eq(heyLifeActivityToken.askId, askId))
+    .where(
+      and(
+        eq(heyLifeActivityToken.askId, askId),
+        clientId === undefined
+          ? undefined
+          : eq(heyLifeActivityToken.clientId, clientId)
+      )
+    )
     .get()?.n ?? 0;
 
 /** State `seq` of ask `askId` reached the activity of `token`: a later one stays owed. */
@@ -362,7 +373,8 @@ export const markHeyLifeSent = (
   db: Db,
   askId: string,
   token: string,
-  seq: number
+  seq: number,
+  clientId: string
 ) =>
   db
     .update(heyLifeActivityToken)
@@ -370,7 +382,8 @@ export const markHeyLifeSent = (
     .where(
       and(
         eq(heyLifeActivityToken.askId, askId),
-        eq(heyLifeActivityToken.token, token)
+        eq(heyLifeActivityToken.token, token),
+        eq(heyLifeActivityToken.clientId, clientId)
       )
     )
     .run();

@@ -19,7 +19,13 @@ function readChatPlugin(installId?: string, dir?: string) {
     (installId !== undefined && p.installId !== installId)
   )
     return undefined;
-  return { id: p.id, name: p.name, chat: p.chat, installId: p.installId };
+  return {
+    ...(p.appearance ? { appearance: p.appearance } : {}),
+    chat: p.chat,
+    id: p.id,
+    installId: p.installId,
+    name: p.name,
+  };
 }
 
 /** Host-side chat plugin reader wired when the agent service opens; keeps `agent-service` free of `plugins/` imports. */

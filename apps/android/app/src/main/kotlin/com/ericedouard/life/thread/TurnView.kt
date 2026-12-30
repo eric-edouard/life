@@ -742,7 +742,10 @@ private fun Ending(
         return QuietNote(entry.failure)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (isVoiceConfirmed) {
+        val isNoVoiceProfile = OwnerVoiceRecovery.isNoVoiceProfileMessage(entry.failure)
+        if (isNoVoiceProfile) {
+            BasicText(entry.failure, style = body(Brand.current.ink))
+        } else if (isVoiceConfirmed) {
             BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
             OwnerVoiceAddedLine()
         } else if (voiceClip != null && voicePairingId != null) {
@@ -761,7 +764,7 @@ private fun Ending(
             Failure(entry.failure)
         }
         when {
-            isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
+            isNoVoiceProfile || isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
             entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) {
                 app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
             }

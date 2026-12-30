@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { DAY, MIN } from "../../core/clock";
+import { keptReader } from "../../core/file-read-cache";
 import { readJson } from "../../core/files";
 import { isoDateTime } from "../../records/fields";
 import type { SourceEvent } from "../../records/source";
@@ -136,7 +137,6 @@ export const ExchangeCountsFile = z
 
 /**
  * The counted exchanges of everyone, or null when the file is missing or in another shape (then there is none).
- * ponytail: the whole file is parsed on each person read (a few MB); an index by person if it ever shows.
  */
 export const readExchangeCounts = () =>
   ExchangeCountsFile.safeParse(readJson(EXCHANGE_COUNTS)).data ?? null;
@@ -148,6 +148,20 @@ export const lastExchangeAtOf =
       .map((r) => r.start)
       .toSorted()
       .at(-1);
+
+// Keep only the timestamps used by the directory, never the full exchange histories.
+const lastExchanges = keptReader(() => {
+  const counts = readExchangeCounts();
+  const last = lastExchangeAtOf(counts);
+  return new Map(
+    Object.keys(counts?.people ?? {}).map((ref) => [ref, last(ref)])
+  );
+}, 1);
+
+export const readLastExchanges = () => {
+  const times = lastExchanges(EXCHANGE_COUNTS);
+  return (ref: string) => times.get(ref);
+};
 
 /**
  * What a person's page shows of their counted exchanges: the first message's instant and the local days with a message

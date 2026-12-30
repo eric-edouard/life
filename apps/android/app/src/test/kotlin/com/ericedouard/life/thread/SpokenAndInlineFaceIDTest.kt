@@ -190,6 +190,10 @@ class SpokenAndInlineFaceIDTest {
         assertFalse(OwnerVoiceRecovery.canConfirmOwnerGuess(isGuess = true, isOwner = false))
         assertFalse(OwnerVoiceRecovery.canConfirmOwnerGuess(isGuess = false, isOwner = true))
 
+        assertTrue(OwnerVoiceRecovery.isNoVoiceProfileMessage("Life doesn’t know your voice yet. Teach it in setup."))
+        assertTrue(OwnerVoiceRecovery.isNoVoiceProfileMessage("Life doesn't know your voice yet."))
+        assertFalse(OwnerVoiceRecovery.isNoVoiceProfileMessage(OwnerVoiceRecovery.REFUSAL_MESSAGE))
+
         val wire = wireJson.decodeFromString<WireEntry>(
             """{"id":9,"at":"2026-12-21T10:00:00Z","words":"Hey Life","error":"Voice not recognized","spoken":{"opening":"Hey","turn":{"jobId":"$jobA","turnIndex":2}}}""",
         )

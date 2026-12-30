@@ -1,0 +1,15 @@
+{
+  "origin": "https://life.example.test",
+  "clientId": "phone-client-1",
+  "activityProof": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio",
+  "method": "PUT",
+  "counter": 1,
+  "registration": {
+    "activityKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+    "token": "abababababababababababababababababababababababababababababababab",
+    "generation": 7
+  },
+  "status": 200,
+  "box": "BwcHBwcHBwcHBwcHRN2exiH9U1iNMzvF896NGXvXKDHfbCV362vH1R1tR1C//bFZP4zLvbHetBiLVqODMtPsG6S51ljw3gpV9a6yFoO9DH9cYEk6RnRqS1ZimgKWQQcCx5V5/qNQx8noJBBim6RJQYjYb8D/LOdjmQcNIUalt2hs657lc4A9kHAFenaVAg6UhiCUqSJOsBFvUsJFy6Z/WBJe5J5WaTg8PYRgnPu+uaK0OzKS",
+  "replyBox": "CAgICAgICAgICAgIY67KeZHtwTs0GZVegi3ymw6QsMiYaHbsQ0Z/n2rOJw=="
+}

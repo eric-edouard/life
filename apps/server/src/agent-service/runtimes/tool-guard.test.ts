@@ -126,8 +126,8 @@ const LET_THROUGH: [string, GuardedCall][] = [
     mcp("claude-in-chrome__navigate", { url: "https://example.com" }),
   ],
   [
-    "playwriter CLI on a normal website",
-    bash(`playwriter -s 1 -e 'await state.page.goto("https://example.com")'`),
+    "isolated browser command on a normal website",
+    bash(`life browser open "https://example.com"`),
   ],
   // No app, site or mail program is named in code (his words of 24 Dec 2026): the agent's brief holds sends.
   ["a mail connector's send", mcp("0f00__send_message", { to: ["a@b.co"] })],

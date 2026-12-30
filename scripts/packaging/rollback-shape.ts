@@ -16,6 +16,8 @@ const server = [
   // Additional persisted records in stored-schema-inventory.test.ts.
   "core/replay-intent.ts",
   "core/replay-wake.ts",
+  "host/connector/activity-binding.ts",
+  "host/connector/activity-direct.ts",
   "host/design/design-basics.ts",
   "host/updates/{convert-chat-marks,startup-admission}.ts",
   "memory/communication-styles/style-wants.ts",

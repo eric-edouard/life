@@ -67,7 +67,7 @@ const ARRIVE_STAGES = [
 const ACTIVE_POLL_MS = 4000;
 
 /** @param {string | undefined} iso */
-const formatSavedAt = (iso) => {
+export const formatSavedAt = (iso) => {
   if (iso === undefined || iso === "") {
     return "";
   }

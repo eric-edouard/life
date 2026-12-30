@@ -23,7 +23,13 @@ test("Windows has both Git Bash and cmd launchers, preferring bun.exe with life.
     expect(bunCmd).toContain("BUN_BE_BUN=1");
     expect(bunCmd).toContain('if exist "%~dp0..\\..\\bun.exe"');
     expect(bunCmd).toContain("%~dp0..\\..\\life.exe");
-    for (const name of ["npm", "pnpm", "playwriter", "npx"]) {
+    const lifeSh = await readFile(join(bin, "life"), "utf8");
+    const lifeCmd = await readFile(join(bin, "life.cmd"), "utf8");
+    expect(lifeSh).toContain("unset BUN_BE_BUN");
+    expect(lifeSh).toContain("$base/../../life.exe");
+    expect(lifeCmd).toContain('set "BUN_BE_BUN="');
+    expect(lifeCmd).toContain("%~dp0..\\..\\life.exe");
+    for (const name of ["npm", "pnpm", "npx"]) {
       const file = join(bin, name);
       expect(await readFile(file, "utf8")).toStartWith("#!/bin/sh\n");
       expect(await readFile(`${file}.cmd`, "utf8")).toContain(
@@ -68,6 +74,17 @@ test.skipIf(process.platform === "win32")(
         env: { PATH: "/usr/bin:/bin" },
       });
       expect(preferredOut.trim()).toBe("preferred-bun:--version");
+
+      // `life` launcher clears BUN_BE_BUN even when inherited from the agent env and invokes Helpers/life.
+      await writeFile(
+        lifeHelper,
+        '#!/bin/sh\ntest -z "$BUN_BE_BUN" && echo "life:$*"\n',
+        { mode: 0o755 }
+      );
+      const lifeOut = await execOk([join(bin, "life"), "browser", "status"], {
+        env: { BUN_BE_BUN: "1", PATH: "/usr/bin:/bin" },
+      });
+      expect(lifeOut.trim()).toBe("life:browser status");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -102,14 +119,14 @@ test.skipIf(process.platform === "win32")(
       expect(
         await checkProjectTools(dir, helper, () => join(dir, "absent"))
       ).toBe("skills");
-      const web = join(bin, "playwriter");
-      await command(web, "exit 1");
-      expect(await run()).toBe("web");
-      await command(web, "exec sleep 5");
+      const pnpm = join(bin, "pnpm");
+      await command(pnpm, "exit 1");
+      expect(await run()).toBe("project");
+      await command(pnpm, "exec sleep 5");
       expect(await checkProjectTools(dir, helper, undefined, 150)).toBe(
         "unknown"
       );
-      await command(web);
+      await command(pnpm);
       await rm(join(bin, "npm"));
       expect(await run()).toBe("project");
       await writeLaunchers(bin, false);

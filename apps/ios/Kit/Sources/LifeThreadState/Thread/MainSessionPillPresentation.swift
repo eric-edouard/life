@@ -23,6 +23,7 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
     public let providerName: String?
     public let modelTitle: String
     public let effort: String?
+    public let effortFraction: Double?
     public let isCompacting: Bool
     public let context: ContextDisplay?
     public var contextText: String { context?.summary ?? "Unknown" }
@@ -75,6 +76,7 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
 
         let rawEffort = status?.effort?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.effort = rawEffort?.isEmpty == false ? rawEffort : nil
+        self.effortFraction = MainSessionPickerModel(status: status, settings: settings).currentEffortFraction
 
         if let ctx = status?.context {
             let usedText = Self.formatTokens(ctx.usedTokens)
