@@ -46,6 +46,7 @@ iPhone and Mac (`apps/ios`, one codebase):
   chat's language); hosts that review over the page; never hands back held sends when it goes away; opens the chat after
   his own Send, so sending, failure and Try again show where they always do. Only the top layer's composer takes focus.
   Matter pages and the thread keep Life's field.
+- **Text already there:** a faded draft shows no pencil, as drawn; a tap on one of its messages opens it, his own words kept.
 - **Fade:** `ComposerStore` answers whether what he has there would remove a given draft: words or files of his, no draft
   edit open, not an edit of a sent message, same network as the send, and the draft a new message (no reaction, no edit
   of a sent message). It holds while that send is on its way, so the draft never flashes back with its Send.
@@ -103,7 +104,7 @@ Mail drafts, matter pages, the thread's inline drafts, the server, merging and r
 
 ## Milestones
 
-- [ ] iPhone and Mac · D01
-- [ ] Android · D02
-- [ ] Docs and tests · D03
+- [x] iPhone and Mac · D01
+- [x] Android · D02
+- [x] Docs and tests · D03
 - [ ] Real screens and PR · D04

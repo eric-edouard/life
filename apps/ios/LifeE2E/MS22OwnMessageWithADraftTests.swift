@@ -124,6 +124,7 @@ import XCTest
         appears(app.buttons["Copy"], "his words, to copy")
         poll("nothing of it in his own message") { self.composer.label == "Message Ben" }
         XCTAssertNotEqual(composer.value as? String, "Make it shorter")
+        Thread.sleep(forTimeInterval: 1.5)
         shot("chat, the draft changed")
         XCTAssertEqual(messages, 0)
         XCTAssertTrue(answers().isEmpty, "and nothing asked")
