@@ -348,6 +348,205 @@
   ],
   "settings": [
     {
+      "caption": "What each kind of notification plays.",
+      "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "answer",
+              "label": "Answer",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "calendar",
+              "label": "Calendar",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "draftReady",
+              "label": "Draft Ready",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "exactAlert",
+              "label": "Exact Alert",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "failure",
+              "label": "Failure",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "message",
+              "label": "Message",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "reminder",
+              "label": "Reminder",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "request",
+              "label": "Request",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "voiceWaiting",
+              "label": "Voice Waiting",
+              "required": false
+            }
+          ],
+          "kind": "object"
+        },
+        "kind": "page"
+      },
+      "default": {},
+      "info": {
+        "default": "Your phone’s own sound.",
+        "effect": "Your phone plays it when the notification arrives. Muted and quiet notifications stay silent.",
+        "note": "Ask Life for a sound that isn’t listed and it can find or make one, under 30 seconds long.",
+        "title": "Sounds",
+        "what": "Choose the sound of each kind of notification. A person, a chat or a messaging app can have its own."
+      },
+      "isChanged": false,
+      "key": "phone.notificationSounds",
+      "label": "Sounds",
+      "section": "notifications",
+      "sounds": [
+        {
+          "id": "snd_b575af8408ad25b4",
+          "name": "Chime"
+        },
+        {
+          "id": "snd_3e03084581dcc4e3",
+          "name": "Drop"
+        },
+        {
+          "id": "snd_fec238339c539272",
+          "name": "Glass"
+        },
+        {
+          "id": "snd_39f134694234fe51",
+          "name": "Knock"
+        },
+        {
+          "id": "snd_67bbed2a00490aa9",
+          "name": "Marimba"
+        }
+      ],
+      "value": {}
+    },
+    {
       "caption": "Use {original} to include the usual text. Remove a field to restore it.",
       "control": {
         "editor": {

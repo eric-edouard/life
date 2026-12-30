@@ -11,8 +11,9 @@ private let drop = "snd_0123456789abcdef"
 
 private func made() throws -> NotificationSounds {
     let directory = FileManager.default.temporaryDirectory.appending(path: "sounds-\(UUID().uuidString)/Sounds")
-    let defaults = try #require(UserDefaults(suiteName: "sounds-\(UUID().uuidString)"))
-    return NotificationSounds(directory: directory, defaults: defaults)
+    let suite = "sounds-\(UUID().uuidString)"
+    _ = try #require(UserDefaults(suiteName: suite))
+    return NotificationSounds(directory: directory, suiteName: suite)
 }
 
 private func kinds(_ chosen: [String: String]) -> SettingValue { .record(chosen.mapValues(SettingValue.string)) }

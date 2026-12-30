@@ -20,9 +20,9 @@
     "worker": "2bbbb6d2dfbce349"
   },
   "change_local_chat_state": {
-    "agentTool": "925edb45cdf66c30",
-    "connector": "da56666865fb30b9",
-    "worker": "7ca7f061936bca31"
+    "agentTool": "364d9bd69dceb737",
+    "connector": "1a23877bd327c524",
+    "worker": "ad92c4983e1fa760"
   },
   "change_registered_agent": {
     "agentTool": "afb7942f9a9f044e",
@@ -74,8 +74,8 @@
     "worker": "a0c0c8c417ac31ce"
   },
   "submit_request_for_owner": {
-    "agentTool": "591ec438a1bb3d09",
-    "connector": "183ec0fbbe603555",
-    "worker": "5bc7add4ac910a44"
+    "agentTool": "6660c76a53731346",
+    "connector": "90ced55a1afde1ca",
+    "worker": "50ab7c9be8671af2"
   }
 }

@@ -13,10 +13,14 @@ public struct NotificationSounds: Sendable {
 
     /// `Library/Sounds` of the app group (the app's own folder on the Mac), where iOS looks for a sound by its file's name.
     private let directory: URL
-    /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
-    nonisolated(unsafe) private let defaults: UserDefaults
+    /// Kept by suite name so this struct stays Sendable without marking `UserDefaults` unsafe.
+    private let suiteName: String?
 
-    public init(directory: URL, defaults: UserDefaults) { (self.directory, self.defaults) = (directory, defaults) }
+    private var defaults: UserDefaults {
+        suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+    }
+
+    public init(directory: URL, suiteName: String?) { (self.directory, self.suiteName) = (directory, suiteName) }
 
     /// Keeps his choice for each kind (`phone.notificationSounds`); whether it changed.
     @discardableResult

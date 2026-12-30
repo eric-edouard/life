@@ -989,10 +989,11 @@ private func dailyPlan() throws -> PhoneRings {
 @Test func aReminderPlaysItsOwnSoundElseTheOneForReminders() async throws {
     let (own, kind) = ("snd_000000000000000a", "snd_000000000000000b")
     let (api, center) = (FakeLife(), MadeUpCenter())
-    let defaults = try #require(UserDefaults(suiteName: "ringer-\(UUID().uuidString)"))
+    let suite = "ringer-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
     let sounds = NotificationSounds(
         directory: FileManager.default.temporaryDirectory.appending(path: "sounds-\(UUID().uuidString)"),
-        defaults: defaults)
+        suiteName: suite)
     let ringer = ReminderRinger(api: api, center: center, sounds: sounds, defaults: defaults) { beforeThePlan }
     func plan(_ sound: String) throws -> PhoneRings {
         try PhoneRings.parsed(
