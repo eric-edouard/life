@@ -10,7 +10,11 @@ import { EXTRACTED } from "../store/memory-paths";
 import { readIndex } from "../store/read-index";
 import { readBuiltFor } from "./build-units";
 import { isQuoteInTexts } from "./quote-check";
-import { readUnit, readUnitHashesByIds, readUnitsFor } from "./read-units";
+import {
+  readRecentUnits,
+  readUnitHashesByIds,
+  readUnitsFor,
+} from "./read-units";
 import { kindOf } from "./sources";
 import { chatLines, readEach, spokenLines, turnsOnUnitDay } from "./unit-words";
 
@@ -111,18 +115,16 @@ export async function readReachedUnits(
   }
   const missing = liveIds.filter((id) => !unitMap.has(id));
   if (missing.length > 0) {
-    const cached = readUnitsFor(missing);
-    const found = new Set(cached.map((u) => u.id));
-    for (const u of cached) {
+    for (const u of readUnitsFor(missing)) {
       unitMap.set(u.id, u);
     }
-    // shortcut: with no index, `readUnit` scans only the last week's days, so an older voice unit's quote is kept. Upgrade if an index can be missing for long.
-    const rest = await Promise.all(
-      missing.filter((id) => !found.has(id)).map(readUnit)
-    );
-    for (const u of rest) {
-      if (u) {
-        unitMap.set(u.id, u);
+    // Same first match as readUnit for each index miss, sharing its seven-day fallback.
+    const rest = new Set(missing.filter((id) => !unitMap.has(id)));
+    if (rest.size) {
+      for (const u of await readRecentUnits()) {
+        if (rest.delete(u.id)) {
+          unitMap.set(u.id, u);
+        }
       }
     }
   }
