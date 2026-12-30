@@ -3537,7 +3537,7 @@ This work is past its spending stop, and its card about it is still waiting for 
 |---|---|
 | File | [prompts/worker-brief.v2.md](../prompts/worker-brief.v2.md), v2 |
 | Used when | When the agent service registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `agent-service/assignments/role-agents.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage worker-brief: 3/3 passed (live claude/haiku, fabricated inputs, 28 Dec 2026). v2: the brief no longer says every push, publish and deploy waits for a card; the rules after it say what does (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage worker-brief: 3/3 passed (live claude/sonnet, fabricated inputs, 30 Dec 2026). v2: the brief no longer says every push, publish and deploy waits for a card; the rules after it say what does (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/role-agents.ts](../apps/server/src/agent-service/assignments/role-agents.ts), [apps/server/src/agent-service/owner-requests/answer-poll.ts](../apps/server/src/agent-service/owner-requests/answer-poll.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
