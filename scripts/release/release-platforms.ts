@@ -3,13 +3,14 @@
 import { appendFileSync, readFileSync } from "node:fs";
 
 import { execSyncResult } from "../shared/script-cli";
+import { onlySideOf } from "./release-only";
 
 const NON_RELEASE_PATTERNS: readonly RegExp[] = [
   /^(?:plan|openspec|fixtures|\.claude|apps\/(?:android|web-relay|design|ios\/LifeE2E)|scripts\/(?:bench|e2e|doors|gates|evals))\//u,
   /(?:\.test\.ts|_test\.go|Tests\.swift)$/u,
   /^apps\/push-relay\/(?:Dockerfile$|fly\.toml$|image\/|\.dockerignore$|relay\.ts$)/u,
   /^scripts\/packaging\/check-windows-/u,
-  /^scripts\/release\/(?:release-(?:assets|cut(?:-state|-fixture)?|notes|platforms|gh-fixture|main-fixture)|embed-release-notes|sparkle-signature|check-[^/]+)\.(?:ts|py)$/u,
+  /^scripts\/release\/(?:release-(?:assets|cut(?:-state|-fixture)?|notes|only|platforms|gh-fixture|main-fixture)|embed-release-notes|sparkle-signature|check-[^/]+)\.(?:ts|py)$/u,
   /^(?:tools\/(?:promote|release-main|merge-pr|sweep|close-epic)\.sh|apps\/voice-server\/scripts\/test_[^/]+\.py)$/u,
   /(?:^|\/)(?:Tests|test-support|test-data)\//u,
   /^(?:apps\/.*\/(?:AGENTS|CLAUDE|README|CONTRIBUTING|SECURITY)\.md|[^/]+\.md|\.github\/workflows\/[^/]+\.yml)$/u,
@@ -120,6 +121,16 @@ export function windowsBaseline(names: string[]) {
   return `v${versions[0]}`;
 }
 
+/** The release that built the Mac app the previous one carries: older after a release that shipped mobile alone. */
+export function macBaseline(names: string[]) {
+  const versions = names.flatMap(
+    (name) => /^Life-(\d+\.\d+\.0)\.zip$/u.exec(name)?.[1] ?? []
+  );
+  if (versions.length !== 1)
+    throw new Error("Expected one previous Mac release");
+  return `v${versions[0]}`;
+}
+
 /** The Mac app a public feed carries: older than its release when that one changed nothing on the Mac. */
 export const appcastVersionOf = (appcast: string) =>
   /<sparkle:version>(\d+\.\d+\.\d+)<\/sparkle:version>/u.exec(appcast)?.[1];
@@ -138,13 +149,15 @@ if (import.meta.main) {
   let previous = "";
   let mac = true;
   let windows = MAC_ONLY !== "true";
+  let mobile = true;
   if (!rehearsal) {
     const notes = readFileSync("dist/approved-notes.md", "utf8");
     const tag = /^Since: (v\d+\.\d+\.0)$/mu.exec(notes)?.[1];
     if (tag === undefined || GITHUB_EVENT_NAME !== "push")
       throw new Error("Missing verified release baseline");
     previous = tag;
-    mac = changedPlatforms(`refs/tags/${tag}`, GITHUB_SHA).mac;
+    const only = onlySideOf(notes);
+    mobile = only !== "host";
     // GitHub receives the previous public tag only, using the existing release read.
     const names = output([
       "gh",
@@ -156,12 +169,19 @@ if (import.meta.main) {
       "--jq",
       ".assets[].name",
     ]);
+    mac =
+      only !== "mobile" &&
+      changedPlatforms(
+        `refs/tags/${macBaseline(names.split("\n"))}`,
+        GITHUB_SHA
+      ).mac;
     const baseline = windowsBaseline(names.split("\n"));
     windows =
+      only !== "mobile" &&
       WINDOWS_ENABLED === "enabled" &&
       changedPlatforms(`refs/tags/${baseline}`, GITHUB_SHA).windows;
   }
-  const plan = `previous=${previous}\nmac=${mac}\nwindows=${windows}\n`;
+  const plan = `previous=${previous}\nmac=${mac}\nwindows=${windows}\nmobile=${mobile}\n`;
   appendFileSync(GITHUB_OUTPUT, plan);
   process.stdout.write(plan);
 }

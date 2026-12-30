@@ -19,6 +19,7 @@ test("a paired computer learns the newest Android version once its file is out, 
   const link: FileLink = (url) => {
     asked.push(url);
     if (url.includes("/latest/")) return Promise.resolve(release);
+    if (url.endsWith(".unchanged")) return Promise.resolve(undefined);
     return Promise.resolve(hasFile ? "https://files.example/x" : undefined);
   };
   const read = async (hours: number, from = link) => {
@@ -32,6 +33,7 @@ test("a paired computer learns the newest Android version once its file is out, 
     expect(await read(0.5)).toBe("1.2.0");
     expect(asked).toEqual([
       "https://github.com/eric-edouard/life/releases/latest/download/Life.apk",
+      `${fileOf("1.2.0")}.unchanged`,
       fileOf("1.2.0"),
     ]);
     expect(await read(1, () => Promise.reject(new Error("offline")))).toBe(
@@ -55,4 +57,41 @@ test("a paired computer learns the newest Android version once its file is out, 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a release that ships the host alone never offers the Android app it carries as new", async () => {
+  const at = Date.parse("2026-01-02T00:00:00Z");
+  const newestOf = async (carried: string[], fresh: string[]) => {
+    const dir = mkdtempSync(join(tmpdir(), "android-"));
+    const there = new Set([
+      ...[...carried, ...fresh].map(fileOf),
+      ...carried.map((version) => `${fileOf(version)}.unchanged`),
+    ]);
+    let requests = 0;
+    const link: FileLink = (url) => {
+      requests += 1;
+      if (url.includes("/latest/")) {
+        return Promise.resolve(fileOf(carried[0] ?? ""));
+      }
+      return Promise.resolve(
+        there.has(url) ? "https://files.example/x" : undefined
+      );
+    };
+    try {
+      androidVersion(dir, at, link);
+      await Bun.sleep(5);
+      return { requests, version: androidVersion(dir, at + 1, link) };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  // 1.10.0 was never published.
+  expect((await newestOf(["1.12.0", "1.11.0"], ["1.9.0"])).version).toBe(
+    "1.9.0"
+  );
+  expect((await newestOf(["2.0.0"], ["1.9.0"])).version).toBeUndefined();
+  const endless = Array.from({ length: 60 }, (_, i) => `1.${59 - i}.0`);
+  const far = await newestOf(endless, []);
+  expect(far.version).toBeUndefined();
+  expect(far.requests).toBeLessThan(25);
 });

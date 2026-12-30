@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { gitOut } from "../../apps/server/src/core/git";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import type { ReleaseSide } from "./release-only";
+import { onlySideOf, shipsLinesOf } from "./release-only";
 
 const numericTag = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
 const minorTag = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0$/u;
@@ -49,7 +51,10 @@ interface ReleaseRangeInfo {
   commit: string;
   header: string;
   previous: string | undefined;
+  /** What the notes cover, from `since`. */
   range: string;
+  /** The last release that shipped every side this one ships: older than `previous` when that one shipped the other side alone. */
+  since: string | undefined;
   version: string;
 }
 
@@ -101,7 +106,8 @@ const versions = (
   cwd: string,
   tag: string | undefined,
   isVerifying: boolean,
-  published: string[]
+  published: string[],
+  laterHostReleases: string[]
 ): { previous: string | undefined; version: string } => {
   // Only later production patches can postdate this cut. A newer minor still reserves its version.
   const laterPatches = new Set(
@@ -127,6 +133,7 @@ const versions = (
       (t: string): boolean =>
         numericTag.test(t) &&
         !laterPatches.has(t) &&
+        !laterHostReleases.includes(t) &&
         !(isVerifying && t === tag)
     )
     .sort(compare);
@@ -203,11 +210,38 @@ const rcTagOf = (
   return seq <= 1 ? base : `${base}-${seq}`;
 };
 
+const readTagMessage = (cwd: string, tag: string): string =>
+  gitOut(cwd, ["tag", "--list", "--format", "%(contents)", tag]);
+
+/** The newest of `published` that shipped `side`. */
+const lastReleaseOf = (
+  cwd: string,
+  published: string[],
+  side: ReleaseSide
+): string | undefined =>
+  published
+    .toSorted((a, b) => compare(b, a))
+    .find((tag) => (onlySideOf(readTagMessage(cwd, tag)) ?? side) === side);
+
+const changesSince = (
+  cwd: string,
+  published: string[],
+  only: ReleaseSide | undefined
+): string | undefined => {
+  const sides: ReleaseSide[] = only === undefined ? ["host", "mobile"] : [only];
+  const last = sides.flatMap(
+    (side) => lastReleaseOf(cwd, published, side) ?? []
+  );
+  return last.length === sides.length ? last.toSorted(compare)[0] : undefined;
+};
+
 const buildRangeInfo = (
   cwd: string,
   commit: string,
   version: string,
-  previous: string | undefined
+  previous: string | undefined,
+  published: string[],
+  only?: ReleaseSide
 ): ReleaseRangeInfo => {
   const base = previous === undefined ? "" : `refs/tags/${previous}`;
   if (base) {
@@ -222,19 +256,36 @@ const buildRangeInfo = (
     `Commit: ${commit}`,
     `Since: ${previous ?? "initial commit"}`,
     `Voice server contract: ${hasChange ? "changed" : "unchanged"}`,
+    ...shipsLinesOf(only),
   ].join("\n");
-  return { commit, header, previous, range, version };
+  const since = changesSince(cwd, published, only);
+  return {
+    commit,
+    header,
+    previous,
+    range: since === undefined ? commit : `refs/tags/${since}..${commit}`,
+    since,
+    version,
+  };
 };
 
 const releaseRange = (
   cwd: string,
   tag?: string,
   isVerifying = false,
-  published: string[] = []
+  published: string[] = [],
+  only?: ReleaseSide,
+  laterHostReleases: string[] = []
 ): ReleaseRangeInfo => {
   const commit = productionCommit(cwd, isVerifying);
-  const { previous, version } = versions(cwd, tag, isVerifying, published);
-  return buildRangeInfo(cwd, commit, version, previous);
+  const { previous, version } = versions(
+    cwd,
+    tag,
+    isVerifying,
+    published,
+    laterHostReleases
+  );
+  return buildRangeInfo(cwd, commit, version, previous, published, only);
 };
 
 /** Computes release range for a verifier-approved candidate not yet on production. */
@@ -254,8 +305,8 @@ const speculativeRange = (
   ) {
     throw new Error(`Invalid candidate commit: ${candidate}`);
   }
-  const { previous, version } = versions(cwd, tag, false, published);
-  return buildRangeInfo(cwd, candidate, version, previous);
+  const { previous, version } = versions(cwd, tag, false, published, []);
+  return buildRangeInfo(cwd, candidate, version, previous, published);
 };
 
 const validateNotesBody = (notes: string): string => {
@@ -295,13 +346,23 @@ const formatSpeculativeTagMessage = (
 ): string =>
   `${speculativeHeaderOf(info)}\nIndependent privacy audit: safe\n\n${validateNotesBody(notes)}\n`;
 
+/** `laterHostReleases`: newer tags that shipped the host alone, which never supersede a phone build on its way. */
 const verifiedNotes = (
   cwd: string,
   tag: string,
   sha: string,
-  published: string[] = []
+  published: string[] = [],
+  laterHostReleases: string[] = []
 ): string => {
-  const { commit, header } = releaseRange(cwd, tag, true, published);
+  const message = readTagMessage(cwd, tag);
+  const { commit, header } = releaseRange(
+    cwd,
+    tag,
+    true,
+    published,
+    onlySideOf(message),
+    laterHostReleases
+  );
   const ref = `refs/tags/${tag}`;
   if (
     sha !== commit ||
@@ -310,13 +371,6 @@ const verifiedNotes = (
   ) {
     throw new Error("Expected an annotated tag for this exact main commit");
   }
-  const message = gitOut(cwd, [
-    "tag",
-    "--list",
-    "--format",
-    "%(contents)",
-    tag,
-  ]);
   const prefix = `${header}\nIndependent privacy audit: safe\n\n`;
   if (!(message.startsWith(prefix) && message.slice(prefix.length).trim())) {
     throw new Error(
@@ -357,13 +411,7 @@ const verifiedSpeculativeNotes = (
       "Expected an annotated speculative tag for this exact commit"
     );
   }
-  const message = gitOut(cwd, [
-    "tag",
-    "--list",
-    "--format",
-    "%(contents)",
-    rcTag,
-  ]);
+  const message = readTagMessage(cwd, rcTag);
   const prefix = `${speculativeHeaderOf(info)}\nIndependent privacy audit: safe\n\n`;
   if (!(message.startsWith(prefix) && message.slice(prefix.length).trim())) {
     throw new Error(
@@ -818,6 +866,7 @@ export {
   formatSpeculativeTagMessage,
   formatTagMessage,
   gatherChanges,
+  lastReleaseOf,
   nextMinorOf,
   rcTagOf,
   readPrTitlesFromGitHub,
@@ -825,6 +874,7 @@ export {
   readReleaseRunFromGitHub,
   readRemoteTagDetailsIn,
   readRemoteTagIn,
+  readTagMessage,
   releaseRange,
   speculativeRange,
   speculativeTagParts,
