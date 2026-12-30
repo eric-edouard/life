@@ -6,6 +6,8 @@ import { agentActOf, programsOf } from "./action-classifier";
 import type { GuardedCall } from "./tool-guard";
 import {
   delegationRefusalOf,
+  mainHelperRefusalOf,
+  providerAskRefusalOf,
   READS_THREAD,
   readsRefusalOf,
   sendRefusalOf,
@@ -663,4 +665,17 @@ test("a task delegated under a scope that limits its recipients names one of the
     ).toBeDefined();
   }
   expect(delegationRefusalOf("Bash", to("pi"), ["codex"], ctx)).toBeUndefined();
+});
+
+test("isolated threads keep the matching main and read-only protections", () => {
+  const main = "life-isolated-main-one";
+  const reads = "life-isolated-reads-two";
+  expect(mainHelperRefusalOf(main, "delegate_task")).toBeTruthy();
+  expect(providerAskRefusalOf(main, "ask_user_question")).toEqual(
+    providerAskRefusalOf("life-main-one", "ask_user_question")
+  );
+  expect(readsRefusalOf(reads, "Bash")).toBeTruthy();
+  expect(
+    readsRefusalOf(reads, "mcp__agent_service__read_agent_turn_context")
+  ).toBeUndefined();
 });

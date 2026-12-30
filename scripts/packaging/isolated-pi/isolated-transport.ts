@@ -110,12 +110,19 @@ export function bindTransport(
   },
   {
     model,
+    metadata,
     api,
     dispatch,
     tools,
     signal,
   }: {
     model: string;
+    metadata?: {
+      contextWindow: number;
+      maxTokens: number;
+      input: number;
+      output: number;
+    };
     api: string;
     signal: AbortSignal;
     dispatch: (
@@ -308,5 +315,7 @@ export function bindTransport(
       stop();
     }
   });
-  void send(tools ? { model, api, tools: true } : { model, api }).catch(stop);
+  void send({ model, api, metadata, ...(tools && { tools: true }) }).catch(
+    stop
+  );
 }

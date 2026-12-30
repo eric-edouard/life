@@ -136,7 +136,7 @@
     {
       "file": "0021-isolated-pi-session.patch",
       "purpose": "Bind Pi to the live host grant and refuse cross-session reuse. Remove when the upstream session manager supports per-run confinement.",
-      "sha256": "b039aa1d84bf3c539bd6915b67d69169b31525610905fe8412fdd65a37a76953"
+      "sha256": "379db85a5dd621f8bb992fa4b1b71cc7b4540e4ff819ef1609f6129b3b63597b"
     }
   ],
   "production": {

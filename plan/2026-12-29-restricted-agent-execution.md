@@ -307,3 +307,7 @@ Add scoped PrePromptRefusal reasons isolated_unavailable and previous_work_uncon
 ### Acceptance timing
 
 The owner runs real-device end-to-end checks after promotion. This supersedes any earlier device gate. Signed Apple hardware, real APNs lifecycle, physical biometric unlock or relaunch and installed-device checks remain unverified until then. No device slot, live action, permission change or live send is needed for promotion. Verify the production paths with synthetic software tests, CI, independent Neon review and safe upgrade/recovery before landing. After promotion check the new-work setting on each app, start one supported isolated request alongside ordinary work, confirm Stop and restart never revive it, then return to Full Access without Pi credentials.
+
+### D06b revision 4
+
+When skipping the nudge in revision 3, consume an already due deadline only. In the existing close transaction clear wait_until where the assignment is open and that timestamp is still the expired one, for both Matter and non-Matter work. Keep future deadlines, events, schedules and the assignment. Test both types through the next wake tick, ensuring no immediate repeat and no lost future work.

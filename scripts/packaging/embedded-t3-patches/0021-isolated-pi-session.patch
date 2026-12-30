@@ -318,7 +318,7 @@ diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/s
 +              if (restricted) {
 +                const live = isolatedRuns.get(input.threadId);
 +                const resume = input.resumeFromSession;
-+                if (!grant || grant.signal.aborted ||
++                if (!/^life-isolated-(main|reads|worker)-[a-zA-Z0-9_-]+$/.test(input.threadId) || !grant || grant.signal.aborted ||
 +                    (existing === undefined
 +                      ? live || resume || input.initialNativeThreadId !== undefined
 +                      : !live || !live.worker.active() || live.worker.signal !== grant.signal ||
@@ -340,7 +340,7 @@ diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/s
                  ),
                );
 -              const prepared = yield* prepareMcpSession(
-+              if (restricted && (adapter.driver !== "pi" || sessionToolHooks.length > 0))
++              if (restricted && (adapter.driver !== "pi" || !sessionToolHooks.some(h=>h.event==="preToolUse") || !sessionToolHooks.some(h=>h.event==="postToolUse")))
 +                return yield* rejectIsolation();
 +              const prepared = restricted ? {mcpCredentialId:undefined,issued:false} : yield* prepareMcpSession(
                  input.threadId,
@@ -350,7 +350,7 @@ diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/s
                    Effect.forkIn(sessionScope),
                  );
                }
-+              const isolated = grant ? isolatedPi(grant,input.threadId,input.modelSelection.model) : undefined;
++              const isolated = grant ? isolatedPi(grant,input.threadId,input.modelSelection.model,sessionToolHooks) : undefined;
 +              if (isolated) {
 +                if (!isolated.active() || isolatedRuns.has(input.threadId)) {
 +                  yield* Scope.close(sessionScope,Exit.void);
@@ -400,7 +400,8 @@ diff --git a/apps/server/src/orchestration-v2/IsolatedPi.ts b/apps/server/src/or
 new file mode 100644
 --- /dev/null
 +++ b/apps/server/src/orchestration-v2/IsolatedPi.ts
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,213 @@
++import { execFile } from "node:child_process";
 +import { request, type IncomingMessage } from "node:http";
 +import { dirname, join } from "node:path";
 +import { pathToFileURL } from "node:url";
@@ -424,7 +425,7 @@ new file mode 100644
 +  signal: AbortSignal,
 +) {
 +  const match =
-+    /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/isolated\/(life-isolated-[a-zA-Z0-9_-]+)$/.exec(
++    /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/isolated\/(life-isolated-(?:main|worker|reads)-[a-zA-Z0-9_-]+)$/.exec(
 +      grant.door.url,
 +    );
 +  if (
@@ -469,7 +470,56 @@ new file mode 100644
 +  }
 +}
 +
-+export function isolatedPi(grant: Grant, thread: string, model: string) {
++type Hook = { readonly event: string; readonly argv: readonly string[] };
++type ToolRequest = { operation:"list" } | { operation:"call"; name:string; arguments:Record<string,unknown> };
++
++async function runHooks(hooks:readonly Hook[], event:string, threadId:string, call:Extract<ToolRequest,{operation:"call"}>, signal:AbortSignal){
++  const notices:string[]=[];
++  for(const hook of hooks){
++    if(hook.event!==event) continue;
++    signal.throwIfAborted();
++    const [executable,...args]=hook.argv;
++    if(!executable) throw new Error("Missing tool guard");
++    const result = await new Promise<string | null>((resolve)=>{
++      const child=execFile(executable,args,{windowsHide:true,signal,timeout:10000,killSignal:"SIGKILL",maxBuffer:65536,encoding:"utf8"},(err,out)=>resolve(err ? null : out));
++      child.stdin?.on("error",()=>{}).end(JSON.stringify({event,threadId,toolName:call.name,input:call.arguments,isSubagent:false}));
++    });
++    signal.throwIfAborted();
++    if(event==="preToolUse" && result===null) return null;
++    if(event==="postToolUse" && result){
++      try{
++        const notice=JSON.parse(result)?.additionalContext;
++        if(typeof notice==="string" && notice) notices.push(notice);
++      }catch{}
++    }
++  }
++  return notices;
++}
++
++export async function isolatedTool(grant:Grant,thread:string,hooks:readonly Hook[],value:ToolRequest,signal:AbortSignal){
++  if(value.operation==="call"){
++    if(!/^mcp__(agent_service|life_connector)__[A-Za-z0-9_]+$/.test(value.name)) throw new Error("Invalid isolated tool");
++    if(await runHooks(hooks,"preToolUse",thread,value,signal)===null)
++      return {content:[{type:"text",text:"Life's tool guard refused this call."}],isError:true};
++  }
++  const response=await post(grant,thread,value,signal);
++  if(!response) throw new Error("Inactive tool grant");
++  const parts:Buffer[]=[];
++  let length=0;
++  for await (const chunk of response){
++    length+=chunk.length;
++    if(length>2097152) throw new Error("Tool response too large");
++    parts.push(chunk);
++  }
++  const result=JSON.parse(Buffer.concat(parts).toString("utf8"));
++  if(value.operation==="call"){
++    const notices=await runHooks(hooks,"postToolUse",thread,value,signal);
++    for(const text of notices??[]) result.content.push({type:"text",text});
++  }
++  return result;
++}
++
++export function isolatedPi(grant: Grant, thread: string, model: string,hooks:readonly Hook[]) {
 +  const scope = new AbortController();
 +  const stopped = AbortSignal.any([scope.signal, grant.signal]);
 +  const active = () => !stopped.aborted && !failed;
@@ -500,7 +550,14 @@ new file mode 100644
 +      selected.api !== "openai-completions" ||
 +      typeof selected.model !== "string" ||
 +      "openrouter/" + selected.model !== model ||
-+      Object.keys(selected).length !== 2
++      Object.keys(selected).length !== 3 ||
++      !selected.metadata || Object.keys(selected.metadata).length !== 4 ||
++      !Number.isSafeInteger(selected.metadata.contextWindow) ||
++      !Number.isSafeInteger(selected.metadata.maxTokens) ||
++      selected.metadata.maxTokens < 1 ||
++      selected.metadata.maxTokens > selected.metadata.contextWindow ||
++      !Number.isFinite(selected.metadata.input) || selected.metadata.input < 0 ||
++      !Number.isFinite(selected.metadata.output) || selected.metadata.output < 0
 +    )
 +      throw new Error("Invalid isolated model");
 +    const dir = join(dirname(process.execPath), "..", "isolated-pi");
@@ -533,6 +590,7 @@ new file mode 100644
 +      bindTransport(worker, {
 +        ...selected,
 +        signal,
++        tools: (value: ToolRequest, live:AbortSignal) => isolatedTool(grant,thread,hooks,value,AbortSignal.any([signal,live])),
 +        dispatch: (body: unknown, live: AbortSignal) =>
 +          post(
 +            grant,
@@ -560,14 +618,15 @@ diff --git a/apps/server/src/orchestration-v2/IsolatedPi.check.mjs b/apps/server
 new file mode 100644
 --- /dev/null
 +++ b/apps/server/src/orchestration-v2/IsolatedPi.check.mjs
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,269 @@
 +import assert from "node:assert/strict";
 +import { test } from "node:test";
 +import { once } from "node:events";
 +import { createServer } from "node:http";
 +import { Effect } from "effect";
-+import { isolatedPi } from "./IsolatedPi.ts";
-+const model = "amazon/nova-lite-v1";
++import { isolatedPi, isolatedTool } from "./IsolatedPi.ts";
++const model = "deepseek/deepseek-v4.1-flash-1214";
++const metadata={contextWindow:1048576,maxTokens:131072,input:0.018,output:0.2};
 +const api = "openai-completions";
 +
 +const data =
@@ -578,7 +637,11 @@ new file mode 100644
 +  let launches = 0,
 +    instructions = "SYNTHETIC_PRIORITY";
 +  const requests = [];
-+  const threadId = "life-isolated-test";
++  let lists=0,reads=0;
++  const name="mcp__agent_service__read_agent_turn_context";
++  const delta={role:"assistant",tool_calls:[{index:0,id:"call_1",type:"function",function:{name,arguments:"{}"}}]};
++  const toolReply=[{index:0,delta,finish_reason:null},{index:0,delta:{},finish_reason:"tool_calls"}].map(choice=>"data: "+JSON.stringify({id:"test",choices:[choice]})+"\n\n").join("")+"data: [DONE]\n\n";
++  const threadId = "life-isolated-worker-test";
 +  const abort = new AbortController();
 +  let pending = 0;
 +  const server = createServer(async (req, res) => {
@@ -587,14 +650,24 @@ new file mode 100644
 +    let payload = "";
 +    for await (const part of req) payload += part;
 +    const value = JSON.parse(payload);
++    if(value.operation==="list"){
++      lists++;
++      return res.end(JSON.stringify({tools:[{name,description:"Read current context",inputSchema:{type:"object",properties:{}}}]}));
++    }
++    if(value.operation==="call"){
++      assert.equal(value.name,name);
++      reads++;
++      return res.end(JSON.stringify({content:[{type:"text",text:"SYNTHETIC_ANSWER"}]}));
++    }
 +    if (value.operation === "admit") {
 +      launches++;
 +      assert.equal(value.model, "openrouter/" + model);
-+      res.end(JSON.stringify({ model, api }));
++      res.end(JSON.stringify({ model, api, metadata }));
 +    } else {
 +      assert.equal(value.operation, "chat");
++      assert.equal(value.body.model,model);
 +      requests.push(value.body);
-+      res.end(data);
++      res.end(requests.length===1 ? toolReply : data);
 +    }
 +  });
 +  server.listen(0, "127.0.0.1");
@@ -614,7 +687,10 @@ new file mode 100644
 +      pending--;
 +    },
 +  };
-+  const isolated = isolatedPi(grant, threadId, "openrouter/" + model);
++  const isolated = isolatedPi(grant, threadId, "openrouter/" + model, [
++    {event:"preToolUse",argv:[process.execPath,"-e","process.stdin.resume()"]},
++    {event:"postToolUse",argv:[process.execPath,"-e",'console.log(JSON.stringify({additionalContext:"NOTICE_FROM_HOOK"}))']}
++  ]);
 +  const modelSelection = { model: "openrouter/" + model, instanceId: "pi" };
 +  const opts = {
 +    threadId,
@@ -664,13 +740,13 @@ new file mode 100644
 +      instructions = "";
 +      const second = yield* thread.turn("second");
 +      assert.equal(second.terminal.status, "completed");
-+      assert.equal(requests.length, 2);
++      assert.equal(requests.length, 3);
 +      assert.match(
 +        JSON.stringify(requests[0].messages[0]),
 +        /SYNTHETIC_PRIORITY/,
 +      );
 +      assert.doesNotMatch(
-+        JSON.stringify(requests[1].messages),
++        JSON.stringify(requests[2].messages),
 +        /SYNTHETIC_PRIORITY|t3-host-instructions/,
 +      );
 +      for (const action of [
@@ -685,7 +761,7 @@ new file mode 100644
 +        assert.equal(yield* Effect.isFailure(action), true);
 +      abort.abort();
 +      assert.equal(yield* Effect.isFailure(thread.resume()), true);
-+      assert.equal(requests.length, 2);
++      assert.equal(requests.length, 3);
 +    }).pipe(
 +      Effect.scoped,
 +      Effect.provide(Harness.testLayer()),
@@ -693,6 +769,9 @@ new file mode 100644
 +    ),
 +  );
 +  assert.equal(launches, 1);
++  assert.equal(lists,1);
++  assert.equal(reads,1);
++  assert.match(JSON.stringify(requests[1].messages),/SYNTHETIC_ANSWER.*NOTICE_FROM_HOOK/);
 +  assert.equal(isolated.failed(), false);
 +  assert.equal(pending, 0);
 +});
@@ -701,8 +780,8 @@ new file mode 100644
 +  "revoked admission or active request cannot launch again",
 +  { timeout: 15000 },
 +  async (t) => {
-+    for (const phase of ["admit", "chat", "redirect", "model"]) {
-+      const thread = "life-isolated-cancel";
++    for (const phase of ["admit", "chat", "redirect", "model", "metadata"]) {
++      const thread = "life-isolated-main-cancel";
 +      const seen = Promise.withResolvers();
 +      let pending = 0;
 +      let calls = 0;
@@ -712,6 +791,7 @@ new file mode 100644
 +        let text = "";
 +        for await (const chunk of req) text += chunk;
 +        const body = JSON.parse(text);
++        if(body.operation==="list") return res.end(JSON.stringify({tools:[]}));
 +        if (phase === "redirect") {
 +          res.writeHead(307, { Location: "/unreachable" });
 +          res.end();
@@ -724,6 +804,7 @@ new file mode 100644
 +        res.end(
 +          JSON.stringify({
 +            model: phase === "model" ? "other/model" : model,
++            metadata:phase==="metadata"?{...metadata,maxTokens:-1}:metadata,
 +            api,
 +          }),
 +        );
@@ -746,7 +827,7 @@ new file mode 100644
 +          pending--;
 +        },
 +      };
-+      const worker = isolatedPi(grant, thread, "openrouter/" + model);
++      const worker = isolatedPi(grant, thread, "openrouter/" + model, []);
 +      const start = () => worker.launch(new AbortController().signal);
 +      const launched = start();
 +      if (phase === "chat") {
@@ -771,7 +852,39 @@ new file mode 100644
 +      await assert.rejects(start());
 +      await new Promise((resolve) => setImmediate(resolve));
 +      assert.equal(pending, 0);
-+      assert.equal(calls, phase === "chat" ? 2 : 1);
++      assert.equal(calls, phase === "chat" ? 3 : 1);
 +    }
 +  },
 +);
++
++test("guard refusal prevents dispatch, context follows the single authorized read", {timeout:20000}, async t=>{
++ const thread="life-isolated-reads-1";
++ const value={operation:"call",name:"mcp__life_connector__read_day",arguments:{day:"2026-01-01"}};
++ let calls=0;
++ const server=createServer(async(req,res)=>{
++   let text="";
++   for await (const chunk of req) text+=chunk;
++   assert.deepEqual(JSON.parse(text),value);
++   calls++;
++   res.end(JSON.stringify({content:[{type:"text",text:"day"}]}));
++ });
++ server.listen(0,"127.0.0.1");
++ await once(server,"listening");
++ t.after(()=>server.close());
++ const grant={signal:new AbortController().signal,door:{url:"http://127.0.0.1:"+server.address().port+"/isolated/"+thread,bearer:"test"},beginRequest(){},endRequest(){}};
++ const hook=(code,event="preToolUse")=>({event,argv:[process.execPath,"-e",code]});
++ const call=(hooks,signal=grant.signal)=>isolatedTool(grant,thread,hooks,value,signal);
++ for(const code of ["process.exit(2)","process.exit(1)","process.stdout.write('a'.repeat(70000))","setInterval(()=>{},1000)"]){
++   assert.equal((await call([hook(code)])).isError,true);
++ }
++ const abort=new AbortController();
++ const pending=call([hook("setInterval(()=>{},1000)")],abort.signal);
++ abort.abort();
++ await assert.rejects(pending);
++ assert.equal(calls,0);
++ const pre=hook('const p=JSON.parse(require("fs").readFileSync(0,"utf8"));if(p.event!=="preToolUse"||p.threadId!=="life-isolated-reads-1"||p.toolName!=="mcp__life_connector__read_day"||p.input.day!=="2026-01-01"||p.isSubagent!==false)process.exit(2)');
++ const post=hook('console.log(JSON.stringify({additionalContext:"safe context"}))',"postToolUse");
++ const reply=await call([pre,post,hook("process.exit(1)","postToolUse")]);
++ assert.deepEqual(reply.content.map(c=>c.text),["day","safe context"]);
++ assert.equal(calls,1);
++});

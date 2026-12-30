@@ -20,7 +20,13 @@ export default async function isolatedProvider(pi) {
   }
   const init = await read();
   const upstream = builtinProviders().find((p) => p.id === "openrouter");
-  const selected = upstream.getModels().find((m) => m.id === init.model);
+  const limits = init.metadata;
+  const selected = limits ? {
+    id: init.model, name: init.model, provider: upstream.id, api: init.api,
+    baseUrl: upstream.baseUrl, reasoning: true, input: ["text"],
+    contextWindow: limits.contextWindow, maxTokens: limits.maxTokens,
+    cost: {input:limits.input,output:limits.output,cacheRead:0,cacheWrite:0}
+  } : upstream.getModels().find((m) => m.id === init.model);
   if (
     !selected ||
     selected.api !== "openai-completions" ||
