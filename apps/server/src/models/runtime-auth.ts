@@ -8,8 +8,9 @@ export {
   readOpenRouterKeyUsage,
 } from "./providers/api-engines";
 export {
+  isolatedModelRefOf,
   MAX_TOKENS,
-  ROUTERS,
+  readIsolatedModelGateway,
   readRouterKey,
   type RouterSpent,
   routingOf,

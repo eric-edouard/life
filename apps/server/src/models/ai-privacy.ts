@@ -25,6 +25,13 @@ export function recordModelAttempt(
   if (events.length > LIMIT) events.pop();
 }
 
+export function recordIsolatedModelAttempt(
+  hasImages: boolean,
+  outcome: Attempt["outcome"]
+) {
+  recordModelAttempt("openrouter", hasImages, outcome);
+}
+
 export function readModelPrivacy() {
   return {
     coverage: events.length ? "partial" : "unknown",

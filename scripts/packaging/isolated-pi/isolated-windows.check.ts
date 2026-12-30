@@ -226,13 +226,13 @@ try {
   }
   for (const mode of ["abort", "normal", "42", "crash"]) {
     const controller = new AbortController();
-    const start = Date.now();
+    const start = performance.now();
     const run = await launchWindowsPi({
       ...options,
       signal: controller.signal,
     });
     const { child, broker, done, work } = run;
-    report("staged", mode, Date.now() - start);
+    report("staged", mode, Math.round(performance.now() - start));
     child.stderr.pipe(process.stderr, { end: false });
     const timer = setTimeout(() => controller.abort(), 20000);
     try {
@@ -271,7 +271,7 @@ try {
         asset: join(dirname(work), "runtime", "extension.mjs"),
         port: mode === "abort" ? port : null,
       };
-      const attemptAt = Date.now();
+      const attemptAt = Math.trunc(performance.timeOrigin + performance.now());
       broker.write(`${JSON.stringify(input)}\n`);
       child.stdin.write('{"type":"get_state"}\n');
       const replyValues: unknown[] = await Promise.race([reply, unexpected]);
@@ -285,7 +285,12 @@ try {
         ]);
         assert.equal(parseJson(answerValues[0]).success, true);
       }
-      report("RPC and pipe", mode, Date.now() - start, result);
+      report(
+        "RPC and pipe",
+        mode,
+        Math.round(performance.now() - start),
+        result
+      );
       if (mode === "abort") {
         assert.ok(isRecord(result));
         const count = spawnSync(
@@ -365,9 +370,9 @@ try {
     ...options,
     supervisor: join(process.cwd(), "stalled.check.exe"),
   });
-  const started = Date.now();
+  const started = performance.now();
   await assert.rejects(stalled.dispose(), /Unconfirmed/);
-  assert.ok(Date.now() - started < 8000);
+  assert.ok(performance.now() - started < 8000);
   assert.ok(stalled.child.killed && fs.existsSync(stalled.work));
   // The stub never creates a child. Only the test can know this.
   fs.rmSync(dirname(stalled.work), { recursive: true, force: true });
