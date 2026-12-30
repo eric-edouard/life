@@ -11,7 +11,10 @@ import { supervisedJob } from "./health/job-status";
 import { serve } from "./http/server";
 import type { ServeOptions, ServedGateway } from "./http/server";
 import { untilNewCodeOrSources } from "./processes/running-code";
-import { forgetSignInFiles } from "./site-sign-in/sign-in-by-his-word";
+import {
+  forgetSignInFiles,
+  sweepRetainedSessions,
+} from "./site-sign-in/sign-in-by-his-word";
 import { runStartupAdmission } from "./updates/startup-admission";
 
 // `bun life gateway` (kept running by the app): Life's path in for the phone, Claude, ChatGPT and the app — the connector, the Mac link, the voice server's
@@ -82,6 +85,12 @@ export async function gateway(
   await hold("gateway");
   // A worker's files saved from a signed-in site live no longer than its browser, which died with the last gateway.
   await forgetSignInFiles();
+  // Sweep any abandoned pending or revoking retained browser profiles left by a previous gateway run.
+  try {
+    await sweepRetainedSessions();
+  } catch (error: unknown) {
+    log("run.error", { ...errorOf(error), step: "gateway.sweep-retained" });
+  }
   // The browser profile, cookies included, of a messaging sign-in that a stopped Life left.
   void forgetLeftSignIns();
   await startGateway.perform(onEvent);

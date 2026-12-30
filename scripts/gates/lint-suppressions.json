@@ -4004,9 +4004,6 @@
     }
   },
   "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts": {
-    "life/no-silent-catch": {
-      "count": 2
-    },
     "react-hooks/rules-of-hooks": {
       "count": 1
     }

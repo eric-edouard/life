@@ -229,7 +229,7 @@ const withdrawAndClose = async (
   const line = await withdrawAnswer(ref, done, undefined, (withdrawn) =>
     forgetWithdrawnInFlight(ref, withdrawn)
   );
-  await closeSignInSession(ref);
+  await closeSignInSession(ref, { revokeNewRetention: true });
   return line;
 };
 

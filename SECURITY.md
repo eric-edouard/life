@@ -1246,7 +1246,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   a basic (undone). Nothing leaves the Mac; the notification is the Mac's own.
 - **Keys and sign-ins are Mac steps only**: no connector argument, Ask Life's words or phone field ever takes one (a model
   provider reads Ask Life's words). A key is entered on the Mac, in setup, where the helper verbs keep it. Exceptions: a
-  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026, keeps nothing), the one-time code that ends a
+  sign-in card's form (`POST /sign-in`, `POST /sign-in/code`, D1 of 17 Dec 2026; keeps no password, and retains a browser profile folder under `LIFE_STATE_DIR/browser-profiles/` only on explicit `staySignedIn: true` per owner rulings of 30 Dec 2026, managed via owner-app-only `GET /sign-in/sessions` and `POST /sign-in/sessions/revoke`, while each live browser lease still closes after 30 minutes at most), the one-time code that ends a
   sign-in he made on his phone (`POST /computer-sign-in/finish`, above), his backup's key going the other way,
   to his phone (`POST /backup/start`, above), and `POST /vault/1password/connect`
   (his ruling D4 of 18 Dec 2026: the token is pasted in his phone or Mac app, `host/http/vault-connect-route.ts`;
