@@ -190,3 +190,26 @@ testWithBrowser("the address follows what the page did to it", async () => {
     await server.stop(true);
   }
 });
+
+testWithBrowser(
+  "ambiguous locators fail strict mode instead of picking the first match",
+  async () => {
+    const page = await pageOf(
+      `<button class="dup">One</button><button class="dup">Two</button><input class="in"><input class="in">`
+    );
+    await expect(page.locator(".dup").click()).rejects.toThrow(
+      "strict mode violation"
+    );
+    await expect(page.locator(".dup").textContent()).rejects.toThrow(
+      "strict mode violation"
+    );
+    await expect(page.locator(".in").fill("x")).rejects.toThrow(
+      "strict mode violation"
+    );
+    await expect(page.locator(".dup").waitFor()).rejects.toThrow(
+      "strict mode violation"
+    );
+    expect(await page.locator(".dup").first().textContent()).toBe("One");
+    await page.close();
+  }
+);

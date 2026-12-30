@@ -130,7 +130,7 @@ export const RESOLVE_STEPS_FN = `function resolveSteps(steps) {
     } else if (step.kind === "role") {
       for (const r of roots) {
         for (const el of r.querySelectorAll("*")) {
-          if (roleMatches(el, step.role) && matchVal(labelOf(el), step.name, step.exact)) next.push(el);
+          if (roleMatches(el, step.role) && isVisible(el) && !el.closest('[aria-hidden="true"]') && matchVal(labelOf(el), step.name, step.exact)) next.push(el);
         }
       }
     } else if (step.kind === "text") {
@@ -331,6 +331,10 @@ export class TestLocator {
       const isVisible = ${isElementVisibleExpr};
       const resolve = ${RESOLVE_STEPS_FN};
       const els = resolve(${JSON.stringify(this.serializedSteps())});
+      const single = (list) => {
+        if (list.length > 1) throw new Error("strict mode violation: resolved to " + list.length + " elements");
+        return list[0];
+      };
       const arg = ${JSON.stringify(arg ?? null)};
       ${body}
     })()`;
@@ -364,7 +368,7 @@ export class TestLocator {
   ): Promise<void> {
     await this.waitFor({ state: "visible" });
     await this.runOnElements<void>(
-      `const e = els[0]; if (!e) throw new Error("selectOption target missing");
+      `const e = single(els); if (!e) throw new Error("selectOption target missing");
        const want = typeof arg === "string" ? arg : (arg.value ?? arg.label ?? "");
        if (e.options) {
          const opt = [...e.options].find((o) => o.value === want || o.label === want || o.textContent?.trim() === want);
@@ -386,14 +390,14 @@ export class TestLocator {
   async isChecked(): Promise<boolean> {
     await this.waitFor({ state: "attached" });
     return await this.runOnElements<boolean>(
-      'const e = els[0]; return Boolean(e && (e.checked === true || e.getAttribute("aria-checked") === "true"));'
+      'const e = single(els); return Boolean(e && (e.checked === true || e.getAttribute("aria-checked") === "true"));'
     );
   }
 
   async isDisabled(): Promise<boolean> {
     await this.waitFor({ state: "attached" });
     return await this.runOnElements<boolean>(
-      'const e = els[0]; return Boolean(e && (e.disabled === true || e.getAttribute("aria-disabled") === "true"));'
+      'const e = single(els); return Boolean(e && (e.disabled === true || e.getAttribute("aria-disabled") === "true"));'
     );
   }
 
@@ -407,7 +411,7 @@ export class TestLocator {
       ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
     });
     return await this.runOnElements<string | null>(
-      "const e = els[0]; return e ? (e.textContent ?? '') : null;"
+      "const e = single(els); return e ? (e.textContent ?? '') : null;"
     );
   }
 
@@ -417,7 +421,7 @@ export class TestLocator {
       ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
     });
     return await this.runOnElements<string>(
-      "const e = els[0]; return e ? String(e.innerText ?? e.textContent ?? '') : '';"
+      "const e = single(els); return e ? String(e.innerText ?? e.textContent ?? '') : '';"
     );
   }
 
@@ -427,7 +431,7 @@ export class TestLocator {
       ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
     });
     return await this.runOnElements<string>(
-      "const e = els[0]; return e ? String(e.innerHTML ?? '') : '';"
+      "const e = single(els); return e ? String(e.innerHTML ?? '') : '';"
     );
   }
 
@@ -440,7 +444,7 @@ export class TestLocator {
       ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
     });
     return await this.runOnElements<string | null>(
-      "const e = els[0]; return e ? e.getAttribute(arg) : null;",
+      "const e = single(els); return e ? e.getAttribute(arg) : null;",
       name
     );
   }
@@ -451,7 +455,7 @@ export class TestLocator {
       ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
     });
     return await this.runOnElements<string>(
-      "const e = els[0]; return e ? String(e.value ?? '') : '';"
+      "const e = single(els); return e ? String(e.value ?? '') : '';"
     );
   }
 
@@ -467,7 +471,7 @@ export class TestLocator {
       x: number;
       y: number;
     } | null>(
-      "const e = els[0]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };"
+      "const e = single(els); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };"
     );
   }
 
@@ -482,13 +486,20 @@ export class TestLocator {
       let ok = false;
       try {
         ok = await this.runOnElements<boolean>(
-          `if (arg === "attached") return els.length > 0;
-           if (arg === "detached") return els.length === 0;
-           if (arg === "hidden") return els.length === 0 || !els.some((e) => isVisible(e));
-           return els.some((e) => isVisible(e));`,
+          `if (arg === "detached") return els.length === 0;
+           const e = single(els);
+           if (arg === "attached") return Boolean(e);
+           if (arg === "hidden") return !e || !isVisible(e);
+           return Boolean(e && isVisible(e));`,
           state
         );
-      } catch {
+      } catch (error: unknown) {
+        if (
+          error instanceof Error &&
+          error.message.includes("strict mode violation")
+        ) {
+          throw error;
+        }
         ok = false;
       }
       if (ok) {
@@ -512,14 +523,14 @@ export class TestLocator {
       try {
         // A covered button is one nobody can press: wait for the cover to go, never click through it.
         target = await this.runOnElements(
-          `if (arg === true) {
-             if (!els[0]) return { why: "missing" };
-             els[0].scrollIntoView({ block: "center", inline: "center" });
-             els[0].click();
+          `const e = single(els);
+           if (arg === true) {
+             if (!e) return { why: "missing" };
+             e.scrollIntoView({ block: "center", inline: "center" });
+             e.click();
              return null;
            }
-           const e = els.find((x) => isVisible(x));
-           if (!e) return { why: "not visible" };
+           if (!e || !isVisible(e)) return { why: "not visible" };
            if (e.matches(":disabled") || e.getAttribute("aria-disabled") === "true") return { why: "disabled" };
            e.scrollIntoView({ block: "center", inline: "center" });
            const from = e.getBoundingClientRect();
@@ -537,6 +548,12 @@ export class TestLocator {
           force
         );
       } catch (error: unknown) {
+        if (
+          error instanceof Error &&
+          error.message.includes("strict mode violation")
+        ) {
+          throw error;
+        }
         target = { why: String(error) };
       }
       if (target === null) {
@@ -562,7 +579,7 @@ export class TestLocator {
       ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
     });
     await this.runOnElements<void>(
-      `const e = els[0]; if (!e) throw new Error("fill target missing");
+      `const e = single(els); if (!e) throw new Error("fill target missing");
        if (e.matches(":disabled") || e.readOnly === true) throw new Error("fill target cannot be edited");
        e.focus();
        const proto = e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -579,7 +596,7 @@ export class TestLocator {
       state: "attached",
       ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
     });
-    await this.runOnElements<void>("els[0]?.focus();");
+    await this.runOnElements<void>("single(els)?.focus();");
   }
 
   async press(key: string, options?: { timeout?: number }): Promise<void> {
