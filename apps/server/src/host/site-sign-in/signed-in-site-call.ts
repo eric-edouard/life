@@ -4,7 +4,7 @@ import { SubmittedRequestId } from "../../memory/refs/refs";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 
-// The agent tool server's one way to his signed-in browser, which lives in the gateway (`readSignedInSite`): the local
+// The agent tool server's one way to his signed-in browser, which lives in the gateway (`readSignedInSite`, `readKeptSite`): the local
 // route `POST /sign-in/use` on the loopback status port, behind the local key. The agent tool server checks the turn,
 // the assignment and the card first; the gateway checks the card again on its own.
 
@@ -35,20 +35,38 @@ const SiteActSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-/** A use of card `ref`'s signed-in browser: read it as it is, `open` a page of its site, `save` a file, or `act` on an interactive card (one at most). */
-const SiteUse = z
-  .object({
-    act: SiteActSchema.optional(),
-    open: z.url().optional(),
-    ref: SubmittedRequestId,
-    save: z.url().optional(),
-  })
-  .strict()
-  .refine(
-    (u): boolean =>
-      [u.act, u.open, u.save].filter((v) => v !== undefined).length <= 1,
-    { message: "at most one of open, save, or act" }
-  );
+/** How many of `parts` are given. */
+const givenOf = (...parts: unknown[]): number =>
+  parts.filter((v) => v !== undefined).length;
+
+/**
+ * A use of a signed-in site: card `ref`'s (read it as it is, `open` a page of its site, `save` a file, or `act` on an
+ * interactive card: one at most), or a kept sign-in's, with no card, for the worker's `assignment` (`open` or `save`).
+ */
+const SiteUse = z.union([
+  z
+    .object({
+      act: SiteActSchema.optional(),
+      open: z.url().optional(),
+      ref: SubmittedRequestId,
+      save: z.url().optional(),
+    })
+    .strict()
+    .refine((u): boolean => givenOf(u.act, u.open, u.save) <= 1, {
+      message: "at most one of open, save, or act",
+    }),
+  z
+    .object({
+      account: z.string().min(1).optional(),
+      assignment: z.string().min(1),
+      open: z.url().optional(),
+      save: z.url().optional(),
+    })
+    .strict()
+    .refine((u): boolean => givenOf(u.open, u.save) === 1, {
+      message: "open or save, one of them",
+    }),
+]);
 type SiteUse = z.infer<typeof SiteUse>;
 
 const SiteUseAnswer = z.union([

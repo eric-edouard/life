@@ -43,7 +43,6 @@ const ASKS_THE_PLATFORM: string[] = [
   "apps/server/src/host/setup/setup-languages.ts",
   "apps/server/src/host/setup/setup-reporting.ts",
   "apps/server/src/host/site-sign-in/one-password-op.ts",
-  "apps/server/src/host/site-sign-in/site-sign-in.ts",
   "apps/server/src/host/status/app-answer.ts",
   "apps/server/src/memory/asks/computer-handoff.ts",
   "apps/server/src/memory/units/source-registry.ts",

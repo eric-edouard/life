@@ -4,12 +4,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  findLifeBrowser,
-  lifeBrowserCandidatesOf,
-  stagehandExtensionDir,
-  verifyLifeBrowser,
-} from "./browser-binary";
+import { findLifeBrowser, lifeBrowserCandidatesOf } from "../../core/chrome";
+import { stagehandExtensionDir, verifyLifeBrowser } from "./browser-binary";
 
 describe("findLifeBrowser", () => {
   test("macOS prefers bundled Helpers/browser CfT, then managed state dir, and ignores unsigned caches", () => {

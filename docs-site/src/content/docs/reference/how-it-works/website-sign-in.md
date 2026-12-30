@@ -15,11 +15,15 @@ code:
   - apps/server/src/host/http/sign-in-routes.ts
   - apps/server/src/host/owner-requests/answer-undo.ts
   - apps/server/src/host/platform/browser-pipe.ts
+  - apps/server/src/host/platform/browser-profiles.ts
+  - apps/server/src/host/site-sign-in/kept-sign-ins.ts
   - apps/server/src/host/site-sign-in/one-password-op.ts
   - apps/server/src/host/site-sign-in/one-password-vault.ts
   - apps/server/src/host/site-sign-in/sign-in-by-his-word.ts
+  - apps/server/src/host/site-sign-in/sign-in-files.ts
   - apps/server/src/host/site-sign-in/signed-in-page.ts
   - apps/server/src/host/site-sign-in/signed-in-site-call.ts
+  - apps/server/src/host/site-sign-in/site-browser.ts
   - apps/server/src/host/site-sign-in/site-sign-in.ts
   - apps/server/src/memory/asks/needs.ts
   - apps/server/src/memory/asks/sign-in-ready.ts
@@ -32,11 +36,11 @@ code:
 
 The owner signs in to a website for one task. The agent can then read that site and is never given the password.
 
-Some work needs a page behind a login, such as an invoice in a customer account. The agent asks with a card. The owner types the login on the phone or uses a saved one, and Life signs in on the computer in a separate Chrome or Microsoft Edge window.
+Some work needs a page behind a login, such as an invoice in a customer account. The agent asks with a card. The owner types the login on the phone or uses a saved one, and Life signs in on the computer in a separate, invisible browser.
 
 The problem is to use a password without showing it to an AI model. The password therefore goes from the phone to a small piece of code, never into the conversation. That code types it only on the exact address of the card. The agent receives the text of the pages, but no password, cookie or control of the browser.
 
-The access is read-only by default (interactive only when explicitly requested), lasts at most 30 minutes and is bound to one card. It works on Mac (with Google Chrome) and Windows (with Google Chrome or Microsoft Edge), from iPhone or Android.
+The access is read-only by default (interactive only when explicitly requested), lasts at most 30 minutes and is bound to one card, unless the owner chooses to stay signed in. It works on Mac and Windows with the browser that comes with Life, from iPhone or Android.
 
 These limits apply to this route. An agent with full access can also use other programs on the computer, as SECURITY.md states.
 
@@ -46,9 +50,9 @@ These limits apply to this route. An agent with full access can also use other p
 
    The agent first uses what it already has: the document may be in the mail. Only an agent working on an assignment can ask, because it alone can use the result. The Ask Life session has to pass the work to such an agent. See [Agent turns and waits](agent-work.md).
 
-2. **Pre-request validation** (Computer): Code refuses the card if the page's connection is not encrypted, a supported browser is missing, or the owner already declined this site.
+2. **Pre-request validation** (Computer): Code refuses the card if the page's connection is not encrypted, Life's browser is missing, or the owner already declined this site.
 
-   The computer needs desktop Google Chrome on Mac, or Google Chrome or Microsoft Edge on Windows. An address that contains a user name or password is refused.
+   An address that contains a user name or password is refused.
 
    A refusal by the owner is found in the earlier cards of the same task. It covers the whole domain, so an agent cannot ask again for a neighbouring address.
 
@@ -62,11 +66,11 @@ These limits apply to this route. An agent with full access can also use other p
 
    The entry is never copied to another device, and disappears if the owner removes the passcode. The computer never keeps it. After Face ID, the login takes the same way as a typed one.
 
-5. **Separate browser** (Computer): Life starts a new, invisible Chrome (or Microsoft Edge on Windows) with an empty profile, controlled through a private pipe.
+5. **Separate browser** (Computer): Life starts its own invisible browser with an empty profile, controlled through a private pipe.
 
-   Life first checks Google's signature on Chrome (or Microsoft's signature on Edge on Windows). The owner's normal browser, with its open accounts, is not used.
+   The browser is a copy of Chrome for Testing that comes with Life. Life first checks its signature on Mac and its file digests on Windows. The owner's normal browser, with its open accounts, is not used.
 
-   Programs often control Chrome or Edge through a network port, which any other program on the computer could try to use. A pipe exists only between Life and this browser. The profile is a temporary folder and is deleted when the browser closes.
+   Programs often control a browser through a network port, which any other program on the computer could try to use. A pipe exists only between Life and this browser. The profile is a temporary folder and is deleted when the browser closes, unless the owner chose to stay signed in.
 
 6. **Exact URL check and fill** (Computer): Just before typing, code checks that the page is on the card's exact address and the right field is selected.
 
@@ -100,6 +104,16 @@ These limits apply to this route. An agent with full access can also use other p
 
 ## Other paths
 
+- **Kept sign-in** (Computer): With **Stay signed in on your computer** on, Life keeps the browser profile, and agents read the site again without a card.
+
+   Any agent with full access can use it, for any of its work. It can open pages and save files of that exact address, and cannot click or type. Life opens the browser for each read and closes it after. A read-only card's own browser closes as soon as the sign-in succeeds.
+
+   Code checks before the browser opens and again before the agent receives anything: the assignment is open with full access, the owner has not declined this site for this task, an owner app is still paired, and the owner has not signed out. If the page shows that the site ended the session, the agent asks with a card again.
+
+   Many sites use a cookie that ends with the browser. Life gives such a cookie a date 400 days ahead, and does not change a date set by the site. A new sign-in to the same site and account replaces the kept one after it succeeds.
+
+   The profile is in a folder that only the owner's user account can open, outside Life's backups and Time Machine. A program running as the owner could read its cookies. Signing out in Settings or undoing the card deletes the profile.
+
 - **Domain refusal** (You): Any answer other than signing in blocks all further sign-in cards to that domain for this task.
 
    The block applies to every agent, every account of that site, and to codes or password resets through Life. Only the owner lifts it, by undoing the answer. A card that is not answered blocks nothing and allows nothing.
@@ -116,7 +130,7 @@ These limits apply to this route. An agent with full access can also use other p
 
    This is optional and off until the owner connects it. It needs the 1Password command-line program, version 2.18 or later, and an access token that can see exactly one vault. The token is stored on the computer. The owner should give it read-only access.
 
-   The card first receives only titles and user names. After the tap, code fetches that one login and checks its address again. Nothing is written to 1Password. Disconnecting it closes every browser that was opened with it.
+   The card first receives only titles and user names. After the tap, code fetches that one login and checks its address again. Nothing is written to 1Password. Disconnecting it closes every browser that was opened with it. A kept sign-in stays until the owner signs out of it.
 
 Privacy and security: [Website sign-in](../../agents-and-ai/website-sign-in.md#privacy-and-security).
 

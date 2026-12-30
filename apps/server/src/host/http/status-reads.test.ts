@@ -220,10 +220,15 @@ test("POST /network/sign-in requires local key, rejects Origin/rebound Host, san
 
 test("POST /sign-in/use takes only the local key on loopback, a card id and one of open or save, and is absent on the public port", async () => {
   const key = localKey();
+  const kept: unknown[] = [];
   const seen: unknown[] = [];
   const reading = createStatusReads(keyRefusal(), {
     port: LOCAL_PORT,
     readIntegrations: readFastIntegrations,
+    readKept: (use) => {
+      kept.push(use);
+      return Promise.reject(notDone("no sign-in is kept there"));
+    },
     readSite: (use) => {
       seen.push(use);
       return Promise.resolve({
@@ -302,6 +307,25 @@ test("POST /sign-in/use takes only the local key on loopback, a card id and one 
     401, 403, 403, 400, 400, 400, 400, 400, 400, 200,
   ]);
   expect(seen).toHaveLength(2);
+  // A kept sign-in's read names its assignment and one page or file, never a card or an act.
+  const page = "https://portal.example.com/bills";
+  const asKept = { assignment: "asg_1", open: page };
+  const refused = await post(asKept);
+  expect([refused.status, await refused.json()]).toStrictEqual([
+    400,
+    { error: "Not done: no sign-in is kept there" },
+  ]);
+  const badKept = [
+    { assignment: "asg_1" },
+    { ...asKept, save: page },
+    { ...asKept, ref },
+    { ...asKept, act: { kind: "click", ref: "e1" } },
+  ];
+  for (const body of badKept) {
+    expect((await post(body)).status).toBe(400);
+  }
+  expect((await post(asKept, {})).status).toBe(401);
+  expect(kept).toStrictEqual([asKept]);
   const pub = await publicPortRoutes(undefined).request(
     new Request("http://127.0.0.1:46200/sign-in/use", {
       body: JSON.stringify({ ref }),

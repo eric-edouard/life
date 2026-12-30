@@ -1,9 +1,9 @@
 import { statSync } from "node:fs";
 
+import { findLifeBrowser } from "../../core/chrome";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import type { VerifyBrowserOutcome } from "./browser-binary";
 import {
-  findLifeBrowser,
   stagehandExtensionDir,
   verifyLifeBrowserOutcome,
 } from "./browser-binary";

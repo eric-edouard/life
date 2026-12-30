@@ -23,8 +23,8 @@ import XCTest
         code.typeText("123456")
         keep("the code step")
         tap(AID.signInVerify(Self.ask))
-        // Signed in, Life answered the card itself: its Sign in reads Done.
-        poll("Sign in, done") { element(AID.askAnswer(Self.ask, "sign-in")).label == "Done" }
+        // Signed in, Life answered the card itself: its Sign in shows Done, read out with its name.
+        poll("Sign in, done") { element(AID.askAnswer(Self.ask, "sign-in")).label == "Sign in, Done" }
         keep("signed in")
         goBack("the ask")
         let signIns = calls().filter { $0["signIn"] != nil }

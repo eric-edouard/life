@@ -2,7 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { findChrome } from "@life/server/src/core/chrome";
+import { findLifeBrowser } from "@life/server/src/core/chrome";
+import { BrowserProfileStore } from "@life/server/src/host/platform/browser-profiles";
+import { readKeptSite } from "@life/server/src/host/site-sign-in/kept-sign-ins";
 import {
   fetchOnSite,
   openOnSite,
@@ -10,9 +12,12 @@ import {
 } from "@life/server/src/host/site-sign-in/signed-in-page";
 import { signInOnSite } from "@life/server/src/host/site-sign-in/site-sign-in";
 
-// Life's sign-in browser end to end: real Chrome over its pipe against a made-up HTTPS site (a self-signed certificate
-// made for this run), a synthetic account and password. A real browser and socket, so it is a proof run by hand, never
-// a unit test (scripts/gates/real-time-in-tests.test.ts). Usage: `bun run e2e:sign-in` on a Mac with Chrome.
+import { parseScriptArgs } from "../shared/script-cli";
+
+// Life's sign-in browser end to end: the real browser over its pipe against a made-up HTTPS site (a self-signed
+// certificate made for this run), a synthetic account and password. A real browser and socket, so it is a proof run by
+// hand, never a unit test (scripts/gates/real-time-in-tests.test.ts). Usage: `bun run e2e:sign-in [path of Life's
+// Chrome for Testing]` on a Mac.
 
 const ACCOUNT = "avery@example.com";
 const PASSWORD = "synthetic-Pa55-marker-7f3c";
@@ -22,16 +27,20 @@ const FOUND = 302;
 const OPENSSL = "/usr/bin/openssl";
 const IGNORE_CERTS = ["--ignore-certificate-errors"];
 
-const ENV_CHROME = process.env.LIFE_E2E_CHROME;
-const CHROME_PATH =
-  ENV_CHROME !== undefined && ENV_CHROME !== "" ? ENV_CHROME : findChrome();
-const hasTools: boolean =
-  CHROME_PATH !== undefined &&
-  (await Bun.file(CHROME_PATH).exists()) &&
-  (await Bun.file(OPENSSL).exists());
-if (!hasTools) {
-  throw new Error(`needs Chrome and ${OPENSSL} on this Mac`);
+const { positionals } = parseScriptArgs({
+  allowPositionals: true,
+  options: {},
+  usage: "usage: site-sign-in.ts [absolute-browser-path]",
+});
+const BROWSER_PATH = positionals[0] ?? findLifeBrowser();
+if (
+  BROWSER_PATH === undefined ||
+  !(await Bun.file(BROWSER_PATH).exists()) ||
+  !(await Bun.file(OPENSSL).exists())
+) {
+  throw new Error(`needs Life's browser and ${OPENSSL} on this Mac`);
 }
+const BROWSER = { browserArgs: IGNORE_CERTS, browserPath: BROWSER_PATH };
 
 interface Tls {
   cert: string;
@@ -323,8 +332,7 @@ const signIn = (
 ): ReturnType<typeof signInOnSite> =>
   signInOnSite({
     account: ACCOUNT,
-    chromeArgs: IGNORE_CERTS,
-    chromePath: CHROME_PATH,
+    ...BROWSER,
     password,
     url,
   });
@@ -505,8 +513,115 @@ const proveTaskReads = async (tls: Tls): Promise<void> => {
   expectSame("nothing posted elsewhere", elsewhere.posts, []);
 };
 
+/** A made-up site that remembers him in a cookie the browser forgets at its end, as most do; its other pages allow no script to fetch. */
+const serveMembers = (tls: Tls): { stop: () => void; url: string } => {
+  const cookie = "__Host-sid=made-up; Path=/; Secure; HttpOnly; SameSite=Lax";
+  const server = Bun.serve({
+    fetch: async (req: Request): Promise<Response> => {
+      const { pathname } = new URL(req.url);
+      const isMember =
+        req.headers.get("cookie")?.includes("__Host-sid=made-up") === true;
+      if (req.method === "POST") {
+        const form = new URLSearchParams(await req.text());
+        return form.get("email") === ACCOUNT && form.get("pw") === PASSWORD
+          ? new Response("<p>Welcome</p>", {
+              headers: { "content-type": "text/html", "set-cookie": cookie },
+            })
+          : page(LOGIN);
+      }
+      if (!isMember) {
+        return page(`<p>Please sign in</p>${LOGIN}`);
+      }
+      return pathname === "/bill.pdf"
+        ? new Response("%PDF-1.4 members", {
+            headers: { "content-type": "application/pdf" },
+          })
+        : new Response("<p>Members only</p>", {
+            headers: {
+              "content-security-policy": "default-src 'none'",
+              "content-type": "text/html",
+            },
+          });
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+    tls,
+  });
+  return {
+    stop: (): void => {
+      void server.stop(true);
+    },
+    url: `https://127.0.0.1:${server.port}`,
+  };
+};
+
+/** A sign-in he keeps: read again by other work, each time in a new browser, until he signs out. */
+const proveKept = async (tls: Tls): Promise<void> => {
+  const baseDir = await mkdtemp(join(tmpdir(), "kept-sign-ins-"));
+  const site = serveMembers(tls);
+  try {
+    const store = new BrowserProfileStore({ baseDir });
+    const { id } = await store.enroll(site.url, ACCOUNT);
+    const lease = await store.acquireLease(id);
+    const signedIn = await signInOnSite({
+      ...BROWSER,
+      account: ACCOUNT,
+      password: PASSWORD,
+      profileDir: lease.dir,
+      url: `${site.url}/login`,
+    });
+    await signedIn.session?.close();
+    await lease.release();
+    await store.activate(id);
+    const read = (use: {
+      open?: string;
+      save?: string;
+    }): ReturnType<typeof readKeptSite> =>
+      readKeptSite(
+        { assignment: "asg_made_up", ...use },
+        {
+          browser: BROWSER,
+          hasOwnerApp: () => true,
+          readWork: () => Promise.resolve({ matter: undefined, power: "full" }),
+          store,
+        }
+      );
+    const started = performance.now();
+    const first = await read({ open: `${site.url}/account` });
+    const tookMs = Math.round(performance.now() - started);
+    const saved = await read({ save: `${site.url}/bill.pdf` });
+    const again = await read({ open: `${site.url}/account` });
+    expectSame("the sign-in", signedIn.outcome, "signedIn");
+    expectSame(
+      "the kept site, read twice",
+      [first, again].map((r) => "text" in r && r.text),
+      ["Members only", "Members only"]
+    );
+    expectSame(
+      "its file",
+      "path" in saved && (await Bun.file(saved.path).text()),
+      "%PDF-1.4 members"
+    );
+    await store.revoke(id);
+    expectSame(
+      "after his sign-out",
+      (await failureOf(read({ open: `${site.url}/account` }))).includes(
+        "no sign-in is kept"
+      ),
+      true
+    );
+    process.stdout.write(
+      `kept sign-in: a session cookie outlived its browser three times; a page read took ${tookMs} ms\n`
+    );
+  } finally {
+    site.stop();
+    await rm(baseDir, { force: true, recursive: true });
+  }
+};
+
 const RUN_TLS: Tls & { dir: string } = await makeTls();
 try {
+  await proveKept(RUN_TLS);
   await proveOutcomes(RUN_TLS);
   await proveTaskReads(RUN_TLS);
   await proveDestination(RUN_TLS);

@@ -15,15 +15,17 @@ import type { AgentService } from "../store/agent-service-writes";
 // own assignment, open and at full power now, and only while his answer to the card is its `signsIn` option. Interactive
 // actions (`actOnSignedInSiteInTurn`) also require the stored card's `signin` need to declare `interactive: true`. The
 // browser stays in the gateway (`readSignedInSite`), which checks the card again; the worker gets what the page shows or
-// a saved file, never a password, a code, a cookie or the browser.
+// a saved file, never a password, a code, a cookie or the browser. With no card, a site he chose to stay signed in to
+// (`readKeptSite`), by the same turn at full power; the gateway checks that use on its own.
 
 /** The turn a call came in: its agent and assignment, none outside a Life turn. */
 type TurnOf = Pick<TurnRow, "agent_id" | "assignment_id"> | null | undefined;
 
-/** What the worker asked: read the page as it is, `open` a page of the card's site, or `save` a file of it. */
+/** What the worker asked: read its card's page as it is, `open` a page or `save` a file of the site; with no card, of a site he is kept signed in to. */
 interface SiteReadArgs {
+  account?: string | undefined;
   open?: string | undefined;
-  requestId: string;
+  requestId?: string | undefined;
   save?: string | undefined;
 }
 
@@ -82,18 +84,28 @@ const signedInCardOf = async (
   return card;
 };
 
-/** Uses the site he signed into for card `requestId` of assignment `s`, on turn `turn`. */
+/** Uses the site he signed into for card `requestId` of assignment `s`, or with none a sign-in he keeps, on turn `turn`. */
 const readSignedInSiteInTurn = async (
   { db }: AgentService,
   s: AssignmentRow,
   turn: TurnOf,
-  { open, requestId, save }: SiteReadArgs,
+  { account, open, requestId, save }: SiteReadArgs,
   call: (
     use: Parameters<typeof callSignedInSite>[0]
   ) => Promise<Record<string, unknown>> = callSignedInSite
 ): Promise<Record<string, unknown>> => {
   if (open !== undefined && save !== undefined) {
     throw notDone("open or save, not both.");
+  }
+  if (requestId === undefined) {
+    const problem = await turnProblemOf(db, s, turn);
+    if (problem !== undefined) {
+      throw notDone(problem);
+    }
+    if (open === undefined && save === undefined) {
+      throw notDone("without `requestId`, give `open` or `save`.");
+    }
+    return await call({ account, assignment: s.id, open, save });
   }
   await signedInCardOf(db, s, turn, requestId);
   return await call({ open, ref: requestId, save });

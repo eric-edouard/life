@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { readOpenAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { readOpenAssignmentWork } from "../../agent-service-reads/assignment-power";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -55,7 +55,7 @@ const staleProblemOf = async (
   }
   if (
     d.assignment === undefined ||
-    (await readOpenAssignmentPower(d.assignment)) !== "full"
+    (await readOpenAssignmentWork(d.assignment))?.power !== "full"
   ) {
     return "the task that asked this ended, or may no longer act";
   }

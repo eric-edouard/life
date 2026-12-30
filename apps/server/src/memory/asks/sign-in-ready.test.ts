@@ -1,46 +1,24 @@
-import { describe, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 import { canSignInNow } from "./sign-in-ready";
 
-describe("canSignInNow", () => {
-  test("returns true on Windows when desktop Google Chrome is installed", () => {
-    const chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+test("a sign-in card is asked only where Life's own browser is, whatever else is installed", () => {
+  for (const windows of [true, false]) {
+    const own = windows
+      ? "C:\\Life\\browser\\chrome.exe"
+      : "/state/browser/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+    const at = windows
+      ? { codeDir: "C:\\Life", stateDir: "C:\\State" }
+      : { codeDir: "/code", stateDir: "/state" };
     expect(
-      canSignInNow({
-        env: { ProgramFiles: "C:\\Program Files" },
-        exists: (path) => path === chrome,
-        windows: true,
-      })
-    ).toBe(true);
-  });
-
-  test("returns false on Windows when desktop Google Chrome is missing", () => {
-    expect(
-      canSignInNow({
-        env: {
-          LOCALAPPDATA: "C:\\Users\\test\\AppData\\Local",
-          ProgramFiles: "C:\\Program Files",
-        },
-        exists: () => false,
-        windows: true,
-      })
-    ).toBe(false);
-  });
-
-  test("returns true on macOS when desktop Google Chrome is installed and false when missing", () => {
-    const macChrome =
-      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-    expect(
-      canSignInNow({
-        exists: (path) => path === macChrome,
-        windows: false,
-      })
+      canSignInNow({ ...at, exists: (path) => path === own, windows })
     ).toBe(true);
     expect(
       canSignInNow({
-        exists: () => false,
-        windows: false,
+        ...at,
+        exists: (path) => path !== own && !path.includes("browser"),
+        windows,
       })
     ).toBe(false);
-  });
+  }
 });

@@ -1,11 +1,10 @@
 import { chmod } from "node:fs/promises";
-import { dirname, join, posix, win32 } from "node:path";
+import { dirname, join } from "node:path";
 
 import { sha256Of } from "../../core/hash";
-import { LIFE_CODE_DIR, LIFE_STATE_DIR } from "../../core/paths";
-import { WINDOWS } from "../../core/platform";
+import { isMac, WINDOWS } from "../../core/platform";
 
-// OS-specific discovery, Life publisher signature / SHA-256 verification, and isolated launch environment
+// OS-specific Life publisher signature / SHA-256 verification, isolated launch environment and profile folders
 // for Life's self-signed Chrome for Testing browser (owner ruling of 30 Dec 2026).
 // Lives under `host/platform/` per `platform-questions.test.ts`.
 
@@ -16,13 +15,6 @@ const MAC_LIFE_CFT_REQUIREMENT =
 const VERIFY_TIMEOUT_MS = 10_000;
 
 export type VerifyBrowserOutcome = "ok" | "invalid" | "timeout";
-
-export interface FindLifeBrowserOptions {
-  codeDir?: string;
-  exists?: (path: string) => boolean;
-  stateDir?: string;
-  windows?: boolean;
-}
 
 export interface VerifyLifeBrowserOptions {
   /** Expected lowercase hex SHA-256 map for Windows CfT files (`chrome.exe`, `chrome.dll`). Empty fails closed. */
@@ -49,42 +41,6 @@ export const PINNED_WINDOWS_CFT_FILES: Readonly<Record<string, string>> = {
   "chrome_elf.dll":
     "9a4716912ae66017fdf4a0fbedab4756bf9909800f9f3cde0b4e34f9cbd92668",
 };
-
-/** Life's self-signed Chrome for Testing executable candidates (bundled app copy first, then managed state dir). */
-export function lifeBrowserCandidatesOf(
-  options: FindLifeBrowserOptions = {}
-): string[] {
-  const windows = options.windows ?? WINDOWS;
-  const codeDir = options.codeDir ?? LIFE_CODE_DIR;
-  const stateDir = options.stateDir ?? LIFE_STATE_DIR;
-  if (windows) {
-    return [
-      win32.join(codeDir, "browser", "chrome.exe"),
-      win32.join(stateDir, "browser", "chrome.exe"),
-    ];
-  }
-  return [
-    posix.join(
-      codeDir,
-      "..",
-      "..",
-      "Helpers",
-      "browser",
-      "Google Chrome for Testing.app",
-      "Contents",
-      "MacOS",
-      "Google Chrome for Testing"
-    ),
-    posix.join(
-      stateDir,
-      "browser",
-      "Google Chrome for Testing.app",
-      "Contents",
-      "MacOS",
-      "Google Chrome for Testing"
-    ),
-  ];
-}
 
 const defaultRun = async (
   file: string,
@@ -195,5 +151,32 @@ export function isolatedBrowserEnvOf(dir: string): Record<string, string> {
 export async function lockProfileDir(dir: string): Promise<void> {
   if (!WINDOWS) {
     await chmod(dir, 0o700);
+  }
+}
+
+/** What macOS marks a folder with to leave it out of Time Machine: "com.apple.backupd", as a binary property list. */
+const BACKUP_EXCLUSION = {
+  hex: "62706c69737430305f1011636f6d2e6170706c652e6261636b75706408000000000000010100000000000000010000000000000000000000000000001c",
+  name: "com.apple.metadata:com_apple_backup_excludeItem",
+};
+
+/**
+ * Keeps `dir` and all it holds out of Time Machine, and throws when macOS doesn't: a kept sign-in's cookies must never
+ * lie in a backup. Set as `tmutil addexclusion` does, which takes 11 s to answer. No other system backs the folder up by
+ * itself.
+ */
+export async function keepOutOfBackups(dir: string): Promise<void> {
+  if (
+    isMac &&
+    (await defaultRun("/usr/bin/xattr", [
+      "-wx",
+      BACKUP_EXCLUSION.name,
+      BACKUP_EXCLUSION.hex,
+      dir,
+    ])) !== 0
+  ) {
+    throw new Error(
+      "Life couldn’t keep this sign-in out of Time Machine, so it didn’t keep it. Sign in without staying signed in."
+    );
   }
 }

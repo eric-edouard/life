@@ -436,7 +436,12 @@ export {
 } from "./owner-request-store";
 export { slipRefOf } from "./payment-slip";
 export { SEND_FILES_DIR, sweepSendFiles } from "./send-files";
-export { isSignedInBy } from "./sign-in-refusals";
+export {
+  isSignedInBy,
+  signInRefusalFor,
+  signInRefusalsOf,
+  signInRefusalWordsOf,
+} from "./sign-in-refusals";
 export {
   lapsedAtOf,
   lapsedBetween,
