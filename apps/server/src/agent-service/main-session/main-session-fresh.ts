@@ -9,7 +9,7 @@ import {
   SPOKEN_KEY,
 } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
-import { settings } from "../../core/settings";
+import { readSettings } from "../../core/settings";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -224,10 +224,10 @@ export function missedExchangesOf(
 
 /** Whether new managed agent work runs in Isolated mode (`settings().agentAccess === "isolated"`). */
 export const isIsolatedAccess = (): boolean =>
-  (settings() as { agentAccess?: string }).agentAccess === "isolated";
+  readSettings().agentAccess === "isolated";
 
 /** Whether a native session ref belongs to an isolated worker (`life-isolated-` prefix). */
-export const isIsolatedSessionRef = (ref: string | null | undefined): boolean =>
+const isIsolatedSessionRef = (ref: string | null | undefined): boolean =>
   typeof ref === "string" && ref.startsWith("life-isolated-");
 
 /**

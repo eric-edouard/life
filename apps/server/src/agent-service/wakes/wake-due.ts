@@ -42,6 +42,7 @@ import { isScopedPrePromptRefusal } from "../../core/pre-prompt-refusal";
 import {
   initiativeSince,
   readPreferences,
+  readSettings,
   requestedWorkSince,
   settings,
 } from "../../core/settings";
@@ -316,7 +317,7 @@ async function wake(
 }
 
 const isIsolatedAccess = (): boolean =>
-  (settings() as { agentAccess?: string }).agentAccess === "isolated";
+  readSettings().agentAccess === "isolated";
 
 const isIsolatedSessionRef = (ref: string): boolean =>
   ref.startsWith("life-isolated-");
