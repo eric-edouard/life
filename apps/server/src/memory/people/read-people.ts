@@ -221,16 +221,12 @@ export const readPeopleWithStamp = async (): Promise<
   return { ...(await readPeople()), peopleStamp };
 };
 
-/**
- * The unresolved names that are people: `unresolved.jsonl` less the name that opens an agent's own report, which is that
- * agent (the unit's own agent, in an agent unit; the same name anywhere else stays). Reads disk; rewrites nothing, and
- * is not a test of whether a name is an agent's anywhere.
- */
 const hasObservation = (
   u: Unresolved
 ): u is Unresolved & { observation: string } =>
   u.observation !== undefined && u.observation !== "";
 
+/** The unresolved names no deletion reached: none can be told apart with no index, so none is returned then. */
 async function liveUnresolvedOf(
   raw: Unresolved[],
   d: Deletions
@@ -239,7 +235,8 @@ async function liveUnresolvedOf(
     return raw;
   }
   const surviving = raw.filter(
-    (u) => !isGone(u.unit, d) && !(hasObservation(u) && isGone(u.observation, d))
+    (u) =>
+      !isGone(u.unit, d) && !(hasObservation(u) && isGone(u.observation, d))
   );
   if (surviving.length === 0) {
     return [];
@@ -247,7 +244,6 @@ async function liveUnresolvedOf(
   const obsIds = [
     ...new Set(surviving.filter(hasObservation).map((u) => u.observation)),
   ];
-  // With no index, we cannot verify whether a deletion reached these names: fail closed.
   const goneObs = readIndex((db) => {
     const gone = new Set<string>();
     if (obsIds.length === 0) {
@@ -301,6 +297,11 @@ async function liveUnresolvedOf(
   );
 }
 
+/**
+ * The unresolved names that are people: `unresolved.jsonl` less the name that opens an agent's own report, which is that
+ * agent (the unit's own agent, in an agent unit; the same name anywhere else stays). Reads disk; rewrites nothing, and
+ * is not a test of whether a name is an agent's anywhere.
+ */
 export async function readUnresolvedPeople() {
   const unresolved = await liveUnresolvedOf(
     await readUnresolved(),

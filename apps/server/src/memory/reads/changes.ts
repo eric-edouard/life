@@ -713,17 +713,17 @@ export async function readObservation(id: string) {
     status: whyNow(status, goneNamed),
     subjects: now.subjects.map((ref) => {
       const inferredPerson = inferred.get(ref);
+      const isGuessGone =
+        inferredPerson !== undefined && isAllEvidenceGone(inferredPerson);
       return {
         filed: o.subjects.includes(ref),
         inferred: inferredPerson
           ? {
               confidence: inferredPerson.confidence,
-              relation: isAllEvidenceGone(inferredPerson)
-                ? null
-                : inferredPerson.relation,
+              relation: isGuessGone ? null : inferredPerson.relation,
             }
           : null,
-        name: people.names.get(ref) ?? null,
+        name: isGuessGone ? null : (people.names.get(ref) ?? null),
         ref,
       };
     }),

@@ -357,6 +357,7 @@ test("a supersession's why and an inferred person's quote from words he deleted 
     id: "obs_00000000cafe",
     madeBy: { ...madeBy, unitHash: "e".repeat(16) },
     source: { channel: "whatsapp", ref: "m1" },
+    subjects: ["person:me", "person:inf_second-keeper"],
     unit: "unit_00000000cafe",
   };
   const evidence = (quote: string, unitId: string) => ({
@@ -414,6 +415,20 @@ test("a supersession's why and an inferred person's quote from words he deleted 
         relation: "a made-up neighbour",
         schemaVersion: 1,
       },
+      // Every quote of this guess is gone: its name and relation came from deleted words.
+      {
+        area: null,
+        at: "2026-10-14T12:00:00.000Z",
+        confidence: 0.9,
+        evidence: [evidence("the lantern maker", "unit_00000000gone")],
+        id: "inf_second-keeper",
+        madeBy,
+        name: "the lantern maker",
+        namesAndHandles: ["+10000000001"],
+        project: null,
+        relation: "makes the made-up lantern",
+        schemaVersion: 1,
+      },
     ]);
     // Deleted by the unit's hash alone (the unit read again), and one unit whole: no ref names the observation.
     appendJsonl(CORRECTIONS, Correction, [
@@ -448,7 +463,14 @@ test("a supersession's why and an inferred person's quote from words he deleted 
     });
     const read = await readObservation(older.id);
     expect(read.status).toMatchObject({ state: "retired", why: null });
-    const p = items.find((i) => i.type === "inferred_person");
+    expect(
+      read.subjects.find((x) => x.ref === "person:inf_second-keeper")
+    ).toMatchObject({ inferred: { relation: null }, name: null });
+    const p = items.find(
+      (i) =>
+        i.type === "inferred_person" &&
+        (i.record as InferredPerson).id === "inf_made-up-keeper"
+    );
     expect((p?.record as InferredPerson | undefined)?.evidence).toEqual([
       { deleted: true, unit: o.unit } as never,
       { quote: "a kept made-up line", unit: "unit_000000000ok1" },
