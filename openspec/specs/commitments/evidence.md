@@ -34,11 +34,9 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Start, stop or redirect work and inspect an agent’s permissions
 
-Evidence: [registered-agent.ts](../../../apps/server/src/records/registered-agent.ts), [change-registered-agent.ts](../../../apps/server/src/host/agents/change-registered-agent.ts), [AgentPage.swift](../../../apps/ios/Life/Settings/AgentPage.swift), [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [automatic-matter-assignment.ts](../../../apps/server/src/agent-service/wakes/automatic-matter-assignment.ts)
+Evidence: [registered-agent.ts](../../../apps/server/src/records/registered-agent.ts), [change-registered-agent.ts](../../../apps/server/src/host/agents/change-registered-agent.ts), [AgentPage.swift](../../../apps/ios/Life/Settings/AgentPage.swift), [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts)
 
-Related tests: [automatic-matter-assignment.test.ts](../../../apps/server/src/agent-service/wakes/automatic-matter-assignment.test.ts)
-
-Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `automatic-matter-assignment.test.ts`.
+Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `automatic-matter-assignment`.
 
 ## LIFE-J006
 
@@ -56,7 +54,7 @@ Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery
 
 Resume work on a reply, a visit or a payment
 
-Evidence: [wake-rule.ts](../../../apps/server/src/agent-service/wakes/wake-rule.ts)
+Evidence: [wake-rule.ts](../../../apps/server/src/agent-service/contracts/wake-rule.ts)
 
 Related tests: [wait-on-words.test.ts](../../../apps/server/src/agent-service/wakes/wait-on-words.test.ts), [content-is-data.test.ts](../../../apps/server/src/agent-service/wakes/content-is-data.test.ts), [wait-on-places.test.ts](../../../apps/server/src/agent-service/wakes/wait-on-places.test.ts), [wait-on-payments.test.ts](../../../apps/server/src/agent-service/wakes/wait-on-payments.test.ts)
 

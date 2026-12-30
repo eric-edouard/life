@@ -138,19 +138,10 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
 
   // The app's port taken (a transient restart clash or another install's gateway) only leaves the app without its
   // status until a retry binds it; the public port never waits on it.
-  const reads = createStatusReads(
-    keyRefusal(),
-    localPort,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    readOverview
-  ).notFound(notFound);
+  const reads = createStatusReads(keyRefusal(), {
+    port: localPort,
+    readOverview,
+  }).notFound(notFound);
   const local = listenWithRetry(
     localPort,
     reads,

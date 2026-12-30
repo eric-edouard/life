@@ -88,7 +88,9 @@ test("only the second Mac's token takes commands and answers them, whole and pas
     }
   }
 
-  const local = createStatusReads(keyRefusal("synthetic"), LOCAL_PORT);
+  const local = createStatusReads(keyRefusal("synthetic"), {
+    port: LOCAL_PORT,
+  });
   const ask = async (headers: Record<string, string>) =>
     await local.request(`http://127.0.0.1:${LOCAL_PORT}/second-mac`, {
       body: JSON.stringify({ command: "cat made-up" }),

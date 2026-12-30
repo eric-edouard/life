@@ -219,7 +219,7 @@ test("S6 PR 1 end-to-end: Show on my computer only puts permission steps in Life
   const key = localKey();
   const auth = { authorization: `Bearer ${key}` };
   const jsonAuth = { ...auth, "content-type": "application/json" };
-  const statusApp = createStatusReads(keyRefusal(), LOCAL_PORT);
+  const statusApp = createStatusReads(keyRefusal(), { port: LOCAL_PORT });
 
   const initialRes = await statusApp.request(
     new Request(`http://127.0.0.1:${LOCAL_PORT}/status/handoffs`, {

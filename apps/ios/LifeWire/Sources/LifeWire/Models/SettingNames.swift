@@ -75,9 +75,11 @@ enum SettingNames {
         "connector": ("App connections", ["Devices and pairing", "Devices that reach Life"]),
         "connector.origin": ("Remote access", ["Works away from home"]),
         "host.neverSleep": ("Never sleep", ["Stay awake", "May sleep", "When may it sleep?", "Computer sleep"]),
-        "updateChecks": ("Updates", ["Up to date", "Keep it that way", "Update by itself"]),
+        "updateChecks": ("Updates", ["Check for Life updates", "Up to date", "Keep it that way", "Update by itself"]),
         "openAtLogin": ("Open at login", ["Life starts with the computer"]),
         "backup": ("Backup", ["Backed up", "Backed up last night"]),
         "voice.transcriber": ("Speech to text", ["Your voice becomes text", "Who writes down your voice?"]),
+        "voice.keptVoices": ("Whose voices are kept?", ["Recording privacy", "My conversations", "Everyone"]),
+        "voice.keptAudio": ("What is kept?", ["Recording privacy", "Words only", "Audio and words"]),
     ]
 }

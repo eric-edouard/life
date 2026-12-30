@@ -649,7 +649,9 @@ describe("continuous minimal gateway & production serve() promotion", () => {
       gw.stop();
     }
 
-    const statusApp = createStatusReads(() => Promise.resolve(null), 46_201);
+    const statusApp = createStatusReads(() => Promise.resolve(null), {
+      port: 46_201,
+    });
     const res = await statusApp.request(
       "http://127.0.0.1:46201/status/migration",
       {

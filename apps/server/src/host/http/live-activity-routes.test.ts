@@ -180,16 +180,8 @@ test("GET /paired-phones/status/:clientId enforces loopback host, no Origin, and
   const paired = new Set(["phone-a"]);
   const localSecret = "local-key-secret-value";
   const checkSecret = "paired-phone-check-secret";
-  const app = createStatusReads(
-    keyRefusal(localSecret),
-    LOCAL_PORT,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    {
+  const app = createStatusReads(keyRefusal(localSecret), {
+    pairedPhoneCheck: {
       isPaired: (id) => paired.has(id),
       refusal: (req) => {
         const given =
@@ -198,8 +190,9 @@ test("GET /paired-phones/status/:clientId enforces loopback host, no Origin, and
           same(given, checkSecret) ? null : text("local only", 401)
         );
       },
-    }
-  );
+    },
+    port: LOCAL_PORT,
+  });
   const url = (path: string) => `http://127.0.0.1:${LOCAL_PORT}${path}`;
 
   // The old writer must hold its work even with valid credentials and a paired phone.
@@ -283,18 +276,11 @@ function activityChecks(before?: () => boolean) {
   const secret = "paired-test";
   const host = `127.0.0.1:${LOCAL_PORT}`;
   const local = () =>
-    createStatusReads(
-      keyRefusal("unrelated"),
-      LOCAL_PORT,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { refusal: keyRefusal(secret) },
-      before
-    );
+    createStatusReads(keyRefusal("unrelated"), {
+      isBeforeBoundary: before,
+      pairedPhoneCheck: { refusal: keyRefusal(secret) },
+      port: LOCAL_PORT,
+    });
   const askedAt = clock().getTime();
   const inspect = (
     id: string,

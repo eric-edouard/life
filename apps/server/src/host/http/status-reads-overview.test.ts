@@ -14,7 +14,7 @@ const HOST = `127.0.0.1:${PORT}`;
 const ORIGIN = `http://${HOST}`;
 
 test("status-reads-shared-overview: serves shared /overview assets on loopback and enforces Host, Origin, and local key", async () => {
-  const app = createStatusReads(keyRefusal(KEY), PORT);
+  const app = createStatusReads(keyRefusal(KEY), { port: PORT });
 
   // Static overview assets are served on exact loopback Host with strict CSP.
   for (const path of [
@@ -91,7 +91,7 @@ test("satellite-app-link: only this computer's own page gets the link, never ano
   const before = readOAuthState();
   const gateway = publicPortRoutes();
   const ask = (given: { host?: string; key?: string; origin?: string }) =>
-    createStatusReads(keyRefusal(KEY), PORT).fetch(
+    createStatusReads(keyRefusal(KEY), { port: PORT }).fetch(
       new Request(`${ORIGIN}/overview/satellite/app-link`, {
         body: "{}",
         headers: {
