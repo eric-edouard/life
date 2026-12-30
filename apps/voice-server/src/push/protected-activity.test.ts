@@ -2,10 +2,13 @@ import { expect, test, setSystemTime, spyOn } from "bun:test";
 import { createDecipheriv, generateKeyPairSync } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 
+import type { Transport } from "@life/push-relay/apns-request";
 import {
   activityIdOf,
+  lifeActivityPushOf,
+  apnsRequestOf,
+  packedActivityToken,
   apnsPusher,
-  type Transport,
 } from "@life/push-relay/apns-request";
 import {
   LifeActivityState,
@@ -19,7 +22,7 @@ import { testConfig, testDb } from "../test-support/testing";
 import { pusherFor } from "./apns";
 import { heyLifeActivities } from "./hey-life-activity";
 import { lifeActivityDelivery, lifePairedClientCheck } from "./life-activity";
-import { protectedActivitySender } from "./protected-activity";
+import { protectedActivitySender, sealActivity } from "./protected-activity";
 
 const start = 1798000000000;
 const id = activityIdOf(start);
@@ -30,12 +33,12 @@ const relay = "https://synthetic.invalid/push";
 const topic = "org.example.synthetic";
 const keyOf = (generation: number) => Buffer.alloc(32, generation);
 
-function open({ state }: SealedActivityPush) {
+function open({ state }: SealedActivityPush, key?: Buffer) {
   const { box, generation, event, sequence } = state;
   const bytes = Buffer.from(box, "base64");
   const cipher = createDecipheriv(
     "aes-256-gcm",
-    keyOf(generation),
+    key ?? keyOf(generation),
     bytes.subarray(0, 12)
   );
   cipher.setAuthTag(bytes.subarray(-16));
@@ -231,7 +234,7 @@ for (const route of ["direct", "relay"])
       expect(sent.map((p) => p.state.generation)).toEqual([6, 7, 7, 7, 8]);
       expect(sent[3]?.state.sequence).toBe(sent[4]?.state.sequence);
       expect(sent[3]?.state.box).not.toEqual(sent[4]?.state.box);
-      const states = sent.map(open);
+      const states = sent.map((item) => open(item));
       expect(states[0]).toEqual(states[1]);
       expect(hosts.slice(0, 2).map((h) => h.includes("sandbox"))).toEqual([
         route === "direct",
@@ -257,3 +260,76 @@ for (const route of ["direct", "relay"])
       env.drop();
     }
   });
+
+test("binding credentials cannot follow a remote or redirected configuration", () => {
+  for (const url of [
+    "https://synthetic.invalid",
+    "http://127.0.0.1:1111@synthetic.invalid",
+    "http://127.0.0.1:1111/other",
+  ])
+    expect(() =>
+      testConfig(endpoint, { LIFE_PAIRED_CHECK_URL: url })
+    ).toThrow();
+});
+
+test("production packets preserve the composed state at both final byte limits", () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  let seed = 7;
+  const words = (length: number) =>
+    Array.from({ length }, () => {
+      seed = (seed * 7919 + 104729) % 524287;
+      return String.fromCharCode(0x1000 + (seed % 50000));
+    }).join("");
+  const agents = Array.from({ length: 3 }, () => ({
+    isSilent: false,
+    doing: words(80),
+    title: words(80),
+    provider: "fixture",
+  }));
+  const asked = words(300);
+  const step = words(300);
+  for (const voice of [false, true]) {
+    for (const event of ["start", "update", "end"] as const) {
+      const compose = (text: string, detail: string) =>
+        lifeActivityPushOf({
+          ask: { id, ...(voice ? { wake: { start, end: start + 2000 } } : {}) },
+          asked: text,
+          event,
+          now: start + 4000,
+          around: { agentCount: 3, agentsLead: false, agents, needs: "faceID" },
+          phase:
+            event === "end"
+              ? { answered: { entry: 12, firstLine: detail } }
+              : { answering: { entry: 12, step: detail } },
+        });
+      let retained = compose(asked, step);
+      for (let i = 1; i < asked.length && !retained.state.agents.length; i++)
+        retained = compose(asked.slice(i), step);
+      expect(retained.state.agents).toHaveLength(3);
+      expect(Buffer.byteLength(JSON.stringify(retained.state))).toBeGreaterThan(
+        3190
+      );
+      const escaped = compose("\u0001".repeat(300), "\u0001".repeat(300));
+      expect(escaped.state.agents).toHaveLength(0);
+      for (const original of [retained, escaped]) {
+        const packet = {
+          ...sealActivity(original, keyOf(7), max, max),
+          environment: "production" as const,
+        };
+        const wire = SealedActivityPush.parse(packet);
+        expect(open(wire, keyOf(7))).toEqual(original.state);
+        expect(
+          Buffer.byteLength(apnsRequestOf(wire, topic).body)
+        ).toBeLessThanOrEqual(4096);
+        expect(
+          Buffer.byteLength(
+            JSON.stringify({
+              token: packedActivityToken("a".repeat(512)),
+              push: wire,
+            })
+          )
+        ).toBeLessThanOrEqual(4096);
+      }
+    }
+  }
+});

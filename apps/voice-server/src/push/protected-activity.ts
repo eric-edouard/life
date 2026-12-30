@@ -6,7 +6,6 @@ import type {
   LifeActivityPush,
   SealedActivityPush,
 } from "@life/push-relay/push";
-import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 
 export function badActivityToken(status: number, body: string) {
@@ -93,7 +92,9 @@ export const protectedActivitySender =
       clientId === ""
     )
       return unavailable;
-    const digest = sha256Hex(JSON.stringify(push.state));
+    const digest = new Bun.CryptoHasher("sha256")
+      .update(JSON.stringify(push.state))
+      .digest("hex");
     const check = async (acceptedGeneration?: number): Promise<unknown> => {
       const response = await fetch(
         `${url.replace(/\/+$/, "")}/paired-phones/${encodeURIComponent(clientId)}`,
@@ -155,5 +156,7 @@ export const protectedActivitySender =
       return first;
     if (first.host !== "production" && first.host !== "sandbox")
       return unavailable;
-    return attempt(first.host === "production" ? "sandbox" : "production");
+    return await attempt(
+      first.host === "production" ? "sandbox" : "production"
+    );
   };

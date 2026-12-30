@@ -351,6 +351,19 @@ conversion for still-relevant asks with their original attribution and
 expiry. Never revive expired, deleted or revoked content. No conversion
 or replay of actual user data is authorized here.
 
+The 30 December isolated check used the tagged 0.17.0 writer and a
+current disposable SQLite store. A newly owed attributed update stayed
+owed with zero sends. A current snapshot for the same ask sent once to
+the fake sender. Restoring the old snapshot at 25 hours and running
+normal pruning removed the expired ask and token with no send (10
+assertions). Since 0.17.1 the writer creates only the current shape.
+The old widget registered `HeyLifeActivityAttributes`. The current app
+enumerates `LifeActivityAttributes` only. Conversion of JSON alone
+cannot give an old activity a current reader. Preserve existing aging
+and the underlying ask. No migration of old rows is authorized or
+needed on the 1.7.0 or fresh path. An in-progress direct jump from an
+older binary cannot promise continuation of the old widget.
+
 ### Timeout during key rotation
 
 **Encrypted release remains blocked.** In a network-disabled experiment,

@@ -29,7 +29,8 @@ import {
   storeStartToken,
   tokenPrefix,
 } from "../store/index";
-import { badActivityToken, type ActivitySender } from "./protected-activity";
+import type { ActivitySender } from "./protected-activity";
+import { badActivityToken } from "./protected-activity";
 
 /**
  * What became of a state: `taken` once nothing more is owed for it here (sent to every activity, held for an
