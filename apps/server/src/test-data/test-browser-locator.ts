@@ -327,7 +327,7 @@ export class TestLocator {
   }
 
   private async runOnElements<T>(body: string, arg?: unknown): Promise<T> {
-    const expr = `(() => {
+    const expr = `(async () => {
       const isVisible = ${isElementVisibleExpr};
       const resolve = ${RESOLVE_STEPS_FN};
       const els = resolve(${JSON.stringify(this.serializedSteps())});
@@ -368,7 +368,8 @@ export class TestLocator {
        const want = typeof arg === "string" ? arg : (arg.value ?? arg.label ?? "");
        if (e.options) {
          const opt = [...e.options].find((o) => o.value === want || o.label === want || o.textContent?.trim() === want);
-         if (opt) e.value = opt.value;
+         if (!opt) throw new Error("selectOption found no option " + want);
+         e.value = opt.value;
        } else {
          e.value = want;
        }
@@ -383,12 +384,14 @@ export class TestLocator {
   }
 
   async isChecked(): Promise<boolean> {
+    await this.waitFor({ state: "attached" });
     return await this.runOnElements<boolean>(
       'const e = els[0]; return Boolean(e && (e.checked === true || e.getAttribute("aria-checked") === "true"));'
     );
   }
 
   async isDisabled(): Promise<boolean> {
+    await this.waitFor({ state: "attached" });
     return await this.runOnElements<boolean>(
       'const e = els[0]; return Boolean(e && (e.disabled === true || e.getAttribute("aria-disabled") === "true"));'
     );
@@ -505,44 +508,50 @@ export class TestLocator {
     const deadline = performance.now() + timeout;
     const force = options?.force === true;
     for (;;) {
-      let ready = false;
+      let target: { why: string } | { x: number; y: number } | null;
       try {
-        ready = await this.runOnElements<boolean>(
-          `const target = arg === true ? els[0] : els.find((e) => isVisible(e));
-           if (!target) return false;
-           if (arg === true) return true;
-           if (target.disabled === true || target.getAttribute("aria-disabled") === "true") return false;
-           return true;`,
+        // A covered button is one nobody can press: wait for the cover to go, never click through it.
+        target = await this.runOnElements(
+          `if (arg === true) {
+             if (!els[0]) return { why: "missing" };
+             els[0].scrollIntoView({ block: "center", inline: "center" });
+             els[0].click();
+             return null;
+           }
+           const e = els.find((x) => isVisible(x));
+           if (!e) return { why: "not visible" };
+           if (e.matches(":disabled") || e.getAttribute("aria-disabled") === "true") return { why: "disabled" };
+           e.scrollIntoView({ block: "center", inline: "center" });
+           const from = e.getBoundingClientRect();
+           await new Promise((done) => setTimeout(done, 50));
+           const r = e.getBoundingClientRect();
+           if (!e.isConnected || r.x !== from.x || r.y !== from.y) return { why: "moving" };
+           const x = r.left + r.width / 2;
+           const y = r.top + r.height / 2;
+           const hit = document.elementFromPoint(x, y);
+           if (!hit) return { why: "outside the window" };
+           if (!e.contains(hit) && hit.closest("label")?.control !== e) {
+             return { why: "covered by <" + hit.tagName.toLowerCase() + " id=" + hit.id + ">" };
+           }
+           return { x, y };`,
           force
         );
-      } catch {
-        ready = false;
+      } catch (error: unknown) {
+        target = { why: String(error) };
       }
-      if (ready) {
+      if (target === null) {
+        break;
+      }
+      if ("x" in target) {
+        await this.page.mouse.click(target.x, target.y);
         break;
       }
       if (performance.now() >= deadline) {
         throw new Error(
-          `TestLocator.click() timed out after ${timeout}ms for ${JSON.stringify(this.steps)}`
+          `TestLocator.click() timed out after ${timeout}ms (${target.why}) for ${JSON.stringify(this.steps)}`
         );
       }
       await sleep(25);
-    }
-    const pt = await this.runOnElements<{ x: number; y: number } | null>(
-      `const e = arg === true ? els[0] : (els.find((x) => isVisible(x)) ?? els[0]);
-       if (!e) return null;
-       e.scrollIntoView({ block: "center", inline: "center" });
-       const r = e.getBoundingClientRect();
-       if (arg === true || r.width === 0 || r.height === 0) { e.click(); return null; }
-       const x = r.left + r.width / 2;
-       const y = r.top + r.height / 2;
-       const hit = document.elementFromPoint(x, y);
-       if (hit !== null && hit !== e && !e.contains(hit)) { e.click(); return null; }
-       return { x, y };`,
-      force
-    );
-    if (pt !== null) {
-      await this.page.mouse.click(pt.x, pt.y);
     }
     await sleep(25);
   }
@@ -554,6 +563,7 @@ export class TestLocator {
     });
     await this.runOnElements<void>(
       `const e = els[0]; if (!e) throw new Error("fill target missing");
+       if (e.matches(":disabled") || e.readOnly === true) throw new Error("fill target cannot be edited");
        e.focus();
        const proto = e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
        const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;

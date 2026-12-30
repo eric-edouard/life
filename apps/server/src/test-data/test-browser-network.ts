@@ -73,8 +73,16 @@ export const CdpConsoleEvent = z.object({
 
 export const CdpFrameNavigated = z.object({
   frame: z
-    .object({ parentId: z.string().optional(), url: z.string().optional() })
+    .object({
+      parentId: z.string().optional(),
+      url: z.string().optional(),
+      urlFragment: z.string().optional(),
+    })
     .optional(),
+});
+export const CdpNavigatedWithinDocument = z.object({
+  frameId: z.string(),
+  url: z.string(),
 });
 
 export const CdpRequestWillBeSent = z.object({
@@ -136,6 +144,14 @@ export const CdpEvalResult = z.object({
 
 export const CdpScreenshotResult = z.object({ data: z.string() });
 export const CdpContextResult = z.object({ browserContextId: z.string() });
+export const CdpTargetCreated = z.object({
+  targetInfo: z.object({
+    browserContextId: z.string().optional(),
+    targetId: z.string(),
+    type: z.string(),
+  }),
+});
+
 export const CdpTargetResult = z.object({ targetId: z.string() });
 export const CdpSessionResult = z.object({ sessionId: z.string() });
 
