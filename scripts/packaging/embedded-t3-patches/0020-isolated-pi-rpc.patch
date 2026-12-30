@@ -1,0 +1,152 @@
+diff --git a/packages/provider-pi/src/server/rpc.ts b/packages/provider-pi/src/server/rpc.ts
+--- a/packages/provider-pi/src/server/rpc.ts
++++ b/packages/provider-pi/src/server/rpc.ts
+@@ -8,6 +8,7 @@
+ import * as Queue from "effect/Queue";
+ import * as Scope from "effect/Scope";
+ import * as Schema from "effect/Schema";
++import * as Sink from "effect/Sink";
+ import * as Stream from "effect/Stream";
+ import * as ChildProcess from "effect/process/ChildProcess";
+ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+@@ -87,6 +88,7 @@
+ }
+ 
+ export interface PiRpcSpawnOptions {
++  readonly isolated?: IsolatedPi;
+   readonly command: string;
+   readonly args: ReadonlyArray<string>;
+   readonly cwd: string | undefined;
+@@ -212,7 +214,89 @@
+   kill("SIGKILL");
+ });
+ 
+-export const makePiRpcConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
++interface IsolatedPi {
++  launch(signal: AbortSignal): {
++    child: import("node:child_process").ChildProcess;
++    done: Promise<{ code: number | null; reason: string | null }>;
++    dispose(): Promise<unknown>;
++  };
++  cleanupFailed(): void;
++}
++
++const isolatedProcess = Effect.fnUntraced(function* (isolated: IsolatedPi) {
++  const controller = new AbortController();
++  const invalid = () => new PiRpcError({ operation: "spawn", detail: "isolated launch failed" });
++  let reported = false;
++  function failed() {
++    if (reported) return;
++    reported = true;
++    try { isolated.cleanupFailed(); } catch { /* Never break scope release. */ }
++  }
++  let closing: Promise<void> | undefined;
++  const run = yield* Effect.acquireRelease(
++    Effect.try({
++      try: () => {
++        const run = isolated.launch(controller.signal);
++        if (run?.done instanceof Promise) void run.done.catch(failed);
++        return run;
++      },
++      catch: () => { controller.abort(); return invalid(); },
++    }),
++    (run) => Effect.promise(() => close(run)),
++  );
++  function close(worker: ReturnType<IsolatedPi["launch"]>) {
++    controller.abort();
++    return closing ??= Promise.resolve().then(async () => { await worker.dispose(); }).catch(failed);
++  }
++  const proc = run?.child;
++  const pid = proc?.pid;
++  if (!Number.isSafeInteger(pid) || !pid || pid < 1 || typeof proc.stdin?.write !== "function" ||
++      !proc.stdout?.[Symbol.asyncIterator] || !proc.stderr?.[Symbol.asyncIterator] ||
++      !(run.done instanceof Promise) || typeof run.dispose !== "function") {
++    yield* Effect.promise(() => close(run));
++    return yield* Effect.fail(invalid());
++  }
++  const input = proc.stdin;
++  const pipeError = () => new PiRpcError({ operation: "write" });
++  input.on("error", () => { void close(run); });
++  const stdin = Sink.forEach((bytes: Uint8Array) =>
++    Effect.callback<void, PiRpcError>((resume) => {
++      if (controller.signal.aborted || input.destroyed) return resume(Effect.fail(pipeError()));
++      function complete(error?: Error | null) {
++        input.off("close", closed);
++        resume(error ? Effect.fail(pipeError()) : Effect.void);
++      }
++      function closed() { complete(new Error("closed")); }
++      input.once("close", closed);
++      input.write(bytes, complete);
++      return Effect.sync(() => { input.off("close", closed); });
++    }),
++  );
++  // A pending iterator.return() can block the finalizer that will close the pipe.
++  const read = (stream: import("node:stream").Readable) =>
++    Stream.unfold(stream[Symbol.asyncIterator](), (it) =>
++      Effect.tryPromise({
++        try: async () => {
++          const item = await it.next();
++          return item.done ? undefined : [item.value as Uint8Array, it] as const;
++        },
++        catch: () => new PiRpcError({ operation: "read" }),
++      }),
++    );
++  const exitCode = Effect.tryPromise({
++    try: () => run.done,
++    catch: () => new PiRpcError({ operation: "exit", detail: "unconfirmed cleanup" }),
++  }).pipe(Effect.flatMap(({ code }) => typeof code === "number" && Number.isInteger(code)
++      ? Effect.succeed(code)
++      : Effect.fail(new PiRpcError({ operation: "exit", detail: "worker terminated" }))));
++  return {
++    child: { pid, stdin, stdout: read(proc.stdout), stderr: read(proc.stderr), exitCode },
++    terminateProcess: Effect.promise(() => close(run)),
++    markExited: () => {},
++  };
++});
++
++const ordinaryProcess = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
+   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+   const platform = yield* HostProcess.Platform;
+   const scope = yield* Effect.scope;
+@@ -235,7 +319,6 @@
+     .pipe(Effect.mapError((cause) => new PiRpcError({ operation: "spawn", cause })));
+ 
+   let childExited = false;
+-  let diagnosingStdoutClose = false;
+ 
+   const killProcessGroup = (signal: NodeJS.Signals): boolean => {
+     try {
+@@ -292,6 +375,24 @@
+ 
+   // Register teardown immediately after spawn so interrupted setup cannot leak a detached process.
+   yield* Scope.addFinalizer(scope, terminateProcess.pipe(Effect.ignore, Effect.uninterruptible));
++  return { child, terminateProcess, markExited: () => { childExited = true; } };
++});
++
++export const makePiRpcConnection = Effect.fnUntraced(function* (options: PiRpcSpawnOptions) {
++  const scope = yield* Effect.scope;
++  const { child, terminateProcess, markExited }: {
++    child: {
++      pid: number;
++      stdout: Stream.Stream<Uint8Array, unknown>;
++      stderr: Stream.Stream<Uint8Array, unknown>;
++      stdin: Sink.Sink<void, Uint8Array, never, unknown>;
++      exitCode: Effect.Effect<number, unknown>;
++    };
++    terminateProcess: Effect.Effect<void>;
++    markExited: () => void;
++  } = yield* (options.isolated === undefined
++    ? ordinaryProcess(options) : isolatedProcess(options.isolated));
++  let diagnosingStdoutClose = false;
+   if (options.hold !== undefined) yield* options.hold(Number(child.pid));
+ 
+   const pendingRequests = new Map<string, PendingPiRequest>();
+@@ -344,7 +445,7 @@
+         Deferred.fail(exitDeferred, new PiRpcError({ operation: "exit", cause })),
+       onSuccess: (code) =>
+         Effect.suspend(() => {
+-          childExited = true;
++          markExited();
+           return Deferred.succeed(exitDeferred, Number(code));
+         }),
+     }),

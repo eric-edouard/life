@@ -49,19 +49,33 @@ export default async function isolatedProvider(pi) {
       let frame = await read();
       if (frame.id !== id || frame.refused) return refused();
       return new Response(
-        new ReadableStream({
-          async pull(controller) {
-            const part = frame ?? (await read());
-            frame = undefined;
-            if (part.id !== id) throw Error("Unexpected provider reply");
-            if (part.end) {
-              req.signal.removeEventListener("abort", abort);
-              busy = false;
-              controller.close();
-            } else controller.enqueue(Buffer.from(part.data, "base64"));
+        new ReadableStream(
+          {
+            async pull(controller) {
+              const part = frame ?? (await read());
+              frame = undefined;
+              if (part.id !== id) throw Error("Unexpected provider reply");
+              if (part.end) {
+                req.signal.removeEventListener("abort", abort);
+                busy = false;
+                controller.close();
+              } else controller.enqueue(Buffer.from(part.data, "base64"));
+            },
+            // Pi can stop reading at [DONE] before the pipe's end frame.
+            async cancel() {
+              if (req.signal.aborted) return abort();
+              try {
+                const last = await read();
+                if (last.id !== id || !last.end) return abort();
+                req.signal.removeEventListener("abort", abort);
+                busy = false;
+              } catch {
+                abort();
+              }
+            },
           },
-          cancel: abort,
-        }),
+          { highWaterMark: 0 }
+        ),
         { headers: { "content-type": "text/event-stream" } }
       );
     } catch {

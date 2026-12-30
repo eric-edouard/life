@@ -107,6 +107,8 @@ then nothing is read for this and nothing leaves.
 
 The isolated Pi launcher under `scripts/packaging/isolated-pi` is exercised only by synthetic checks. Life does not yet select it for turns. In the Mac check, Pi gets a fresh writable workspace, read-only runtime files, standard streams and a dedicated private pipe. It gets no host credentials or network exception. This check does not establish protection for ordinary agents or signed packages.
 
+The pinned Pi RPC hook accepts an in-process launcher only. Its synthetic provider test sends chat requests over the private pipe to a mock outside Pi. The placeholder key grants nothing. Stopping the connection aborts this transport before cleanup. Failure to confirm cleanup is reported separately. No production provider or user setting uses this hook yet.
+
 The Windows check starts Pi suspended in a fresh AppContainer with zero capabilities and a one-process job. The supervisor checks the token and job before resuming the worker. Only the RPC streams and a private pipe reach Pi. A supervisor crash leaves the temporary workspace and profile identity for reconciliation. The test uses synthetic files only. A socket timeout alone cannot establish network isolation. Neither check establishes OS credential-store isolation.
 
 The hidden `plugin_chat` agent answers only a message typed in that chat. Its separate Pi instance has no tools unless the owner turns on Access to Life. Then it has Life lookups only, including calendar and payment reads. It cannot act, run commands, delegate, use plugin tools or reach other computers. No other agent can select that instance. Life keeps the words out of Ask Life, search, memory, notifications and activity logs.
