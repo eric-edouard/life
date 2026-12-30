@@ -29,6 +29,7 @@ import { lockProfileDir } from "./browser-platform";
 const ProfileRecordSchema = z.object({
   account: z.string().min(1),
   createdAt: z.string().min(1),
+  createdByRef: z.string().min(1).optional(),
   id: z.string().regex(/^prof_[0-9a-f]{24}$/u),
   lastUsedAt: z.string().min(1),
   origin: z.string().min(1),
@@ -44,9 +45,13 @@ export type BrowserProfileRecord = z.infer<typeof ProfileRecordSchema>;
 
 export interface ProfileLease {
   readonly dir: string;
+  /** True once this lease's profile has been revoked while held. */
+  isRevoked: () => boolean;
   readonly leaseId: string;
   readonly profile: BrowserProfileRecord;
   release: () => void;
+  /** Binds the live browser's `close` handle; invokes it immediately if already revoked. */
+  setRevoker: (onRevoke: () => Promise<void> | void) => void;
 }
 
 export interface BrowserProfileStoreOptions {
@@ -81,12 +86,27 @@ export class BrowserProfileStore {
   private readonly removeDir: (dir: string) => Promise<void>;
   private readonly activeLeases = new Map<
     string,
-    { leaseId: string; onRevoke?: () => Promise<void> | void }
+    {
+      leaseId: string;
+      onRevoke?: () => Promise<void> | void;
+      revoked: boolean;
+    }
   >();
+  private registryQueue: Promise<unknown> = Promise.resolve();
 
   constructor(options: BrowserProfileStoreOptions = {}) {
     this.baseDir = options.baseDir ?? join(LIFE_STATE_DIR, "browser-profiles");
     this.removeDir = options.removeDir ?? defaultRemoveDir;
+  }
+
+  /** Serializes read-modify-write mutations of `registry.json` without holding the lock across `onRevoke` or `rm`. */
+  private withRegistryLock<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.registryQueue.then(fn, fn);
+    this.registryQueue = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
   }
 
   private registryPath(): string {
@@ -149,111 +169,141 @@ export class BrowserProfileStore {
   /** Creates (or returns existing active) opted-in retained profile for an exact HTTPS `(origin, account)`. */
   async enroll(
     urlOrOrigin: string,
-    account: string
+    account: string,
+    createdByRef?: string
   ): Promise<BrowserProfileRecord> {
     const origin = canonicalOriginOf(urlOrOrigin);
     const trimmed = account.trim();
     if (trimmed.length === 0) {
       throw new Error("Account name is required to retain a browser session.");
     }
-    const profiles = await this.readRegistry();
-    const existing = profiles.find(
-      (p) =>
-        p.state === "active" && p.origin === origin && p.account === trimmed
-    );
-    if (existing !== undefined) {
-      return existing;
-    }
-    const now = clock().toISOString();
-    const record: BrowserProfileRecord = {
-      account: trimmed,
-      createdAt: now,
-      id: `prof_${randomBytes(12).toString("hex")}`,
-      lastUsedAt: now,
-      origin,
-      state: "active",
-    };
-    const dir = this.profileDir(record.id);
-    await this.ensureBaseDir();
-    await mkdir(dir, { recursive: true });
-    await lockProfileDir(dir);
-    await this.writeRegistry([...profiles, record]);
-    return record;
+    return await this.withRegistryLock(async () => {
+      const profiles = await this.readRegistry();
+      const existing = profiles.find(
+        (p) =>
+          p.state === "active" && p.origin === origin && p.account === trimmed
+      );
+      if (existing !== undefined) {
+        return existing;
+      }
+      const now = clock().toISOString();
+      const record: BrowserProfileRecord = {
+        account: trimmed,
+        createdAt: now,
+        ...(createdByRef !== undefined && createdByRef !== ""
+          ? { createdByRef }
+          : {}),
+        id: `prof_${randomBytes(12).toString("hex")}`,
+        lastUsedAt: now,
+        origin,
+        state: "active",
+      };
+      const dir = this.profileDir(record.id);
+      await this.ensureBaseDir();
+      await mkdir(dir, { recursive: true });
+      await lockProfileDir(dir);
+      await this.writeRegistry([...profiles, record]);
+      return record;
+    });
   }
 
   /**
    * Acquires an exclusive single-writer lease on an active retained profile.
    * Refuses concurrent leases or profiles marked `"revoking"`.
    */
-  async acquireLease(
+  acquireLease(
     profileId: string,
     onRevoke?: () => Promise<void> | void
   ): Promise<ProfileLease> {
-    const profiles = await this.readRegistry();
-    const record = profiles.find((p) => p.id === profileId);
-    if (record === undefined || record.state !== "active") {
-      throw new Error("Retained browser session is no longer active.");
-    }
-    if (this.activeLeases.has(profileId)) {
-      throw new Error(
-        "Another task is already using this retained browser session."
+    return this.withRegistryLock(async () => {
+      const profiles = await this.readRegistry();
+      const record = profiles.find((p) => p.id === profileId);
+      if (record === undefined || record.state !== "active") {
+        throw new Error("Retained browser session is no longer active.");
+      }
+      if (this.activeLeases.has(profileId)) {
+        throw new Error(
+          "Another task is already using this retained browser session."
+        );
+      }
+      const leaseId = `lease_${randomBytes(8).toString("hex")}`;
+      const state: {
+        leaseId: string;
+        onRevoke?: () => Promise<void> | void;
+        revoked: boolean;
+      } = {
+        leaseId,
+        revoked: false,
+        ...(onRevoke ? { onRevoke } : {}),
+      };
+      this.activeLeases.set(profileId, state);
+
+      const now = clock().toISOString();
+      const updated: BrowserProfileRecord = { ...record, lastUsedAt: now };
+      await this.writeRegistry(
+        profiles.map((p) => (p.id === profileId ? updated : p))
       );
-    }
-    const leaseId = `lease_${randomBytes(8).toString("hex")}`;
-    this.activeLeases.set(profileId, {
-      leaseId,
-      ...(onRevoke ? { onRevoke } : {}),
+
+      const dir = this.profileDir(profileId);
+      await mkdir(dir, { recursive: true });
+      await lockProfileDir(dir);
+
+      return {
+        dir,
+        isRevoked: () => state.revoked,
+        leaseId,
+        profile: updated,
+        release: () => {
+          const current = this.activeLeases.get(profileId);
+          if (current?.leaseId === leaseId) {
+            this.activeLeases.delete(profileId);
+          }
+        },
+        setRevoker: (revoker: () => Promise<void> | void) => {
+          state.onRevoke = revoker;
+          if (state.revoked) {
+            Promise.resolve(revoker()).catch(() => undefined);
+          }
+        },
+      };
     });
-
-    const now = clock().toISOString();
-    const updated: BrowserProfileRecord = { ...record, lastUsedAt: now };
-    await this.writeRegistry(
-      profiles.map((p) => (p.id === profileId ? updated : p))
-    );
-
-    const dir = this.profileDir(profileId);
-    await mkdir(dir, { recursive: true });
-    await lockProfileDir(dir);
-
-    return {
-      dir,
-      leaseId,
-      profile: updated,
-      release: () => {
-        const current = this.activeLeases.get(profileId);
-        if (current?.leaseId === leaseId) {
-          this.activeLeases.delete(profileId);
-        }
-      },
-    };
   }
 
   /**
    * Revokes a retained profile:
-   * 1. Marks `state: "revoking"` immediately so no new lease can be acquired.
-   * 2. Stops any in-flight leased session via its `onRevoke` callback.
+   * 1. Marks `state: "revoking"` under the registry lock so no new lease can be acquired.
+   * 2. Stops any in-flight leased session via its `onRevoke` callback (outside the registry lock).
    * 3. Deletes the entire opaque profile directory (cookies, storage, workers, cache, downloads).
    * 4. Removes the registry record only once deletion succeeds; returns `pending: true` if cleanup must be retried.
    */
   async revoke(
     profileId: string
   ): Promise<{ deleted: boolean; pending: boolean }> {
-    const profiles = await this.readRegistry();
-    const record = profiles.find((p) => p.id === profileId);
-    if (record === undefined) {
+    const active = await this.withRegistryLock(async () => {
+      const profiles = await this.readRegistry();
+      const record = profiles.find((p) => p.id === profileId);
+      if (record === undefined) {
+        return "missing" as const;
+      }
+      if (record.state !== "revoking") {
+        await this.writeRegistry(
+          profiles.map((p) =>
+            p.id === profileId ? { ...p, state: "revoking" as const } : p
+          )
+        );
+      }
+      const lease = this.activeLeases.get(profileId);
+      if (lease !== undefined) {
+        lease.revoked = true;
+        this.activeLeases.delete(profileId);
+      }
+      return lease;
+    });
+
+    if (active === "missing") {
       return { deleted: true, pending: false };
     }
 
-    if (record.state !== "revoking") {
-      await this.writeRegistry(
-        profiles.map((p) =>
-          p.id === profileId ? { ...p, state: "revoking" as const } : p
-        )
-      );
-    }
-
-    const active = this.activeLeases.get(profileId);
-    this.activeLeases.delete(profileId);
     if (active?.onRevoke !== undefined) {
       await active.onRevoke();
     }
@@ -269,9 +319,25 @@ export class BrowserProfileStore {
       return { deleted: false, pending: true };
     }
 
-    const latest = await this.readRegistry();
-    await this.writeRegistry(latest.filter((p) => p.id !== profileId));
+    await this.withRegistryLock(async () => {
+      const latest = await this.readRegistry();
+      await this.writeRegistry(latest.filter((p) => p.id !== profileId));
+    });
     return { deleted: true, pending: false };
+  }
+
+  /** Revokes any retained profile originally created by sign-in card `ref` (survives restarts and Chrome exits). */
+  async revokeByCreatedRef(ref: string): Promise<number> {
+    const profiles = await this.readRegistry();
+    const matches = profiles.filter((p) => p.createdByRef === ref);
+    let revoked = 0;
+    for (const p of matches) {
+      const result = await this.revoke(p.id);
+      if (result.deleted) {
+        revoked += 1;
+      }
+    }
+    return revoked;
   }
 
   /** Retries deletion of any profiles left in `"revoking"` state (e.g. after a previous file lock or crash). */

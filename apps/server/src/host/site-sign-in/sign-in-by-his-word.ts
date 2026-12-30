@@ -88,8 +88,6 @@ const profileStore = new BrowserProfileStore();
 interface HeldSession {
   cardVersion: string;
   connectionGeneration?: number | undefined;
-  createdRetention?: boolean | undefined;
-  retainedProfileId?: string | undefined;
   session: SiteSession;
   source: SignInSource;
   state: "codeNeeded" | "signedIn";
@@ -116,12 +114,8 @@ const closeSignInSession = async (
   const held = sessions.get(ref);
   sessions.delete(ref);
   await held?.session.close();
-  if (
-    options.revokeNewRetention === true &&
-    held?.createdRetention === true &&
-    held.retainedProfileId !== undefined
-  ) {
-    await profileStore.revoke(held.retainedProfileId);
+  if (options.revokeNewRetention === true) {
+    await profileStore.revokeByCreatedRef(ref);
   }
   await forgetSignInFiles(ref);
 };
@@ -179,7 +173,6 @@ const keepOrClose = async (
   originMeta: {
     connectionGeneration?: number | undefined;
     createdRetention?: boolean | undefined;
-    retainedProfileId?: string | undefined;
     source: SignInSource;
   }
 ): Promise<void> => {
@@ -191,19 +184,14 @@ const keepOrClose = async (
     sessions.set(ref, {
       cardVersion,
       connectionGeneration: originMeta.connectionGeneration,
-      createdRetention: originMeta.createdRetention,
-      retainedProfileId: originMeta.retainedProfileId,
       session,
       source: originMeta.source,
       state: outcome,
     });
   } else {
     await session?.close();
-    if (
-      originMeta.createdRetention === true &&
-      originMeta.retainedProfileId !== undefined
-    ) {
-      await profileStore.revoke(originMeta.retainedProfileId);
+    if (originMeta.createdRetention === true) {
+      await profileStore.revokeByCreatedRef(ref);
     }
   }
 };
@@ -216,7 +204,7 @@ const answerOrClose = async (
   try {
     await answerSignedIn(ref, cardVersion);
   } catch (error: unknown) {
-    await closeSignInSession(ref);
+    await closeSignInSession(ref, { revokeNewRetention: true });
     throw error;
   }
 };
@@ -290,27 +278,30 @@ const scrubbedErrorOf = (error: unknown, secrets: readonly string[]): Error => {
   return notDone("sign-in failed.");
 };
 
-/**
- * His sign-in on card `ref` from his form: refused unless the card is open, asks a `signin`, shows the version his form
- * showed and has no sign-in running. Returns what the site showed, with no secret in it.
- */
 const acquireOptionalRetention = async (
   staySignedIn: boolean | undefined,
   origin: string,
   account: string | undefined,
   ref: string
 ): Promise<{ created: boolean; lease: ProfileLease } | undefined> => {
-  if (staySignedIn !== true || account === undefined || account.trim() === "") {
+  if (staySignedIn !== true) {
     return undefined;
   }
+  if (account === undefined || account.trim() === "") {
+    throw notDone(
+      "an account name is needed to stay signed in on this computer."
+    );
+  }
   const existing = await profileStore.findActive(origin, account);
-  const record = existing ?? (await profileStore.enroll(origin, account));
-  const lease = await profileStore.acquireLease(record.id, () =>
-    closeSignInSession(ref)
-  );
+  const record = existing ?? (await profileStore.enroll(origin, account, ref));
+  const lease = await profileStore.acquireLease(record.id);
   return { created: existing === undefined, lease };
 };
 
+/**
+ * His sign-in on card `ref` from his form: refused unless the card is open, asks a `signin`, shows the version his form
+ * showed and has no sign-in running. Returns what the site showed, with no secret in it.
+ */
 const signInByHisWord = ({
   account,
   cardVersion,
@@ -319,7 +310,7 @@ const signInByHisWord = ({
   staySignedIn,
 }: SignInByHisWord): Promise<SiteSignInResult> =>
   withCardSignInLock(ref, cardVersion, async ({ need, origin }) => {
-    await closeSignInSession(ref);
+    await closeSignInSession(ref, { revokeNewRetention: true });
     const effectiveAccount = account ?? need.account;
     const retained = await acquireOptionalRetention(
       staySignedIn,
@@ -339,6 +330,9 @@ const signInByHisWord = ({
       const result = await signInOnSite({
         account: effectiveAccount,
         keepProfile: retained !== undefined,
+        onBrowserLaunched: (close): void => {
+          retained?.lease.setRevoker(close);
+        },
         onClosed: (): void => {
           if (session !== undefined && sessions.get(ref)?.session === session) {
             sessions.delete(ref);
@@ -351,9 +345,12 @@ const signInByHisWord = ({
         url: need.url,
       });
       ({ session } = result);
+      if (retained?.lease.isRevoked() === true) {
+        await session?.close();
+        throw notDone("sign-in session was revoked.");
+      }
       await keepOrClose(ref, cardVersion, result, {
         createdRetention: retained?.created,
-        retainedProfileId: retained?.lease.profile.id,
         source: "form",
       });
       if (result.outcome === "signedIn") {
@@ -363,7 +360,7 @@ const signInByHisWord = ({
     } catch (error: unknown) {
       releaseLease();
       if (retained?.created === true) {
-        await profileStore.revoke(retained.lease.profile.id);
+        await profileStore.revokeByCreatedRef(ref);
       }
       throw error;
     }
@@ -418,7 +415,7 @@ const signInWithOnePasswordByHisWord = (
       if (onePasswordGeneration() !== fetched.generation) {
         throw notDone("1Password was disconnected during sign-in.");
       }
-      await closeSignInSession(ref);
+      await closeSignInSession(ref, { revokeNewRetention: true });
       retained = await acquireOptionalRetention(
         staySignedIn,
         origin,
@@ -429,6 +426,9 @@ const signInWithOnePasswordByHisWord = (
       const result = await signInOnSite({
         account: fetched.account,
         keepProfile: retained !== undefined,
+        onBrowserLaunched: (close): void => {
+          retained?.lease.setRevoker(close);
+        },
         onClosed: (): void => {
           if (session !== undefined && sessions.get(ref)?.session === session) {
             sessions.delete(ref);
@@ -441,18 +441,21 @@ const signInWithOnePasswordByHisWord = (
         url: need.url,
       });
       ({ session } = result);
+      if (retained?.lease.isRevoked() === true) {
+        await session?.close();
+        throw notDone("sign-in session was revoked.");
+      }
       // Checkpoint 2: as soon as Chrome returns, before any browser is kept for a code or answered.
       if (onePasswordGeneration() !== fetched.generation) {
         await session?.close();
         if (retained?.created === true) {
-          await profileStore.revoke(retained.lease.profile.id);
+          await profileStore.revokeByCreatedRef(ref);
         }
         throw notDone("1Password was disconnected during sign-in.");
       }
       await keepOrClose(ref, cardVersion, result, {
         connectionGeneration: fetched.generation,
         createdRetention: retained?.created,
-        retainedProfileId: retained?.lease.profile.id,
         source: "1password",
       });
       if (result.outcome === "signedIn") {
@@ -465,7 +468,7 @@ const signInWithOnePasswordByHisWord = (
     } catch (error: unknown) {
       releaseLease();
       if (retained?.created === true) {
-        await profileStore.revoke(retained.lease.profile.id);
+        await profileStore.revokeByCreatedRef(ref);
       }
       throw scrubbedErrorOf(error, fetched.secrets);
     }
@@ -508,19 +511,19 @@ const enterCodeByHisWord = async ({
       held.source === "1password" &&
       held.connectionGeneration !== onePasswordGeneration()
     ) {
-      await closeSignInSession(ref);
+      await closeSignInSession(ref, { revokeNewRetention: true });
       throw notDone("1Password was disconnected during sign-in.");
     }
     // A card he answered another way, or that closed, since the password step takes no code: its browser closes.
     const card = await readOpenRequestForOwner(ref).catch(
       async (error: unknown): Promise<never> => {
-        await closeSignInSession(ref);
+        await closeSignInSession(ref, { revokeNewRetention: true });
         throw error;
       }
     );
     // A card changed since his form showed it spends no code of his: its browser closes, he opens it again.
     if (card.cardVersion !== held.cardVersion) {
-      await closeSignInSession(ref);
+      await closeSignInSession(ref, { revokeNewRetention: true });
       throw notDone(
         "the card changed since his form showed it: open it again."
       );
@@ -531,14 +534,14 @@ const enterCodeByHisWord = async ({
       held.source === "1password" &&
       held.connectionGeneration !== onePasswordGeneration()
     ) {
-      await closeSignInSession(ref);
+      await closeSignInSession(ref, { revokeNewRetention: true });
       throw notDone("1Password was disconnected during sign-in.");
     }
     if (result.outcome === "signedIn") {
       sessions.set(ref, { ...held, state: "signedIn" });
       await answerOrClose(ref, held.cardVersion);
     } else if (result.outcome !== "codeNeeded") {
-      await closeSignInSession(ref);
+      await closeSignInSession(ref, { revokeNewRetention: true });
     }
     return result;
   } finally {

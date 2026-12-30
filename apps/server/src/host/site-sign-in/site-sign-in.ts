@@ -65,12 +65,14 @@ interface SiteSignIn {
   findBrowser?: (options: { windows: boolean }) => SignInBrowser | undefined;
   /** Keep `profileDir` on disk when the browser closes (opt-in retained session; default `false` deletes it). */
   keepProfile?: boolean | undefined;
+  /** Called immediately after Chrome launches with its memoized `close` handle (for live revocation). */
+  onBrowserLaunched?: (close: () => Promise<void>) => void;
   /** Called once when the browser closes, on any path: its deadline, a failure or `close`. */
   onClosed?: () => void;
   password: string;
   /** Existing profile directory leased from `BrowserProfileStore` (default creates a fresh temp dir). */
   profileDir?: string | undefined;
-  /** How long a one-time browser lives before it closes itself (omitted for retained sessions unless explicitly set). */
+  /** How long the live browser task lease lasts before closing itself (defaults to 30 minutes for both modes). */
   sessionMs?: number;
   url: string;
   /** Publisher verification hook (defaults to `verifyChrome`). */
@@ -696,10 +698,11 @@ const signInOnSite = async ({
   chromePath,
   findBrowser = findSignInBrowser,
   keepProfile = false,
+  onBrowserLaunched,
   onClosed = (): void => undefined,
   password,
   profileDir,
-  sessionMs,
+  sessionMs = SESSION_MS,
   url,
   verify,
   windows = hostPlatform.windows,
@@ -729,25 +732,27 @@ const signInOnSite = async ({
       windows,
     }
   );
-  // One-time sessions keep the 30-minute ceiling; opt-in retained sessions have no Life-imposed idle timeout (owner ruling, 30 Dec 2026).
-  const timeoutMs = sessionMs ?? (keepProfile ? undefined : SESSION_MS);
-  if (timeoutMs !== undefined) {
-    deadline = setTimeout((): void => {
-      b.close().catch((): undefined => undefined);
-    }, timeoutMs);
-  }
+  onBrowserLaunched?.(b.close);
+  // Every live browser task lease stays short (30 minutes at most); `keepProfile` preserves the folder on disk.
+  deadline = setTimeout((): void => {
+    b.close().catch((): undefined => undefined);
+  }, sessionMs);
   try {
     await open(b, url);
-    if (originOf((await readPage(b)).url) !== origin) {
+    const initial = await readPage(b);
+    if (originOf(initial.url) !== origin) {
       await b.close();
       return {
         outcome: "unknown",
         why: "the site sent the browser elsewhere before signing in",
       };
     }
-    const result =
-      (await fillAndSubmit(b, origin, account, password)) ??
-      (await settleOutcome(b, origin, afterPassword));
+    const alreadySignedIn =
+      keepProfile && !initial.password && !initial.user && !initial.code;
+    const result = alreadySignedIn
+      ? ({ outcome: "signedIn", why: "signed in" } as const)
+      : ((await fillAndSubmit(b, origin, account, password)) ??
+        (await settleOutcome(b, origin, afterPassword)));
     if (result.outcome === "failed" || result.outcome === "unknown") {
       await b.close();
       return result;
@@ -778,14 +783,5 @@ const signInOnSite = async ({
   }
 };
 
-export type { Browser, PageState, SiteSession, SiteSignInResult };
-export {
-  cleanupProfileAndNotify,
-  isCodeFieldNameOf,
-  launch,
-  open,
-  originOf,
-  readPage,
-  signInOnSite,
-  wordsOf,
-};
+export type { SiteSession, SiteSignInResult };
+export { cleanupProfileAndNotify, isCodeFieldNameOf, signInOnSite };
