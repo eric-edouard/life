@@ -16,6 +16,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
+import { APPROVALS_SCOPE, approvalsBlockOf } from "./approvals-preference";
 import { interruptionLevelLine } from "./interruption-level";
 import { readMatterById, readMergedInto } from "./matter-index-reads";
 
@@ -78,9 +79,6 @@ const SEND_CONTROLS: ReadonlySet<unknown> = new Set<Effect>([
   "ask-before-send",
   "send-on-ask",
 ]);
-
-/** The scope of his Approvals preference: when an agent acts and when it asks first. */
-const APPROVALS_SCOPE = "Life approvals";
 
 /** Refuses a worker's write that sets, or touches in lines `ids`, what holds agents back: a send control, or his Approvals preference (`scope`). Those change through the main session or his own app. */
 export function refuseSendControl(
@@ -798,10 +796,6 @@ export function lifeVoice(lines: readonly OwnerInstruction[]) {
     ...remaining.map((part) => part.defaultText),
   ].join("\n");
 }
-
-/** An approvals text as an agent reads it. */
-export const approvalsBlockOf = (text: string) =>
-  `${readOwnerName()}'s Approvals preference (scope \`${APPROVALS_SCOPE}\`), subject to more specific instructions:\n${text}`;
 
 /** When to act and when to ask first, until his own wording replaces it: that one travels in the standing block. */
 function approvalsDefault(lines: readonly OwnerInstruction[]) {

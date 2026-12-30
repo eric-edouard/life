@@ -173,6 +173,7 @@ export interface SharedWrite<S extends z.ZodObject> extends Omit<
   agentTool?: SurfaceInput;
   allowedAgentRoles: readonly AgentToolRole[];
   connector?: SurfaceInput;
+  isLoadedAtStartForMain?: boolean;
   run: (args: z.infer<S>, caller: WriteCaller) => ReturnType<Tool<S>>;
   turnRules?: TurnRules;
 }

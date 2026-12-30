@@ -259,15 +259,9 @@ describe("cross-platform deterministic version alignment", () => {
       expect(content, plist).not.toContain("$(AppIdentifierPrefix)");
     }
 
-    for (const plist of [
-      "apps/ios/Life/Info.plist",
-      "apps/ios/Widgets/Info.plist",
-    ]) {
-      const parsed = parsePlistXml(await read(plist));
-      expect(parsed.LifeActivityKeyGroup, plist).toBe(
-        "$(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity"
-      );
-    }
+    expect(
+      parsePlistXml(await read("apps/ios/Life/Info.plist")).LifeActivityKeyGroup
+    ).toBe("$(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity");
 
     const groupsOf = async (rel: string) =>
       z
@@ -287,7 +281,8 @@ describe("cross-platform deterministic version alignment", () => {
       "$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity-enrollment";
     expect(appGroups).toContain(activityGroup);
     expect(appGroups).toContain(enrollmentGroup);
-    expect(widgetGroups).toContain(activityGroup);
+    // iOS refuses the Keychain to the process that draws a Live Activity: it reads the app's copy.
+    expect(widgetGroups).not.toContain(activityGroup);
     expect(widgetGroups).not.toContain(enrollmentGroup);
     expect(notifGroups).not.toContain(activityGroup);
     expect(notifGroups).not.toContain(enrollmentGroup);
