@@ -311,3 +311,7 @@ The owner runs real-device end-to-end checks after promotion. This supersedes an
 ### D06b revision 4
 
 When skipping the nudge in revision 3, consume an already due deadline only. In the existing close transaction clear wait_until where the assignment is open and that timestamp is still the expired one, for both Matter and non-Matter work. Keep future deadlines, events, schedules and the assignment. Test both types through the next wake tick, ensuring no immediate repeat and no lost future work.
+
+### D06b revision 5
+
+Replace revision 4's deadline handling only. On the successful skipped-nudge path, inside the existing close transaction, re-read the open assignment. For a still-matching expired SQL wait, renew a non-Matter assignment with writeWait and defaultWaitOf (keeps filters and the required non-null deadline), or clear only the expired timestamp for a Matter. Consume only actually applied matter.woke deadline events (why until) on this turn using closeTurn's existing assignment, event revision, application and refusal-cutoff checks before its normal dropped-event cleanup. Leave new, changed and unrelated events under existing rules. Test both SQL cases and canonical Matter deadline events through the next tick, preserving future timers and later arrivals. No schema change. Review the deadline delta separately from the already cleared launch and admission paths.
