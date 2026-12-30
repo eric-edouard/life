@@ -69,26 +69,17 @@ import Testing
     #expect(firstCtx != nil && firstCtx === secondCtx)
 
     // Cancel on the first update stops immediately without touching remaining items.
-    final class CancellingItems: SavedLoginItems, @unchecked Sendable {
-        var updateCalls = 0
-        let rows = [
-            FakeSavedLoginItems.row("a.example.test", account: "alex@example.test", ref: "ref-a"),
-            FakeSavedLoginItems.row("b.example.test", account: "alex@example.test", ref: "ref-b"),
-        ]
-        func add(_ item: [String: Any]) -> OSStatus { errSecSuccess }
-        func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus {
-            updateCalls += 1
-            return errSecUserCanceled
-        }
-        func delete(_ query: [String: Any]) -> OSStatus { errSecSuccess }
-        func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) { (errSecSuccess, rows as NSArray) }
-    }
-    let cancelling = CancellingItems()
+    let cancelling = FakeSavedLoginItems()
+    cancelling.rows = [
+        FakeSavedLoginItems.row("a.example.test", account: "alex@example.test", ref: "ref-a"),
+        FakeSavedLoginItems.row("b.example.test", account: "alex@example.test", ref: "ref-b"),
+    ]
+    cancelling.updateStatus = errSecUserCanceled
     let cancelLogins = SavedLogins(items: cancelling, hasPasscode: { true })
     let cancelled = await cancelLogins.importBatch(
         replaceBatch + [ImportCandidate(origin: cOrigin, account: "sam@example.test", password: "p3")],
         conflictPolicy: .replaceExisting,
         reason: "Replace logins")
     #expect(cancelled == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 3))
-    #expect(cancelling.updateCalls == 1)
+    #expect(cancelling.updated.count == 1)
 }
