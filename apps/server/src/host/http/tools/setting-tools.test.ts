@@ -294,11 +294,14 @@ test("only paired owner apps see direct model attempts on whole and section read
     const read = async (bearer: string) =>
       privacyOf((await call(bearer, "read_settings", args)).text);
     for (const app of [await his(), mac]) {
-      const privacy = await read(app);
-      expect(privacy).toMatchObject({ coverage: "partial", strictZdr: false });
-      expect(
-        z.object({ events: z.array(z.unknown()) }).parse(privacy).events[0]
-      ).toMatchObject({
+      const privacy = z
+        .strictObject({
+          coverage: z.literal("partial"),
+          events: z.array(z.unknown()),
+          since: z.string(),
+        })
+        .parse(await read(app));
+      expect(privacy.events[0]).toMatchObject({
         recipient: "openrouter",
         categories: ["text", "image"],
         outcome: "attempted",

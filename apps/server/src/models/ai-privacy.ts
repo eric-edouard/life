@@ -30,6 +30,5 @@ export function readModelPrivacy() {
     coverage: events.length ? "partial" : "unknown",
     events: structuredClone(events),
     since: events.at(-1)?.at ?? null,
-    strictZdr: false,
   };
 }
