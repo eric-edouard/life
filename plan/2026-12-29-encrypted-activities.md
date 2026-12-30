@@ -631,7 +631,8 @@ the provider cannot register. Bind the same isolated key implementation
 in tests. No new target. Both the app and widget resolve the same lock.
 
 Use the injected LifeSettingsActions for offer reads, confirmation and
-token refresh, observing the current paired target through that owner.
+token refresh. Observe LifeReachability’s paired Life directly so even a
+replacement pairing at the same address invalidates an old offer.
 Keep both row initializers unchanged and preserve cancellation, errors
 and retries. Use phoneNeedsReachableAddress in both eligibility checks
 and test fixtures, keeping all grant and phone checks. Verify all five

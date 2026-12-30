@@ -19,8 +19,6 @@ internal final class LifeSettingsActions {
 
     deinit {}
 
-    var pairedTarget: PairingTarget? { life?.pairedTarget }
-
     func readActivityOffer() async throws -> ActivityOffer? {
         try await life?.api.readActivityOffer()
     }

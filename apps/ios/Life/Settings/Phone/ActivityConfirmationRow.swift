@@ -9,6 +9,7 @@ import SwiftUI
 struct ActivityConfirmationRow: View {
     private enum Step { case row, instructions, scanning, confirm, working, expired, failed, ready }
 
+    @Environment(LifeReachability.self) private var reachability
     @Environment(LifeSettingsActions.self) private var actions
     @Environment(\.scenePhase) private var scenePhase
     @State private var offer: ActivityOffer?
@@ -36,7 +37,7 @@ struct ActivityConfirmationRow: View {
             }
         }
         .animation(Motion.standard, value: step)
-        .task(id: actions.pairedTarget) { await observeAvailability() }
+        .task(id: reachability.pairedLife) { await observeAvailability() }
         .onChange(of: scenePhase) { refreshWhenActive() }
     }
 
@@ -61,7 +62,7 @@ struct ActivityConfirmationRow: View {
     }
 
     private func checkEligibility() async {
-        guard actions.pairedTarget != nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard let paired = reachability.pairedLife, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let current: ActivityOffer?
         do {
             current = try await actions.readActivityOffer()
@@ -69,7 +70,10 @@ struct ActivityConfirmationRow: View {
             // An unverified phone must not be offered a scan.
             current = nil
         }
-        if !Task.isCancelled, step == .row, ActivityAuthorizationInfo().areActivitiesEnabled { offer = current }
+        guard !Task.isCancelled, paired == reachability.pairedLife, step == .row,
+            ActivityAuthorizationInfo().areActivitiesEnabled
+        else { return }
+        offer = current
     }
 
     private func reset() {
