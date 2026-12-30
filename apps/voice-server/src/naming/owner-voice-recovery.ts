@@ -16,8 +16,11 @@ import {
   centroid,
   IDENTITY_SAMPLE_RATE,
   identitySampleCount,
+  isValidEmbedding,
   MIN_EVIDENCE_SAMPLES,
   MIN_OFFERED_CLIP_SAMPLES,
+  MIN_OWNER_CONFIRMED_OFFERED_SAMPLES,
+  MIN_OWNER_CONFIRMED_SAMPLES,
   NO_PROFILES,
   profilesWithout,
   rankPeople,
@@ -35,6 +38,7 @@ import {
   modelKey,
   openVoiceSamplesIn,
   ownerClock,
+  readOwnerEvidence,
   readOwnerIds,
   replaceTurnSample,
   switches,
@@ -226,13 +230,41 @@ function createAudioCache(audio: AudioStore): CandidateAudioCache {
 
 type PrepareVerdict = OwnerVoiceRefusalReason | "ready" | "transient";
 
+/** Once the owner already has a usable >=3 s sample for `model`, owner-confirmed clips count from 1.5 s (offered from 1.55 s). */
+function ownerClipFloor(
+  db: Db,
+  model: IdentityModel
+): {
+  confirmSamples: number;
+  confirmSeconds: number;
+  offeredSamples: number;
+} {
+  const owner = readOwnerEvidence(db, model, RECOGNITION.minEvidenceSeconds);
+  const hasLong =
+    owner?.reference !== undefined &&
+    owner.reference.durationSeconds >= RECOGNITION.minEvidenceSeconds &&
+    isValidEmbedding(owner.reference.embedding);
+  return hasLong
+    ? {
+        confirmSamples: MIN_OWNER_CONFIRMED_SAMPLES,
+        confirmSeconds: RECOGNITION.minTurnSeconds,
+        offeredSamples: MIN_OWNER_CONFIRMED_OFFERED_SAMPLES,
+      }
+    : {
+        confirmSamples: MIN_EVIDENCE_SAMPLES,
+        confirmSeconds: RECOGNITION.minEvidenceSeconds,
+        offeredSamples: MIN_OFFERED_CLIP_SAMPLES,
+      };
+}
+
 async function prepareCandidate(
   deps: Pick<OwnerVoiceRecoveryDeps, "config" | "db">,
   model: IdentityModel,
   audioCache: CandidateAudioCache,
   item: ValidatedTurn,
   budget: { attempts: number; identityDown: boolean; maxAttempts: number },
-  embedSignal: AbortSignal
+  embedSignal: AbortSignal,
+  minSeconds: number
 ): Promise<PrepareVerdict> {
   if (item.hasUsableSample) {
     const duration = await audioCache.durationOf(item.job.objectKey);
@@ -263,7 +295,8 @@ async function prepareCandidate(
     item.job,
     loaded.bytes,
     item.clipped,
-    embedSignal
+    embedSignal,
+    minSeconds
   );
   if (!embedded.ok) {
     if (embedded.serviceDown) {
@@ -319,11 +352,18 @@ async function resolveCandidates(
     exact ? [] : maybeYouTurns(db, model, clock()),
     exact ? MAX_EXACT_TURNS : MAX_INPUT_TURNS
   );
+  const floor = ownerClipFloor(db, model);
   const unavailable: UnavailableTurn[] = [];
   const now = clock();
   const validated: ValidatedTurn[] = [];
   for (const ref of union) {
-    const check = validateTurnDb(db, model, ref, MIN_OFFERED_CLIP_SAMPLES);
+    const check = validateTurnDb(
+      db,
+      model,
+      ref,
+      floor.offeredSamples,
+      floor.confirmSeconds
+    );
     if (check.ok) {
       const ageMs = now.getTime() - check.value.endAt.getTime();
       if (exact || ageMs >= MIN_SEARCHED_TURN_AGE_MS) {
@@ -376,7 +416,8 @@ async function resolveCandidates(
       audioCache,
       item,
       budget,
-      embedSignal
+      embedSignal,
+      floor.confirmSeconds
     );
     if (verdict === "ready") {
       perConversation.set(item.conversationGroup, used + 1);
@@ -422,7 +463,14 @@ export async function ownerVoiceClip(
   if (!model) {
     return null;
   }
-  const check = validateTurnDb(db, model, ref, MIN_OFFERED_CLIP_SAMPLES);
+  const floor = ownerClipFloor(db, model);
+  const check = validateTurnDb(
+    db,
+    model,
+    ref,
+    floor.offeredSamples,
+    floor.confirmSeconds
+  );
   if (!check.ok) {
     return null;
   }
@@ -446,6 +494,7 @@ function commitConfirmedTurn(
   ref: OwnerVoiceTurnRef,
   validated: ValidatedTurn,
   embedRange: [number, number],
+  minSeconds: number,
   fresh?: FreshSample
 ): OwnerVoiceConfirmResult {
   try {
@@ -476,7 +525,8 @@ function commitConfirmedTurn(
             ref,
             validated.speakerLabel,
             validated.parsed,
-            embedRange
+            embedRange,
+            minSeconds
           );
       if (!sample) {
         throw new RefusedTx("identity_unavailable");
@@ -522,19 +572,31 @@ export async function confirmOwnerVoiceTurn(
   if (!model) {
     return { reason: "model_unavailable", state: "refused" };
   }
-  const check = validateTurnDb(db, model, ref, MIN_EVIDENCE_SAMPLES);
+  const floor = ownerClipFloor(db, model);
+  const check = validateTurnDb(
+    db,
+    model,
+    ref,
+    floor.confirmSamples,
+    floor.confirmSeconds
+  );
   if (!check.ok) {
     return { reason: check.reason, state: "refused" };
   }
   const validated = check.value;
-  const embedRange = resolvedEmbedRange(validated.clipped, ref);
+  const embedRange = resolvedEmbedRange(
+    validated.clipped,
+    ref,
+    floor.confirmSamples
+  );
   const dbSample = usableSampleFor(
     db,
     model,
     ref,
     validated.speakerLabel,
     validated.parsed,
-    embedRange
+    embedRange,
+    floor.confirmSeconds
   );
   const prepared = dbSample
     ? null
@@ -560,7 +622,8 @@ export async function confirmOwnerVoiceTurn(
       validated.job,
       ogg,
       embedRange,
-      signal
+      signal,
+      floor.confirmSeconds
     );
     if (!embedded.ok) {
       return { reason: embedded.reason, state: "refused" };
@@ -574,6 +637,7 @@ export async function confirmOwnerVoiceTurn(
     ref,
     validated,
     embedRange,
+    floor.confirmSeconds,
     fresh
   );
   if (outcome.state === "added") {

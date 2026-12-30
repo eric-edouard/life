@@ -42,6 +42,12 @@ object OwnerVoiceRecovery {
     fun canConfirmTurn(jobId: String, turnIndex: Int): Boolean =
         turnIndex >= 0 && runCatching { UUID.fromString(jobId) }.isSuccess
 
+    /** True when the server specifically refused because no owner voice profile exists yet. */
+    fun isNoVoiceProfileMessage(failure: String): Boolean {
+        val lower = failure.lowercase()
+        return lower.contains("doesn’t know your voice") || lower.contains("doesn't know your voice")
+    }
+
     /** Eligible only on a failed, unanswered spoken entry with a valid voice-refusal turn ref on a paired host. */
     fun canConfirmSpokenRefusal(
         isFailed: Boolean,

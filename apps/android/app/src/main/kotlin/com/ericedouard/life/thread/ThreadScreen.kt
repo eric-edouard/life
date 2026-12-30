@@ -400,7 +400,8 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
         else lines.filterIsInstance<Line.Turn>().mapNotNull { turn ->
             val e = turn.entry
             val ref = e.spokenTurn ?: return@mapNotNull null
-            if (OwnerVoiceRecovery.canConfirmSpokenRefusal(
+            if (!OwnerVoiceRecovery.isNoVoiceProfileMessage(e.failure) &&
+                OwnerVoiceRecovery.canConfirmSpokenRefusal(
                     isFailed = e.phase == ThreadEntry.Phase.Failed,
                     hasAnswer = !e.answer.isNullOrBlank(),
                     jobId = ref.jobId,
@@ -514,7 +515,9 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                             val turnRef = line.entry.spokenTurn
                             val turnKey = turnRef?.let { "${it.jobId.lowercase()}#${it.turnIndex}" }
                             val currentVoicePairing = activeVoicePairingId?.takeIf { app.store.currentVoicePairingId() == it }
-                            val isVoiceEligible = turnRef != null && OwnerVoiceRecovery.canConfirmSpokenRefusal(
+                            val isVoiceEligible = turnRef != null &&
+                                !OwnerVoiceRecovery.isNoVoiceProfileMessage(line.entry.failure) &&
+                                OwnerVoiceRecovery.canConfirmSpokenRefusal(
                                 isFailed = line.entry.phase == ThreadEntry.Phase.Failed,
                                 hasAnswer = !line.entry.answer.isNullOrBlank(),
                                 jobId = turnRef.jobId,
