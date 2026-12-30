@@ -2,47 +2,35 @@
 // Run via bun run e2e:browser on a disposable test host. Never use as a production broker.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { Stagehand, localBrowser } from "@browserbasehq/stagehand";
-import { WebSocketServer } from "ws";
+import { localBrowser, Stagehand } from "@browserbasehq/stagehand";
 import { z } from "zod";
 
 import {
   attachToPage,
   pipeOf,
 } from "../../../apps/server/src/host/platform/browser-pipe";
+import { createPipeBroker } from "../../../apps/server/src/host/platform/pipe-broker";
+import { parseScriptArgs } from "../../shared/script-cli";
 import { checkSetup, Paused } from "./setup";
 
-const executable = process.argv[2];
+const { positionals } = parseScriptArgs({
+  allowPositionals: true,
+  options: {},
+  usage: "usage: isolated.e2e.ts <absolute-browser-path>",
+});
+const executable = positionals[0];
 if (executable === undefined || !isAbsolute(executable))
   throw new Error("Provide an absolute path to a test browser");
 const extension = fileURLToPath(
   new URL("extension", import.meta.resolve("@browserbasehq/stagehand"))
 );
 const dir = await mkdtemp(join(tmpdir(), "life-synthetic-"));
-const keys = new Set<string>();
-const server = new WebSocketServer({
-  host: "127.0.0.1",
-  port: 0,
-  verifyClient: ({ req }: { req: import("node:http").IncomingMessage }) =>
-    keys.delete(req.url ?? ""),
-});
-await once(server, "listening");
-const bound = server.address();
-if (bound === null || typeof bound === "string") throw new Error("No port");
-const address = `127.0.0.1:${bound.port}`;
-function endpoint() {
-  const path = `/${randomUUID()}`;
-  keys.add(path);
-  return `ws://${address}${path}`;
-}
 const chrome = spawn(
   executable,
   [
@@ -76,83 +64,17 @@ const closed = new Promise<void>((resolve) => {
     resolve();
   });
 });
-const timer = setTimeout(() => {
-  process.stderr.write("Browser check timed out");
-  chrome.kill("SIGKILL");
-  for (const client of server.clients) client.terminate();
-  server.close();
-  process.exitCode = 1;
-}, 45000);
 const { send, listen } = pipeOf(
   chrome,
   () => chrome.exitCode !== null || chrome.signalCode !== null
 );
-for (const method of [
-  "Target.attachedToTarget",
-  "Target.detachedFromTarget",
-  "Target.targetCreated",
-  "Target.targetInfoChanged",
-  "Target.targetDestroyed",
-  "Runtime.bindingCalled",
-  "Runtime.executionContextCreated",
-  "Runtime.executionContextsCleared",
-  "Runtime.executionContextDestroyed",
-  "Page.frameNavigated",
-  "Page.frameAttached",
-  "Page.frameDetached",
-  "Page.lifecycleEvent",
-  "Page.loadEventFired",
-  "Page.domContentEventFired",
-  "Page.frameStoppedLoading",
-]) {
-  listen(method, (params, sessionId) => {
-    for (const client of server.clients)
-      client.send(JSON.stringify({ method, params, sessionId }));
-  });
-}
-const Command = z.object({
-  id: z.number(),
-  method: z.string(),
-  params: z.record(z.string(), z.unknown()).optional(),
-  sessionId: z.string().optional(),
-});
-server.on("connection", (client) => {
-  client.on("message", (raw) => {
-    if (!Buffer.isBuffer(raw)) {
-      client.terminate();
-      return;
-    }
-    let message: unknown;
-    try {
-      message = JSON.parse(raw.toString("utf8"));
-    } catch {
-      client.terminate();
-      return;
-    }
-    const parsed = Command.safeParse(message);
-    if (!parsed.success) {
-      client.terminate();
-      return;
-    }
-    const { id, method, params, sessionId } = parsed.data;
-    const fail = () => {
-      client.send(
-        JSON.stringify({
-          id,
-          sessionId,
-          error: { code: -32000, message: "Test command refused" },
-        })
-      );
-    };
-    if (method.startsWith("WebMCP.")) {
-      fail();
-      return;
-    }
-    void send(method, params ?? {}, sessionId).then((result) => {
-      client.send(JSON.stringify({ id, result, sessionId }));
-    }, fail);
-  });
-});
+const broker = await createPipeBroker(send, listen);
+const timer = setTimeout(() => {
+  process.stderr.write("Browser check timed out");
+  chrome.kill("SIGKILL");
+  void broker.close();
+  process.exitCode = 1;
+}, 45000);
 async function refused(url: string) {
   const socket = new WebSocket(url);
   await new Promise<void>((resolve, reject) => {
@@ -225,10 +147,12 @@ async function intercept({
 
 try {
   await send("Browser.getVersion", {});
-  assert.equal((await fetch(`http://${address}/json/version`)).status, 426);
-  await refused(`ws://${address}/wrong`);
-  const cdpUrl = endpoint();
-  const extensionCdpUrl = endpoint();
+  assert.equal(
+    (await fetch(`http://${broker.address}/json/version`)).status,
+    426
+  );
+  await refused(`ws://${broker.address}/wrong`);
+  const { cdpUrl, extensionCdpUrl } = broker;
   // Let the preloaded extension register before the SDK checks for it.
   for (let attempt = 0; attempt < 50; attempt++) {
     const { targetInfos } = z
@@ -283,7 +207,6 @@ try {
   process.stdout.write(
     "Tab frame received with browser page tools disabled.\n"
   );
-  assert.equal(keys.size, 0);
   await refused(cdpUrl);
   await refused(extensionCdpUrl);
   process.stdout.write(
@@ -326,8 +249,7 @@ try {
   );
   process.exitCode = 1;
 } finally {
-  for (const client of server.clients) client.terminate();
-  server.close();
+  await broker.close();
   chrome.kill();
   await closed;
   clearTimeout(timer);

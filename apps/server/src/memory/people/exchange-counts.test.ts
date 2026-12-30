@@ -10,6 +10,7 @@ import {
   exchangeYearsOf,
   pairCountsOf,
   readExchangeCounts,
+  readLastExchanges,
 } from "./exchange-counts";
 import { writeExchangeCounts } from "./exchange-counts-writer";
 
@@ -195,4 +196,33 @@ test("exchange-counts-built-on-quiet-night: a night where nothing moved reads no
   } finally {
     rmSync(EXCHANGE_COUNTS, { force: true });
   }
+});
+
+test("last exchanges refresh on replacement, invalid data and removal", () => {
+  const ref = "person:ann";
+  const last = () => readLastExchanges()(ref);
+  const rows = exchangeCountsOf(october);
+  const file = {
+    built: "2026-10-30T00:00:00.000Z",
+    people: { [ref]: rows.toReversed() },
+    sources: [],
+  };
+  try {
+    expect(last()).toBeUndefined();
+    writeFileSync(EXCHANGE_COUNTS, JSON.stringify(file));
+    expect(last()).toBe(rows.at(-1)?.start);
+    expect(readLastExchanges()("person:unknown")).toBeUndefined();
+    writeFileSync(
+      EXCHANGE_COUNTS,
+      JSON.stringify({ ...file, people: { [ref]: rows.slice(0, 1) } })
+    );
+    expect(last()).toBe(rows[0]?.start);
+    writeFileSync(EXCHANGE_COUNTS, JSON.stringify({ people: file.people }));
+    expect(last()).toBeUndefined();
+    writeFileSync(EXCHANGE_COUNTS, JSON.stringify(file));
+    expect(last()).toBe(rows.at(-1)?.start);
+  } finally {
+    rmSync(EXCHANGE_COUNTS, { force: true });
+  }
+  expect(last()).toBeUndefined();
 });

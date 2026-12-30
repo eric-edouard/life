@@ -31,10 +31,7 @@ import { readSituationNow } from "../pages/situation-reads";
 import { levelsWith, pagedNow } from "../people/closeness";
 import { conversationSummaryPart } from "../people/conversation-summaries";
 import { detailRefOf, detailsOf, readCards } from "../people/details";
-import {
-  lastExchangeAtOf,
-  readExchangeCounts,
-} from "../people/exchange-counts";
+import { readLastExchanges } from "../people/exchange-counts";
 import { reachOf, readSeenAccounts } from "../people/reach";
 import type { People } from "../people/read-people";
 import { meant, personFor, readPeople } from "../people/read-people";
@@ -423,7 +420,7 @@ function nowGathered(
     ) ?? [];
   const row = rowOf(
     people.partyOf(ref),
-    standingOf(levelsWith(people), readExchangeCounts()),
+    readStanding(levelsWith(people)),
     matters,
     asks.length > 0
   );
@@ -500,12 +497,9 @@ function readReachPart(
   return reachPageOf(readReachOf(partRef, people), Number(span), partRef);
 }
 
-/** Each ref's levels and last exchange, from what the caller read once. */
-const standingOf = (
-  levels: ReturnType<typeof levelsWith>,
-  counted: ReturnType<typeof readExchangeCounts>
-): Standing => ({
-  lastExchangeAt: lastExchangeAtOf(counted),
+/** Each ref's levels and last exchange, from one read of the exchange timestamps. */
+const readStanding = (levels: ReturnType<typeof levelsWith>): Standing => ({
+  lastExchangeAt: readLastExchanges(),
   levelOf: (ref) => levels.get(ref),
 });
 
@@ -527,7 +521,7 @@ async function peopleList(
       ...(await pagedNow(people)),
     ].filter(isOnTheList)
   );
-  const standing = standingOf(levelsWith(people), readExchangeCounts());
+  const standing = readStanding(levelsWith(people));
   const asks = requestsWithoutMatterByPartyOf(checks, canon);
   const rowsOf = (list: Iterable<string>) =>
     peopleListOf(

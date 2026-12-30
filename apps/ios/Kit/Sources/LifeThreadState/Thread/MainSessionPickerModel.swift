@@ -99,7 +99,10 @@ public struct MainSessionPickerModel: Equatable, Sendable {
             if let modelId = exactAskLife?.agent?.modelId { return modelId }
             if let liveModelName, !liveModelName.isEmpty,
                 let match = accountChoices.first(where: {
-                    $0.agent?.model.caseInsensitiveCompare(liveModelName) == .orderedSame
+                    let full = $0.agent?.model
+                    let base = full?.components(separatedBy: " · ").first
+                    return full?.caseInsensitiveCompare(liveModelName) == .orderedSame
+                        || base?.caseInsensitiveCompare(liveModelName) == .orderedSame
                         || $0.agent?.modelId.caseInsensitiveCompare(liveModelName) == .orderedSame
                 })
             {

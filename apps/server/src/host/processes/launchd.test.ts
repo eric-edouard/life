@@ -1,9 +1,12 @@
-import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { expect, spyOn, test } from "bun:test";
+import { readFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import * as files from "../../core/files";
 import {
+  isKeptAs,
+  keepRunning,
   isUnloaded,
   MAC_JOBS,
   mayChangeJobs,
@@ -71,6 +74,82 @@ test("launchd-reload: a job is loaded again only once the one before is gone", a
     execOk: (cmd) => Promise.resolve(answer(cmd).stdout),
   });
   expect(calls).toEqual(["bootout", "print", "print", "enable", "bootstrap"]);
+});
+
+test("voice refresh never publishes a new build over a still loaded worker and retries interrupted bootstrap", async () => {
+  const job = "voice-server";
+  const dir = "/tmp";
+  const old = ["--build=old"];
+  const next = ["--build=new"];
+  const { path, text } = plistOf(job, dir, old);
+  let loaded = false;
+  let fault = "";
+  const lookupCodes: number[] = [];
+  let duringStop = "";
+  let stops = 0;
+  const run = {
+    exec: (cmd: string[]) => {
+      if (cmd[1] === "bootout") stops++;
+      if (cmd[1] === "bootout" && fault === "stop")
+        return Promise.reject(new Error("stop failed"));
+      const lookup = cmd[1] === "print" ? lookupCodes.shift() : undefined;
+      if (cmd[1] === "print") {
+        if (lookup !== undefined) {
+          // A failed lookup does not prove that the loaded worker stopped.
+          duringStop = readFileSync(path, "utf8");
+        } else loaded = false;
+      }
+      return Promise.resolve({
+        code: lookup ?? (loaded ? 0 : 113),
+        killed: null,
+        stderr: "",
+        stdout: "",
+        timedOut: false,
+      });
+    },
+    execOk: (cmd: string[]) => {
+      if (cmd[1] === "bootstrap") {
+        if (loaded) return Promise.reject(new Error("old job still loaded"));
+        if (fault === "start") return Promise.reject(new Error("start failed"));
+        loaded = true;
+      }
+      return Promise.resolve("");
+    },
+  };
+  const current = () => isKeptAs(job, dir, next, () => Promise.resolve(loaded));
+  try {
+    await keepRunning(job, dir, old, run);
+    const stage = spyOn(files, "stageBeside").mockRejectedValueOnce(
+      new Error("staging failed")
+    );
+    try {
+      await expect(keepRunning(job, dir, next, run)).rejects.toThrow(
+        "staging failed"
+      );
+      expect(stops).toBe(1);
+    } finally {
+      stage.mockRestore();
+    }
+    fault = "stop";
+    await expect(keepRunning(job, dir, next, run)).rejects.toThrow(
+      "stop failed"
+    );
+    expect(readFileSync(path, "utf8")).toBe(text);
+    expect(await current()).toBe(false);
+    fault = "start";
+    lookupCodes.push(0, 1);
+    await expect(keepRunning(job, dir, next, run)).rejects.toThrow(
+      "start failed"
+    );
+    expect(duringStop).toBe(text);
+    expect(readFileSync(path, "utf8")).toBe(plistOf(job, dir, next).text);
+    expect(await current()).toBe(false);
+    fault = "";
+    await keepRunning(job, dir, next, run);
+    expect(await current()).toBe(true);
+  } finally {
+    rmSync(path, { force: true });
+  }
 });
 
 // A slow removal used to end the restart there: nothing ran until the next login.

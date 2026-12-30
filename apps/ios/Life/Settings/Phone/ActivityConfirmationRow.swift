@@ -1,0 +1,166 @@
+import ActivityKit
+import AVFoundation
+import LifeTransport
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// A one-time scan for an already paired direct phone. No link is opened and pairing is untouched.
+struct ActivityConfirmationRow: View {
+    private enum Step { case row, instructions, scanning, confirm, working, expired, failed, ready }
+
+    @Environment(LifeStore.self) private var life
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var offer: ActivityOffer?
+    @State private var code: ActivityConfirmation?
+    @State private var step = Step.row
+    @State private var refusal: String?
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.zero) {
+            if let offer {
+                if step == .row {
+                    SettingsRowButton(
+                        title: "Lock Screen updates",
+                        detail: "Scan once so your computer can privately update your Lock Screen.",
+                        id: "connection.activity", open: { step = .instructions })
+                } else {
+                    VStack(spacing: Metrics.Spacing.m) {
+                        panel(offer)
+                        if step != .ready && step != .working {
+                            Button(PhoneCopy.cancel) { reset() }.buttonStyle(.pill(.quiet))
+                        }
+                    }
+                    .padding(.vertical, Metrics.Spacing.m)
+                }
+            }
+        }
+        .animation(Motion.standard, value: step)
+        .task(id: life.pairedTarget) { await observeAvailability() }
+        .onChange(of: scenePhase) { refreshWhenActive() }
+    }
+
+    private func observeAvailability() async {
+        reset()
+        offer = nil
+        await checkEligibility()
+        for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
+            guard !Task.isCancelled else { return }
+            if !enabled {
+                reset()
+                offer = nil
+            } else if step == .row {
+                await checkEligibility()
+            }
+        }
+    }
+
+    private func refreshWhenActive() {
+        guard scenePhase == .active, step == .row else { return }
+        Task { await checkEligibility() }
+    }
+
+    private func checkEligibility() async {
+        guard life.pairedTarget != nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let current: ActivityOffer?
+        do {
+            current = try await life.api.readActivityOffer()
+        } catch {
+            // An unverified phone must not be offered a scan.
+            current = nil
+        }
+        if !Task.isCancelled, step == .row, ActivityAuthorizationInfo().areActivitiesEnabled { offer = current }
+    }
+
+    private func reset() {
+        code = nil
+        refusal = nil
+        step = .row
+    }
+
+    @ViewBuilder private func panel(_ offer: ActivityOffer) -> some View {
+        switch step {
+        case .row: EmptyView()
+        case .instructions, .expired:
+            SettingsGroupTitle(title: step == .expired ? "Code expired" : "Lock Screen updates")
+            SettingsAside(
+                text:
+                    "On your computer, click the L in the taskbar, then Pair an app, then Lock Screen updates. Click Show code."
+            )
+            SettingsFailure(text: refusal)
+            Button(step == .expired ? "Scan again" : "Scan") { scan() }.buttonStyle(.pill(.filled))
+        case .scanning:
+            InlineQRPreview(
+                isActive: true,
+                onCode: { raw in
+                    do {
+                        code = try offer.scan(raw)
+                        refusal = nil
+                        step = .confirm
+                    } catch ActivityScanError.wrongPhone {
+                        refusal = "This code is for another iPhone. On your PC, choose Other iPhone."
+                    } catch {
+                        refusal = "Scan the Lock Screen updates code on your computer."
+                    }
+                },
+                accepts: { raw in
+                    do {
+                        _ = try offer.scan(raw)
+                        return true
+                    } catch {
+                        return false
+                    }
+                }
+            )
+            .aspectRatio(1, contentMode: .fit)
+            .clipShape(.rect(cornerRadius: Metrics.Radius.sheet, style: .continuous))
+            SettingsFailure(text: refusal)
+        case .confirm:
+            SettingsGroupTitle(title: "Turn on Lock Screen updates?")
+            SettingsAside(text: "Continue only if this code is on your own computer.")
+            Button("Turn on") { step = .working }.buttonStyle(.pill(.filled))
+        case .working:
+            Button("Turning on…") {}.buttonStyle(.pill(.filled, isBusy: true))
+                .task {
+                    guard let code, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+                    do {
+                        try await life.api.confirmActivity(code)
+                        guard !Task.isCancelled else { return }
+                        step = .ready
+                        Task { [life] in await life.sendLiveActivityTokens() }
+                    } catch MCPError.gone {
+                        if !Task.isCancelled { step = .expired }
+                    } catch {
+                        if !Task.isCancelled { step = .failed }
+                    }
+                }
+        case .failed:
+            SettingsGroupTitle(title: "Couldn’t confirm")
+            Button(PhoneCopy.tryAgain) { step = .working }.buttonStyle(.pill(.filled))
+            Button("Scan again") { scan() }.buttonStyle(.pill(.quiet))
+            SettingsFailure(text: refusal)
+        case .ready:
+            SettingsGroupTitle(title: "iPhone confirmed")
+            SettingsAside(text: "Your pairing hasn’t changed.")
+            Button(GlanceCopy.done) {
+                reset()
+                self.offer = nil
+            }.buttonStyle(.pill(.filled))
+        }
+    }
+
+    private func scan() {
+        Task {
+            let from = step
+            let allowed = await AVCaptureDevice.requestAccess(for: .video)
+            guard step == from else { return }
+            if allowed {
+                code = nil
+                refusal = nil
+                step = .scanning
+            } else {
+                refusal = "Allow the camera in iOS Settings to scan."
+            }
+        }
+    }
+}

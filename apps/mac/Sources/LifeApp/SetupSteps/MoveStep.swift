@@ -574,7 +574,7 @@ struct MoveStep: View {
             setup.moveKeychainNotice = nil
         } else if force {
             setup.moveKeychainNotice =
-                "No Life backup key was found in iCloud Keychain. Paste your recovery key above, or check that iCloud Keychain is turned on in System Settings."
+                "Life couldn’t get a backup key from iCloud Keychain. Paste your recovery key above."
         }
     }
 

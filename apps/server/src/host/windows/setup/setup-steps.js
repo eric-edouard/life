@@ -13,7 +13,42 @@ import {
   mark,
   whyLine,
 } from "./setup-agents.js";
-import { movePageHtml, welcomeMoveHtml } from "./setup-move.js";
+import { formatSavedAt, movePageHtml, welcomeMoveHtml } from "./setup-move.js";
+
+/**
+ * @typedef {{clientId: string, lastUsedAt?: string}} ActivityPhone
+ * @typedef {{phase: "choose" | "loading" | "ready" | "expired" | "failed" | "done", clientId?:string, choices?:ActivityPhone[]}} ActivityScan
+ * @param {ActivityScan} scan
+ * @param {ActivityPhone[]} phones
+ */
+function activityScanPage(scan, phones) {
+  const back =
+    '<button type="button" class="chip" data-activity-scan="back">Back to pairing</button>';
+  if (scan.phase === "choose" && scan.choices) {
+    const rows = scan.choices
+      .map((phone, index) => {
+        const connected = formatSavedAt(phone.lastUsedAt);
+        return `<button type="button" class="opt" data-activity-scan="${index}"><span><b>iPhone</b><small>${connected === "" ? "Last connection unknown" : `Last connected ${esc(connected)}`}</small></span></button>`;
+      })
+      .join("");
+    return `${mark()}<h2 class="q">Which iPhone?</h2><div class="opts">${rows}</div><div class="chips">${back}</div>`;
+  }
+  const other = phones.some((phone) => phone.clientId !== scan.clientId)
+    ? '<button type="button" class="chip" data-activity-scan="other">Other iPhone</button>'
+    : "";
+  let body = '<p class="lead" role="status">No code needed</p>';
+  if (scan.phase === "loading") {
+    body =
+      '<div class="num" role="status"><span class="spin"></span>Preparing code…</div>';
+  } else if (scan.phase === "ready") {
+    body =
+      '<p class="lead">On your iPhone, open Life. Go to Settings, Computer, Connection, Lock Screen updates, then scan this code.</p><div class="qrw"><div class="qr" id="activity-qr" role="img" aria-label="Lock Screen updates code"></div><div class="say">Works once, for 5 minutes. Your iPhone stays paired.</div></div>';
+  } else if (scan.phase === "expired" || scan.phase === "failed") {
+    const expired = scan.phase === "expired";
+    body = `<div class="tile"><div class="say" role="status">${expired ? "Code expired." : "Couldn’t load the code."}</div><button type="button" class="chip" data-activity-scan="retry">${expired ? "Show new code" : "Try again"}</button></div>`;
+  }
+  return `${mark()}<h2 class="q">Lock Screen updates</h2>${body}<div class="chips">${other}${back}</div>`;
+}
 
 export const E164 = /^\+\d{6,15}$/;
 export const cleanPhone = (raw) =>
@@ -1018,7 +1053,8 @@ export function createStepsUI(ctx) {
     pair() {
       const state =
         /** @type {{
-         *   app?: { connectorAddress?: string, started?: boolean } | null,
+         *   app?: { connectorAddress?: string, started?: boolean, activityConfirmations?: ActivityPhone[] } | null,
+         *   activityScan?: ActivityScan,
          *   checkingPair?: boolean,
          *   code?: string,
          *   codeExpired?: boolean,
@@ -1043,6 +1079,10 @@ export function createStepsUI(ctx) {
           ? state.app.connectorAddress
           : "";
       const isPairedAtEntry = pairedAtEntry === true;
+      const phones = state.app.activityConfirmations ?? [];
+      if (isPairedAtEntry && originWhy === "" && state.activityScan) {
+        return activityScanPage(state.activityScan, phones);
+      }
       const hasLink = (state.link ?? "") !== "";
       const hasCode = (state.code ?? "") !== "";
       const hasSaveWhy = (state.saveWhy ?? "") !== "";
@@ -1084,7 +1124,11 @@ export function createStepsUI(ctx) {
         ? `<div class="tile"><div class="say"><b>Set a reachable HTTPS address first</b></div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(state.origin)}" autocomplete="off"></div><div class="chips chips-start"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(state.originWhy)}</div>`
         : `<div class="qrw">${qrBlock}</div>`;
       if (isPairedAtEntry) {
-        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your phone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}`;
+        const activity =
+          originWhy === "" && phones.length > 0
+            ? '<div class="tile"><div class="kv"><b>Lock Screen updates</b><button type="button" class="chip" data-activity-scan="show">Show code</button></div><div class="say">For an iPhone already paired with this PC.</div></div>'
+            : "";
+        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your phone. Any other app takes the connector address, then the pairing code.</p>${connectorBlock}${scan}${activity}`;
       }
       const installHelp =
         '<details class="more-opts"><summary>Need the phone app?</summary><div class="say">Choose iPhone or Android for installation instructions.</div><details><summary>iPhone</summary><div class="say">Install Life from TestFlight using your invite. Then open Life and scan the code above.</div></details><details><summary>Android</summary><div class="say">Install Life using your download link or invite. Then open Life and scan the code above.</div></details></details>';

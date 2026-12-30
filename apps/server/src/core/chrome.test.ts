@@ -30,12 +30,12 @@ afterEach(() => {
 });
 
 describe("findChrome", () => {
-  test("macOS prefers /Applications then ~/Applications and ignores ~/.playwriter/browsers", () => {
+  test("macOS prefers /Applications then ~/Applications and ignores unsigned browser caches", () => {
     const sys = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
     const user =
       "/Users/alex/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-    const playwriter =
-      "/Users/alex/.playwriter/browsers/chrome-130/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+    const unsignedCache =
+      "/Users/alex/.cache/browsers/chrome-130/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
 
     expect(
       findChrome({
@@ -47,7 +47,7 @@ describe("findChrome", () => {
 
     expect(
       findChrome({
-        exists: (p) => p === user || p === playwriter,
+        exists: (p) => p === user || p === unsignedCache,
         home: "/Users/alex",
         windows: false,
       })
@@ -55,14 +55,14 @@ describe("findChrome", () => {
 
     expect(
       findChrome({
-        exists: (p) => p === playwriter,
+        exists: (p) => p === unsignedCache,
         home: "/Users/alex",
         windows: false,
       })
     ).toBeUndefined();
   });
 
-  test("Windows checks ProgramFiles, ProgramFiles(x86), then LOCALAPPDATA and ignores Playwriter caches", () => {
+  test("Windows checks ProgramFiles, ProgramFiles(x86), then LOCALAPPDATA and ignores unsigned browser caches", () => {
     const env = {
       LOCALAPPDATA: "C:\\Users\\alex\\AppData\\Local",
       ProgramFiles: "C:\\Program Files",
@@ -73,8 +73,8 @@ describe("findChrome", () => {
       "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe";
     const local =
       "C:\\Users\\alex\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe";
-    const playwriter =
-      "C:\\Users\\alex\\.playwriter\\browsers\\chrome-130\\chrome.exe";
+    const unsignedCache =
+      "C:\\Users\\alex\\.cache\\browsers\\chrome-130\\chrome.exe";
 
     expect(
       findChrome({ env, exists: (p) => p === pf || p === local, windows: true })
@@ -90,7 +90,7 @@ describe("findChrome", () => {
       local
     );
     expect(
-      findChrome({ env, exists: (p) => p === playwriter, windows: true })
+      findChrome({ env, exists: (p) => p === unsignedCache, windows: true })
     ).toBeUndefined();
   });
 });

@@ -29,6 +29,8 @@ import {
   phoneNotice,
   phoneNudger,
   pusherFor,
+  protectedActivitySender,
+  recordActivityDeletion,
 } from "./push/index";
 import type { ConversationStates } from "./reads/index";
 import { conversationStates } from "./reads/index";
@@ -84,7 +86,10 @@ export function services(
     }),
     // The Hey Life Live Activity's pushes: its start at the wake mark, then each change of state; each send verifies
     // live phone pairing against Life and fails closed when unreachable.
-    heyLife = heyLifeActivities(db, apns, { isClientPaired }),
+    heyLife = heyLifeActivities(db, protectedActivitySender(apns, config), {
+      isClientPaired,
+      recordDeletion: recordActivityDeletion(config),
+    }),
     // The voices read, window by window as conversations go on, on the Mac.
     rolling = rollingVoices(db, { mac: intelligence, nudge }),
     // At voice's embedder, which index.ts passes; none for tests, so none calls it.
@@ -245,9 +250,12 @@ const Env = z.object({
   // Explicit cloud speech grant passed by the host beside OPENROUTER_API_KEY; acts as a hard ceiling
   // that must match the DB transcriber switch (`hybrid` or `mai`). Absent or mismatched: no cloud sends.
   LIFE_CLOUD_SPEECH_SCOPE: z.enum(["hybrid", "mai"]).optional(),
-  // Loopback-only paired-phone check on Life's local port (dedicated read-only token, never localKey).
+  // Loopback-only phone checks and activity delivery receipts. Never send their bearer to a remote host.
   LIFE_PAIRED_CHECK_TOKEN: z.string().min(16).optional(),
-  LIFE_PAIRED_CHECK_URL: z.url().optional(),
+  LIFE_PAIRED_CHECK_URL: z
+    .url()
+    .refine((value) => /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(value))
+    .optional(),
   // Life's own token (minted by `host/voice.ts`, or `bun run mint-token life`): opens only the
   // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
   LIFE_TOKEN_HASH: Hex64.optional(),

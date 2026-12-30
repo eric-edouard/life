@@ -213,6 +213,8 @@ function abortStreamsOutside(page) {
 }
 addEventListener("pagehide", () => {
   S.unloading = true;
+  actions.clearActivityScan();
+  document.querySelector("#activity-qr")?.replaceChildren();
   clearFarTimer();
   move.stop();
   abortStreamsOutside("");
@@ -788,7 +790,7 @@ function syncFooter() {
 
 /** The page's controls that work without Life: what he copies, his own typing and closing the page. */
 const WORKS_ALONE =
-  "[data-copy], [data-copy-text], [data-clear-phone], [data-close-page]";
+  '[data-copy], [data-copy-text], [data-clear-phone], [data-close-page], [data-activity-scan="back"]';
 
 /** The foot, and every control in the step that needs Life: off while it doesn't answer, back on at its next answer. */
 function syncContact() {
@@ -811,6 +813,7 @@ function syncContact() {
 
 /** What the page shows: the step, Back, the dots and the one answer. */
 function draw() {
+  actions.syncActivityScan(shownStep());
   const now = snapshot();
   if (now === S.drawn) {
     return;
@@ -846,8 +849,9 @@ function draw() {
   }
   fillWebStatus(body, S);
   handlers.wire();
-  if (stepNow() === "pair" && S.link && !phoneOriginProblem()) {
-    actions.showQr();
+  if (stepNow() === "pair" && !phoneOriginProblem()) {
+    actions.showActivityQr();
+    if (S.link) actions.showQr();
   }
   if (entering) {
     const heading = body.querySelector("h2.q");

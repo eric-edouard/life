@@ -24,7 +24,7 @@ import { clock, DAY, MIN } from "../../core/clock";
 import { takeOwned, releasePath } from "../../core/lock";
 import { LOG_DIR } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { SECRETS, writeSecret } from "../../core/secret";
+import { SECRETS, SECRET_DIRS, writeSecret } from "../../core/secret";
 import {
   readSettings,
   SETTINGS,
@@ -43,6 +43,7 @@ import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createMcp } from "../http/mcp";
 import { requestOwnerFaceId } from "../owner-requests/face-id-check";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
+import { pairLinkOf } from "../processes/voice";
 import { isSetUp } from "../setup/init";
 import * as macSteps from "../setup/mac-steps";
 import {
@@ -53,6 +54,7 @@ import {
 } from "./oauth";
 import {
   hasPairedPhone,
+  pairPhone,
   exportMoveOAuthHandoff,
   mergeMoveOAuthHandoff,
   isPairedClient,
@@ -651,6 +653,44 @@ const phoneRefresh =
       .object({ refresh_token: z.string().min(1) })
       .parse(await res.json()).refresh_token;
   };
+
+test("only direct QR pairing retains its independent proof for the exact phone grant", async () => {
+  const client = await registered("Life for iPhone");
+  const path = (grant: string) =>
+    join(
+      SECRET_DIRS.activityBindings,
+      `direct-${createHash("sha256").update(grant).digest("hex")}`
+    );
+  const abandoned = pairPhone(ORIGIN);
+  const old = readOAuthState().pairing?.id;
+  if (old === undefined) throw new Error("no pending grant");
+  expect(existsSync(path(old))).toBe(true);
+  expect(pairPhone().activityProof).toBeUndefined();
+  expect(existsSync(path(old))).toBe(false);
+  const { code, phoneProof, activityProof } = pairPhone(ORIGIN);
+  if (activityProof === undefined) throw new Error("no direct proof");
+  expect(activityProof).not.toBe(phoneProof);
+  expect(activityProof).not.toBe(abandoned.activityProof);
+  expect(Buffer.from(activityProof, "base64url")).toHaveLength(32);
+  const link = new URL(
+    pairLinkOf(ORIGIN, code, undefined, phoneProof, activityProof)
+  );
+  expect(link.searchParams.get("activityProof")).toBe(activityProof);
+  const grant = readOAuthState().pairing?.id;
+  if (grant === undefined) throw new Error("no pending grant");
+  expect(readFileSync(SECRETS.oauth, "utf8")).not.toContain(activityProof);
+  const tokens = await signIn(client, code, CALLBACK, phoneProof);
+  if (!("refresh_token" in tokens)) throw new Error("phone pairing failed");
+  expect(await phoneOf(tokens.access_token)).toBe(true);
+  expect(readOAuthState().grants?.[client]?.id).toBe(grant);
+  expect(JSON.stringify(tokens)).not.toContain(activityProof);
+  expect(readFileSync(SECRETS.oauth, "utf8")).not.toContain(activityProof);
+  expect(JSON.stringify(exportMoveOAuthHandoff())).not.toContain(activityProof);
+  await phoneRefresh(client, Date.now())(tokens.refresh_token);
+  expect(readFileSync(path(grant), "utf8")).toContain(activityProof);
+  revokePairedApp(client, "remove phone", "tap");
+  expect(existsSync(path(grant))).toBe(false);
+});
 
 test("upgrade and restore preserve the saved successor and exactly one remaining grace retry in either order", async () => {
   const client = await registered("Life for iPhone");

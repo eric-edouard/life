@@ -1,10 +1,13 @@
 import { describe, expect, it, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 
+import { z } from "zod";
+
 import type { PushRequest, PushResponse } from "./apns-request";
-import { apnsPusher, PUSH_TOKEN } from "./apns-request";
-import { Push, RelayPush } from "./push";
+import { apnsPusher, packedActivityToken, PUSH_TOKEN } from "./apns-request";
+import { LifeActivityPush, Push, RelayPush } from "./push";
 import { callerKeyOf, hourlyCounter, pushRelayOf } from "./relay";
+import { sealedActivity } from "./test-support/activity-fixture";
 
 const APP_TOPIC = "com.example.app";
 
@@ -177,17 +180,19 @@ const PUBLIC_PUSHES = {
   "0.17.0": [{ kind: "hostUpdate.available" }],
 };
 
-test("push-relay-public-versions: every push a public version sends is still taken", async () => {
+test("push-relay-public-versions: only the old readable activity pushes are refused", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
-  const pushes = Object.values(PUBLIC_PUSHES).flat();
-  const refused = await Promise.all(
-    pushes.map(async (old) =>
-      (await push({ push: old, token: TOKEN })).status === 200 ? [] : [old]
-    )
-  );
-  expect(refused.flat()).toEqual([]);
-  expect(sent).toHaveLength(pushes.length);
+  const accepted = Object.values(PUBLIC_PUSHES)
+    .flat()
+    .filter((push) => push.kind !== "heyLife.activity");
+  for (const old of accepted) {
+    expect((await push({ push: old, token: TOKEN })).status).toBe(200);
+  }
+  for (const old of PUBLIC_PUSHES["0.15.0"]) {
+    expect((await push({ push: old, token: TOKEN })).status).toBe(400);
+  }
+  expect(sent).toHaveLength(accepted.length);
 });
 
 test("every kind is forwarded as it came, and APNs' answer and id come back as they are", async () => {
@@ -367,10 +372,11 @@ test("push-relay-wire-examples-parse: the WIRE.md body example is exactly {token
   const blocks = [...text.matchAll(new RegExp(JSON_BLOCK, "g"))];
   expect(blocks).toHaveLength(2);
   for (const [, json = ""] of blocks) {
-    const { push, token, ...rest } = JSON.parse(json);
-    expect(rest).toEqual({});
+    const { push, token } = z
+      .strictObject({ push: RelayPush, token: z.string() })
+      .parse(JSON.parse(json));
     expect(RelayPush.safeParse(push).success).toBe(true);
-    expect(PUSH_TOKEN.test(token)).toBe(true);
+    expect((await pushTo(relayOf().fetch)({ push, token })).status).toBe(200);
     expect(RelayPush.safeParse({ ...push, words: "hi" }).success).toBe(false);
   }
 });
@@ -415,7 +421,7 @@ const ACTIVITY = {
   state: ACTIVITY_STATE,
 };
 
-test("push-relay-ids-only: a Live Activity state is forwarded, and one of the wrong shape is refused", async () => {
+test("push-relay-ids-only: only a sealed activity goes through unchanged", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
   const withLead = (lead: unknown) => ({
@@ -426,9 +432,39 @@ test("push-relay-ids-only: a Live Activity state is forwarded, and one of the wr
   const heard = (state: unknown) => withLead({ heyLife: { state } });
   const statuses = (pushes: unknown[]) =>
     Promise.all(
-      pushes.map(async (p) => (await push({ push: p, token: TOKEN })).status)
+      pushes.map(
+        async (p) =>
+          (await push({ push: p, token: packedActivityToken(TOKEN) })).status
+      )
     );
-  expect(await statuses([ACTIVITY, heard(HEARD_STATE)])).toEqual([200, 200]);
+  const good = sealedActivity("update");
+  const encrypted = [sealedActivity("start"), good, sealedActivity("end")];
+  expect(await statuses(encrypted)).toEqual([200, 200, 200]);
+  expect(sent).toEqual(
+    encrypted.map((packet) => ({ push: packet, token: TOKEN }))
+  );
+  const clear = [ACTIVITY, heard(HEARD_STATE)];
+  for (const packet of clear) {
+    expect(LifeActivityPush.safeParse(packet).success).toBe(true);
+  }
+  expect(await statuses(clear)).toEqual([400, 400]);
+  const invalid = [
+    { ...good, event: "end" },
+    { ...good, words: "private" },
+    ...[
+      { v: 1 },
+      { sequence: 0 },
+      { generation: -1 },
+      { box: "invalid" },
+      { asked: "private" },
+    ].map((part) => ({ ...good, state: { ...good.state, ...part } })),
+  ];
+  expect(await statuses(invalid)).toEqual(invalid.map(() => 400));
+  const oversized = {
+    ...good,
+    state: { ...good.state, box: Buffer.alloc(3072).toString("base64") },
+  };
+  expect(await statuses([oversized])).toEqual([413]);
   const refused = [
     { ...ACTIVITY, event: "pause" },
     { ...ACTIVITY, extra: 1 },
@@ -451,8 +487,11 @@ test("push-relay-ids-only: a Live Activity state is forwarded, and one of the wr
     typed({ phase: { listening: {} } }),
     heard({ ...HEARD_STATE, wakes: [] }),
   ];
+  for (const packet of refused) {
+    expect(LifeActivityPush.safeParse(packet).success).toBe(false);
+  }
   expect(await statuses(refused)).toEqual(refused.map(() => 400));
-  expect(sent).toHaveLength(2);
+  expect(sent).toHaveLength(encrypted.length);
 });
 
 test("push-relay-google-ids-only: a push to an Android phone never carries a Live Activity's words, nor wakes it to sync", async () => {
@@ -462,6 +501,7 @@ test("push-relay-google-ids-only: a push to an Android phone never carries a Liv
   const oldActivity = PUBLIC_PUSHES["0.15.0"][0];
   for (const [refused, token] of [
     [ACTIVITY, GOOGLE],
+    [sealedActivity("update"), GOOGLE],
     [oldActivity, GOOGLE],
     [{ kind: "voice.ready" }, GOOGLE],
     [card, "c:short"],
@@ -477,6 +517,22 @@ test("push-relay-google-ids-only: a push to an Android phone never carries a Liv
 });
 
 test("a Live Activity is the relay's alone: the ids-only push Life sends never carries one", () => {
-  expect(RelayPush.safeParse(ACTIVITY).success).toBe(true);
+  const packet = sealedActivity("update");
+  expect(RelayPush.safeParse(packet).success).toBe(true);
+  expect(Push.safeParse(packet).success).toBe(false);
   expect(Push.safeParse(ACTIVITY).success).toBe(false);
+});
+
+test("activity token packing is canonical at both limits and across odd lengths", async () => {
+  const { fetch, sent } = relayOf();
+  const push = sealedActivity("start");
+  for (const length of [16, 17, 511, 512]) {
+    const token = "f".repeat(length);
+    expect(
+      (await pushTo(fetch)({ push, token: packedActivityToken(token) })).status
+    ).toBe(200);
+    expect(sent.at(-1)?.token).toBe(token);
+  }
+  for (const token of [TOKEN, "1.///////////=", "0.invalid", "2.AA=="])
+    expect((await pushTo(fetch)({ push, token })).status).toBe(400);
 });

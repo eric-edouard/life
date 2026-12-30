@@ -1,5 +1,6 @@
 import { clock, DAY, daysBefore } from "../../core/clock";
 import { isNextPageKnown } from "../../core/lists";
+import { withSettingsSnapshot } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -36,14 +37,13 @@ export const PAGE = 200;
 
 /** The messages from `start` to `end` (exclusive), Life's own output left out, oldest first. */
 export const between = (events: SourceEvent[], start: Date, end: Date) =>
-  events
-    .filter(
-      (e) =>
-        e.at >= start.toISOString() &&
-        e.at < end.toISOString() &&
-        !isLifeOutput(e)
-    )
-    .sort((a, b) => a.at.localeCompare(b.at));
+  withSettingsSnapshot(() => {
+    const from = start.toISOString();
+    const until = end.toISOString();
+    return events
+      .filter((e) => e.at >= from && e.at < until && !isLifeOutput(e))
+      .sort((a, b) => a.at.localeCompare(b.at));
+  });
 
 /** Splits an optional `<source>:<chat>` continuation target into its bare chat key, source name, and single-source reader map. */
 export const scopedChatTargetOf = (

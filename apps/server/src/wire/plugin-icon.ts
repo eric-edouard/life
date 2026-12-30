@@ -1,4 +1,9 @@
-import type { IntegrationAppearance } from "./integration";
+/** Minimal appearance shape accepted by plugin icon resolution without importing `integration.ts`. */
+interface PluginIconAppearance {
+  iconPaths?: string[];
+  path?: string;
+  symbol?: string;
+}
 
 /** Maximum byte length for a custom 24x24 SVG path string. */
 export const MAX_PLUGIN_ICON_PATH_LENGTH = 4096;
@@ -59,7 +64,7 @@ const LUCIDE_PLUGIN_ICONS: Readonly<Record<string, readonly string[]>> = {
  * Custom `appearance.path` wins over `appearance.symbol`.
  */
 export function resolvePluginIconPaths(
-  appearance?: IntegrationAppearance
+  appearance?: PluginIconAppearance
 ): string[] | undefined {
   if (!appearance) return undefined;
   if (appearance.path !== undefined) {
@@ -77,9 +82,9 @@ export function resolvePluginIconPaths(
 }
 
 /** Attaches server-resolved `iconPaths` to `appearance` when available. */
-export function withResolvedPluginIcon(
-  appearance?: IntegrationAppearance
-): IntegrationAppearance | undefined {
+export function withResolvedPluginIcon<T extends PluginIconAppearance>(
+  appearance?: T
+): (T & { iconPaths?: string[] }) | undefined {
   if (!appearance) return undefined;
   const iconPaths = resolvePluginIconPaths(appearance);
   return iconPaths ? { ...appearance, iconPaths } : appearance;

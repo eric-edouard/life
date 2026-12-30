@@ -83,12 +83,10 @@ import {
 } from "../integrations/unfinished-imports";
 import { readWaitingCount } from "../open-requests/open-requests";
 import { readReportDelivery } from "../outputs/report-delivery";
+import { installedBrowserReadiness } from "../platform/browser-probe";
 import { hostPlatform } from "../platform/host-platform";
 import { isHeldByLife } from "../platform/never-sleep";
-import {
-  installedBrowserConnection,
-  installedToolHealth,
-} from "../platform/project-tools";
+import { installedToolHealth } from "../platform/project-tools";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import type { AIAccountsOverview } from "../settings/ai-accounts-overview";
 import { makeDisplayProbeCache } from "../settings/display-probes";
@@ -566,7 +564,7 @@ export const OVERVIEW_READS = {
   todoChecks: () => (isOn("todoList") ? readTodoChecks() : Promise.resolve([])),
   // The number on his phone's badge.
   waiting: readWaitingCount,
-  browser: installedBrowserConnection,
+  browser: installedBrowserReadiness,
   tools: installedToolHealth,
   work: readAgentWork,
 };
@@ -992,7 +990,7 @@ export function createOverview(
     const life = [
       memoryNodeOf(memoryRead),
       agentsNodeOf({
-        browserConnection: browser ?? "unknown",
+        browserReadiness: browser ?? "unknown",
         ...(unreadyAgent !== undefined && { unreadyAgent }),
         tools: tools ?? "unknown",
         ...(agentAI !== undefined && work?.state === "on" && { agentAI }),

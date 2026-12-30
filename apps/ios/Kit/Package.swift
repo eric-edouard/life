@@ -230,6 +230,7 @@ let package = Package(
         .target(
             name: "LifeTransport",
             dependencies: [
+                "Glance",
                 .product(name: "LifeWire", package: "LifeWire"), "MacLink", .product(name: "Wire", package: "LifeWire"),
             ], swiftSettings: kSettings),
         .testTarget(

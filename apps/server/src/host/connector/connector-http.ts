@@ -134,7 +134,12 @@ export function phonePairProblemOf(
     return null;
   }
   const url = URL.parse(origin);
-  if (!url || url.username || url.password) {
+  if (
+    !url ||
+    url.username ||
+    url.password ||
+    (!hasMacLink && /[?#]/.test(origin))
+  ) {
     return "Your PC's connector origin is not a valid https:// URL.";
   }
   if (isLoopbackOrigin(origin)) {

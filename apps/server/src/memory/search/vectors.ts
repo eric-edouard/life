@@ -214,9 +214,10 @@ function* scanVectorRows(
   idsOf: ReadonlyMap<string, [number, string][]>
 ) {
   if (idsOf.size <= POINT_LOOKUP_MAX) {
+    // Sort only rowids before reading the blobs, retaining the scan order for tied scores.
     const found = db
       .query<{ hash: string; vector: Uint8Array }, [string]>(
-        "select hash, vector from vectors where hash in (select value from json_each(?)) order by rowid"
+        "select hash, vector from vectors where rowid in (select rowid from vectors where hash in (select value from json_each(?))) order by rowid"
       )
       .iterate(JSON.stringify([...idsOf.keys()]));
     yield* matchedRows(found, idsOf);
