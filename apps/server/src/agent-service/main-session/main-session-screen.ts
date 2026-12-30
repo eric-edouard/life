@@ -1,5 +1,5 @@
 import { threadEntriesShownOf } from "../../agent-service-reads/thread-reads";
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -11,6 +11,7 @@ import {
   readPaymentEvidenceProblem,
   withoutUnsafePaymentDetails,
 } from "../../memory/lookups/payment-evidence";
+import { readChatsPage } from "../../memory/lookups/words";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
@@ -119,23 +120,65 @@ const readNameOf = async (open: string): Promise<string | undefined> => {
   return chat.found ? chat.name : undefined;
 };
 
+/** What `read` gives within `ms`, else none: a failure is logged as `what`, never thrown. */
+const inTime = <T>(what: string, read: Promise<T>, ms: number) =>
+  Promise.race([
+    read.catch((error: unknown) => {
+      log("agent-service.turn", { ok: false, what, ...errorOf(error) });
+      return undefined;
+    }),
+    Bun.sleep(ms).then(() => undefined),
+  ]);
+
 /** What the person or chat open on his screen is called; none for another ref (a matter's title is the digest's, `matterNameOf`), a source he hid, or when it can't be read in time: never thrown. */
 export const readOpenName = (
   screen: MainSessionScreen | undefined
 ): Promise<string | undefined> =>
   screen?.open === undefined || screen.title !== undefined
     ? Promise.resolve(undefined)
-    : Promise.race([
-        readNameOf(screen.open).catch((error: unknown) => {
-          log("agent-service.turn", {
-            ok: false,
-            what: "main.screen-name",
-            ...errorOf(error),
-          });
-          return undefined;
-        }),
-        Bun.sleep(NAME_WAIT_MS).then(() => undefined),
-      ]);
+    : inTime("main.screen-name", readNameOf(screen.open), NAME_WAIT_MS);
+
+/** The tab his phone names when a chat page asked for a draft: the sparkle, or his words on what it should be about (`AskLife+Messaging.swift`; Android `DraftReplyAsk.kt`). */
+export const DRAFT_ASK = "messaging";
+
+/** The chat open when a chat page asked for a draft; none for any other ask. */
+export const draftChatOf = (screen: MainSessionScreen | undefined) =>
+  screen?.tab === DRAFT_ASK && screen.open?.startsWith("chat:") === true
+    ? screen.open
+    : undefined;
+
+/** How far back the chat to draft into is read, and how much of it: its newest messages that fit. */
+const DRAFT_CHAT_DAYS = 365;
+const DRAFT_CHAT_CHARS = 12_000;
+/** How long the ask waits for it: the model reads the chat itself without it, which takes it longer than this. */
+const DRAFT_CHAT_WAIT_MS = 1500;
+
+const readChatToDraftIn = async (open: string): Promise<string | undefined> => {
+  const ref = parseRef(open);
+  if ("error" in ref || ref.kind !== "chat" || isSourceHidden(ref.source)) {
+    return undefined;
+  }
+  const page = await readChatsPage(
+    {
+      chat: `${ref.source}:${ref.chat}`,
+      from: new Date(clock().getTime() - DRAFT_CHAT_DAYS * DAY).toISOString(),
+    },
+    undefined,
+    undefined,
+    DRAFT_CHAT_CHARS
+  );
+  return page ?? undefined;
+};
+
+/** The chat a chat page asked a draft for, as `read_chat_history` gives it, so the draft needs no lookup; none for another ask, or when it can't be read in time: never thrown. */
+export const readDraftChat = (
+  screen: MainSessionScreen | undefined
+): Promise<string | undefined> => {
+  const open = draftChatOf(screen);
+  return open === undefined
+    ? Promise.resolve(undefined)
+    : inTime("main.draft-chat", readChatToDraftIn(open), DRAFT_CHAT_WAIT_MS);
+};
 
 /** The line of his screen `screen`, the page open called `name` (`readOpenName`); none when it says no more than that his thread was open. A ref that may not be shown stays out. */
 export const screenLinesOf = (

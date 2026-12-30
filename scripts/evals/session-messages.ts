@@ -25,8 +25,10 @@ export const readSessionMessage = async (
   stage: string,
   item: { id: string; input?: unknown }
 ): Promise<string> => {
-  const { DRAFT_ASK, healthLinesOf, messageOf, SETUP_INTERVIEW, steeredOf } =
+  const { healthLinesOf, messageOf, SETUP_INTERVIEW, steeredOf } =
     await import("@life/server/src/agent-service/main-session/main-session-prompt");
+  const { DRAFT_ASK } =
+    await import("@life/server/src/agent-service/main-session/main-session-screen");
   if (stage === "main-session-health") {
     if (item.id === "main-session-health-whatsapp") {
       return healthLinesOf({
@@ -85,14 +87,23 @@ export const readSessionMessage = async (
       return carriedOf(db, TALK.length + 1);
     }
     if (stage === "draft-ask") {
+      const { chat } = z
+        .object({ chat: z.string().optional() })
+        .parse(item.input);
       return atFixedTime(
-        messageOf(db, {
-          screen: {
-            open: "chat:whatsapp|15550100@s.whatsapp.net",
-            tab: DRAFT_ASK,
+        messageOf(
+          db,
+          {
+            screen: {
+              open: "chat:whatsapp|15550100@s.whatsapp.net",
+              tab: DRAFT_ASK,
+            },
+            words: "Draft a reply",
           },
-          words: "Draft a reply",
-        }).text
+          undefined,
+          undefined,
+          chat
+        ).text
       );
     }
     return atFixedTime(

@@ -63,7 +63,7 @@ const BRIEFS = new Set([
   "event-revision-asked.v3",
   "event-message.v2",
   "connector-instructions.v4",
-  "draft-ask.v1",
+  "draft-ask.v2",
   "ask-qr-page.v3",
   "ask-account-page.v2",
   "ask-access-page.v3",

@@ -101,7 +101,7 @@ import {
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask, SteeredTurnEntry } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
-import { readOpenName } from "./main-session-screen";
+import { readDraftChat, readOpenName } from "./main-session-screen";
 import type { FollowUp, TurnState } from "./main-session-turn-state";
 import {
   askScopeOfAsk,
@@ -870,9 +870,10 @@ async function runMainAsk(
         const moved = movedLinesOf(agentService, move)
           .map((l) => `${l}\n\n`)
           .join("");
-        const [digest, openName] = await Promise.all([
+        const [digest, openName, draftChat] = await Promise.all([
           mainSessionDigest(agentService, session, opened.compaction),
           readOpenName(ask.screen),
+          readDraftChat(ask.screen),
         ]);
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
@@ -881,7 +882,8 @@ async function runMainAsk(
           db,
           ask,
           entry,
-          openName ?? digest.matterNameOf(ask.screen?.open)
+          openName ?? digest.matterNameOf(ask.screen?.open),
+          draftChat
         );
         recordTold(db, entry, message.told);
         const agent = sessionAgentFor(db, a, {

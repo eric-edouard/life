@@ -187,6 +187,22 @@ test("each role opens every tool page it is pointed to and is told to call only 
         role,
       }))
     );
+    // His draft asks end in a card: the main session has that tool without a search first, and only that one.
+    expect(
+      roles.map(({ listed, role }) => [
+        role,
+        listed.flatMap((t) =>
+          "_meta" in t &&
+          Bun.deepEquals(t._meta, { "anthropic/alwaysLoad": true })
+            ? t.name
+            : []
+        ),
+      ])
+    ).toEqual([
+      ["main", ["submit_request_for_owner"]],
+      ["worker", []],
+      ["reader", []],
+    ]);
     const connector = ConnectorToolsResponse.parse(
       (await rpc(await token(), "tools/list")).json
     ).result.tools;

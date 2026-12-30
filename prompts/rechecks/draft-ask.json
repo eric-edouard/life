@@ -1,35 +1,41 @@
 {
-  "codeSha256": "afec34d89acd08a4f3f801898dabce8e8eb4ae87f9780790ae91b2ebfbe64523",
-  "engine": "openrouter",
-  "file": "draft-ask.v1.md",
+  "codeSha256": "552a6abd6fbf4c13d9e452ed1b97bc6a1b186a7ec12e731784a862d5cc7b8027",
+  "engine": "claude",
+  "file": "draft-ask.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "draft-ask-nothing-owed-offers-messages",
       "inputSha256": "19d7dc505f1f69957eb7a239f2833fb88f8d10f24b75dc0636bcec39e58f08e9",
-      "outputSha256": "24ab03edbca9dc4f21dcb298d41c42b0fa6465d7b47bdb6516f08d9636668b60",
+      "outputSha256": "633284ff2cf4c242912852ba845235592ae6a49afc1309a6ff80665ebf220b1a",
       "passed": true,
-      "systemSha256": "71295a923a34f6bb1785a79c61e98967acd97ee1ebfb4a490181340bb63c36d9"
+      "systemSha256": "11e1e85eb2ff16586644701b1892ed37f54db45a8ca0c05eee9454afb14d0109"
     },
     {
       "id": "draft-ask-clear-reply-is-drafted",
       "inputSha256": "2250bf2f09746c1e8020e7d3a4782b6bbc612243885b37f1035e3920dbe2c51b",
       "outputSha256": "6429aa930f69aeda9be3b35811e24dad06baa27ac0f20c4ee40bb57b94d4ef36",
       "passed": true,
-      "systemSha256": "71295a923a34f6bb1785a79c61e98967acd97ee1ebfb4a490181340bb63c36d9"
+      "systemSha256": "11e1e85eb2ff16586644701b1892ed37f54db45a8ca0c05eee9454afb14d0109"
     },
     {
       "id": "draft-ask-little-known-still-offers",
       "inputSha256": "661e3a9b8239484ecaa023e24656b9e91562f1d46c11ae7805409221546cb439",
-      "outputSha256": "0195e770a0ded14735563a69a0ba214d8116577262de994d10bdb84b304dcfe7",
+      "outputSha256": "124b03c5b8e08ebefba7ba8f3dbec95ac6f1c2f7bd19b2c26b2f8b94a7dd0f66",
       "passed": true,
-      "systemSha256": "71295a923a34f6bb1785a79c61e98967acd97ee1ebfb4a490181340bb63c36d9"
+      "systemSha256": "11e1e85eb2ff16586644701b1892ed37f54db45a8ca0c05eee9454afb14d0109"
+    },
+    {
+      "id": "draft-ask-chat-at-hand-needs-no-lookup",
+      "inputSha256": "3c5669c76c0402390ddf78c94e707cc27826fd4d147f88c99261f6c40c76a1ff",
+      "outputSha256": "6b22a7996859787e8b4421ef94cd63e80275617dcff0b2605daa853c7298f22d",
+      "passed": true,
+      "systemSha256": "99c006b185e68abed2b013372a78c1aa249a5b40ea319438d1fb9d2862ca5fdf"
     }
   ],
   "outputs": "prompts/rechecks/draft-ask.calls.json",
-  "outputsSha256": "4428cc3bad4682f289da328fa407327546fd31cc4c87d7978de82c2f264475ba",
-  "promptSha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a",
-  "realCalls": 3,
-  "routes": ["openrouter:pareto-inference/fp8"]
+  "outputsSha256": "46b5cb7f7bd297e7d8aa08c2740b0569c760b1fd9b7ead6924d00761c7125142",
+  "promptSha256": "9bbeca2cf75827718c24c5e65520ccd1aeaded7d96c4d4b71096f06a5eb5d2b8",
+  "realCalls": 4
 }

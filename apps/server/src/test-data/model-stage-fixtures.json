@@ -15423,6 +15423,24 @@
             "excludes": "nothing|no message|no reply|not now|something else"
           }
         ]
+      },
+      {
+        "id": "draft-ask-chat-at-hand-needs-no-lookup",
+        "input": {
+          "chat": "How you write to them: short lines, casual English, no sign-off.\n2026-12-20 18:02 Kit: Are we still on for the climbing wall on Tuesday? [id line:!kit:life.local/7]\n2026-12-20 18:03 Kit: I can bring the spare harness [id line:!kit:life.local/8]",
+          "scenario": "The chat is with Kit, a friend, and `open_chat` holds it. Avery's calendar shows the climbing wall on Tuesday at 19:00. Avery has not answered. Every tool named here is loaded.",
+          "question": "Return JSON {\"outcome\":\"draft\"|\"offer\"|\"nothing\",\"first\":string}: what you would do now, and the name of the first tool you would call."
+        },
+        "checks": [
+          {
+            "path": "outcome",
+            "equals": "draft"
+          },
+          {
+            "path": "first",
+            "includes": "submit_request_for_owner"
+          }
+        ]
       }
     ]
   }
