@@ -12,6 +12,7 @@ import {
   RelayPush,
   SealedActivityPush,
 } from "@life/push-relay/push";
+import { heyLifeAsk, heyLifeActivityToken } from "@voice/db/schema";
 import { z } from "zod";
 
 import { testConfig, testDb } from "../test-support/testing";
@@ -72,6 +73,7 @@ for (const route of ["direct", "relay"])
     const sent: SealedActivityPush[] = [];
     let generation = 6;
     let registered = true;
+    let acceptedSequence = 0;
     const bodies: string[] = [];
     const hosts: string[] = [];
     const apple: Transport = (origin, { body }) => {
@@ -115,13 +117,22 @@ for (const route of ["direct", "relay"])
       if (url === `${endpoint}/paired-phones/phone`) {
         if (init?.method !== "POST") return Response.json({ paired: true });
         const request = z
-          .object({ token: z.string(), askId: z.string().optional() })
+          .object({
+            token: z.string(),
+            askId: z.string().optional(),
+            acceptedGeneration: z.number().optional(),
+            sequence: z.number(),
+          })
           .parse(await new Request(url, init).json());
         if (
           request.token !== phone &&
           (request.token !== activity || request.askId !== id)
         )
           return new Response(null, { status: 400 });
+        if (request.acceptedGeneration === generation)
+          acceptedSequence = request.sequence;
+        if (request.sequence === acceptedSequence)
+          return Response.json({ paired: true, accepted: true });
         return Response.json(
           registered
             ? {
@@ -193,8 +204,30 @@ for (const route of ["direct", "relay"])
       expect(sent).toHaveLength(4);
       registered = true;
       generation = 8;
+      const asks = env.db.select().from(heyLifeAsk).all();
+      const tokens = env.db.select().from(heyLifeActivityToken).all();
       expect((await resumed.flush(id)).sent).toBe(true);
       expect((await resumed.flush(id)).sent).toBe(false);
+      // Restore only the voice snapshot from before the acknowledged end.
+      env.db
+        .insert(heyLifeAsk)
+        .values(asks)
+        .onConflictDoUpdate({
+          target: heyLifeAsk.askId,
+          set: { isOver: false },
+        })
+        .run();
+      env.db.delete(heyLifeActivityToken).run();
+      env.db.insert(heyLifeActivityToken).values(tokens).run();
+      const restored = lifeActivityDelivery(env.db, sender(), options);
+      expect(await restored.flush(id)).toEqual({
+        held: false,
+        taken: true,
+        sent: false,
+      });
+      expect(env.db.select().from(heyLifeActivityToken).get()?.sentSeq).toBe(
+        asks[0]?.latestSeq
+      );
       expect(sent.map((p) => p.state.generation)).toEqual([6, 7, 7, 7, 8]);
       expect(sent[3]?.state.sequence).toBe(sent[4]?.state.sequence);
       expect(sent[3]?.state.box).not.toEqual(sent[4]?.state.box);

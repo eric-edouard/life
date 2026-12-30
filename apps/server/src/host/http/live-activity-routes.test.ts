@@ -270,6 +270,7 @@ test("only the current grant and destination authorize dispatch across retry, ro
       undefined,
       { refusal: keyRefusal(secret) }
     );
+  const askedAt = clock().getTime();
   const inspect = (
     id: string,
     target: object,
@@ -283,7 +284,14 @@ test("only the current grant and destination authorize dispatch across retry, ro
         "content-type": "application/json",
         ...headers,
       },
-      body: JSON.stringify(target),
+      body: JSON.stringify({
+        askedAt,
+        askId: ASK_ID,
+        event: "askId" in target ? "update" : "start",
+        sequence: "askId" in target ? 2 : 1,
+        digest: sha256Hex("synthetic"),
+        ...target,
+      }),
     });
   const id = "phone-client-1";
   let reachable = false;
@@ -363,6 +371,23 @@ test("only the current grant and destination authorize dispatch across retry, ro
   expect((await send({ ...REGISTER, ...activity })).status).toBe(409);
   expect(await read(activity)).toEqual({ paired: true, retired: true });
   expect(await read(updated)).toEqual(first);
+  expect(await read({ ...activity, acceptedGeneration: 7 })).toEqual({
+    paired: true,
+    retired: true,
+  });
+  expect(await read(updated)).toEqual(first);
+  expect(await read({ ...updated, acceptedGeneration: 7 })).toEqual({
+    paired: true,
+    accepted: true,
+  });
+  expect(await read(updated)).toEqual({ paired: true, accepted: true });
+  expect(await read({ ...updated, digest: sha256Hex("different") })).toEqual({
+    paired: true,
+  });
+  expect(await read({ ...updated, sequence: 1 })).toEqual({ paired: true });
+  expect(await read({ ...updated, askedAt: askedAt - DAY })).toEqual({
+    paired: true,
+  });
   expect(await read({ token: activity.token })).toEqual({
     paired: true,
     retired: true,
@@ -374,15 +399,23 @@ test("only the current grant and destination authorize dispatch across retry, ro
   };
   expect((await send(rotated)).status).toBe(200);
   expect(await read(activity)).toEqual({ paired: true });
+  expect((await send({ ...rotated, ...updated })).status).toBe(200);
+  expect(await read({ ...updated, acceptedGeneration: 7 })).toEqual({
+    paired: true,
+  });
+  const fresh = {
+    paired: true,
+    generation: 8,
+    activityKey: rotated.activityKey,
+  };
+  expect(await read(updated)).toEqual(fresh);
+  expect(await read({ ...updated, sequence: 3, event: "end" })).toEqual(fresh);
+  expect(await read({ ...updated, sequence: 4 })).toEqual({ paired: true });
   expect((await send(REGISTER)).status).toBe(409);
   expect((await send({ ...REGISTER, generation: 8 })).status).toBe(409);
   expect((await send({ generation: 7 }, "DELETE")).status).toBe(200);
   expect(clears).toBe(0);
-  expect(await read()).toEqual({
-    paired: true,
-    activityKey: rotated.activityKey,
-    generation: 8,
-  });
+  expect(await read()).toEqual({ paired: true }); // A restored start cannot follow the terminal end.
   expect((await send({ generation: 9 }, "DELETE")).status).toBe(200);
   expect(clears).toBe(1);
   expect(await read()).toEqual({ paired: true });

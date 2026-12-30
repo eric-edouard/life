@@ -160,7 +160,7 @@ export function lifeActivityDelivery(
     clientId: string | null,
     seq: number,
     retryStart = false
-  ): Promise<"sent" | "gone" | "failed"> => {
+  ): Promise<"sent" | "gone" | "failed" | "alreadyAccepted"> => {
     const logged = {
       about: "liveActivity",
       event: push.event,
@@ -193,10 +193,12 @@ export function lifeActivityDelivery(
       };
       if (!current()) return "failed";
       const response = await pusher(token, push, {
+        askedAt,
         clientId,
         sequence: push.event === "start" ? 1 : seq + 1,
         current,
       });
+      if (response === "alreadyAccepted") return response;
       record(db, response.status === 200 ? "apns.sent" : "apns.failed", {
         ...logged,
         ms: Math.round(performance.now() - began),
@@ -409,9 +411,12 @@ export function lifeActivityDelivery(
         const outcome = await sendTo(token, sent, askedAt, clientId, seq);
         if (outcome === "gone") {
           dropHeyLifeToken(db, askId, token, clientId);
-        } else if (outcome === "sent") {
+        } else if (
+          clientId !== null &&
+          (outcome === "sent" || outcome === "alreadyAccepted")
+        ) {
           // Only this state: one kept meanwhile stays owed, and goes next in this ask's chain.
-          markHeyLifeSent(db, askId, token, seq);
+          markHeyLifeSent(db, askId, token, seq, clientId);
         }
         return outcome;
       })

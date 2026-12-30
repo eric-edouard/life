@@ -16,8 +16,8 @@ import {
 import { MatterListQuery } from "../../wire/matter-list-query";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
 import {
-  ActivityDestination,
-  readActivityRecipient,
+  ActivityAttempt,
+  recordActivityAttempt,
 } from "../connector/activity-binding";
 import {
   connector,
@@ -250,7 +250,7 @@ export function createStatusReads(
     .post("/:clientId", async (c) => {
       if (isBeforeBoundary()) return text("update in progress", 503);
       const clientId = c.req.param("clientId");
-      const parsed = ActivityDestination.safeParse(
+      const parsed = ActivityAttempt.safeParse(
         await c.req.json<unknown>().catch(() => null)
       );
       if (!parsed.success) return text("not an activity destination", 400);
@@ -259,7 +259,7 @@ export function createStatusReads(
           const pairingId = s.grants?.[clientId]?.id;
           const paired = isPairedToken(clientId, { phone: true, pairingId }, s);
           const binding = paired
-            ? readActivityRecipient(clientId, pairingId, parsed.data)
+            ? recordActivityAttempt(clientId, pairingId, parsed.data)
             : undefined;
           return {
             result: Response.json({ paired, ...binding }, { headers: HEADERS }),

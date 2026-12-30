@@ -74,7 +74,21 @@ registration, generation and delivery rules for both secure transports.
 For existing direct-only pairs without a trusted binding, test one-time
 confirmation preserving the existing grant and pending deliveries across
 cancellation and interruption. Never run ordinary re-pair as recovery.
-Hold any new interaction for owner approval. Do not enable release until
+On 30 December the owner approved “Yes, offer one scan to affected users only.”
+Use existing pairing surfaces only. Windows offers a short-lived, single-grant
+QR for an active direct iPhone grant with no native link or enrollment proof.
+No offer to Android, fresh pairs or protected grants. Bind the QR to the exact
+origin, grant and client. Only the in-app scanner accepts this purpose, never
+a deep link, paste or normal OAuth pairing. Stage a pending phone-only proof
+before sending the encrypted confirmation via the existing activity route.
+Promote only an authenticated, unexpired confirmation under the OAuth lock,
+without changing OAuth or any delivery state. Support lost acknowledgments
+by retrying with the same durably staged proof and a fresh counter. Never
+overwrite confirmed trust. On success re-register current tokens normally.
+No activity token or enabling previews is required to confirm. Skip, wrong
+phone, cancellation, expiry, retry and success must preserve the grant and
+pending work. Verify disappearance after success, including restart.
+Do not enable release until
 direct-only recovery and the other gates pass.
 
 The experiment-only constraints below record prior milestones. They
@@ -239,7 +253,7 @@ their stored shapes. There is no conversion of unchanged rows. A fresh phone
 and an upgraded one register the same current tokens and use one sender.
 An existing direct-only grant without independent proof cannot safely enroll
 over the proxy. Preserve the grant and owed state through cancellation.
-Confirm the one-time trusted enrollment method before release.
+Use the approved one-scan enrollment above.
 
 Host first holds unbound work. Phone first cannot accept the old readable
 wire. The new relay rejects old payloads, and an older sender can still leak
@@ -248,6 +262,31 @@ reader readiness and recovery are coordinated, including direct sends and
 restores. A rollback to a readable writer is unsafe. Repair forward with
 the encrypted reader and sender. Test outstanding work after rotation,
 restoration of an older voice snapshot, and loss of either endpoint.
+
+### Recovering an older voice snapshot
+
+Keep one ordering receipt per ask in the existing private phone binding,
+under the same lock, outside voice snapshots and host exports. Before
+returning a key, record the highest attempted sequence, event and digest
+of the composed state. Reject older or conflicting restores and any state
+after a terminal end. Allow the same pending state to be sealed again after
+an ambiguous timeout or rotation. On Apple acceptance record its exact
+receipt via loopback before marking voice sent. Require the exact token
+digest and generation as well as the current grant and state. An old
+acceptance never settles a new target. Test token and key rotation in
+flight followed by restore and retry. Measure lock time with a synthetic
+day of asks. A matching acknowledged
+snapshot only repairs the local sent marker. Never infer acceptance from
+a timeout. Do not retain words. Keep receipts across renewal for the same
+grant and prune at the existing one-day ask lifetime. Reject expired
+snapshots even after pruning. New grants start empty. A complete rollback
+of host state or loss of the private directory still requires independent
+phone freshness evidence. This change cannot constrain an old binary.
+
+Synthetic measure on 30 December: 288 distinct asks, each with a claim and
+acceptance, using the real OAuth lock and private writer. Last 54 lock
+operations had median 1.12 ms and p95 1.66 ms on macOS, excluding HTTP
+and Apple latency. Windows and production contention remain unmeasured.
 
 ## Historical migration and simulator check
 

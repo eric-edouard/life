@@ -373,7 +373,8 @@ export const markHeyLifeSent = (
   db: Db,
   askId: string,
   token: string,
-  seq: number
+  seq: number,
+  clientId: string
 ) =>
   db
     .update(heyLifeActivityToken)
@@ -381,7 +382,8 @@ export const markHeyLifeSent = (
     .where(
       and(
         eq(heyLifeActivityToken.askId, askId),
-        eq(heyLifeActivityToken.token, token)
+        eq(heyLifeActivityToken.token, token),
+        eq(heyLifeActivityToken.clientId, clientId)
       )
     )
     .run();

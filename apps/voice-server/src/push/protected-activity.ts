@@ -6,6 +6,7 @@ import type {
   LifeActivityPush,
   SealedActivityPush,
 } from "@life/push-relay/push";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 
 export function badActivityToken(status: number, body: string) {
@@ -18,6 +19,10 @@ export function badActivityToken(status: number, body: string) {
     return false;
   }
 }
+const accepted = z.strictObject({
+  paired: z.literal(true),
+  accepted: z.literal(true),
+});
 const retired = z.strictObject({
   paired: z.literal(true),
   retired: z.literal(true),
@@ -33,8 +38,13 @@ const binding = z
 export type ActivitySender = (
   token: string,
   push: LifeActivityPush,
-  recipient: { clientId: string; sequence: number; current: () => boolean }
-) => Promise<PushResponse>;
+  recipient: {
+    askedAt: number;
+    clientId: string;
+    sequence: number;
+    current: () => boolean;
+  }
+) => Promise<PushResponse | "alreadyAccepted">;
 
 /** Seal only at dispatch. Never persist a packet for a later retry. */
 export function sealActivity(
@@ -71,7 +81,7 @@ export const protectedActivitySender =
     dispatch: Pusher,
     config: { LIFE_PAIRED_CHECK_TOKEN?: string; LIFE_PAIRED_CHECK_URL?: string }
   ): ActivitySender =>
-  async (token, push, { clientId, sequence, current }) => {
+  async (token, push, { askedAt, clientId, sequence, current }) => {
     const { LIFE_PAIRED_CHECK_TOKEN: bearer, LIFE_PAIRED_CHECK_URL: url } =
       config;
     const unavailable = { status: 503, body: "ActivityBindingUnavailable" };
@@ -83,9 +93,8 @@ export const protectedActivitySender =
       clientId === ""
     )
       return unavailable;
-    const attempt = async (
-      environment?: "production" | "sandbox"
-    ): Promise<PushResponse> => {
+    const digest = sha256Hex(JSON.stringify(push.state));
+    const check = async (acceptedGeneration?: number): Promise<unknown> => {
       const response = await fetch(
         `${url.replace(/\/+$/, "")}/paired-phones/${encodeURIComponent(clientId)}`,
         {
@@ -97,13 +106,26 @@ export const protectedActivitySender =
           },
           body: JSON.stringify({
             token,
-            askId: push.event === "start" ? undefined : push.state.id,
+            askId: push.state.id,
+            event: push.event,
+            askedAt,
+            sequence,
+            digest,
+            acceptedGeneration,
           }),
           signal: AbortSignal.timeout(2000),
         }
       );
-      if (response.status !== 200) return unavailable;
-      const body: unknown = await response.json();
+      if (response.status !== 200) return undefined;
+      const result: unknown = await response.json();
+      return result;
+    };
+    const attempt = async (
+      environment?: "production" | "sandbox"
+    ): Promise<PushResponse | "alreadyAccepted"> => {
+      const body = await check();
+      if (accepted.safeParse(body).success && current())
+        return "alreadyAccepted";
       if (retired.safeParse(body).success && current())
         return { status: 410, body: "RetiredActivityToken" };
       const result = binding.safeParse(body);
@@ -111,16 +133,26 @@ export const protectedActivitySender =
       const key = Buffer.from(result.data.activityKey, "base64");
       if (key.length !== 32) return unavailable;
       try {
-        return dispatch(token, {
+        const answer = await dispatch(token, {
           ...sealActivity(push, key, result.data.generation, sequence),
           environment,
         });
+        if (
+          answer.status === 200 &&
+          !accepted.safeParse(await check(result.data.generation)).success
+        )
+          return unavailable;
+        return answer;
       } finally {
         key.fill(0);
       }
     };
     const first = await attempt();
-    if (!badActivityToken(first.status, first.body)) return first;
+    if (
+      first === "alreadyAccepted" ||
+      !badActivityToken(first.status, first.body)
+    )
+      return first;
     if (first.host !== "production" && first.host !== "sandbox")
       return unavailable;
     return attempt(first.host === "production" ? "sandbox" : "production");

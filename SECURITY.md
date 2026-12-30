@@ -957,7 +957,13 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   key for each paired phone. The push relay and Apple see the push token, topic, size, event, priority, generation,
   sequence, timing and fixed start alert. Only the phone and widget share the device-only activity Keychain group,
   readable after first unlock. The host stores a grant-bound key and token digests in private state
-  (`activity-bindings`), excluded from export and restore. The voice service requests the key for that exact
+  (`activity-bindings`), excluded from export and restore. The same private store holds ordering receipts
+  (ask ID, time, event, sequence, state and token digests, generation and Apple acceptance) to prevent
+  replay after a voice restore. Expired receipts are pruned on the next new attempt. Native enrollment uses
+  the paired link. A direct HTTPS phone gets a separate QR secret kept in phone-only Keychain storage and
+  the host private directory. The HTTPS proxy sees encrypted registration bodies and responses, request
+  counters, OAuth traffic and status. An existing unprotected Windows pairing needs one optional scan
+  to establish this secret without replacing its grant. The voice service requests the key for that exact
   destination from a dedicated authenticated loopback endpoint for each attempt. Revocation and disabling Live
   Activities withdraw delivery authority. They cannot recall a push already accepted by Apple. The existing OS
   switch and pairing controls below apply. No plaintext fallback. Release remains blocked on upgrade, recovery,

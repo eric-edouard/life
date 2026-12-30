@@ -19,7 +19,7 @@ const activityKey = z
 export const ActivityGeneration = z.strictObject({
   generation: z.int().positive(),
 });
-export const ActivityDestination = z.strictObject({
+const ActivityDestination = z.strictObject({
   askId: z.uuid().optional(),
   token: z.string().regex(/^[0-9a-f]{32,512}$/i),
 });
@@ -28,9 +28,26 @@ export const ActivityRegistration = ActivityDestination.extend({
   activityKey,
 });
 
+const Snapshot = z.strictObject({
+  event: z.enum(["start", "update", "end"]),
+  sequence: z.int().positive(),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  askedAt: z.int().positive(),
+});
+export const ActivityAttempt = Snapshot.extend({
+  token: ActivityDestination.shape.token,
+  askId: z.uuid(),
+  acceptedGeneration: ActivityGeneration.shape.generation.optional(),
+});
+const Receipt = Snapshot.extend({
+  tokenDigest: z.string(),
+  generation: ActivityGeneration.shape.generation,
+  accepted: z.boolean(),
+});
 const Binding = ActivityGeneration.extend({
   activityKey: activityKey.optional(),
   grant: z.string(),
+  receipts: z.record(z.uuid(), Receipt),
   targets: z.record(
     z.string(),
     z.strictObject({
@@ -54,7 +71,7 @@ function readBinding(clientId: string, pairingId: string | undefined) {
   return binding.grant === sha256Hex(pairingId ?? "") ? binding : undefined;
 }
 
-/** Called under the OAuth writer lock. Disabled generations retain only a floor against delayed registrations. */
+/** Called under the OAuth writer lock. A disabled grant retains its generation and ordering receipts, never a key. */
 export function replaceActivityBinding(
   clientId: string,
   pairingId: string | undefined,
@@ -68,6 +85,7 @@ export function replaceActivityBinding(
   const next: Binding = {
     generation,
     grant: sha256Hex(pairingId ?? ""),
+    receipts: current?.receipts ?? {},
     targets: {},
   };
   if ("activityKey" in input) {
@@ -99,22 +117,67 @@ export function replaceActivityBinding(
   return undefined;
 }
 
-/** Called only after checking live phone authority. Never reveal a key for another token or ask. */
-export function readActivityRecipient(
+/** Under the OAuth lock. Keep ordering outside the restorable voice snapshot. */
+export function recordActivityAttempt(
   clientId: string,
   pairingId: string | undefined,
-  target: Destination
+  attempt: z.infer<typeof ActivityAttempt>
 ) {
   const binding = readBinding(clientId, pairingId);
-  const held = binding?.targets[targetOf(target)];
+  const { event, sequence, digest, askedAt, acceptedGeneration } = attempt;
+  const id = attempt.askId.toLowerCase();
+  const held = binding?.targets[event === "start" ? "start" : id];
+  const cutoff = clock().getTime() - DAY;
   if (
     binding?.activityKey === undefined ||
     !held ||
-    (target.askId !== undefined && held.registered <= clock().getTime() - DAY)
+    askedAt <= cutoff ||
+    (event !== "start" && held.registered <= cutoff)
   )
     return undefined;
-  if (!same(held.digest, digestOf(target))) return { retired: true };
-  return { activityKey: binding.activityKey, generation: binding.generation };
+  if (!same(held.digest, digestOf(attempt))) return { retired: true };
+  const prior = binding.receipts[id];
+  const matches =
+    prior?.sequence === sequence &&
+    prior.digest === digest &&
+    prior.event === event &&
+    prior.askedAt === askedAt;
+  if (
+    prior &&
+    !matches &&
+    (prior.sequence >= sequence || prior.event === "end" || event === "start")
+  )
+    return undefined;
+  const { generation, activityKey } = binding;
+  const exact =
+    matches &&
+    prior.generation === generation &&
+    prior.tokenDigest === held.digest;
+  if (
+    acceptedGeneration !== undefined &&
+    (!exact || acceptedGeneration !== generation)
+  )
+    return undefined;
+  if (exact && prior.accepted) return { accepted: true };
+  const accepted = acceptedGeneration !== undefined;
+  if (!exact || accepted) {
+    binding.receipts = Object.fromEntries(
+      Object.entries(binding.receipts).filter(
+        ([, receipt]) => receipt.askedAt > cutoff
+      )
+    );
+    binding.receipts[id] = {
+      event,
+      sequence,
+      digest,
+      askedAt,
+      tokenDigest: held.digest,
+      generation,
+      accepted,
+    };
+    writePrivate(pathOf(clientId), JSON.stringify(binding));
+  }
+  return accepted ? { accepted: true } : { activityKey, generation };
 }
 
 export function forgetActivityBinding(clientId: string) {
