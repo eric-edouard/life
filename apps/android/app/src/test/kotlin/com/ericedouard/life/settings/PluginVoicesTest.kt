@@ -62,16 +62,17 @@ class PluginVoicesTest {
 
     @Test fun chipsIncludePlacesOnlyWhenLanguageHasMoreThanOnePlace() {
         val anyChips = chipsForLanguage(sampleVoices, language = null)
-        assertEquals(listOf("Women", "Men", "Low pitch", "Medium pitch", "High pitch"), anyChips.map { it.label })
+        assertEquals(listOf("Women", "Men", "Low pitch", "Medium pitch"), anyChips.map { it.label })
 
         val frChips = chipsForLanguage(sampleVoices, language = "fr")
         assertEquals(
-            listOf("Women", "Men", "Low pitch", "Medium pitch", "High pitch", "Paris", "Montreal"),
+            listOf("Women", "Men", "Low pitch", "Medium pitch", "Paris", "Montreal"),
             frChips.map { it.label },
         )
 
-        val enChips = chipsForLanguage(sampleVoices, language = "en")
-        assertEquals(listOf("Women", "Men", "Low pitch", "Medium pitch", "High pitch"), enChips.map { it.label })
+        // One voice, or voices that name no gender or pitch: no chip could find or narrow anything.
+        assertTrue(chipsForLanguage(sampleVoices, language = "en").isEmpty())
+        assertTrue(chipsForLanguage(listOf(LiveVoiceVoice("a", "A"), LiveVoiceVoice("b", "B")), language = null).isEmpty())
     }
 
     @Test fun filteringAndClearingBehaveDeterministically() {

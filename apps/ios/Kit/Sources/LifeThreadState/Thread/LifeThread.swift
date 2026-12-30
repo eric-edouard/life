@@ -1559,6 +1559,11 @@ public final class LifeThread {
         {
             return 2
         }
+        if let confirmed = confirmedWake, now().timeIntervalSince(confirmed.at) < 30,
+            !wire.contains(where: { $0.id > confirmed.newest })
+        {
+            return 2
+        }
         guard let id = activityID, live[id] == nil, let entry = entries.first(where: { $0.id == id }) else {
             return nil
         }
@@ -2481,6 +2486,22 @@ public final class LifeThread {
         save()
         guard pairing == currentPairing else { return }
         _ = try? await api.askLife(.react(entry: number, with: emoji), answerKey: nil) { _ in }
+    }
+
+    /// His last confirmed wake and the newest entry then: its request arrives as an entry of its own, a moment later.
+    @ObservationIgnored private var confirmedWake: (at: Date, newest: Int)?
+
+    /// "That was me" on a refused wake: Life learns the voice and runs the request in it. Safe to repeat.
+    public func confirmVoice(_ id: UUID, start: Double, end: Double) async throws -> OwnerVoiceConfirmation {
+        let pairing = currentPairing
+        guard let number = entries.first(where: { $0.id == id })?.entry else {
+            return OwnerVoiceConfirmation(state: .refused)
+        }
+        let newest = wire.map(\.id).max() ?? number
+        let text = try await api.askLife(.confirmVoice(entry: number, start: start, end: end), answerKey: nil) { _ in }
+        let reply = try JSONDecoder.wire.decode(OwnerVoiceConfirmation.self, from: Data(text.utf8))
+        if reply.state == .added, pairing == currentPairing { confirmedWake = (now(), newest) }
+        return reply
     }
 
     /// Stops one under-way handed work row by entry and kind (`ask_life` `stop` + `handed`). Returns nil on success,

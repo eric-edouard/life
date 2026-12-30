@@ -235,6 +235,17 @@ class SpokenAndInlineFaceIDTest {
         )
         assertEquals(1, calls)
 
+        calls = 0
+        assertEquals(
+            "a lost call offers the pill again",
+            OwnerVoiceRecovery.ConfirmState.Ready,
+            OwnerVoiceRecovery.confirmWithSingleRetry {
+                calls += 1
+                throw LifeError.Unreachable
+            },
+        )
+        assertEquals(2, calls)
+
         assertEquals(
             OwnerVoiceRecovery.ConfirmState.Hidden,
             OwnerVoiceRecovery.confirmWithSingleRetry { false },

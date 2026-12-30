@@ -36,8 +36,8 @@ import kotlinx.coroutines.launch
  * (`OwnerVoiceConfirmControl.swift`, rows A036 & C68).
  *
  * Strictly owner-initiated: tapping "That was me" opens the clip using the shared `PlaybackStore`, prompts
- * "Is this you?", and confirms on "Me" with one automatic retry. Never surfaces errors: persistent failures or
- * rare refusals hide quietly.
+ * "Is this you?", and confirms on "Me" with one automatic retry, then offers the pill again; a rare refusal
+ * hides quietly. `confirm` also runs the refused request (`ThreadModel.confirmVoice`).
  */
 @Composable
 internal fun OwnerVoiceConfirmControl(
@@ -48,6 +48,7 @@ internal fun OwnerVoiceConfirmControl(
     voicePairingId: String?,
     modifier: Modifier = Modifier,
     actionLabel: String = OwnerVoiceRecovery.ACTION_LABEL,
+    confirm: suspend (VoiceClip) -> Boolean,
     onConfirmFinished: (OwnerVoiceRecovery.ConfirmState) -> Unit = {},
 ) {
     val originVoicePairing = voicePairingId ?: return
@@ -118,13 +119,12 @@ internal fun OwnerVoiceConfirmControl(
                             val outcome = OwnerVoiceRecovery.confirmWithSingleRetry(
                                 stillValid = { currentVoicePairingId() == originVoicePairing },
                             ) {
-                                val api = ownerVoiceFor(originVoicePairing)
-                                    ?: throw CancellationException("Voice pairing changed")
-                                api.confirm(clip)
+                                confirm(clip)
                             }
                             if (currentVoicePairingId() != originVoicePairing) return@launch
                             state = outcome
-                            onConfirmFinished(outcome)
+                            // The pill again: nothing finished, and its clip is still needed.
+                            if (outcome != OwnerVoiceRecovery.ConfirmState.Ready) onConfirmFinished(outcome)
                         }
                     }
                     if (!isConfirming) {

@@ -231,10 +231,14 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
 
 /**
  * A silent marked-wake end (`markedWakeEnd`) is final: any non-press spoken ask on a turn of that recording
- * never re-credits or runs it.
+ * never re-credits or runs it. Only his own "That was me" on it does (`confirmed-wake.ts`).
  */
 const isAfterSilentMarkedWakeEnd = (a: LedgerEntry): boolean => {
-  if (a.after.markedWakeEnd !== undefined || a.after.trigger === "press") {
+  if (
+    a.after.markedWakeEnd !== undefined ||
+    a.after.trigger === "press" ||
+    a.after.ownerConfirmed === true
+  ) {
     return false;
   }
   const ref = a.instruction?.ref;
@@ -280,8 +284,10 @@ const spokenOf = (a: LedgerEntry) => {
         : ("wake" as const);
   const at = localTime(a.instruction?.at ?? a.at);
   // Someone else spoke between his words (`hear-wake-words.ts`): only that fact, never their words.
-  const between = a.after.interjected === true && {
-    interjected: true as const,
+  const between = {
+    ...(a.after.interjected === true && { interjected: true as const }),
+    // Refused for its voice, then his tap said it was him.
+    ...(a.after.ownerConfirmed === true && { confirmedAt: localTime(a.at) }),
   };
   return typeof conversation === "string" && typeof turn === "number"
     ? { at, conversation, ...between, trigger: how, turn }
@@ -370,6 +376,8 @@ function dispatchSpokenAsk(
   const answered = askLife(
     agentService,
     {
+      // His tap stood in for the voice check: a message these words ask for waits for his Send.
+      ...(a.after.ownerConfirmed === true && { isPartlyUnconfirmed: true }),
       key: a.id,
       press,
       spoken:

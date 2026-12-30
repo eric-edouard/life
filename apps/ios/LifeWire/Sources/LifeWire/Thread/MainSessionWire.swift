@@ -95,6 +95,11 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
         public let entry: Int
         public let kind: String
     }
+    /// "That was me" on a refused wake: its entry, and the stretch of the recording he just heard.
+    public struct ConfirmVoice: Encodable, Sendable, Equatable {
+        public let entry: Int
+        public let start, end: Double
+    }
     /// Life's reply to stopping handed work (`{ done, outcome, why }`).
     public struct HandedStopResult: Decodable, Sendable, Equatable {
         public let done: Bool
@@ -111,6 +116,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var catalog: Int?
     /// That wake's request ended for good because he turned to something else: its message card waits for his Send.
     public var closed: Bool?
+    /// His "That was me" on a refused wake, alone: Life learns the voice and runs the request in it, once.
+    public var confirmVoice: ConfirmVoice?
     /// The interrupted ask his Continue takes up: his new words, never that ask sent again.
     public var continues: Int?
     /// The photos and files Life holds that go with his words, in his order.
@@ -229,6 +236,9 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
             wroteAt: Self.instant(at))
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
+    public static func confirmVoice(entry: Int, start: Double, end: Double) -> Self {
+        Self(confirmVoice: ConfirmVoice(entry: entry, start: start, end: end))
+    }
     public static func reminder(_ answer: ReminderAnswer) -> Self { Self(reminder: answer) }
     public static func ringing(_ ringing: PhoneRinging) -> Self { Self(ringing: ringing) }
     public static let present = Self()

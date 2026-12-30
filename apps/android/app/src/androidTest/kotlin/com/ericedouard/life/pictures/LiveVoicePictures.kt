@@ -235,7 +235,7 @@ class LiveVoicePictures : Pictures() {
     @Test fun voiceList() = at(
         "live-voice-voice-list",
         "Settings voice list",
-        "Voice picker with language button, filter chips, play buttons for Aoede, Charon, and Puck, and a tick on Aoede.",
+        "Voices that name no language, gender or pitch: no language button and no filters, play buttons for Aoede, Charon, and Puck, and a tick on Aoede.",
         place = "plugins/gemini-live",
         Light,
         Dark,
@@ -244,7 +244,6 @@ class LiveVoicePictures : Pictures() {
     ) {
         scrollTo("Voice")
         tap("Voice")
-        see("Any language")
         see("Aoede")
         see("Light and relaxed")
         see("Charon")

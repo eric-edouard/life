@@ -48,6 +48,14 @@ export const deletedThreadEntriesOf = (
     )
     .all(JSON.stringify([...gone]));
 
+/** The ask thread entry `id` came from, while the entry is not deleted. */
+export const askKeyOfEntry = (db: Database, id: number) =>
+  db
+    .query<{ key: string | null }, [number]>(
+      "select ask_key as key from thread_entry where id = ? and deleted_at is null"
+    )
+    .get(id)?.key ?? undefined;
+
 interface OwnerAskRow {
   askKey: string | null;
   id: number;

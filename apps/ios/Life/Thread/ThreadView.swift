@@ -1447,6 +1447,9 @@ private struct EntryView: View {
                                 actionLabel: OwnerVoiceRecovery.actionLabel,
                                 topPadding: Metrics.Spacing.m,
                                 accessibilityPrefix: "ownerVoice.refusal",
+                                confirmAction: { [thread, id = entry.id] clip in
+                                    try await thread.confirmVoice(id, start: clip.start, end: clip.end)
+                                },
                                 onConfirmFinished: onVoiceConfirmFinished
                             )
                         } else if entry.spoken?.turn != nil {

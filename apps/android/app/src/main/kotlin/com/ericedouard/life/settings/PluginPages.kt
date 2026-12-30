@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import android.os.LocaleList
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -627,13 +628,14 @@ internal fun PluginVoicePickerBody(
                             style = small(brand.muted),
                         )
                     }
-                    VoiceLanguageButton(
+                    // One language is no choice.
+                    if (languageOptions.size > 1) VoiceLanguageButton(
                         languageName = languageDisplayName(filter.language, displayLocale),
                         countLabel = voiceCountLabel(filteredVoices.size),
                         onClick = { onOpenLanguages(languageOptions, filter.language) },
                     )
 
-                    LazyRow(
+                    if (chips.isNotEmpty()) LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -706,6 +708,7 @@ internal fun PluginVoicePickerBody(
                                 val isLoading = sample.loadingId == voice.id
                                 val subtitle = remember(voice) { voiceSubtitle(voice) }
                                 VoicePickerRow(
+                                    modifier = if (isReducedMotion) Modifier else Modifier.animateItem(),
                                     voice = voice,
                                     subtitle = subtitle,
                                     isSelected = isSelected,
@@ -794,22 +797,20 @@ private fun VoiceFilterChip(
     onClick: () -> Unit,
 ) {
     val brand = Brand.current
-    val isDark = isSystemInDarkTheme()
-    val fill = if (isSelected) accent.copy(alpha = if (isDark) 0.28f else 0.18f) else brand.card
-    val textColor = if (isSelected) brand.ink else brand.muted
+    val fill by animateColorAsState(if (isSelected) accent.copy(alpha = 0.4f) else brand.card, label = "voiceChip")
     Box(
         Modifier
             .clip(CircleShape)
             .background(fill)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { selected = isSelected }
-            .heightIn(min = 40.dp)
-            .padding(horizontal = 15.dp, vertical = 8.dp),
+            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
             label,
-            style = small(textColor).copy(fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal),
+            style = small(brand.ink).copy(fontWeight = FontWeight.Medium),
             maxLines = 1,
         )
     }
@@ -818,6 +819,7 @@ private fun VoiceFilterChip(
 /** One voice row: play button kept separate for TalkBack, and the voice details + selection merged as one tappable item. */
 @Composable
 private fun VoicePickerRow(
+    modifier: Modifier,
     voice: LiveVoiceVoice,
     subtitle: String?,
     isSelected: Boolean,
@@ -829,7 +831,7 @@ private fun VoicePickerRow(
 ) {
     val brand = Brand.current
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .padding(horizontal = 16.dp, vertical = 6.dp),

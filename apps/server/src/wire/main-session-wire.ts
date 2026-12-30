@@ -790,10 +790,18 @@ export const HandedStop = z.strictObject({
 });
 export type HandedStop = z.infer<typeof HandedStop>;
 
+/** His "That was me" on a "Hey Life" Life refused for its voice: the refused thread entry and the clip he heard, in seconds of its recording. */
+export const ConfirmVoice = z.strictObject({
+  end: z.number().positive(),
+  entry: z.number().int().min(1),
+  start: z.number().min(0),
+});
+export type ConfirmVoice = z.infer<typeof ConfirmVoice>;
+
 /**
  * His ask (`MainSessionAskFields`, its fields; `MainSessionAsk`, checked whole): his words, the files he attached (`files`, with his words or alone), his screen, the catalog version his phone draws, and the key that makes a retry ask once; `tap`: his words are what he tapped (a quick edit's label, an offer), so a redraft on them is `edit:tap` (a question's answer goes without it, under the question's own key, `questionAskKeyOf`); with his words or files, `phoneChanges`, `wroteAt` (when he wrote them, his phone's clock: words sent late, offline) and `matter` (the matter open on his screen, carried alongside words and files into Ask Life) and `continues` (the entry of an interrupted ask his Continue takes up: his new words, never a replay). `siri`: Siri handed these words over (his phone's intent, on his unlocked iPhone), so they go with a key and nothing else; they are his ask like any. Or, with
  * no words: `stop` (the ask its `key` names cancelled, or with `handed` one handed work by entry and kind stopped; refused without one), `react` (his reaction to one of Life's entries, null to take it off: kept
- * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), `reminder` (his tap on a reminder, alone), or nothing (foreground or composing: prepare T3 without a turn).
+ * on it, one at a time, never his word for an act, and it starts no turn), `opened` (his phone's app opened on the thread, alone: Life may say its first message), `reminder` (his tap on a reminder, alone), `confirmVoice` (his "That was me" on a refused wake, alone), or nothing (foreground or composing: prepare T3 without a turn).
  */
 export const MainSessionAskFields = z
   .object({
@@ -802,6 +810,7 @@ export const MainSessionAskFields = z
     catalog: z.number().int().min(1).optional(),
     /** Only with a "Hey Life" wake's words: his request ended for good because he turned to something else, so its message card waits for his Send. */
     closed: z.literal(true).optional(),
+    confirmVoice: ConfirmVoice.optional(),
     continues: z.number().int().min(1).optional(),
     files: z.array(AskFile).min(1).optional(),
     /** His tap on an answer to Life's question in a notification, under that question's key: nobody watches the chat, so its ending always owes his phone a push, and a question that no longer waits refuses it. */
@@ -917,6 +926,11 @@ export const MainSessionAsk = MainSessionAskFields.refine(
     ({ key: _key, ringing, ...rest }) =>
       ringing === undefined || Object.keys(rest).length === 0,
     { message: "`ringing` goes alone" }
+  )
+  .refine(
+    ({ key: _key, confirmVoice, ...rest }) =>
+      confirmVoice === undefined || Object.keys(rest).length === 0,
+    { message: "`confirmVoice` goes alone" }
   )
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
     message: "`speechStart` goes only with `wakeStart`",

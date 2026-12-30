@@ -311,7 +311,8 @@ that exact clean range locally through `POST /embed-ranges` (a job with no live 
 own exemplar group), then persists the sample, per-turn owner answer and evidence inside one
 transaction and schedules speaker upkeep. Only explicit owner confirmation writes to SQLite or adds
 evidence; recognized turns never do, words stay between the server and the paired phone, and nothing
-is written on refusal.
+is written on refusal. The route only teaches: a refused "Hey Life" confirmed in the phone's thread goes through Life
+(`ask_life` `confirmVoice`), which calls it and then runs the request (`docs/tasks.md`, "Asks").
 
 The computer's setup teaches the voice through the pendant with these routes, by the same helper commands on
 Mac and Windows: `life voice owner-state`, `owner-turns <since>`, `owner-clip <jobId> <turnIndex>` and

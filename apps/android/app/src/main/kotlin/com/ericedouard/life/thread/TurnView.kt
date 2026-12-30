@@ -756,6 +756,7 @@ private fun Ending(
                 currentVoicePairingId = app.store::currentVoicePairingId,
                 ownerVoiceFor = app.store::ownerVoiceFor,
                 voicePairingId = voicePairingId,
+                confirm = { app.thread.confirmVoice(entry.id, it.start, it.end) },
                 onConfirmFinished = onVoiceConfirmFinished,
             )
         } else if (entry.spokenTurn != null) {

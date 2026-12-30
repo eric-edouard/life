@@ -414,6 +414,42 @@ class ReceiptsAndReactionsTest {
         }
     }
 
+    /** "That was me" on a refused wake names its entry, and the request it releases is read when it arrives. */
+    @Test fun confirmedWakeGoesWithItsEntryAndItsRequestArrives() = runBlocking {
+        FakeLife().use { life ->
+            val creds = FakeLife.Memory(life.pair())
+            val client = MCPClient(creds)
+            val dir = kotlin.io.path.createTempDirectory().toFile()
+            val reads = com.ericedouard.life.ReadCache(dir) { creds.held?.pairingId }
+            val asks = java.util.concurrent.CopyOnWriteArrayList<String>()
+            life.mcp = { exchange, body ->
+                val text = if (body.contains("\"ask_life\"")) {
+                    asks += body
+                    """{"state":"added","reason":null}"""
+                } else if (asks.isEmpty()) {
+                    ThreadKit.pageOf(ThreadKit.asked(1, "", answer = "Not recognized."))
+                } else {
+                    ThreadKit.pageOf(ThreadKit.asked(1, "", answer = "Not recognized."), ThreadKit.asked(2, "Book the dentist", answer = "Booked."))
+                }
+                exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":${wireJson.encodeToString(text)}}]}}""")
+            }
+            val job = Job()
+            val scope = CoroutineScope(coroutineContext + job)
+            try {
+                val answers = Answers({ _, _, _, _ -> error("none") }, MemoryRecords(), { creds.held?.pairingId }, scope, { OwnerCheck.Outcome.NotPassed("") }, { HostUnlock.Outcome.Cancelled })
+                val model = ThreadModel({ creds.held?.let { LifeAPI(client, it.pairingId) } }, answers, scope, MemoryRecords(), reads)
+                assertTrue(model.refresh())
+                assertTrue(model.confirmVoice(model.entries.first { it.entry == 1 }.id, 1.5, 4.0))
+                assertEquals(1, asks.size)
+                assertTrue(asks[0], asks[0].contains(""""confirmVoice":{"entry":1,"start":1.5,"end":4.0}"""))
+                ThreadKit.until("its request arrived") { model.entries.any { it.entry == 2 } }
+            } finally {
+                job.cancel()
+                dir.deleteRecursively()
+            }
+        }
+    }
+
     /** Astra P2 #5 — `showsLife` returns true for a settled response that carries only a non-empty receipt. */
     @Test fun showsLifeReturnsTrueForReceiptOnlySettledEntry() {
         val receipt = MemoryReceipt(listOf(MemoryReceipt.Row(what = "Saved to memory", savedWords = "Window seat")))

@@ -3171,7 +3171,7 @@ Answer in {{owner}}'s language. Lead with what matters, keep simple answers shor
 |---|---|
 | File | [prompts/live-voice.v3.md](../prompts/live-voice.v3.md), v3 |
 | Used when | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`). |
-| Re-checked | PENDING (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage live-voice: 4/4 passed (live claude/haiku, fabricated inputs, 30 Dec 2026); looked up 4 of 4 odd names and none in an ordinary question in live gpt-realtime-2.1 sessions on synthetic speech (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/host/http/live-voice-context.ts](../apps/server/src/host/http/live-voice-context.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Input: `instructions` (`LIVE_VOICE_PROMPT`, the last 6 exchanges from `readLifeConversation`); no names: the voice looks one up as it hears it (`lookUpNameForVoice`). |

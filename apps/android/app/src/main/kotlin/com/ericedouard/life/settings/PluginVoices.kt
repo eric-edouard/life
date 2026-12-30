@@ -128,22 +128,20 @@ fun filterVoices(voices: List<LiveVoiceVoice>, filter: VoiceFilter): List<LiveVo
             (filter.place == null || voice.place?.trim() == filter.place)
     }
 
-/** Chips shown for `language`: Women, Men, Low/Medium/High pitch, then places when the language has more than one. */
+/** Chips worth a tap for `language`: each finds some of its voices and leaves some out, so none ever finds nothing. */
 fun chipsForLanguage(voices: List<LiveVoiceVoice>, language: String?): List<VoiceChip> {
+    val spoken = voices.filter { primaryLanguageOf(it.language) == language }
+    fun splits(matches: (LiveVoiceVoice) -> Boolean) = spoken.any(matches) && !spoken.all(matches)
     val base = listOf(
         VoiceChip.Gender(VoiceGender.FEMALE, "Women"),
         VoiceChip.Gender(VoiceGender.MALE, "Men"),
+    ).filter { chip -> splits { it.gender == chip.value } } + listOf(
         VoiceChip.Pitch(VoicePitch.LOW, "Low pitch"),
         VoiceChip.Pitch(VoicePitch.MEDIUM, "Medium pitch"),
         VoiceChip.Pitch(VoicePitch.HIGH, "High pitch"),
-    )
+    ).filter { chip -> splits { it.pitch == chip.value } }
     if (language == null) return base
-    val places = voices
-        .asSequence()
-        .filter { primaryLanguageOf(it.language) == language }
-        .mapNotNull { it.place?.trim()?.takeIf(String::isNotEmpty) }
-        .distinct()
-        .toList()
+    val places = spoken.mapNotNull { it.place?.trim()?.takeIf(String::isNotEmpty) }.distinct()
     return if (places.size > 1) base + places.map(VoiceChip::Place) else base
 }
 

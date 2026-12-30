@@ -188,6 +188,23 @@ public enum LiveVoiceCatalog {
         return found.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    /// The genders worth a chip for `language`: some of its voices have it and some don't, so a chip always finds a
+    /// voice and always narrows the list.
+    public static func genders(in voices: [LiveVoiceVoice], forLanguage language: String?) -> [LiveVoiceVoice.Gender] {
+        let spoken = voices.filter { primaryLanguageCode(of: $0.language) == language }
+        return [.female, .male].filter { gender in
+            spoken.contains { $0.gender == gender } && spoken.contains { $0.gender != gender }
+        }
+    }
+
+    /// The pitches worth a chip for `language`, as `genders`.
+    public static func pitches(in voices: [LiveVoiceVoice], forLanguage language: String?) -> [LiveVoiceVoice.Pitch] {
+        let spoken = voices.filter { primaryLanguageCode(of: $0.language) == language }
+        return LiveVoiceVoice.Pitch.allCases.filter { pitch in
+            spoken.contains { $0.pitch == pitch } && spoken.contains { $0.pitch != pitch }
+        }
+    }
+
     /// Filters `voices` by the active `LiveVoiceFilter`.
     public static func filter(_ voices: [LiveVoiceVoice], by filter: LiveVoiceFilter) -> [LiveVoiceVoice] {
         voices.filter { voice in

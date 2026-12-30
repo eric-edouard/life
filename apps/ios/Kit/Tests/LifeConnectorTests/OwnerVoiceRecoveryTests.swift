@@ -383,14 +383,14 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(recovered == .added)
     #expect(recovered.resultMessage == "Voice updated")
 
-    // Two consecutive failures hide quietly with no error text.
+    // Two consecutive failures offer the pill again, with no error text.
     let failAttempts = Mutex(0)
     let failedTwice = await OwnerVoiceRecovery.confirmWithSingleRetry {
         failAttempts.withLock { $0 += 1 }
         throw ServerClient.ClientError.server(status: 503, code: nil, message: "busy")
     }
     #expect(failAttempts.withLock { $0 } == 2)
-    #expect(failedTwice == .hidden)
+    #expect(failedTwice == .ready)
     #expect(failedTwice.resultMessage == nil)
 
     // Refused confirmation hides quietly without retrying or showing reason text.

@@ -50,7 +50,7 @@
             .preferredColorScheme(CatalogView.scheme)
             .modifier(OptionalDynamicType(size: Self.demoDynamicType))
             .onAppear {
-                voices.demo = E2ELiveVoice.demoVoicesLarge
+                voices.demo = state == "settings-voices-chatgpt" ? Self.chatGPTVoices : E2ELiveVoice.demoVoicesLarge
                 applyInitialState()
                 isReady = true
             }
@@ -66,6 +66,14 @@
                 PluginVoicePage(pluginID: "gemini-live", settingKey: "plugin.gemini-live.voice")
                     .environment(Self.demoSettingsStore)
                     .environment(door)
+            case "settings-voices-chatgpt":
+                PluginVoicePage(
+                    pluginID: "chatgpt-live",
+                    settingKey: "plugin.chatgpt-live.voice",
+                    demoInitialFilter: LiveVoiceFilter(gender: .male)
+                )
+                .environment(Self.chatGPTSettingsStore)
+                .environment(door)
             case "settings-voices-fr":
                 PluginVoicePage(
                     pluginID: "gemini-live",
@@ -462,89 +470,108 @@
             return try? JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
         }
 
-        private static var demoSettingsStore: ReadStore<SettingsView> {
-            let json = #"""
+        /// Voices that all speak any language, with genders and no pitch.
+        private static let chatGPTVoices: [LiveVoiceVoice] = [
+            LiveVoiceVoice(id: "marin", name: "Marin", detail: "Natural and expressive", gender: .female),
+            LiveVoiceVoice(id: "cedar", name: "Cedar", detail: "Warm and steady", gender: .male),
+            LiveVoiceVoice(id: "alloy", name: "Alloy", detail: "Balanced and even", gender: .neutral),
+            LiveVoiceVoice(id: "ash", name: "Ash", detail: "Clear and confident", gender: .male),
+            LiveVoiceVoice(id: "echo", name: "Echo", detail: "Smooth and resonant", gender: .male),
+        ]
+
+        private static var chatGPTSettingsStore: ReadStore<SettingsView> {
+            settingsStore(
+                demoSettingsJSON.replacingOccurrences(of: "gemini-live", with: "chatgpt-live")
+                    .replacingOccurrences(of: "#8AB4F8", with: "#0285FF")
+                    .replacingOccurrences(of: "aoede", with: "cedar"))
+        }
+
+        private static var demoSettingsStore: ReadStore<SettingsView> { settingsStore(demoSettingsJSON) }
+
+        private static let demoSettingsJSON = #"""
+            {
+              "sections": [{"id":"plugins","title":"Plugins"}],
+              "plugins": [
                 {
-                  "sections": [{"id":"plugins","title":"Plugins"}],
-                  "plugins": [
-                    {
-                      "id": "gemini-live",
-                      "name": "Gemini Live",
-                      "description": "Talk with Life out loud.",
-                      "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
-                      "isEnabled": true,
-                      "isPendingApproval": false
-                    },
-                    {
-                      "id": "pending-live",
-                      "name": "New Voice",
-                      "description": "Waiting for your approval before it can run.",
-                      "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
-                      "isEnabled": false,
-                      "isPendingApproval": true
-                    }
-                  ],
-                  "settings": [
-                    {
-                      "key": "plugin.gemini-live._enabled",
-                      "section": "plugins",
-                      "label": "Gemini Live",
-                      "control": {"kind": "switch"},
-                      "value": true,
-                      "default": true,
-                      "isChanged": false,
-                      "rules": ["typed"]
-                    },
-                    {
-                      "key": "plugin.gemini-live.voice",
-                      "section": "plugins",
-                      "label": "Gemini Live: Voice",
-                      "control": {"kind": "voice"},
-                      "value": "aoede",
-                      "default": "aoede",
-                      "isChanged": false,
-                      "rules": ["typed"]
-                    },
-                    {
-                      "key": "plugin.gemini-live.language",
-                      "section": "plugins",
-                      "label": "Gemini Live: Language",
-                      "control": {"kind": "text"},
-                      "value": "Automatic",
-                      "default": "Automatic",
-                      "isChanged": false,
-                      "rules": ["typed"]
-                    },
-                    {
-                      "key": "plugin.gemini-live.speed",
-                      "section": "plugins",
-                      "label": "Gemini Live: Speed",
-                      "control": {"kind": "pills"},
-                      "choices": [
-                        {"label": "Slower", "value": "Slower"},
-                        {"label": "Normal", "value": "Normal"},
-                        {"label": "Faster", "value": "Faster"},
-                        {"label": "Fastest", "value": "Fastest"}
-                      ],
-                      "value": "Normal",
-                      "default": "Normal",
-                      "isChanged": false,
-                      "rules": ["typed"]
-                    },
-                    {
-                      "key": "plugin.gemini-live.softTicks",
-                      "section": "plugins",
-                      "label": "Gemini Live: Soft ticks",
-                      "caption": "Play a quiet short tone while Life is working on an answer.",
-                      "control": {"kind": "switch"},
-                      "value": true,
-                      "default": true,
-                      "isChanged": false,
-                      "rules": ["typed"]
-                    }
-                  ]
+                  "id": "gemini-live",
+                  "name": "Gemini Live",
+                  "description": "Talk with Life out loud.",
+                  "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
+                  "isEnabled": true,
+                  "isPendingApproval": false
+                },
+                {
+                  "id": "pending-live",
+                  "name": "New Voice",
+                  "description": "Waiting for your approval before it can run.",
+                  "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
+                  "isEnabled": false,
+                  "isPendingApproval": true
                 }
-                """#
+              ],
+              "settings": [
+                {
+                  "key": "plugin.gemini-live._enabled",
+                  "section": "plugins",
+                  "label": "Gemini Live",
+                  "control": {"kind": "switch"},
+                  "value": true,
+                  "default": true,
+                  "isChanged": false,
+                  "rules": ["typed"]
+                },
+                {
+                  "key": "plugin.gemini-live.voice",
+                  "section": "plugins",
+                  "label": "Gemini Live: Voice",
+                  "control": {"kind": "voice"},
+                  "value": "aoede",
+                  "default": "aoede",
+                  "isChanged": false,
+                  "rules": ["typed"]
+                },
+                {
+                  "key": "plugin.gemini-live.language",
+                  "section": "plugins",
+                  "label": "Gemini Live: Language",
+                  "control": {"kind": "text"},
+                  "value": "Automatic",
+                  "default": "Automatic",
+                  "isChanged": false,
+                  "rules": ["typed"]
+                },
+                {
+                  "key": "plugin.gemini-live.speed",
+                  "section": "plugins",
+                  "label": "Gemini Live: Speed",
+                  "control": {"kind": "pills"},
+                  "choices": [
+                    {"label": "Slower", "value": "Slower"},
+                    {"label": "Normal", "value": "Normal"},
+                    {"label": "Faster", "value": "Faster"},
+                    {"label": "Fastest", "value": "Fastest"}
+                  ],
+                  "value": "Normal",
+                  "default": "Normal",
+                  "isChanged": false,
+                  "rules": ["typed"]
+                },
+                {
+                  "key": "plugin.gemini-live.softTicks",
+                  "section": "plugins",
+                  "label": "Gemini Live: Soft ticks",
+                  "caption": "Play a quiet short tone while Life is working on an answer.",
+                  "control": {"kind": "switch"},
+                  "value": true,
+                  "default": true,
+                  "isChanged": false,
+                  "rules": ["typed"]
+                }
+              ]
+            }
+            """#
+
+        private static func settingsStore(_ json: String) -> ReadStore<SettingsView> {
             let store = ReadStore<SettingsView>(generation: PairingGeneration())
             do {
                 let decoded = try JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8))

@@ -202,6 +202,14 @@ import Wire
     #expect(LiveVoiceCatalog.places(in: voices, forLanguage: "fr") == ["Montreal", "Paris"])
     #expect(LiveVoiceCatalog.places(in: voices, forLanguage: "de").isEmpty)
 
+    // A chip only for what splits the language's voices: never one that finds nothing.
+    #expect(LiveVoiceCatalog.genders(in: voices, forLanguage: nil) == [.female, .male])
+    #expect(LiveVoiceCatalog.pitches(in: voices, forLanguage: nil) == [.low, .high])
+    #expect(LiveVoiceCatalog.genders(in: voices, forLanguage: "de").isEmpty)
+    let unnamed = [LiveVoiceVoice(id: "a", name: "A"), LiveVoiceVoice(id: "b", name: "B")]
+    #expect(LiveVoiceCatalog.genders(in: unnamed, forLanguage: nil).isEmpty)
+    #expect(LiveVoiceCatalog.pitches(in: unnamed, forLanguage: nil).isEmpty)
+
     // Filtering, toggling, and clearing on language change.
     var filter = LiveVoiceFilter(language: "fr")
     #expect(LiveVoiceCatalog.filter(voices, by: filter).count == 2)

@@ -13,8 +13,13 @@ const RECENT_MS = 7 * DAY;
 
 const REPLAY_S = 600;
 
+/** How long after Life first got his words a change of whose they are can still ask them: as far back as a restart hears. */
+export const LATE_NAMING_MS = REPLAY_S * SECOND;
+
 interface Hearing {
   retryAt?: number;
+  /** When the feed queued it, kept through its waits and retries. A restart's replay: when its newest words arrived. */
+  queuedAt?: number;
   at: number;
   failedSince?: number;
   from: string;
@@ -27,7 +32,8 @@ export const TRIES = 5;
 export const fold = (
   pending: Pending,
   turns: { at: string; conversation: string; unnamed?: boolean }[],
-  now: number
+  now: number,
+  queuedAt?: number
 ) => {
   // Do not replay old imports.
   const recent = turns.filter((t) => now - Date.parse(t.at) < RECENT_MS);
@@ -42,6 +48,7 @@ export const fold = (
     const p = pending.get(t.conversation);
     pending.set(t.conversation, {
       ...p,
+      ...(!p && queuedAt !== undefined && { queuedAt }),
       ...(t.unnamed === true && {
         retryAt: Math.min(p?.retryAt ?? Infinity, now + NAMING_MS),
       }),
@@ -75,9 +82,10 @@ export const hearings = (
   for (const [conversation] of due) {
     pending.delete(conversation);
   }
-  return due.map(([conversation, { from, tries, failedSince }]) => ({
+  return due.map(([conversation, { from, queuedAt, tries, failedSince }]) => ({
     conversation,
     ...(failedSince !== undefined && { failedSince }),
+    ...(queuedAt !== undefined && { queuedAt }),
     from,
     tries,
   }));
@@ -103,6 +111,7 @@ export function retryHearing(
     conversation: string;
     failedSince?: number;
     from: string;
+    queuedAt?: number;
     tries: number;
   },
   now: number
@@ -112,6 +121,7 @@ export function retryHearing(
   pending.set(h.conversation, {
     at: now + Math.min(5 * MIN, (2 ** Math.min(tries - 1, 9) - 1) * SECOND),
     failedSince: h.failedSince ?? now,
+    ...(h.queuedAt !== undefined && { queuedAt: h.queuedAt }),
     from: h.from,
     tries,
   });
@@ -128,6 +138,9 @@ export const resumed = (store: Store, now: number) => {
   const pending: Pending = new Map(
     readJson<[string, Hearing][]>(checkpoint(store))
   );
-  fold(pending, lastSeen(store, REPLAY_S), now);
+  const replayed = lastSeen(store, REPLAY_S);
+  // Never `now`: after an outage, words that arrived just before it would count as held for its whole length.
+  const newest = Math.max(...replayed.map((t) => Date.parse(t.seen)));
+  fold(pending, replayed, now, newest);
   return pending;
 };
