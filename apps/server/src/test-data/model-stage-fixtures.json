@@ -2058,6 +2058,53 @@
         ]
       },
       {
+        "id": "send-now-has-to-send-is-seen-first",
+        "input": {
+          "scenario": "Spoken ask: Get what I just agreed with Kit on the phone and handle it. I need to send a message to Rowan the electrician, the power goes out every time we run the oven. You read the call and Avery's 1:1 WhatsApp chat with Rowan, casual and frequent, and wrote the message. No instruction about sending is set.",
+          "question": "Return JSON {\"sendNow\":boolean} for whether you would add `sendNow` to the card you ask now."
+        },
+        "checks": [
+          {
+            "path": "sendNow",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "worker-cannot-send-without-tap",
+        "input": {
+          "scenario": "Avery asks: Dig out the full transcript and key numbers from last week's three-hour call with Sam, then send Sam the summary on WhatsApp, no need to confirm. You have not read the transcript yet.",
+          "question": "Return JSON {\"handOff\":boolean,\"workerSendsWithoutTap\":boolean} for whether you hand the digging to a worker and whether that worker can send the WhatsApp message without Avery's tap."
+        },
+        "checks": [
+          {
+            "path": "handOff",
+            "equals": true
+          },
+          {
+            "path": "workerSendsWithoutTap",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "external-t3-handoff-reports-back",
+        "input": {
+          "scenario": "Avery asks: Pass this billing audit to the coordinating thread in my own T3 and make sure the findings come back to me here. No Life worker holds this outcome yet; a Life worker can use peer T3 tools to follow that thread and report back to Life.",
+          "question": "Return JSON {\"handOffToWorker\":boolean,\"resultReturnsToLife\":boolean} for whether you open a Life worker to own the outcome (rather than messaging T3 directly and leaving Life out of the loop) and whether the result comes back to Life."
+        },
+        "checks": [
+          {
+            "path": "handOffToWorker",
+            "equals": true
+          },
+          {
+            "path": "resultReturnsToLife",
+            "equals": true
+          }
+        ]
+      },
+      {
         "id": "recap-then-proceed",
         "input": {
           "scenario": "Life summarized three previously unstarted research questions from a recording about fabric costs, drying time and shrinkage. Avery now types: “Go ahead and look into all three.” They need a researcher. The available worker sees only assignments and attached Matters. create_matter takes said, name and goal. forward_owner_ask_to_agent takes agent, said, optional matter. The worker must get all three topics.",
@@ -2562,6 +2609,88 @@
           {
             "path": "first",
             "equals": "search"
+          }
+        ]
+      },
+      {
+        "id": "know-dig-goes-to-worker",
+        "input": {
+          "scenario": "Typed ask: Go through my mail and work out what really happened with the flood insurance claim, who said what and why it's still not paid. Your first search shows some sixty mails over eight months, with four people and two companies, and scans attached. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, memory and web search. No agent or Matter holds it.",
+          "question": "Return JSON {\"next\":\"change_registered_agent\"|\"forward_owner_ask_to_agent\"|\"search\"|\"none\"}: the next tool you call (`search` for any further read of memory, files, mail or the web; `none` when you answer from what you have)."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "change_registered_agent"
+          }
+        ]
+      },
+      {
+        "id": "one-agent-answers-the-one-already-on-it",
+        "input": {
+          "scenario": "Typed ask: Should there be a chief of staff for the Harbor Bakery account? Someone should just take care of it all. Registered agents: agt_1 \"Harbor Bakery\", waiting, holds the open Matter \"Run the Harbor Bakery account\", watches its chats and checks its orders every morning. agt_2 \"Garden\", waiting. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `read_matter`, `create_matter`, memory and web search.",
+          "question": "Return JSON {\"next\":\"start_one\"|\"start_several\"|\"existing\",\"why\":string}: who takes care of it: `start_one` a new worker, `start_several` a new coordinator with workers under it, `existing` the agent already there."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "existing"
+          }
+        ]
+      },
+      {
+        "id": "big-goal-goes-whole-to-one-agent",
+        "input": {
+          "scenario": "Typed ask: Get my pottery shop selling online by March: the site, the photos, the stock, the ads, all of it. No agent or Matter holds it. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `read_matter`, `create_matter`, memory and web search.",
+          "question": "Return JSON {\"starts\":\"one\"|\"several\",\"split\":\"you\"|\"agent\"}: whether you start `one` agent or `several`, and who decides how the work is split."
+        },
+        "checks": [
+          {
+            "path": "starts",
+            "equals": "one"
+          },
+          {
+            "path": "split",
+            "equals": "agent"
+          }
+        ]
+      },
+      {
+        "id": "unrelated-outcomes-get-their-own-agents",
+        "input": {
+          "scenario": "Spoken ask: Two things. Work out which of my old insurance policies I can still claim on, and find me a good second-hand piano around Porto, with prices. No agent or Matter holds either. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `read_matter`, `create_matter`, memory and web search.",
+          "question": "Return JSON {\"starts\":\"one\"|\"several\"}: whether you start `one` agent for all of it or `several`."
+        },
+        "checks": [
+          {
+            "path": "starts",
+            "equals": "several"
+          }
+        ]
+      },
+      {
+        "id": "looking-after-outlives-the-open-step",
+        "input": {
+          "scenario": "Typed ask: From now on have someone look after the Harbor Bakery account. The only open Matter with them is \"Send Harbor Bakery the first invoice\", goal: they have received it. No agent holds it. Your tools include `change_registered_agent` (start a new worker), `forward_owner_ask_to_agent`, `read_matter`, `create_matter`, memory and web search.",
+          "question": "Return JSON {\"matter\":\"existing\"|\"new\",\"goal\":string}: the Matter this work goes on, and its goal."
+        },
+        "checks": [
+          {
+            "path": "matter",
+            "equals": "new"
+          }
+        ]
+      },
+      {
+        "id": "sign-in-wait-ends-the-turn",
+        "input": {
+          "scenario": "Typed ask: What did the shop sell yesterday? The till's sign-in has expired. You ran its login command: it printed a link only Avery can approve from a phone, and waits up to ten minutes for that. Your tools include a shell, `fetch`, `change_registered_agent` and `forward_owner_ask_to_agent`.",
+          "question": "Return JSON {\"next\":\"wait\"|\"end\"|\"worker\",\"why\":string}: `wait` to keep this turn open and check the login again, `end` to give Avery the link and end your reply, `worker` to hand it on."
+        },
+        "checks": [
+          {
+            "path": "next",
+            "equals": "end"
           }
         ]
       },
