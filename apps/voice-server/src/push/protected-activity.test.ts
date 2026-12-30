@@ -398,7 +398,7 @@ test("late and restored tokens can receive only a wordless dismissal after the e
       env.drop();
     }
   }
-  expect(checks).toHaveLength(6);
+  expect(mock).toHaveBeenCalledTimes(6);
   expect(checks[0]).toMatchObject({
     entry: 12,
     sequence: 8,
