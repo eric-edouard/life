@@ -50,7 +50,7 @@ jobs:
               version=${zip#Life-}
               LIFE_VERSION=${version%.zip} bun scripts/release/check-rollback-shape.ts
               ditto -x -k "dist/$zip" "$RUNNER_TEMP/$folder"
-              codesign -d --entitlements - "$RUNNER_TEMP/$folder/Life.app" 2>/dev/null | python3 -c 'import sys,plistlib; p=plistlib.loads(sys.stdin.buffer.read());print("Host explicit groups",bool(p.get("keychain-access-groups")),"application ID",bool(p.get("com.apple.application-identifier")))'
+              codesign -d --entitlements :- "$RUNNER_TEMP/$folder/Life.app" | python3 -c 'import sys,plistlib; data=sys.stdin.buffer.read();p=plistlib.loads(data) if data else {};print("Entitlement bytes",len(data));print("Host explicit groups",bool(p.get("keychain-access-groups")),"application ID",bool(p.get("com.apple.application-identifier")))'
               rm -rf "$RUNNER_TEMP/$folder/Life.app"
             )
           done
