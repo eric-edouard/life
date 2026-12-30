@@ -55,7 +55,8 @@ import {
   backup,
   backupSettingsOf,
   cloudFoldersOf,
-  isBackupReady,
+  canOpenBackup,
+  resticExecutor,
   resolveResticBinary,
   runResticBackupAndTag,
 } from "./backup";
@@ -212,7 +213,7 @@ export interface MoveDeps {
   cloudFolders?: typeof cloudFoldersOf;
   exec?: typeof exec;
   install?: Install;
-  isBackupReady?: typeof isBackupReady;
+  isBackupReady?: () => Promise<boolean>;
   isSetUp?: () => boolean;
   machineDir?: string;
   memoryLockPath?: string;
@@ -429,13 +430,13 @@ export async function findLatestCompleteSnapshot(
 async function snapshotVoiceIntoRepo(
   resticBin: string,
   env: Record<string, string | undefined>,
+  runExec: typeof exec,
   deps: MoveDeps
 ): Promise<string | null> {
   const at = deps.voicePaths ?? voicePathsHere();
   if (!existsSync(join(at.support, "archive.sqlite"))) {
     return null;
   }
-  const runExec = deps.exec ?? exec;
   const staging = mkdtempSync(join(tmpdir(), "life-move-voice-stage-"));
   try {
     if (deps.voiceExport) {
@@ -522,7 +523,13 @@ async function verifyPreparePreconditions(
       existingLease
     );
   }
-  const ready = await (deps.isBackupReady ?? isBackupReady)();
+  const ready = deps.isBackupReady
+    ? await deps.isBackupReady()
+    : await canOpenBackup(
+        { password: target.password, repository },
+        resticExecutor(repository, deps.exec),
+        [deps.resticBin ?? resolveResticBinary(), "cat", "config"]
+      );
   if (!ready) {
     throw new MoveError(
       "backup_not_ready",
@@ -755,9 +762,11 @@ export async function prepareMove(
       RESTIC_REPOSITORY: repository,
     };
     emitMoveProgress(deps, 2, "backup_voice", "Saving voice recordings");
+    const runExec = resticExecutor(repository, deps.exec);
     const voiceSnapshotId = await snapshotVoiceIntoRepo(
       resticBin,
       resticEnv,
+      runExec,
       deps
     );
     const handoff = collectMoveHandoff({
@@ -769,7 +778,7 @@ export async function prepareMove(
         env: resticEnv,
         payload: handoff,
         resticBin,
-        runExec: deps.exec ?? exec,
+        runExec,
       });
     } catch (error) {
       throw new MoveError(

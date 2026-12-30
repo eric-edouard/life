@@ -644,15 +644,17 @@ test("settings-setup-cli-owner-gates: backup start records its concrete setup wr
 test("backup check: ready only when the key reads and the repository opens with it, or a local one's folder is there", async (): Promise<void> => {
   const before = settings().backup;
   const opens = (code: number) => {
+    const commands: string[][] = [];
     const seen: Record<string, string | undefined>[] = [];
     const runExec = (
-      _: string[],
+      cmd: string[],
       o: { env?: Record<string, string | undefined> } = {}
     ) => {
+      commands.push(cmd);
       seen.push(o.env ?? {});
       return Promise.resolve({ code, stderr: "", stdout: "" });
     };
-    return { runExec: runExec as never, seen };
+    return { commands, runExec: runExec as never, seen };
   };
   const home = mkdtempSync(join(tmpdir(), "backup-check-"));
   const oldKey = existsSync(SECRETS.backupKey)
@@ -677,6 +679,7 @@ test("backup check: ready only when the key reads and the repository opens with 
     expect(await isBackupReady(opens(1).runExec)).toBe(false);
     const ok = opens(0);
     const ready = await isBackupReady(ok.runExec);
+    expect(ok.commands).toEqual([["restic", "cat", "config", "--no-lock"]]);
     expect(ready).toBe(true);
     // What `backup check` prints, as Life.app's `BackupCheck` decodes it.
     expectWire("life_backup_check", { ready });
@@ -690,7 +693,9 @@ test("backup check: ready only when the key reads and the repository opens with 
         repository: "s3:example.invalid/made-up",
       },
     });
-    expect(await isBackupReady(opens(1).runExec)).toBe(false);
+    const remote = opens(1);
+    expect(await isBackupReady(remote.runExec)).toBe(false);
+    expect(remote.commands).toEqual([["restic", "cat", "config"]]);
     rmSync(SECRETS.backupKey);
     expect(await isBackupReady(opens(0).runExec)).toBe(false);
     // A failed legacy command cannot open the repository either.
