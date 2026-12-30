@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { clock } from "../../../apps/server/src/core/clock";
 import {
   launchIsolatedBrowser,
   provePageLoads,
@@ -139,9 +140,9 @@ try {
     ref: refOf(page, "button: Hang"),
   }).catch(() => undefined);
   await Bun.sleep(1000);
-  const closing = Date.now();
+  const closing = clock().getTime();
   await closeBrowserSessions();
-  assert.ok(Date.now() - closing < 15_000, "a hung page held the close");
+  assert.ok(clock().getTime() - closing < 15_000, "a hung page held the close");
   const isLeft = readdirSync(tmpdir()).some(
     (name) =>
       name.startsWith("life-browser-") &&

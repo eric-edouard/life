@@ -12,8 +12,8 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
+import { cmdBehindOtherWork } from "@life/server/src/core/cpu-priority";
 import { appMachineDir } from "@life/server/src/core/helper-environment";
-import { behindOtherWork } from "@life/server/src/core/platform";
 import {
   interpretResticBackup,
   isLocalRepository,
@@ -158,7 +158,7 @@ export function resticFor(
   ) => {
     const { BUN_BE_BUN: _bunBeBun, ...childEnv } = env;
     const proc = Bun.spawn(
-      behindOtherWork([RESTIC_BINARY, ...args, "--json"]),
+      cmdBehindOtherWork([RESTIC_BINARY, ...args, "--json"], process.platform),
       {
         env: childEnv,
         stderr: "pipe",
