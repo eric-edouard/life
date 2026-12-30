@@ -88,6 +88,8 @@ export interface ToolDefinition<S extends z.ZodObject> {
   input: S;
   isData?: boolean;
   isHisOnly?: true;
+  /** Claude starts with it loaded: it defers every other tool behind a search, a model step he waits through. */
+  isLoadedAtStart?: boolean;
   isOffered?: () => boolean;
   /** Additional capability only the main session can use in its answer. */
   mainSessionHelp?: string;
@@ -699,6 +701,9 @@ export function tool<S extends z.ZodObject>(
   server.mcp.registerTool(
     name,
     {
+      ...(def.isLoadedAtStart === true
+        ? { _meta: { "anthropic/alwaysLoad": true } }
+        : {}),
       annotations,
       description: namingOwner(
         descriptionOf(

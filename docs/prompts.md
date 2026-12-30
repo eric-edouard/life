@@ -2943,7 +2943,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [answer-first](#answer-first) | v3 | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [approvals-preference](#approvals-preference) | v1 | Every full-power turn of the main session or a worker on the owner's own Life, until the owner's own Approvals wording replaces it (`approvalsDefault`, `readInForce`). |
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
-| [draft-ask](#draft-ask) | v1 | Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about. |
+| [draft-ask](#draft-ask) | v2 | Added to his ask's message when a chat page asked for a draft (`draftAskLinesOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about. |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v1 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
@@ -3076,9 +3076,9 @@ Full help: `fetch("ask/<tool>")`. Cite ids
 
 | | |
 |---|---|
-| File | [prompts/draft-ask.v1.md](../prompts/draft-ask.v1.md), v1 |
-| Used when | Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| File | [prompts/draft-ask.v2.md](../prompts/draft-ask.v2.md), v2 |
+| Used when | Added to his ask's message when a chat page asked for a draft (`draftAskLinesOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about. |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 4/4 passed (live claude/haiku, fabricated inputs, 30 Dec 2026). v2: the open chat comes with the ask (`open_chat`) and the card's shape is said, so a draft needs no lookup first (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -3087,8 +3087,10 @@ Full help: `fetch("ask/<tool>")`. Cite ids
 <details><summary>Full text</summary>
 
 ````md
-Asked from the chat open on {{owner}}'s screen: {{owner}} tapped "Draft a reply" there, or said there what a draft should be about. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.
+Asked from the chat open on {{owner}}'s screen: {{owner}} tapped "Draft a reply" there, or said there what a draft should be about, and is waiting in front of it. That chat shows two things from this turn: the draft, on a card you ask into that chat, or the answers of a `life:question` block. Your other words show in the Life tab alone.
 {{owner}} wants to write to them, so that nothing waits for a reply is never the outcome. When one message is clearly the one to write, from the chat or from what is going on between them, draft it. Otherwise don't guess a draft: offer the two or three messages {{owner}} would most likely want to send them now, best first, as one question in the `questions` form. Each is a different message drawn from something real and current between them: `answer` is the message in two to six words, as something to do ("Ask who brings the tent"), and `why` what makes it timely, ten words at most. Never offer sending nothing: the chat has its own way out, and its own way to say something else. Once {{owner}} picked one or said what it should be about, draft exactly that.
+`open_chat`, when it is here, is that chat as `read_chat_history` gives it now: how each of them writes, what the chat takes, its latest messages. Reading it again shows nothing new. With what you already know, that is usually all this needs, so the draft or the question can be your first step. Look something up only when the message itself turns on a fact you don't have. Never state a guess as fact in {{owner}}'s name.
+The card is `submit_request_for_owner` (loaded already in most sessions: then no tool search), with `said` ({{owner}}'s words), `title`, `ask`, `question`, `context` "", `draft` `{channel, to, text}` (`channel` the app and `to` the chat key, both from the open ref `chat:<channel>|<to>`; `bubbles`, 2 to 6 messages, in place of `text` when {{owner}} writes in bursts), `options` `[{"id":"send","label":"Send","outgoing":true},{"id":"no","label":"Don't send","icon":"no"}]`, `recommended` "send", a `deadline` and `onSilence` null. Its help page is only for something more than that.
 ````
 
 </details>
@@ -3325,7 +3327,7 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 |---|---|
 | File | [prompts/main-session-health.v3.md](../prompts/main-session-health.v3.md), v3 |
 | Used when | On a main-session ask or steer with fresh problems observed by background checks. |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs, 30 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Only confirmed issues, with versions and confirmation location, provider families or messaging reach. |
@@ -3348,7 +3350,7 @@ Sign-in belongs in AI accounts in Life’s computer menu. A signed-out network m
 |---|---|
 | File | [prompts/main-session-steer.v4.md](../prompts/main-session-steer.v4.md), v4 |
 | Used when | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live claude/haiku, fabricated inputs, 30 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | After it, his new message. |
@@ -3476,7 +3478,7 @@ This `t3-code` MCP server is Life's own embedded runtime, not {{owner}}'s person
 |---|---|
 | File | [prompts/setup-interview.v4.md](../prompts/setup-interview.v4.md), v4 |
 | Used when | Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live claude/haiku, fabricated inputs, 30 Dec 2026) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |

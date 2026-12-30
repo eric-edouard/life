@@ -59,10 +59,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage connector-instructions: connector-instructions-owner-contract, connector-instructions-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "sha256": "ee84daa1a729bea3787cb1ad84398aee454068daef24ead3c78aeb8fc4e075e2"
   },
-  "draft-ask.v1.md": {
+  "draft-ask.v2.md": {
     "receipt": "prompts/rechecks/draft-ask.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
-    "sha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 4/4 passed (live claude/haiku, fabricated inputs, 30 Dec 2026). v2: the open chat comes with the ask (`open_chat`) and the card's shape is said, so a draft needs no lookup first",
+    "sha256": "9bbeca2cf75827718c24c5e65520ccd1aeaded7d96c4d4b71096f06a5eb5d2b8"
   },
   "eval-judge.v4.md": {
     "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
@@ -119,12 +119,12 @@
   },
   "main-session-health.v3.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs, 30 Dec 2026)",
     "sha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc"
   },
   "main-session-steer.v4.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live claude/haiku, fabricated inputs, 30 Dec 2026)",
     "sha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667"
   },
   "main-session.v46.md": {
@@ -314,7 +314,7 @@
   },
   "setup-interview.v4.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live claude/haiku, fabricated inputs, 30 Dec 2026)",
     "sha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8"
   },
   "spending-stop-waiting.v2.md": {

@@ -64,7 +64,8 @@ import {
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { askLife, keepMainSession } from "./main-session";
-import { DRAFT_ASK, SETUP_INTERVIEW } from "./main-session-prompt";
+import { SETUP_INTERVIEW } from "./main-session-prompt";
+import { DRAFT_ASK } from "./main-session-screen";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // The main session (Ask Life, slice 1): registered on his first words, one agent service turn per ask on a session the runtime

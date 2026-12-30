@@ -459,7 +459,7 @@ export const CATALOG: Record<string, Entry> = {
   "draft-ask": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about.",
+    when: "Added to his ask's message when a chat page asked for a draft (`draftAskLinesOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about.",
   },
   "setup-interview": {
     frame: "brief",
