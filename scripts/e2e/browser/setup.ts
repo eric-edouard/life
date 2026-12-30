@@ -3,19 +3,45 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
-export async function checkSetup(page, send, listen, root, sessionId) {
+import type { Page } from "@browserbasehq/stagehand";
+import { z } from "zod";
+
+import type {
+  Send,
+  Listen,
+} from "../../../apps/server/src/host/platform/browser-pipe";
+import { SETUP_CATALOG } from "../../../apps/server/src/wire/settings/mac-step-catalog";
+
+export const Paused = z.object({
+  requestId: z.string(),
+  frameId: z.string().optional(),
+  resourceType: z.string(),
+  request: z.object({
+    url: z.string(),
+    method: z.string(),
+    postData: z.string().optional(),
+  }),
+});
+export async function checkSetup(
+  page: Page,
+  send: Send,
+  listen: Listen,
+  root: string,
+  sessionId: string
+) {
   const base = "https://setup.example.test";
   const host = join(root, "apps/server/src/host");
   const folder = join(host, "windows/setup");
-  const files = new Map();
+  const files = new Map<string, string | Buffer>();
   for (const name of readdirSync(folder)) {
     if (/^setup(?:-[a-z-]+)?\.js$/.test(name))
-      files.set("/" + name, readFileSync(join(folder, name)));
+      files.set(`/${name}`, readFileSync(join(folder, name)));
   }
   files.set(
     "/setup-catalog.js",
-    readFileSync(new URL("./catalog.js", import.meta.url))
+    `export default ${JSON.stringify(SETUP_CATALOG)}`
   );
   files.set(
     "/page-clock.js",
@@ -28,22 +54,26 @@ export async function checkSetup(page, send, listen, root, sessionId) {
   files.set("/", readFileSync(join(folder, "index.html")));
   files.set("/setup.css", readFileSync(join(folder, "setup.css")));
   files.set("/life-l.svg", readFileSync(join(root, "assets/brand/life-l.svg")));
-  let starts = 0,
-    finishes = 0,
-    resumed = false;
-  function reply(request) {
-    const body = JSON.parse(request.postData);
-    if (body.args?.[0] !== "agent-service") return {};
-    const ask = JSON.parse(body.input ?? "{}");
+  let finishes = 0;
+  let resumed = false;
+  let starts = 0;
+  function reply(request: z.infer<typeof Paused>["request"]) {
+    const body = z
+      .object({ args: z.array(z.string()), input: z.string().optional() })
+      .parse(JSON.parse(request.postData ?? "{}"));
+    if (body.args[0] !== "agent-service") return {};
+    const ask = z
+      .record(z.string(), z.unknown())
+      .parse(JSON.parse(body.input ?? "{}"));
     if (ask.op === "list")
       return [
         {
           instanceId: "claudeAgent",
           label: "Claude",
           enabled: true,
-          canSignIn: !finishes,
-          signedIn: !!finishes,
-          note: finishes ? undefined : "run claude auth login",
+          canSignIn: finishes === 0,
+          signedIn: finishes > 0,
+          note: finishes > 0 ? undefined : "run claude auth login",
         },
       ];
     if (ask.op === "sign-in") {
@@ -64,20 +94,24 @@ export async function checkSetup(page, send, listen, root, sessionId) {
     }
     return { phase: "failed" };
   }
-  let failure;
+  const failures: Error[] = [];
   listen("Runtime.exceptionThrown", (_, session) => {
-    if (session === sessionId) failure = Error("Setup page threw an exception");
+    if (session === sessionId)
+      failures.push(new Error("Setup page threw an exception"));
   });
   await send("Runtime.enable", {}, sessionId);
   files.set("/integrations", "[]");
-  listen("Fetch.requestPaused", ({ requestId, request }) => {
+  listen("Fetch.requestPaused", (raw) => {
+    const { requestId, request } = Paused.parse(raw);
     const { origin, pathname } = new URL(request.url);
     if (origin !== base) {
       void send("Fetch.failRequest", {
         requestId,
         errorReason: "BlockedByClient",
-      }).catch((error) => {
-        failure = error;
+      }).catch((error: unknown) => {
+        failures.push(
+          error instanceof Error ? error : new Error("Fixture failed")
+        );
       });
       return;
     }
@@ -85,7 +119,7 @@ export async function checkSetup(page, send, listen, root, sessionId) {
       const content =
         files.get(pathname) ??
         (pathname === "/run"
-          ? JSON.stringify(reply(request)) + "\nexit: 0"
+          ? `${JSON.stringify(reply(request))}\nexit: 0`
           : pathname === "/app"
             ? '{"started":true}'
             : "{}");
@@ -102,23 +136,29 @@ export async function checkSetup(page, send, listen, root, sessionId) {
         requestId,
         responseCode: 200,
         responseHeaders: [
-          { name: "Content-Type", value: type + "; charset=utf-8" },
+          { name: "Content-Type", value: `${type}; charset=utf-8` },
         ],
         body: Buffer.from(content).toString("base64"),
-      }).catch((error) => {
-        failure = error;
+      }).catch((error: unknown) => {
+        failures.push(
+          error instanceof Error ? error : new Error("Fixture failed")
+        );
       });
     } catch (error) {
-      failure = error;
+      failures.push(
+        error instanceof Error ? error : new Error("Fixture failed")
+      );
       void send("Fetch.failRequest", {
         requestId,
         errorReason: "Failed",
-      }).catch(() => {});
+      }).catch(() => {
+        process.exitCode = 1;
+      });
     }
   });
-  async function waitForText(text) {
+  async function waitForText(text: string) {
     for (let attempt = 0; attempt < 50; attempt++) {
-      if (failure) throw failure;
+      if (failures[0] !== undefined) throw failures[0];
       if (
         await page.evaluate(
           (value) => document.body.innerText.includes(value),
@@ -126,18 +166,15 @@ export async function checkSetup(page, send, listen, root, sessionId) {
         )
       )
         return;
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await delay(100);
     }
-    throw Error(
-      "Missing synthetic setup state: " +
-        text +
-        " starts=" +
-        starts +
-        " finishes=" +
+    throw new Error(
+      `Missing synthetic setup state: ${text} starts=${starts} finishes=${
         finishes
+      }`
     );
   }
-  await page.goto(base + "/#synthetic&step=agents");
+  await page.goto(`${base}/#synthetic&step=agents`);
   await waitForText("Sign in");
   await page.locator("[data-agent-sign-in]").click({ timeout: 5000 });
   // Sign-in opens another tab. Return to the original before checking its state.
@@ -147,7 +184,9 @@ export async function checkSetup(page, send, listen, root, sessionId) {
   await page.reload();
   await page.waitForSelector("#agent-paste", { timeout: 5000 });
   assert.equal(
-    await page.evaluate(() => document.querySelector("#agent-paste")?.type),
+    await page.evaluate(
+      () => document.querySelector<HTMLInputElement>("#agent-paste")?.type
+    ),
     "password"
   );
   assert.equal(
@@ -161,13 +200,13 @@ export async function checkSetup(page, send, listen, root, sessionId) {
   await page.locator("#agent-paste").fill("synthetic#example");
   await page.locator("[data-agent-finish]").click();
   await waitForText("Signed in");
-  if (failure) throw failure;
+  if (failures[0] !== undefined) throw failures[0];
   assert.deepEqual([starts, finishes], [1, 1]);
   assert.equal(
     await page.evaluate(() => sessionStorage.getItem("signingIn")),
     null
   );
-  console.log(
-    "Windows setup resumed a masked synthetic code and submitted it once."
+  process.stdout.write(
+    "Windows setup resumed a masked synthetic code and submitted it once.\n"
   );
 }
