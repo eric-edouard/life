@@ -1,15 +1,20 @@
-# Restricted agent execution [REVIEWING]
+# Restricted agent execution [IMPLEMENTING]
 
 Created: 2026-12-29
-Updated: 2026-12-29
-Branch: t3/agent-isolation-permissions
+Updated: 2026-12-30
+Branch: t3/isolated-worker
 
 Keep background and plugin work within its assigned authority without reducing full computer access or changing approvals.
 
 ## Milestones
 
 - [x] Delegation · D01. Enforce the existing no-helper rule at the Life credential boundary.
-- [ ] Host isolation · D02. Hold OS enforcement for separate review and simultaneous synthetic task proof on macOS and Windows.
+- [ ] Host isolation · D02. Reopen implementation on branch. Review each new trust boundary before use.
+- [x] Mac launch · D03. Start a fresh restricted Pi process, with a working private directory and pipes.
+- [ ] Windows launch · D04. Verify the suspended AppContainer token, handles and job, then run the same contract.
+- [ ] Transport · D05. Connect the pinned T3 adapter and trusted run-bound provider and Life tools.
+- [ ] Owner choice · D06. Wire reversible preference, initiator checks, continuity and recovery across three apps.
+- [ ] Delivery · D07. Prove concurrent parity, upgrades and revocation before landing through release gates.
 
 ## Delegation, revision 1
 
@@ -100,3 +105,27 @@ D01 and [cancellation](2026-12-29-cancel-tool-access.md) change only in-memory a
 **Synthetic evidence on eff71e5714.** Eleven focused macOS cases passed. Two store-step cases checked frozen v0.14 v8 parity, idempotency, staged restore and unsupported versions. One rollback case reopened a candidate write with a synthetic same-epoch reader. Two restart cases covered a parked reminder with a fresh key and cut turns. One interrupted main ask refused automatic replay. Two credential and three cancellation cases covered downgrade, revocation, resumed plugin lookup, delayed exit and concurrent full workers. These are fixture results. Packaged upgrades under active work, mixed app versions and real downgrade were not exercised. Block promotion on lost work, replay, stale authority, mismatched runtime, weaker approvals or lost Full Access.
 
 **Separate isolation gate.** In a [disposable Windows probe](https://github.com/eric-edouard/life/actions/runs/52636101809), a zero-capability AppContainer read and wrote scratch but received error 5 on sibling synthetic state and credential files. The concurrent unrestricted control accessed both and the same loopback listener. Restricted TCP timed out (10060). No matching Windows Filtering Platform block event was available, so the strict test failed. Neither general egress nor OS credential protection is proved. Windows jobs manage lifetime. Packaged execution still needs trusted per-run launch and provider authorization, protected transport, verified descendant shutdown, and supported confinement on both hosts. Keep these separate from client compatibility and the shipped host guards.
+
+## Reopened implementation, 2026-12-30
+
+The earlier research limit is withdrawn. Build the actual optional mode on this branch. Keep Full Access unchanged. Ship only complete safe outcomes. No live data, upstream publication or deployment. Recheck the following stages separately before implementing them.
+
+### Mac launch, D03 revision 2
+
+One Node launcher, no second agent loop. Place the standalone module and its Node test under scripts/packaging/isolated-pi/. In D05 stage the identical module with the embedded server and bind it through a Life-owned pinned patch. In provider-pi rpc.ts the restricted spawn branch will adapt its Node streams and exit to the existing Effect reader, writer and exit handling. Keep T3's agentScope hold and finalization, with the launcher as sole owner of restricted process termination. Explicitly route or refuse auxiliary fork/copy, discovery, restart and compaction spawns before entering their ordinary paths. Never infer isolation from model text or worker-supplied identity. The existing provider path is unchanged. D03 remains on branch until integrated. No import from the Bun server, public API, schema, user preference, real grant or upstream publication in this step.
+
+Use process.execPath and only trusted host-selected absolute Pi CLI and extension files. Life currently discovers Pi externally. Resolve canonical Pi and jiti package roots from the CLI and its module resolution, validate package identities and containment, regular file/directory types and reject unsafe sandbox parameters (NUL or equals). Do not grant the enclosing dependency folder. Pin and verify production assets before enabling the mode. Test the exact module with cached embedded Node 26.14.0 and installed Pi 1.6.0. A preliminary Node-to-Node echo under deny-default Seatbelt on 26.14.0 passed duplex fd 3 and EOF with no network or fork permission.
+
+Use /usr/bin/sandbox-exec with parameterized canonical paths and deny default. Allow process-exec only for the literal Node executable, no fork. Read only necessary system libraries, devices, runtime, Pi and loader roots and exact trusted extension. No /bin or /usr/bin grants, network, keychain service or ambient host environment. Use a fresh canonical mode-0700 mkdtemp as cwd, home, Pi data and temp, disable Node compile cache. Fixed offline RPC, no session persistence, no automatic extensions, MCP, skills, prompts or themes, --no-builtin-tools and one trusted extension. Only child descriptors 0–2 for RPC and diagnostics and 3 for a fresh private duplex pipe via net.Socket. Test one bounded line each direction and EOF. End-of-stream revokes the channel, never reconnect it. Production frame limits and dispatch validation belong to D05.
+
+Spawn detached. Abort before launch allocates nothing. On abort or disposal invalidate streams immediately, use bounded TERM then KILL for the owned group only while the direct child has not exited. No PID signaling after exit. Surface failure to reap. On spawn failure or confirmed exit close handles and remove only the owned directory without following symlinks. Surface cleanup errors. Never retry unrestricted. No live caller until integrated, revert by removing the module.
+
+Run a bounded Node test with an actual Pi session_start probe and RPC get_state. Require scratch write/read, duplex exchange, normal exit, fresh workspace on retry, stale-channel closure, pre-abort, active cancellation, explicit disposal and startup refusal. Probe a sibling synthetic home with fake personal Pi config, host file read/write, symlink escape, host environment canary, /bin/sh spawn, live IPv4, IPv6 and Unix sockets. Require OS permission errors and concurrent unrestricted successes at identical targets. Verify symlink target intact after cleanup and inaccessible subdirectory removal or reported failure. Measure startup. Keep OS credential-store, signed package and transport proof separate. Sandbox utility deprecation remains a risk.
+
+### Next boundaries
+
+Windows needs a zero-capability per-run AppContainer, restricted inherited handles and a kill-on-close job before resume. Recheck egress independently. Use a private pipe so neither platform requires a network exception. Pinned T3 owns sessions and tool loops. Patch its launch seam locally to bind a fresh restricted worker before dispatch and preserve approved context only. A trusted host relay must validate current run, operation and route at each send, including retries, compaction and reconnect. Keep secrets outside the worker. Use the existing provider selection and consent, never substitute a provider or require global ZDR. Keep peer termination uncertainty and upgrade limits above. Revisit these designs with concrete code before their strict reviews.
+
+### D03 evidence
+
+Revision 2 passed independent review. Run `TEST_PI=$(command -v pi) "$NODEBIN" --test scripts/packaging/isolated-pi/mac.check.mjs` with the embedded Node binary. On Node 26.14.0 and Pi 1.6.0 the four offline launches reached get_state and workspace and pipe exchange in 228–255 ms. Direct reads and writes to synthetic activity bindings, other state and Pi auth, indirect access to bindings through a symlink, shell launches and IPv4, IPv6 and Unix socket connections returned EPERM. The same unrestricted process account succeeded. Abort, dispose, EOF, locked-directory cleanup and fresh workspace checks passed. No provider or signed app was exercised.
