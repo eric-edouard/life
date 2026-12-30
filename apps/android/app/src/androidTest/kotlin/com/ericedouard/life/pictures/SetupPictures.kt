@@ -71,6 +71,18 @@ class SetupPictures : Pictures() {
         ) { see("Allow location") }
     }
 
+    /** An emulator has no app that sends logins: the file and its steps are what is left. */
+    @Test fun setupLogins() = picture(
+        "setup-logins", "Setup, saved logins", "Bringing logins from another app: with none that can send them, how to get a file.",
+        Look.Light, Look.Dark, Look.LargeText,
+        life = at(SetupRecord(isBegun = true, isOpen = true)),
+        cursor = SetupWalkCursor(page = SetupPage.Logins.id),
+    ) {
+        see("Bring your logins")
+        tap("Choose the app")
+        see("Bring them in a file")
+    }
+
     @Test fun interview() = picture(
         "setup-interview", "Life", "A thread with nothing in it yet: Life's first question, answered in the field below, or left for later.",
         life = at(SetupRecord(isBegun = true)) { MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(emptyList()))) },

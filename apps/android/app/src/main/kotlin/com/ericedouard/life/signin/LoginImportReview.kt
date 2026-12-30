@@ -281,7 +281,8 @@ internal fun rememberLoginImport(savedLogins: SavedLogins, onProblem: (String?) 
                     ).response.responseJson
                     receive(withContext(Dispatchers.Default) { LoginImport.parseTransfer(json) }, isFile = false)
                 } catch (_: ImportCredentialsCancellationException) {
-                    // He closed the list.
+                    // He closed the list: his app may not be in it.
+                    fileWhy = "Your app wasn’t in the list?"
                 } catch (_: ImportCredentialsNoExportOptionException) {
                     fileWhy = "No app on this phone can send its logins to Life yet."
                 } catch (_: ImportCredentialsProviderConfigurationException) {
@@ -297,5 +298,5 @@ internal fun rememberLoginImport(savedLogins: SavedLogins, onProblem: (String?) 
 }
 
 /** Google's own words for its phone app (help page of Chrome on Android). */
-private const val FILE_STEPS = "In Chrome: Settings, Autofill and passwords, Google Password Manager, Settings, then Export passwords. " +
-    "In another app, look for Export and pick CSV.\n\nAnyone who opens that file can read your passwords. Delete it once your logins are here."
+private const val FILE_STEPS = "In Chrome:\n1. Tap More, then Settings\n2. Tap Autofill and passwords\n3. Tap Google Password Manager, then Settings\n" +
+    "4. Tap Export passwords\n\nIn another app, look for Export and pick CSV.\n\nAnyone who opens that file can read your passwords. Delete it once your logins are here."
