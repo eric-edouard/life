@@ -63,7 +63,7 @@ jobs:
           test "$(gh api "$api/jobs/162910346176" --jq '.conclusion')" = success
           gh api "$api/artifacts/18195877699/zip" > installer.zip
           echo "81791bb46fd84c04d01e5119b68508dbefbdb7babf82814e4dc13fdfa14ebd33  installer.zip" | sha256sum -c -
-          unzip -q installer.zip -d "$RUNNER_TEMP/release-n"
+          python -m zipfile -e installer.zip "$RUNNER_TEMP/release-n"
       - name: Repack N+1 from the built installer
         timeout-minutes: 15
         shell: bash
