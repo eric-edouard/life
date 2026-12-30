@@ -25,6 +25,7 @@ import {
 } from "./settings-schema";
 
 export {
+  AgentAccess,
   Currency,
   isObject,
   isServiceOn,

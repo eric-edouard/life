@@ -59,6 +59,7 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
 - It is strict: a new key lands in code first; a bad file stops the watcher and the nightly, like a bad `truth/`.
   `settings()` reads again when the file changes. Values captured when modules load (units, email, git) still need
   a service restart (the app restarts them).
+- `agentAccess` (`"isolated"`) is stored only while Isolated is chosen; reverting to Full Access deletes the key from `settings.json`. Revert `agentAccess` to Full Access before downgrading to an older host whose strict schema does not recognize `agentAccess`.
 - `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> [<key> <value>]…
   --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
   `host/settings/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are

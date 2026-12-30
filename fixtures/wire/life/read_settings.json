@@ -2620,6 +2620,34 @@
       "value": false
     },
     {
+      "caption": "Applies to new work only. Prior work, including on another computer, can still be running; use Stop in Agents or check a disconnected computer. Isolated needs OpenRouter connected and selected for Ask Life and agents. Tasks with another AI or project override will not start until their AI uses a supported OpenRouter model.",
+      "choices": [
+        {
+          "label": "Full Access",
+          "value": "full"
+        },
+        {
+          "label": "Isolated",
+          "value": "isolated"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "full",
+      "info": {
+        "default": "Full Access.",
+        "effect": "Full Access uses your computer, connected services and paired devices with your existing permissions. Isolated uses Life tools in a protected workspace and needs a supported OpenRouter model.",
+        "title": "Access for new agent work",
+        "what": "Chooses what new agent work can reach when it starts."
+      },
+      "isChanged": false,
+      "key": "agentAccess",
+      "label": "Access for new agent work",
+      "section": "agents",
+      "value": "full"
+    },
+    {
       "caption": "For Ask Life and other agents unless you choose a different model for them.",
       "choices": [
         {

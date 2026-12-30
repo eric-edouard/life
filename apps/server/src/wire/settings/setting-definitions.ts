@@ -368,7 +368,10 @@ export function settingsWithOf(
   def: SettingDefinition,
   value: unknown
 ) {
-  let stored: unknown = value === null ? undefined : value;
+  let stored: unknown =
+    value === null || (def.key === "agentAccess" && value === "full")
+      ? undefined
+      : value;
   if (def.kept) {
     const on = value === null ? def.default === true : value === true;
     stored = def.kept.of(on, storedAt(settings, def.key), value === null);
