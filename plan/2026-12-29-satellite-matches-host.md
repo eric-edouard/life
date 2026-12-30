@@ -1,4 +1,4 @@
-# A satellite always matches its host, promoted versions included [IMPLEMENTING]
+# A satellite always matches its host, promoted versions included [DONE]
 
 Created: 2026-12-29
 Branch: t3/satellite-promoted-versions
@@ -60,5 +60,5 @@ that may change workflow files.
 - [x] P3 The MacBook runs a build with it and has the private feed set
 - [x] P4 30 Dec: 1.7.6, never public, reached the MacBook by itself. The host opened it at 04:57:09, the helper began at
   04:58:28 and ran it at 05:00:44. Collector running, pairing kept, 2019 photos, captures arriving
-- [ ] P5 The helper's own menu check never passes its host. On 30 Dec, with no version due yet, it offered the newest one:
+- [x] P5 (#6714) The helper's own menu check never passes its host. On 30 Dec, with no version due yet, it offered the newest one:
   the MacBook went to 1.8.0 while its host ran 1.7.9
