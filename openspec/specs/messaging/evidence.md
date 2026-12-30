@@ -10,7 +10,7 @@ Evidence: [chat-search-index.ts](../../../apps/server/src/memory/search/chat-sea
 
 Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [ChatResumeTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/ChatResumeTests.swift), [chat-marks.test.ts](../../../apps/server/src/host/messaging/chat-marks.test.ts), [chat-list.test.ts](../../../apps/server/src/host/messaging/chat-list.test.ts)
 
-Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `ChatResumeTests.swift`, `chat-list.test.ts` (previous chat-search store test removed).
+Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `ChatSearchStoreTests`, `ChatResumeTests.swift`, `chat-list.test.ts`.
 
 iOS examples: `testTheListShowsItsRowsAndTheBadge`, `testAChatLinkInAnAnswerOpensTheChat`, `testAChatLinkInACardOpensTheChat`, `testAChatDeepLinkOpensTheChat`, `testAFilterPillPressedByItsLabel`.
 

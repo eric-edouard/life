@@ -62,7 +62,7 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Choose profile details, language and reading preferences
 
-Evidence: [SettingsRoutes.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift), [StructuredSettingEditor.swift](../../../apps/ios/Life/Settings/StructuredSettingEditor.swift), [PhonePages.swift](../../../apps/ios/Life/Settings/PhonePages.swift), [PhoneSettings.swift](../../../apps/ios/Life/Settings/PhoneSettings.swift)
+Evidence: [SettingsRoutes.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift), [StructuredSettingEditor.swift](../../../apps/ios/Life/Settings/StructuredSettingEditor.swift), [TextSizePage.swift](../../../apps/ios/Life/Settings/Areas/TextSizePage.swift), [PhonePages.swift](../../../apps/ios/Life/Settings/PhonePages.swift), [PhoneSettings.swift](../../../apps/ios/Life/Settings/PhoneSettings.swift)
 
 Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
