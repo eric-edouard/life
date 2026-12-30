@@ -2,7 +2,6 @@ package com.ericedouard.life.messaging
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,14 +9,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -27,10 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
@@ -41,7 +35,6 @@ import com.ericedouard.life.dictation.applyLandedText
 import com.ericedouard.life.dictation.bindFieldDictation
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LandingTextField
-import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.isReducedMotion
@@ -87,22 +80,11 @@ internal fun DraftEditorField(
         )
     }
     val shape = RoundedCornerShape(24.dp)
-    if (edits.isNotEmpty()) Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        edits.forEach { chip -> Pill(chip, primary = false) { onQuickEdit(chip) } }
-    }
     Column(Modifier.fillMaxWidth().background(brand.card, shape).dashedOutline(brand.muted, shape).padding(6.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(label, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = small(brand.muted))
-            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_close), "Stop editing", Modifier.size(16.dp), tint = brand.muted)
-            }
-        }
+        TargetBar(label, cancelLabel = "Stop editing", fill = brand.tint, edits = edits, onQuickEdit = onQuickEdit, onCancel = onClose)
         if (dictationHost != null && dictation.isOwnerActive) DictationStatusBar(dictationHost.dictation)
         Row(
-            Modifier.fillMaxWidth().padding(start = 10.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -127,7 +109,7 @@ internal fun DraftEditorField(
                 tint = if (canGo) brand.page else brand.muted,
             )
         }
-        note?.let { BasicText(it, Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp), style = small(brand.muted)) }
+        note?.let { BasicText(it, Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), style = small(brand.muted)) }
     }
 }
 

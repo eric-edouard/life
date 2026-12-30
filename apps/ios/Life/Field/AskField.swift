@@ -236,7 +236,8 @@ struct AskField: View {
 
     var body: some View {
         ComposerGlass(
-            isOverWords: liveVoiceSession?.isOpen == true, outline: draftEdit?.isAnsweringCard == false ? look?.accent : nil
+            isOverWords: liveVoiceSession?.isOpen == true,
+            outline: draftEdit?.isAnsweringCard == false ? look?.accent : nil
         ) {
             if let session = liveVoiceSession {
                 let isLiveOpen = session.isOpen
@@ -323,7 +324,8 @@ struct AskField: View {
                 },
                 startsTalking: startsTalking,
                 heldRun: dictationRun,
-                hasAttachments: !attachments.isEmpty && isAttaching
+                hasAttachments: !attachments.isEmpty && isAttaching,
+                isUnderBar: draftEdit != nil || messageTarget != nil
             )
             .identified(
                 draftEdit.map { edit in !edit.isByHand ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }

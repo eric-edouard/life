@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -67,13 +69,14 @@ import com.ericedouard.life.dictation.Dictation
 import com.ericedouard.life.dictation.DictationMicKey
 import com.ericedouard.life.dictation.DictationStatusBar
 import com.ericedouard.life.dictation.applyLandedText
-import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.files.AttachKey
-import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.files.AttachmentTray
+import com.ericedouard.life.files.ThreadFile
+import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LandingTextField
 import com.ericedouard.life.ui.Pill
+import com.ericedouard.life.ui.QuietChip
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.chatColours
 import com.ericedouard.life.ui.isLargeText
@@ -823,24 +826,43 @@ internal fun ComposerNoticeBanner(
     }
 }
 
+/**
+ * What his next words answer or change, with the way out of it: the one card for a reply, his sent message and a draft
+ * (`FieldBar` on iPhone). [fill] tells it from the field it stands in; [edits] are a draft's quick changes, one tap each.
+ */
 @Composable
-private fun TargetBar(label: String, preview: String, onCancel: () -> Unit) {
+internal fun TargetBar(
+    label: String,
+    preview: String = "",
+    cancelLabel: String = "Cancel",
+    fill: Color = Brand.current.card,
+    edits: List<String> = emptyList(),
+    onQuickEdit: (String) -> Unit = {},
+    onCancel: () -> Unit,
+) {
     val brand = Brand.current
-    Row(
-        Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(14.dp))
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            BasicText(label, style = small(brand.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (preview.isNotBlank()) {
-                BasicText(preview, style = small(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val areEditsBeside = edits.isNotEmpty() && !isLargeText
+    val chips: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp, Alignment.End)) {
+            edits.forEach { edit ->
+                QuietChip(edit, Modifier.minimumInteractiveComponentSize(), fill = brand.tint) { onQuickEdit(edit) }
             }
         }
-        IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancel", modifier = Modifier.size(16.dp), tint = brand.muted)
+    }
+    Column(Modifier.fillMaxWidth().background(fill, RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column((if (areEditsBeside) Modifier else Modifier.weight(1f)).padding(end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                BasicText(label, style = small(brand.ink), maxLines = if (isLargeText) 2 else 1, overflow = TextOverflow.Ellipsis)
+                if (preview.isNotBlank()) {
+                    BasicText(preview, style = small(brand.muted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (areEditsBeside) chips(Modifier.weight(1f))
+            IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_close), cancelLabel, Modifier.size(16.dp), tint = brand.muted)
+            }
         }
+        if (edits.isNotEmpty() && !areEditsBeside) chips(Modifier)
     }
 }
 

@@ -71,6 +71,8 @@ struct AskComposer<Plus: View>: View {
     var heldRun: FieldDictationRun?
     /// True while attachments are present in the tray (even while uploading) so Send stays mounted in place.
     var hasAttachments = false
+    /// A `FieldBar` stands over the words: they line up with its own and sit right under it.
+    var isUnderBar = false
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
@@ -133,7 +135,9 @@ struct AskComposer<Plus: View>: View {
                 liveVoiceProblemCard(liveVoiceProblem)
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
-            ComposerLayout(stackProgress: isStacked ? 1 : 0) {
+            ComposerLayout(
+                stackProgress: isStacked ? 1 : 0, topRoom: isUnderBar ? Metrics.Spacing.zero : Metrics.Spacing.m
+            ) {
                 leadingKey
                     .padding(.vertical, Metrics.Spacing.xs)
                     .opacity(isPendantActive ? 0 : 1)
@@ -211,7 +215,7 @@ struct AskComposer<Plus: View>: View {
                     .leading,
                     isStacked
                         ? wordsLeadingInset
-                        : (plus != nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                        : (plus != nil ? Metrics.Spacing.xs : wordsLeadingInset)
                 )
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -438,8 +442,11 @@ struct AskComposer<Plus: View>: View {
         }
     }
 
-    /// Words on their own row line up with the + below; without it, the field's own leading inset holds them.
-    private var wordsLeadingInset: CGFloat { plus != nil ? Metrics.Spacing.m : 0 }
+    /// Words on their own row line up with the + below and the bar's words above; with neither, the field's own leading
+    /// inset holds them.
+    private var wordsLeadingInset: CGFloat {
+        plus != nil ? Metrics.Spacing.m : isUnderBar ? Metrics.Spacing.xs : Metrics.Spacing.zero
+    }
 
     private var isPendantActive: Bool {
         pendant != nil && !isDictationShown && text.isEmpty
@@ -473,10 +480,12 @@ struct AskComposer<Plus: View>: View {
 /// height grows frame-by-frame while the foot row stays pinned to the bottom edge with zero vertical drop.
 private struct ComposerLayout: Layout, Animatable {
     var stackProgress: CGFloat
+    /// What the words' own symmetric padding moves over them once stacked: none under a bar.
+    var topRoom: CGFloat
 
-    var animatableData: CGFloat {
-        get { stackProgress }
-        set { stackProgress = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(stackProgress, topRoom) }
+        set { (stackProgress, topRoom) = (newValue.first, newValue.second) }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -509,7 +518,7 @@ private struct ComposerLayout: Layout, Animatable {
         let slideT = t * t
         let wordsX = bounds.minX + lead.width * (1 - slideT)
         // Shift the symmetric padding to the top on the same curve as the lift.
-        let stackedY = bounds.minY + (wordsSize.height + Metrics.Spacing.m) / 2
+        let stackedY = bounds.minY + (wordsSize.height + topRoom) / 2
         let wordsY = bounds.midY * (1 - liftT) + stackedY * liftT
         subviews[1].place(at: CGPoint(x: wordsX, y: wordsY), anchor: .leading, proposal: wordsProposal)
         subviews[2].place(at: CGPoint(x: bounds.maxX, y: middle), anchor: .trailing, proposal: .unspecified)
