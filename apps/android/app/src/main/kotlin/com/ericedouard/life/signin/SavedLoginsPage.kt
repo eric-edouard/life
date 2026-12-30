@@ -35,6 +35,7 @@ import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
 import com.ericedouard.life.settings.SettingsColumn
+import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
@@ -55,6 +56,7 @@ internal fun SavedLoginsPage(app: App) = PageFrame(app, "Saved logins", field = 
         var hasComputerPassword by remember { mutableStateOf(false) }
         ComputerPasswordPart(app) { hasComputerPassword = it }
         SavedOnPhonePart(app, hasComputerPassword)
+        RetainedSessionsPart(app)
         OnePasswordPart(app)
     }
 }
@@ -192,6 +194,70 @@ private fun SavedOnPhonePart(app: App, hasComputerPassword: Boolean) {
                 scope.launch { read() }
             },
         )
+    }
+}
+
+/** Explicitly opted-in retained browser sessions kept on his computer (`GET /sign-in/sessions`, `POST /sign-in/sessions/revoke`). */
+@Composable
+private fun RetainedSessionsPart(app: App) {
+    val scope = rememberCoroutineScope()
+    var sessions by remember { mutableStateOf<List<RetainedSession>>(emptyList()) }
+    var toRevoke by remember { mutableStateOf<RetainedSession?>(null) }
+    var readError by remember { mutableStateOf<String?>(null) }
+    var revokeStatus by remember { mutableStateOf<String?>(null) }
+    var isRevokeProblem by remember { mutableStateOf(false) }
+
+    suspend fun read() {
+        val api = app.store.api() ?: return
+        try {
+            sessions = api.readRetainedSessions()
+            readError = null
+        } catch (_: LifeError) {
+            currentCoroutineContext().ensureActive()
+            readError = "Life couldn’t check which sites are signed in."
+        }
+    }
+
+    WhileInFront { read() }
+    if (sessions.isEmpty() && readError == null && revokeStatus == null) return
+    SettingsHeading("Signed in on your computer")
+    sessions.forEach { session ->
+        val detail = if (session.state == "revoking") "${session.account} · Signing out…" else session.account
+        PlainRow(
+            session.siteLabel,
+            detail,
+            trailing = { RowButton("Sign out", "${session.account} on ${session.siteLabel}") { toRevoke = session } },
+        )
+    }
+    readError?.let { Said(it, isProblem = true) }
+    revokeStatus?.let { Said(it, isProblem = isRevokeProblem) }
+    toRevoke?.let { session ->
+        AreYouSure(
+            "Sign out on your computer?",
+            "${session.account} on ${session.siteLabel}",
+            "Sign out",
+            isDestructive = true,
+        ) { isYes ->
+            toRevoke = null
+            if (isYes) scope.launch {
+                val api = app.store.api() ?: return@launch
+                val outcome = try {
+                    api.revokeRetainedSession(session.id)
+                } catch (_: LifeError) {
+                    currentCoroutineContext().ensureActive()
+                    isRevokeProblem = true
+                    revokeStatus = "Life couldn’t sign out of ${session.siteLabel}. Try again."
+                    return@launch
+                }
+                isRevokeProblem = false
+                revokeStatus = if (outcome == RevokeSessionOutcome.Pending) {
+                    "Signing out of ${session.siteLabel} will finish once the browser closes."
+                } else {
+                    null
+                }
+                read()
+            }
+        }
     }
 }
 

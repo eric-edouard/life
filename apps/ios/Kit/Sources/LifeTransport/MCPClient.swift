@@ -413,6 +413,20 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
     }
 
+    /// Explicitly opted-in retained browser sessions on his computer (`GET /sign-in/sessions`).
+    func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {
+        let data = try await files(method: "GET", path: "sign-in/sessions", body: nil, type: nil, timeout: 15)
+        return try JSONDecoder.json().decode(SiteSignIn.RetainedSessionsAnswer.self, from: data).sessions
+    }
+
+    /// Signs out and deletes a retained browser session (`POST /sign-in/sessions/revoke`).
+    func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome {
+        let body = try JSONEncoder().encode(SiteSignIn.RevokeSessionRequest(id: id))
+        let data = try await files(
+            method: "POST", path: "sign-in/sessions/revoke", body: body, type: "application/json", timeout: 30)
+        return try JSONDecoder.json().decode(SiteSignIn.RevokeSessionAnswer.self, from: data).outcome
+    }
+
     /// Backup from the phone (`GET /backup`, `backup-routes.ts`): his phone's app only.
     func readHostBackup() async throws -> HostBackup {
         try JSONDecoder.json().decode(

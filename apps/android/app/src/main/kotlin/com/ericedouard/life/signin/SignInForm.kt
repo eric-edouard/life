@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.Need
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.signin.SiteSignIns.Flow
 import com.ericedouard.life.signin.SiteSignIns.Step
@@ -50,7 +51,16 @@ import kotlinx.coroutines.flow.drop
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutOfReach: Boolean, refresh: () -> Unit) {
+fun SignInForm(
+    ref: String,
+    need: Need,
+    flow: Flow,
+    signIns: SiteSignIns,
+    isOutOfReach: Boolean,
+    refresh: () -> Unit,
+    staySignedIn: Boolean = false,
+    onStaySignedInChange: (Boolean) -> Unit = {},
+) {
     val site = need.signInSite ?: return
     val brand = Brand.current
     val autofill = LocalAutofillManager.current
@@ -73,7 +83,13 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
     }
     fun send() {
         val typed = taken(password) ?: return
-        signIns.signIn(ref, need, account.text.trim().toString().takeIf { it.isNotEmpty() && it != need.signInAccount }, typed)
+        signIns.signIn(
+            ref,
+            need,
+            account.text.trim().toString().takeIf { it.isNotEmpty() && it != need.signInAccount },
+            typed,
+            staySignedIn = staySignedIn,
+        )
     }
     fun verify() { taken(code)?.let { signIns.enterCode(ref, it.trim()) } }
 
@@ -102,6 +118,13 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                 onKeyboardAction = { send() }, shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
             )
+            SwitchRow(
+                "Stay signed in on your computer",
+                isOn = staySignedIn,
+                isEnabled = !isOutOfReach,
+                isInset = false,
+                set = onStaySignedInChange,
+            )
             if (password.text.isNotBlank() && !isOutOfReach) Pill("Sign in", primary = true, Modifier.fillMaxWidth(), onClick = ::send)
         } else {
             TextField(
@@ -116,11 +139,16 @@ fun SignInForm(ref: String, need: Need, flow: Flow, signIns: SiteSignIns, isOutO
                 signIns.startOver(ref)
             }
         }
+        val baseCaption = if (need.interactive == true) {
+            "Your password goes only to $site, through your computer. Signing in lets Life act on $site for this task. Life keeps your password only if you tap Save, on this phone."
+        } else {
+            "Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone."
+        }
         BasicText(
-            if (need.interactive == true) {
-                "Your password goes only to $site, through your computer. Signing in lets Life act on $site for this task. Life keeps your password only if you tap Save, on this phone."
+            if (staySignedIn) {
+                "$baseCaption Life will keep you signed in to $site on your computer until you sign out in Settings."
             } else {
-                "Your password goes only to $site, through your computer. Life keeps it only if you tap Save, on this phone."
+                baseCaption
             },
             style = small(brand.muted),
         )

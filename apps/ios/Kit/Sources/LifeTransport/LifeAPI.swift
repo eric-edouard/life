@@ -214,6 +214,10 @@ public protocol LifeAPI: Sendable {
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
     /// Disconnect 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
+    /// Explicitly opted-in retained browser sessions on his computer (`GET /sign-in/sessions`).
+    func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession]
+    /// Signs out and deletes a retained browser session (`POST /sign-in/sessions/revoke`).
+    func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome
     /// The computer's backup and the cloud folders it could go in (`GET /backup`), over the Mac link only.
     func readHostBackup() async throws -> HostBackup
     /// Starts it in one of them and answers its key, the same one until this phone says it has it (`POST /backup/start`).
@@ -802,6 +806,14 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
+    }
+
+    public func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {
+        try await client.readRetainedSessions()
+    }
+
+    public func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome {
+        try await client.revokeRetainedSession(id: id)
     }
 
     @preconcurrency
