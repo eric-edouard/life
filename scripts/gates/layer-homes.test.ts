@@ -418,6 +418,7 @@ const STORED_IN: Record<string, string> = {
   "unit.ts": "memory/units/",
   "unresolved.ts": "memory/unresolved.jsonl",
   "verdict.ts": "memory/verdicts.jsonl",
+  "plugin-source.ts": "memory/plugin-sources.jsonl",
   "zone.ts": "memory/zones.jsonl",
 };
 

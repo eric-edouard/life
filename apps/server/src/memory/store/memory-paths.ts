@@ -55,6 +55,9 @@ export const readReplyPath = (firstAt: string, dir = READ_REPLIES) =>
 /** What each publication of units read: its days and sources (`publishUnits`, read by `coverage.ts`). Append-only. */
 export const PUBLICATIONS = join(MEMORY, "publications.jsonl");
 
+/** Each plugin source's last declared kind and label (`writeUnits`), read when a plugin is gone (`sources.ts`). Append-only. */
+export const PLUGIN_SOURCES = join(MEMORY, "plugin-sources.jsonl");
+
 export const UNRESOLVED = join(MEMORY, "unresolved.jsonl");
 
 export const CORRECTIONS = join(MEMORY, "corrections.jsonl");

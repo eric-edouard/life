@@ -1,5 +1,11 @@
+import { statSync } from "node:fs";
+
 import { clock, readEndOf } from "../../core/clock";
 import { unreadable } from "../../core/file-access";
+import { linesOf } from "../../core/file-lines";
+import type { FileStamp } from "../../core/file-stamp";
+import { isSameFile, seenOf } from "../../core/file-stamp";
+import { parseLenientJsonlLines } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { WINDOWS } from "../../core/platform";
@@ -7,6 +13,7 @@ import { PluginId } from "../../core/plugin-id";
 import { settings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import { SOURCE_NAMES } from "../../core/source-name";
+import { PluginSource } from "../../records/plugin-source";
 import type { SourceEvent } from "../../records/source";
 import { archiveDb, readArchivedHolding } from "../../sources/archive/archived";
 import type {
@@ -21,6 +28,7 @@ import {
 } from "../../sources/shared/normalize";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";
+import { PLUGIN_SOURCES } from "../store/memory-paths";
 import { registerFileByteReaders } from "./file-byte-readers";
 import { readFiles, showFiles } from "./read-files";
 import {
@@ -136,19 +144,68 @@ export function registerSource(descriptor: Descriptor): () => void {
     if (isArchived(wrapped)) ARCHIVED.splice(ARCHIVED.indexOf(wrapped), 1);
   };
 }
-/** A stored source name's descriptor: every name has one (`sources.test.ts`). */
-export const sourceOf = (name: SourceName) => BY_NAME.get(name) as Descriptor;
+const BUILTIN_SOURCE_NAMES: ReadonlySet<string> = new Set(SOURCE_NAMES);
+/** Whether `name` is a built-in source rather than a plugin source. */
+export const isBuiltinSource = (name: string) => BUILTIN_SOURCE_NAMES.has(name);
+
+let pluginSourcesCache:
+  | {
+      map: Map<string, PluginSource>;
+      path: string;
+      stamp: FileStamp | undefined;
+    }
+  | undefined;
+
+/** Last remembered kind and label per plugin source (`memory/plugin-sources.jsonl`), cached by file stamp; damaged or missing reads as empty. */
+export function readPluginSources(
+  path = PLUGIN_SOURCES
+): ReadonlyMap<string, PluginSource> {
+  const st = statSync(path, { throwIfNoEntry: false });
+  if (!st) {
+    pluginSourcesCache = { map: new Map(), path, stamp: undefined };
+    return pluginSourcesCache.map;
+  }
+  if (
+    pluginSourcesCache &&
+    pluginSourcesCache.path === path &&
+    pluginSourcesCache.stamp !== undefined &&
+    isSameFile(pluginSourcesCache.stamp, st)
+  ) {
+    return pluginSourcesCache.map;
+  }
+  const map = new Map<string, PluginSource>();
+  try {
+    for (const row of parseLenientJsonlLines(linesOf(path), PluginSource)) {
+      map.set(row.name, row);
+    }
+  } catch {
+    // A damaged or unreadable plugin-sources.jsonl must never stop memory.
+  }
+  pluginSourcesCache = { map, path, stamp: seenOf(st) };
+  return map;
+}
+
+const goneSourceOf = (name: SourceName): Descriptor => {
+  const remembered = readPluginSources().get(name);
+  return {
+    kind: remembered?.kind ?? "chat",
+    label: remembered?.label ?? name,
+    name,
+    onMap: false,
+    silentAfter: 0,
+  };
+};
+
+/** A stored source name's descriptor: registered, or a stored-only fallback when a plugin source is gone. */
+export const sourceOf = (name: SourceName): Descriptor =>
+  BY_NAME.get(name) ?? goneSourceOf(name);
 export const kindOf = (name: SourceName) => sourceOf(name).kind;
 /** Where he writes with people: a chat or mail. Only such a unit's reading is continued (`continuedFrom`). */
 export const isWithPeople = (kind: Descriptor["kind"]) =>
   kind === "chat" || kind === "mail";
 /** Whether a chat is 1:1: not a group by its id (its source's `group`), or, for a source that cannot tell, one other sender at most and no bridge record of a group. */
 export const isDirect = (name: SourceName, chat: string, others: number) => {
-  const descriptor = BY_NAME.get(name);
-  if (!descriptor) {
-    return false;
-  }
-  const { group, isPortalGroup } = descriptor;
+  const { group, isPortalGroup } = sourceOf(name);
   return group ? !group(chat) : others <= 1 && isPortalGroup?.(chat) !== true;
 };
 /** The link that opens a chat in its network's app: the first of `handles` (the chat's own, then a sender's) its network opens (`chatLinkOf`; a WhatsApp `@lid` opens nothing); none when none does. */

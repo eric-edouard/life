@@ -50,8 +50,10 @@ import { matterEventsReachedOf } from "./matters/matter-events";
 import { readUnmergedMatters } from "./matters/matter-index-reads";
 import { withdrawRequestsForDeletedSources } from "./needs-owner/submit-owner-request";
 import { inOwnerRequestsTurn } from "./owner-requests/owner-requests-lock";
-import { isOwnerComposedMessage } from "./owner-requests/submitted-request-events";
-import { isPendingOrHeld } from "./owner-requests/submitted-request-state";
+import {
+  cardRestsOnRefsOf,
+  isPendingOrHeld,
+} from "./owner-requests/submitted-request-state";
 import {
   readOpenSubmittedRequestsWithClosure,
   readSubmittedRequestsForRefs,
@@ -59,7 +61,7 @@ import {
 import { readShownSituations } from "./pages/situation-parts";
 import { pagedNow } from "./people/closeness";
 import { readPeople } from "./people/read-people";
-import { chatRefOf, lifeRefsOf } from "./refs/refs";
+import { chatRefOf } from "./refs/refs";
 import { reindex } from "./search/index-writer";
 import { commitMemory } from "./store/commit-memory";
 import { locked, memoryLockPath } from "./store/memory-lock";
@@ -521,22 +523,11 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     : linked;
   const prefix = backendPrefix();
   const layers: DeletionLayers = {
-    cards: cards.map((d) => {
-      const refs = lifeRefsOf(d.context ?? "");
-      const draft = d.draft;
-      if (draft && !isOwnerComposedMessage(d)) {
-        for (const id of [draft.onMessage, draft.replacesMessage]) {
-          if (id !== undefined) {
-            refs.push(sourceRefOf(draft.channel, id));
-          }
-        }
-      }
-      return {
-        id: d.id,
-        refs,
-        ...(d.subject === undefined ? {} : { subject: d.subject }),
-      };
-    }),
+    cards: cards.map((d) => ({
+      id: d.id,
+      refs: cardRestsOnRefsOf(d),
+      ...(d.subject === undefined ? {} : { subject: d.subject }),
+    })),
     matters,
     observations: observations.map((o) => ({
       id: o.id,

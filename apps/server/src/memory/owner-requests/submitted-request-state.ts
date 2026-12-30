@@ -10,6 +10,8 @@ import {
   latestCursorOf,
 } from "../asks/draft";
 import { adminNeedOf, eventOf } from "../asks/needs";
+import { sourceRefOf } from "../corrections/deletions";
+import { lifeRefsOf } from "../refs/refs";
 import { chatKeyOf, isPending } from "./draft-contest";
 import type { CardStep } from "./draft-send-parts";
 import { sendLimitMs, sendStepsOf } from "./draft-send-parts";
@@ -400,6 +402,21 @@ export const isHiddenByDeletion = (
   deleted: ReadonlySet<string>,
   d: { id: string; subject?: string | undefined }
 ) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
+
+/** The refs a card rests on besides its step: its context links and, unless owner-composed, the message its draft answers or replaces. */
+export function cardRestsOnRefsOf(
+  d: Pick<SubmittedRequestForOwner, "context" | "draft" | "origin">
+): string[] {
+  const refs = lifeRefsOf(d.context);
+  if (d.draft && !isOwnerComposedMessage(d)) {
+    for (const id of [d.draft.onMessage, d.draft.replacesMessage]) {
+      if (id !== undefined) {
+        refs.push(sourceRefOf(d.draft.channel, id));
+      }
+    }
+  }
+  return refs;
+}
 
 /** Folds one validated line into `all` (shared by `readAll` and narrow request readers). */
 export function foldSubmittedRequestEvent(
