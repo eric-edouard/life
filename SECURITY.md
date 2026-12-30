@@ -531,7 +531,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Revealing a saved key stays on the phone and sends nothing to the paired computer.
   After exact read-back, the phone confirms the pending key with the first eight SHA-256 bytes in hex over the same link.
   Starting on the computer requires saving the key independently. No automatic phone handoff on pairing.
-  Preparing a Mac to move does not copy a key to iCloud. On arrival, Life asks macOS for existing synced keys
+  Preparing a Mac to move does not copy a key to iCloud. On arrival, Life can ask macOS for existing synced keys
   without requesting a separate Touch ID or password check. Access depends on macOS and the signed app’s permissions.
   The owner can enter the recovery key manually.
 - To the sign-in page of his AI account's provider or of Google, from his phone, when he taps Sign in there (his "Yes, to
