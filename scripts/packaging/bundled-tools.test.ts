@@ -44,7 +44,7 @@ it.skipIf(process.platform !== "darwin")(
     try {
       const target = join(dir, "Google Chrome for Testing Helper (Alerts)");
       await copyFile(process.execPath, target);
-      await checkAppMacOSMinimum(dir);
+      await expect(checkAppMacOSMinimum(dir)).resolves.toBeUndefined();
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
