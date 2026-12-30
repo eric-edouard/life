@@ -372,6 +372,7 @@ const signInByHisWord = ({
         },
         password,
         profileDir: retained?.lease.dir,
+        reusedProfile: retained !== undefined && !retained.created,
         shouldAbort: (): boolean => retained?.lease.isRevoked() === true,
         url: need.url,
       });
@@ -486,6 +487,7 @@ const signInWithOnePasswordByHisWord = (
         },
         password: fetched.password,
         profileDir: retained?.lease.dir,
+        reusedProfile: retained !== undefined && !retained.created,
         shouldAbort: (): boolean => retained?.lease.isRevoked() === true,
         url: need.url,
       });

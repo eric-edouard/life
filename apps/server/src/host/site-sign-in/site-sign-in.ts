@@ -18,6 +18,7 @@ import { errorOf } from "../../core/log-line";
 import { attachToPage, pipeOf } from "../platform/browser-pipe";
 import type { Listen, Send } from "../platform/browser-pipe";
 import { hostPlatform } from "../platform/host-platform";
+import { isRetainedSessionSignedIn } from "./retained-session-check";
 import type { SignedInPage } from "./signed-in-page";
 
 // A card's site sign-in (the Vault plan, "Sign-in"; his rulings D1 and D2 of 17 Dec 2026): Chrome in a fresh profile of
@@ -72,6 +73,7 @@ interface SiteSignIn {
   password: string;
   /** Existing profile directory leased from `BrowserProfileStore` (default creates a fresh temp dir). */
   profileDir?: string | undefined;
+  reusedProfile?: boolean | undefined;
   /** How long the live browser task lease lasts before closing itself (defaults to 30 minutes for both modes). */
   sessionMs?: number;
   /** Checked right before spawning Chrome so a revoke during publisher verification never spawns a browser. */
@@ -708,6 +710,7 @@ const signInOnSite = async ({
   onClosed = (): void => undefined,
   password,
   profileDir,
+  reusedProfile = false,
   sessionMs = SESSION_MS,
   shouldAbort,
   url,
@@ -747,7 +750,8 @@ const signInOnSite = async ({
   }, sessionMs);
   try {
     await open(b, url);
-    if (originOf((await readPage(b)).url) !== origin) {
+    const landed = await readPage(b);
+    if (originOf(landed.url) !== origin) {
       await b.close();
       return {
         outcome: "unknown",
@@ -755,8 +759,10 @@ const signInOnSite = async ({
       };
     }
     const result =
-      (await fillAndSubmit(b, origin, account, password)) ??
-      (await settleOutcome(b, origin, afterPassword));
+      reusedProfile && (await isRetainedSessionSignedIn(b, origin, url, landed))
+        ? ({ outcome: "signedIn", why: "already signed in" } as const)
+        : ((await fillAndSubmit(b, origin, account, password)) ??
+          (await settleOutcome(b, origin, afterPassword)));
     if (result.outcome === "failed" || result.outcome === "unknown") {
       await b.close();
       return result;

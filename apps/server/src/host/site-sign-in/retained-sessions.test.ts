@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import type { Admitted } from "../http/auth";
 import { signInRoutes } from "../http/sign-in-routes";
 import { BrowserProfileStore } from "../platform/browser-profiles";
+import { isRetainedSessionSignedIn } from "./retained-session-check";
 import {
   listRetainedSessions,
   revokeRetainedSession,
@@ -205,5 +206,73 @@ describe("D05 retained sign-in sessions", () => {
       method: "POST",
     });
     expect(badId.status).toBe(400);
+  });
+
+  test("isRetainedSessionSignedIn accepts redirected <400 page with cookies and rejects landing, 503, empty-cookie, and login-form pages", async () => {
+    const origin = "https://portal.example.com";
+    const startUrl = `${origin}/login`;
+    const withCookie = {
+      guard: { status: 200 },
+      send: () => Promise.resolve({ cookies: [{ name: "sid", value: "ok" }] }),
+      session: "s1",
+    };
+    const noCookie = {
+      guard: { status: 200 },
+      send: () => Promise.resolve({ cookies: [] }),
+      session: "s1",
+    };
+    // Redirected from /login to /home with <400 and session cookie -> signed in.
+    expect(
+      await isRetainedSessionSignedIn(withCookie, origin, startUrl, {
+        code: false,
+        password: false,
+        ready: true,
+        url: `${origin}/home`,
+      })
+    ).toBe(true);
+    // Landing page staying on /login with no password field -> false (no false positive).
+    expect(
+      await isRetainedSessionSignedIn(withCookie, origin, startUrl, {
+        code: false,
+        password: false,
+        ready: true,
+        url: `${origin}/login`,
+      })
+    ).toBe(false);
+    // 503 error page even if path differs -> false.
+    expect(
+      await isRetainedSessionSignedIn(
+        { ...withCookie, guard: { status: 503 } },
+        origin,
+        startUrl,
+        { code: false, password: false, ready: true, url: `${origin}/home` }
+      )
+    ).toBe(false);
+    // No session cookie -> false.
+    expect(
+      await isRetainedSessionSignedIn(noCookie, origin, startUrl, {
+        code: false,
+        password: false,
+        ready: true,
+        url: `${origin}/home`,
+      })
+    ).toBe(false);
+    // Refused host or password field visible -> false.
+    expect(
+      await isRetainedSessionSignedIn(
+        { ...withCookie, guard: { blockedHost: "evil.test", status: 200 } },
+        origin,
+        startUrl,
+        { code: false, password: false, ready: true, url: `${origin}/home` }
+      )
+    ).toBe(false);
+    expect(
+      await isRetainedSessionSignedIn(withCookie, origin, startUrl, {
+        code: false,
+        password: true,
+        ready: true,
+        url: `${origin}/home`,
+      })
+    ).toBe(false);
   });
 });
