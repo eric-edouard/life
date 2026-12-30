@@ -11,7 +11,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { clock, HOUR, MIN, SECOND } from "@life/server/src/core/clock";
+import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { appMachineDir } from "@life/server/src/core/helper-environment";
 import {
   interpretResticBackup,
@@ -26,6 +26,7 @@ import {
   resticForgetArgs,
   resticSnapshotArgs,
 } from "@life/server/src/core/restic";
+import { runWithResticLockRecovery } from "@life/server/src/core/restic-locks";
 import type { Db } from "@voice/db";
 
 import {
@@ -50,9 +51,6 @@ interface BackupConfig {
 const TRIES = 3;
 const DEFAULT_RESTIC_TIMEOUT_MS = HOUR;
 const COLD_PACKS_TIMEOUT_MS = 10 * MIN;
-const UNLOCK_TIMEOUT_MS = 60 * SECOND;
-const STALE_LOCK_RE =
-  /repository is (?:already )?locked|unable to create lock/i;
 const SUNDAY = [resticForgetArgs("voice")];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
@@ -153,7 +151,7 @@ export function resticFor(
     }
   };
 
-  const exec = async (
+  const execute = async (
     args: string[],
     timeoutMs = DEFAULT_RESTIC_TIMEOUT_MS
   ) => {
@@ -167,7 +165,7 @@ export function resticFor(
     const timer = setTimeout(() => {
       state.timedOut = true;
       try {
-        proc.kill();
+        proc.kill("SIGKILL");
       } catch {
         // Process already exited.
       }
@@ -191,6 +189,8 @@ export function resticFor(
       clearTimeout(timer);
     }
   };
+  const exec = (args: string[], timeout = DEFAULT_RESTIC_TIMEOUT_MS) =>
+    runWithResticLockRecovery(RESTIC_REPOSITORY, args, timeout, execute);
   // One restic command; throws its stderr's end unless it exits with one of `ok`.
   const run = async (
     args: string[],
@@ -204,19 +204,9 @@ export function resticFor(
     return r;
   };
 
-  /** Runs `restic unlock` safely (restic only removes stale/dead locks, never active ones). */
-  const unlockStaleLocksBestEffort = async () => {
-    try {
-      await exec(["unlock"], UNLOCK_TIMEOUT_MS);
-    } catch (error) {
-      reportError(db, "restic unlock", error);
-    }
-  };
-
   const ensureRepository = async (timeoutMs = DEFAULT_RESTIC_TIMEOUT_MS) => {
     const there = await exec(["cat", "config"], timeoutMs);
     if (there.timedOut) {
-      await unlockStaleLocksBestEffort();
       throw new Error(there.error);
     }
     if (isNoResticRepository(there.code, there.stderr)) {
@@ -313,25 +303,11 @@ export function resticFor(
             await mkdir(dirname(to), { recursive: true });
             await copyFile(from, to, constants.COPYFILE_FICLONE);
           }
-          let backup = await exec(
+          const backup = await exec(
             resticColdPackBackupArgs(coldStaging, { json: false }),
             coldTimeoutMs
           );
-          if (backup.timedOut) {
-            await unlockStaleLocksBestEffort();
-            throw new Error(backup.error);
-          }
-          if (backup.code !== 0 && STALE_LOCK_RE.test(backup.stderr)) {
-            await unlockStaleLocksBestEffort();
-            backup = await exec(
-              resticColdPackBackupArgs(coldStaging, { json: false }),
-              coldTimeoutMs
-            );
-            if (backup.timedOut) {
-              await unlockStaleLocksBestEffort();
-              throw new Error(backup.error);
-            }
-          }
+          if (backup.timedOut) throw new Error(backup.error);
           const outcome = interpretResticBackup(backup.code, backup.stderr);
           if (!outcome.complete) {
             throw new Error(outcome.error ?? backup.error);

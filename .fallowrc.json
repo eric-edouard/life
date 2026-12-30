@@ -81,6 +81,7 @@
           "apps/server/src/core/process-start.ts",
           "apps/server/src/core/push-id.ts",
           "apps/server/src/core/replay.ts",
+          "apps/server/src/core/restic-locks.ts",
           "apps/server/src/core/secret.ts",
           "apps/server/src/core/settings.ts",
           "apps/server/src/core/sqlite.ts",
