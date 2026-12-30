@@ -10,10 +10,10 @@ const CARD = /\b(?:\d[ -]?){13,19}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g;
 // Source labels, never an inventory of matches. Require a value or assignment for ambiguous prose.
 const CREDENTIAL =
-  /(?:\b|_)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|recovery[_-]?key|password|passwd|passphrase|recovery[_-]?phrase|seed[_-]?phrase)\b["']?[\t\p{Zs}]*[:=]|\b(?:private key|passphrase|wifi key|wi-fi key|clé wi-?fi|mot de passe|mnemonic phrase|digicode|(?:door|gate|entry|access|building|wi-?fi) code|safe combination|code (?:d['’]accès|de la porte|du coffre|wi-?fi))\b[\t\p{Zs}]*(?:[:=]|(?:(?:is|est)[\t\p{Zs}]+)?[*#]?\d)|\b(?:wi-?fi key|passphrase|private key|mnemonic phrase) (?:is|est)\b/iu;
+  /(?:\b|_)(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|secret[_-]?key|private[_-]?key|recovery[_-]?key|password|passwd|passphrase|recovery[_-]?phrase|seed[_-]?phrase)\b["']?[\t\p{Zs}]*[:=]|\b(?:private key|passphrase|wifi key|wi-fi key|clé wi-?fi|mot de passe|mnemonic phrase|digicode|(?:door|gate|entry|access|building|wi-?fi) code|safe combination|code (?:d['’]accès|de la porte|du coffre|wi-?fi))\b[\t\p{Zs}]*(?:[:=]|(?:(?:is|est)[\t\p{Zs}]+)?[*#]?\d)|\b(?:wi-?fi key|passphrase|private key|mnemonic phrase)[\t\p{Zs}]+(?:is|est)\b/iu;
 const VERIFICATION =
   /\b(?:(?:verification|confirmation|security|login|sign[ -]in|one[ -]time|authentication) code|code de (?:vérification|confirmation|sécurité)|otp|2fa code)\b/i;
-const CODE_LINE = /^[ \t]*(?:\d[ \t-]?){4,8}[ \t]*$/gm;
+const CODE_LINE = /^[\t\p{Zs}]*(?:\d[\t\p{Zs}-]?){4,8}[\t\p{Zs}]*$/gmu;
 const WIFI_QR =
   /\bWIFI:(?=(?:[TSHP]:))(?:\\[^\r\n]|[^\\;\r\n]|;(?!;))*(?:;;|$)/gim;
 export const SECRET_LINE =
@@ -27,7 +27,7 @@ export const SECRET_LINE_REMOVED = "[line removed: looked like a secret]";
 
 const PHRASE = /(?:\b|_)(?:seed|recovery|mnemonic)[ _-]phrase\b/i;
 const WORD_LIST = /^[a-z]+(?:[ \t]+[a-z]+){2,}$/;
-const CODE_DIGITS = /\d{2}|\d[ -]\d/;
+const CODE_DIGITS = /\d{2}|\d[\t\p{Zs}-]\d/u;
 const BARE_ASSIGNMENT = /[:=][\t\p{Zs}]*\r?$/u;
 
 function redactCredentials(text: string) {
@@ -115,7 +115,7 @@ const CODE_PROMPT = new RegExp(`${SPOKEN_CODE.source}$`, "iu");
 const SPOKEN_PASSWORD =
   /(?:\b|_)(?:password|passwd|passphrase|mot de passe|mdp|(?:seed|recovery|mnemonic)[ _-]phrase|private[ _-]key|recovery[ _-]key|api[ _-]?key|token|client[ _-]?secret|secret[ _-]?key|wi-?fi key)\b["']?[\t\p{Zs}]*(?:[:=]|(?:is|est)\b(?:[\t\p{Zs}]*[:=])?)[\t\p{Zs}]*/iu;
 const CARD_LABEL =
-  /\b(?:card|carte|iban)(?: number)?[ \t]*(?:is|est|[:=])?[ \t]*$/i;
+  /\b(?:card|carte|iban)(?: number)?[\t\p{Zs}]*(?:is|est|[:=])?[\t\p{Zs}]*$/iu;
 
 function isCard(value: string) {
   // Luhn distinguishes likely cards from long order numbers in otherwise unlabelled speech.

@@ -284,8 +284,10 @@ test.each([0x20, 0xa0, 0x202f])(
     const context = `Door code${space}: 8451`;
     arrives(benign, { fromMe: true });
     arrives(context, { fromMe: true });
+    const phrase = `Passphrase${space}est syntheticphrase`;
     arrives(gate);
     arrives(DINNER);
+    arrives(phrase);
     arrives(key);
     await look();
     expect(asked.flatMap(toTranslate)).toStrictEqual([DINNER]);
@@ -293,10 +295,12 @@ test.each([0x20, 0xa0, 0x202f])(
     expect(input).toContain(benign);
     expect(input).not.toContain("8451");
     expect(input).not.toContain("9274");
+    expect(input).not.toContain("syntheticphrase");
     expect(input).not.toContain("syntheticprivatekey");
     const original = await page({ chat: MAI_REF }, true);
     expect(original.messages.map((m) => m.text)).toStrictEqual([
       key,
+      phrase,
       DINNER,
       gate,
       context,

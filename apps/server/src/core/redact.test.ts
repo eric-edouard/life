@@ -327,6 +327,21 @@ test("assignment spacing stays horizontal and preserves unrelated words", () => 
       `${prompt}[secret removed]`
     );
     expect(redact(`Gate code is${space}9274`)).not.toContain("9274");
+    for (const label of ["Private key", "Passphrase", "Wi-Fi key"]) {
+      expect(redact(`${label}${space}is syntheticvalue`)).not.toContain(
+        "syntheticvalue"
+      );
+    }
+    const grouped = ["9", "2", "7", "4"].join(space);
+    expect(
+      redact(`Verification code${space}:${space}${grouped}`)
+    ).not.toContain(grouped);
+    expect(
+      redact(`Your verification code is\n${space}482${space}913\n${benign}`)
+    ).toEndWith(`[line removed: looked like a secret]\n${benign}`);
+    expect(
+      redactSpokenSecrets(`Card number${space}:${space}1234 5678 9012 3456`)
+    ).not.toContain("3456");
     const key = `Private key${space}:${space}`;
     expect(redactSpokenTurns([key, "syntheticvalue"])).toEqual([
       key,
