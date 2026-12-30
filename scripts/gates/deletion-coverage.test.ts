@@ -31,7 +31,7 @@ const MECHANISM_CALL: Record<Exclude<Mechanism, "none">, RegExp> = {
 const MEMORY_COVERAGE: Record<string, Coverage> = {
   "appointment-events.jsonl": {
     mechanism: "none",
-    why: "calendar sync event IDs only, no message words",
+    why: "ids, refs and times of appointments only, no message words",
   },
   "appointments.json": {
     file: "memory/appointments/appointments.ts",
@@ -40,7 +40,7 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
   },
   "closeness.jsonl": {
     mechanism: "none",
-    why: "numeric closeness scores only, no message words",
+    why: "levels and a reason, both judged from counts alone, never from words",
   },
   "communication-styles/*": {
     file: "memory/communication-styles/communication-style-read.ts",
@@ -76,7 +76,7 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
   },
   "imported.jsonl": {
     mechanism: "none",
-    why: "export import bookkeeping only, no message words",
+    why: "whether a conversation is kept; its `why` is read by nothing",
   },
   "instructions.jsonl": {
     file: "memory/matters/instructions.ts",
@@ -110,10 +110,6 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
   "people-contacts.jsonl": {
     mechanism: "none",
     why: "snapshot of Contacts app entries, not captured messages",
-  },
-  "people-inferred.jsonl": {
-    mechanism: "none",
-    why: "identity guess records (handle -> person ref), no message words",
   },
   "personas/*": {
     file: "personal/personas.ts",
@@ -156,10 +152,6 @@ const MEMORY_COVERAGE: Record<string, Coverage> = {
   "state:period-cursors.sqlite": {
     mechanism: "none",
     why: "incremental cursor and day-cell bookkeeping only, no content shown",
-  },
-  "supersessions.jsonl": {
-    mechanism: "none",
-    why: "observation id supersession links only, no text",
   },
   "told-life.jsonl": {
     file: "memory/units/sources.ts",
@@ -227,6 +219,10 @@ const DERIVED_COVERAGE: Record<string, Coverage> = {
  * misreported as covered, and stays visible until fixed.
  */
 const KNOWN_GAPS: Record<string, string> = {
+  "people-inferred.jsonl":
+    "memory/needs-owner/owner-request-model.ts shows an `evidence` quote on a guessed person's card without checking its unit; only memory/reads/changes.ts drops quotes of deleted units, and `name` and `relation` stay",
+  "supersessions.jsonl":
+    "memory/reads/changes.ts blanks the `why` of a deleted observation; memory/matters/matters.ts passes it on unchecked",
   "unresolved.jsonl":
     "memory/people/read-people.ts reads each `nameAsWritten` without checking whether its unit is deleted",
   "verdicts.jsonl":
