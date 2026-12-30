@@ -87,6 +87,65 @@ describe("D05 retained sign-in sessions", () => {
     }
   });
 
+  test("revoking before setRevoker (during launch) keeps record revoking until release cleans up", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "life-retained-launch-"));
+    try {
+      const store = new BrowserProfileStore({ baseDir });
+      const record = await store.enroll(
+        "https://portal.example.com",
+        "alex@example.com",
+        "req_launching",
+        "pending"
+      );
+      const lease = await store.acquireLease(record.id);
+      // Revoke happens BEFORE setRevoker (e.g. during publisher verification).
+      const duringLaunch = await store.revoke(record.id);
+      expect(duringLaunch).toEqual({ deleted: false, pending: true });
+      expect(lease.isRevoked()).toBe(true);
+      expect((await store.list()).map((p) => p.state)).toEqual(["revoking"]);
+
+      // Once launcher aborts and calls release(), background revoke deletes the folder & record.
+      lease.release();
+      const swept = await store.sweepPendingRevocations();
+      expect(swept).toBeGreaterThanOrEqual(0);
+      expect(existsSync(lease.dir)).toBe(false);
+      expect(await store.list()).toEqual([]);
+    } finally {
+      await rm(baseDir, { force: true, recursive: true });
+    }
+  });
+
+  test("pending profile is hidden from list() until activated and swept if abandoned", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "life-retained-pending-"));
+    try {
+      const store = new BrowserProfileStore({ baseDir });
+      const pending = await store.enroll(
+        "https://portal.example.com",
+        "alex@example.com",
+        "req_code",
+        "pending"
+      );
+      // Incomplete codeNeeded sign-in never appears in GET /sign-in/sessions.
+      expect(await store.list()).toEqual([]);
+
+      // Abandoned pending profile (e.g. restart mid-code) is cleaned up by sweepPendingRevocations().
+      expect(await store.sweepPendingRevocations()).toBe(1);
+      expect(existsSync(store.profileDir(pending.id))).toBe(false);
+
+      // Completed sign-in activates the pending profile so it appears in list().
+      const completed = await store.enroll(
+        "https://portal.example.com",
+        "alex@example.com",
+        "req_ok",
+        "pending"
+      );
+      expect(await store.activateByCreatedRef("req_ok")).toBe(1);
+      expect((await store.list()).map((p) => p.id)).toEqual([completed.id]);
+    } finally {
+      await rm(baseDir, { force: true, recursive: true });
+    }
+  });
+
   test("revokeByCreatedRef wipes newly created retention even after a fresh store instance (restart)", async () => {
     const baseDir = await mkdtemp(join(tmpdir(), "life-retained-undo-"));
     try {

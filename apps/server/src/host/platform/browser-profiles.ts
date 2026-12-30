@@ -33,7 +33,7 @@ const ProfileRecordSchema = z.object({
   id: z.string().regex(/^prof_[0-9a-f]{24}$/u),
   lastUsedAt: z.string().min(1),
   origin: z.string().min(1),
-  state: z.enum(["active", "revoking"]),
+  state: z.enum(["active", "pending", "revoking"]),
 });
 
 const RegistrySchema = z.object({
@@ -147,9 +147,12 @@ export class BrowserProfileStore {
     await rename(tmp, this.registryPath());
   }
 
-  /** Lists all tracked profiles (including `"revoking"` entries whose disk cleanup is still pending). */
-  async list(): Promise<BrowserProfileRecord[]> {
-    return await this.readRegistry();
+  /** Lists all active or revoking retained profiles (never incomplete `"pending"` sign-ins). */
+  list(): Promise<BrowserProfileRecord[]> {
+    return this.withRegistryLock(async () => {
+      const all = await this.readRegistry();
+      return all.filter((p) => p.state !== "pending");
+    });
   }
 
   /** Finds an active retained profile for the exact HTTPS `(origin, account)` pair. */
@@ -166,11 +169,16 @@ export class BrowserProfileStore {
     );
   }
 
-  /** Creates (or returns existing active) opted-in retained profile for an exact HTTPS `(origin, account)`. */
+  /**
+   * Creates (or returns existing active) opted-in retained profile for an exact HTTPS `(origin, account)`.
+   * Pass `initialState: "pending"` during a sign-in flow so incomplete/abandoned sign-ins never appear as `"active"`
+   * until `activate(id)` is called after sign-in succeeds.
+   */
   async enroll(
     urlOrOrigin: string,
     account: string,
-    createdByRef?: string
+    createdByRef?: string,
+    initialState: "active" | "pending" = "active"
   ): Promise<BrowserProfileRecord> {
     const origin = canonicalOriginOf(urlOrOrigin);
     const trimmed = account.trim();
@@ -196,7 +204,7 @@ export class BrowserProfileStore {
         id: `prof_${randomBytes(12).toString("hex")}`,
         lastUsedAt: now,
         origin,
-        state: "active",
+        state: initialState,
       };
       const dir = this.profileDir(record.id);
       await this.ensureBaseDir();
@@ -207,8 +215,28 @@ export class BrowserProfileStore {
     });
   }
 
+  /** Promotes a `"pending"` profile to `"active"` once sign-in succeeds (no-op if already active or revoking). */
+  activate(profileId: string): Promise<boolean> {
+    return this.withRegistryLock(async () => {
+      const profiles = await this.readRegistry();
+      const record = profiles.find((p) => p.id === profileId);
+      if (record === undefined || record.state === "revoking") {
+        return false;
+      }
+      if (record.state === "active") {
+        return true;
+      }
+      await this.writeRegistry(
+        profiles.map((p) =>
+          p.id === profileId ? { ...p, state: "active" as const } : p
+        )
+      );
+      return true;
+    });
+  }
+
   /**
-   * Acquires an exclusive single-writer lease on an active retained profile.
+   * Acquires an exclusive single-writer lease on an active or pending retained profile.
    * Refuses concurrent leases or profiles marked `"revoking"`.
    */
   acquireLease(
@@ -218,7 +246,7 @@ export class BrowserProfileStore {
     return this.withRegistryLock(async () => {
       const profiles = await this.readRegistry();
       const record = profiles.find((p) => p.id === profileId);
-      if (record === undefined || record.state !== "active") {
+      if (record === undefined || record.state === "revoking") {
         throw new Error("Retained browser session is no longer active.");
       }
       if (this.activeLeases.has(profileId)) {
@@ -258,6 +286,9 @@ export class BrowserProfileStore {
           if (current?.leaseId === leaseId) {
             this.activeLeases.delete(profileId);
           }
+          if (state.revoked) {
+            this.revoke(profileId).catch(() => undefined);
+          }
         },
         setRevoker: (revoker: () => Promise<void> | void) => {
           state.onRevoke = revoker;
@@ -272,18 +303,19 @@ export class BrowserProfileStore {
   /**
    * Revokes a retained profile:
    * 1. Marks `state: "revoking"` under the registry lock so no new lease can be acquired.
-   * 2. Stops any in-flight leased session via its `onRevoke` callback (outside the registry lock).
-   * 3. Deletes the entire opaque profile directory (cookies, storage, workers, cache, downloads).
-   * 4. Removes the registry record only once deletion succeeds; returns `pending: true` if cleanup must be retried.
+   * 2. If a lease is launching without an `onRevoke` handle yet, keeps `state: "revoking"` and returns
+   *    `pending: true` so the folder is never deleted under a spawning browser (cleaned up on `release()` or sweep).
+   * 3. Otherwise stops any in-flight leased session via `onRevoke()`, deletes the entire opaque profile directory,
+   *    and removes the registry record only once deletion succeeds.
    */
   async revoke(
     profileId: string
   ): Promise<{ deleted: boolean; pending: boolean }> {
-    const active = await this.withRegistryLock(async () => {
+    const decision = await this.withRegistryLock(async () => {
       const profiles = await this.readRegistry();
       const record = profiles.find((p) => p.id === profileId);
       if (record === undefined) {
-        return "missing" as const;
+        return { kind: "missing" as const };
       }
       if (record.state !== "revoking") {
         await this.writeRegistry(
@@ -295,17 +327,24 @@ export class BrowserProfileStore {
       const lease = this.activeLeases.get(profileId);
       if (lease !== undefined) {
         lease.revoked = true;
+        if (lease.onRevoke === undefined) {
+          // Still launching (e.g., publisher verification in flight): keep record as `revoking` until release().
+          return { kind: "launching" as const };
+        }
         this.activeLeases.delete(profileId);
+        return { kind: "active" as const, onRevoke: lease.onRevoke };
       }
-      return lease;
+      return { kind: "idle" as const };
     });
 
-    if (active === "missing") {
+    if (decision.kind === "missing") {
       return { deleted: true, pending: false };
     }
-
-    if (active?.onRevoke !== undefined) {
-      await active.onRevoke();
+    if (decision.kind === "launching") {
+      return { deleted: false, pending: true };
+    }
+    if (decision.kind === "active") {
+      await decision.onRevoke();
     }
 
     const dir = this.profileDir(profileId);
@@ -326,6 +365,25 @@ export class BrowserProfileStore {
     return { deleted: true, pending: false };
   }
 
+  /** Promotes any `"pending"` profile created by `ref` to `"active"` once sign-in succeeds. */
+  activateByCreatedRef(ref: string): Promise<number> {
+    return this.withRegistryLock(async () => {
+      const profiles = await this.readRegistry();
+      let activated = 0;
+      const next = profiles.map((p) => {
+        if (p.createdByRef === ref && p.state === "pending") {
+          activated += 1;
+          return { ...p, state: "active" as const };
+        }
+        return p;
+      });
+      if (activated > 0) {
+        await this.writeRegistry(next);
+      }
+      return activated;
+    });
+  }
+
   /** Revokes any retained profile originally created by sign-in card `ref` (survives restarts and Chrome exits). */
   async revokeByCreatedRef(ref: string): Promise<number> {
     const profiles = await this.readRegistry();
@@ -340,12 +398,15 @@ export class BrowserProfileStore {
     return revoked;
   }
 
-  /** Retries deletion of any profiles left in `"revoking"` state (e.g. after a previous file lock or crash). */
+  /** Retries deletion of any profiles left in `"revoking"` or abandoned `"pending"` state (e.g. after a lock or restart). */
   async sweepPendingRevocations(): Promise<number> {
     const profiles = await this.readRegistry();
     let cleaned = 0;
     for (const p of profiles) {
-      if (p.state === "revoking") {
+      if (
+        (p.state === "revoking" || p.state === "pending") &&
+        !this.activeLeases.has(p.id)
+      ) {
         const result = await this.revoke(p.id);
         if (result.deleted) {
           cleaned += 1;

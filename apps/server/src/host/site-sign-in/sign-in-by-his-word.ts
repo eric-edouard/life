@@ -136,13 +136,17 @@ const revokeRetainedSession = async (
 
 /** Closes every 1Password-started sign-in session (Disconnect or a new Connect); form sessions stay open. */
 const closeOnePasswordSessions = async (): Promise<void> => {
-  const refs: string[] = [];
+  const entries: { ref: string; revokeNewRetention: boolean }[] = [];
   for (const [ref, held] of sessions.entries()) {
     if (held.source === "1password") {
-      refs.push(ref);
+      entries.push({ ref, revokeNewRetention: held.state === "codeNeeded" });
     }
   }
-  await Promise.all(refs.map((ref): Promise<void> => closeSignInSession(ref)));
+  await Promise.all(
+    entries.map(({ ref, revokeNewRetention }): Promise<void> =>
+      closeSignInSession(ref, { revokeNewRetention })
+    )
+  );
 };
 
 /** Answers card `ref` with its `signsIn` option, the site having shown him signed in, on the version his form showed. */
@@ -293,7 +297,8 @@ const acquireOptionalRetention = async (
     );
   }
   const existing = await profileStore.findActive(origin, account);
-  const record = existing ?? (await profileStore.enroll(origin, account, ref));
+  const record =
+    existing ?? (await profileStore.enroll(origin, account, ref, "pending"));
   const lease = await profileStore.acquireLease(record.id);
   return { created: existing === undefined, lease };
 };
@@ -329,19 +334,27 @@ const signInByHisWord = ({
     try {
       const result = await signInOnSite({
         account: effectiveAccount,
+        isReusedProfile: retained !== undefined && !retained.created,
         keepProfile: retained !== undefined,
         onBrowserLaunched: (close): void => {
           retained?.lease.setRevoker(close);
         },
         onClosed: (): void => {
+          const wasCodeNeeded = sessions.get(ref)?.state === "codeNeeded";
           if (session !== undefined && sessions.get(ref)?.session === session) {
             sessions.delete(ref);
           }
           releaseLease();
+          if (wasCodeNeeded && retained?.created === true) {
+            profileStore
+              .revokeByCreatedRef(ref)
+              .catch((): undefined => undefined);
+          }
           forgetSignInFiles(ref).catch((): undefined => undefined);
         },
         password,
         profileDir: retained?.lease.dir,
+        shouldAbort: (): boolean => retained?.lease.isRevoked() === true,
         url: need.url,
       });
       ({ session } = result);
@@ -355,6 +368,9 @@ const signInByHisWord = ({
       });
       if (result.outcome === "signedIn") {
         await answerOrClose(ref, cardVersion);
+        if (retained !== undefined) {
+          await profileStore.activate(retained.lease.profile.id);
+        }
       }
       return { outcome: result.outcome, why: result.why };
     } catch (error: unknown) {
@@ -425,19 +441,27 @@ const signInWithOnePasswordByHisWord = (
       let session: SiteSession | undefined;
       const result = await signInOnSite({
         account: fetched.account,
+        isReusedProfile: retained !== undefined && !retained.created,
         keepProfile: retained !== undefined,
         onBrowserLaunched: (close): void => {
           retained?.lease.setRevoker(close);
         },
         onClosed: (): void => {
+          const wasCodeNeeded = sessions.get(ref)?.state === "codeNeeded";
           if (session !== undefined && sessions.get(ref)?.session === session) {
             sessions.delete(ref);
           }
           releaseLease();
+          if (wasCodeNeeded && retained?.created === true) {
+            profileStore
+              .revokeByCreatedRef(ref)
+              .catch((): undefined => undefined);
+          }
           forgetSignInFiles(ref).catch((): undefined => undefined);
         },
         password: fetched.password,
         profileDir: retained?.lease.dir,
+        shouldAbort: (): boolean => retained?.lease.isRevoked() === true,
         url: need.url,
       });
       ({ session } = result);
@@ -460,6 +484,9 @@ const signInWithOnePasswordByHisWord = (
       });
       if (result.outcome === "signedIn") {
         await answerOrClose(ref, cardVersion);
+        if (retained !== undefined) {
+          await profileStore.activate(retained.lease.profile.id);
+        }
       }
       return {
         outcome: result.outcome,
@@ -540,6 +567,7 @@ const enterCodeByHisWord = async ({
     if (result.outcome === "signedIn") {
       sessions.set(ref, { ...held, state: "signedIn" });
       await answerOrClose(ref, held.cardVersion);
+      await profileStore.activateByCreatedRef(ref);
     } else if (result.outcome !== "codeNeeded") {
       await closeSignInSession(ref, { revokeNewRetention: true });
     }
