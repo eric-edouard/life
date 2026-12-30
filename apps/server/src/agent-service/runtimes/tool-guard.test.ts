@@ -129,6 +129,10 @@ const LET_THROUGH: [string, GuardedCall][] = [
     "isolated browser command on a normal website",
     bash(`life browser open "https://example.com"`),
   ],
+  [
+    "an act in the isolated browser it keeps open",
+    bash("life browser click web_0123456789abcdef 0-12"),
+  ],
   // No app, site or mail program is named in code (his words of 24 Dec 2026): the agent's brief holds sends.
   ["a mail connector's send", mcp("0f00__send_message", { to: ["a@b.co"] })],
   ["an answer to an invitation", mcp("cal__respond_to_event")],
