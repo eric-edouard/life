@@ -5,6 +5,8 @@ import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { ASK_TOLD } from "../../events/events";
 import { ask as recordAsk } from "../../host/acts/asks";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { askAssignment } from "../main-session/main-questions";
 import {
@@ -271,5 +273,50 @@ describe("his question to a reader", () => {
     );
     expect(answered.isRefused).toBe(false);
     expect(await asked.reply).toBe("It is being made.");
+  });
+});
+
+describe("a reader withdrawing a card", () => {
+  it("refuses submit_request_for_owner withdraw on a reads turn through the MCP caller", async () => {
+    const { agentService } = setup();
+    const reader = turnOf(agentService, "reads");
+    const { id: cardId } = await submitOwnerRequest(
+      AGENT_SERVICE_ID,
+      {
+        agent: reader.id,
+        ask: "Decide it",
+        context: "A made-up reason to ask.",
+        deadline: new Date(clock().getTime() + 86_400_000).toISOString(),
+        options: [
+          { id: "yes", label: "Yes" },
+          { id: "no", label: "No" },
+        ],
+        push: "none",
+        question: "Test: order it?",
+        recommended: "yes",
+        title: "a test",
+      },
+      clock(),
+      undefined,
+      {
+        assignment: reader.assignment,
+        claim: (_subject, _matter, _id, _replacing, write) =>
+          write({ assignment: reader.assignment }),
+      }
+    );
+    const withdrawn = await callOf(
+      agentService,
+      reader,
+      "submit_request_for_owner",
+      {
+        why: "obsolete",
+        withdraw: cardId,
+      }
+    );
+    expect(withdrawn.isRefused).toBe(true);
+    expect(withdrawn.text).toContain("read-only");
+    expect(agentQuestionsNow().find((d) => d.id === cardId)?.state).toBe(
+      "open"
+    );
   });
 });

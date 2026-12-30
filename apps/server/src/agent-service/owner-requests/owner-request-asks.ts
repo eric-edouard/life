@@ -396,14 +396,20 @@ export async function submitAgentRequest(
     return found ? assignmentRequestsOf(db, of, [found]).length > 0 : false;
   };
   if (withdraw) {
+    if ((await readAssignmentPower(db, s)) !== "full") {
+      throw notDone(
+        "this task's power is read-only, so it cannot withdraw cards."
+      );
+    }
     const found = agentQuestionsNow().find((d) => d.id === withdraw);
     const card =
-      found && assignmentRequestsOf(db, s, [found]).length > 0
+      found &&
+      assignmentRequestsOf(db, { agent_id: s.agent_id }, [found]).length > 0
         ? found
         : undefined;
     if (!card) {
       throw new Error(
-        `Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).`
+        `Not done: ${withdraw} is not a card of this agent (${s.agent_id}).`
       );
     }
     return await submitOwnerRequest(
