@@ -134,7 +134,13 @@ export const protectedActivitySender =
       clientId === ""
     )
       return unavailable;
-    const entry = entryIdOf(phaseOf(push.state));
+    const phase = phaseOf(push.state);
+    const entry = entryIdOf(phase);
+    const line = "answered" in phase ? phase.answered.firstLine : undefined;
+    const answerDigest =
+      line === undefined
+        ? undefined
+        : new Bun.CryptoHasher("sha256").update(line).digest("hex");
     const dismissal = (): LifeActivityPush | undefined => {
       if (entry === undefined || push.event === "start") return undefined;
       // The same dismissal must survive restoring any older snapshot of this ask.
@@ -169,6 +175,7 @@ export const protectedActivitySender =
             askId: push.state.id,
             event: message.event,
             entry,
+            answerDigest: message.stays === 0 ? undefined : answerDigest,
             askedAt,
             sequence: message.stays === 0 ? Number.MAX_SAFE_INTEGER : sequence,
             digest: new Bun.CryptoHasher("sha256")

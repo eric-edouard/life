@@ -1,12 +1,15 @@
+import { Database } from "bun:sqlite";
 import { beforeEach, onTestFinished, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, mkdirSync } from "node:fs";
+import { join, dirname } from "node:path";
 
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { clock, DAY } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { same, SECRET_DIRS, writePrivate } from "../../core/secret";
 import { LOCAL_PORT, text } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
@@ -255,7 +258,7 @@ test("GET /paired-phones/:clientId enforces loopback host, no Origin, and dedica
   ).toBe(403);
 });
 
-test("only the current grant and destination authorize dispatch across retry, rotation, disable, and revocation", async () => {
+function activityChecks() {
   const secret = "paired-test";
   const host = `127.0.0.1:${LOCAL_PORT}`;
   const local = () =>
@@ -294,6 +297,61 @@ test("only the current grant and destination authorize dispatch across retry, ro
       }),
     });
   const id = "phone-client-1";
+  return { secret, host, local, askedAt, inspect, id };
+}
+
+test("late delivery checks the original and shared answer after the activity cursor closed", async () => {
+  const { inspect, id } = activityChecks();
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
+  onTestFinished(() => db.close());
+  db.run(SCHEMA);
+  const at = clock().toISOString();
+  const entry = (n: number, turn: string, answer: string) =>
+    db.run(
+      "insert into thread_entry (id,asked_at,answered_at,words,answer,turn_id) values(?,?,?,?,?,?)",
+      [n, at, at, "Question", answer, turn]
+    );
+  entry(91, "shared", "**Synthetic** answer");
+  entry(92, "shared", "");
+  entry(93, "single", "Synthetic answer");
+  const app = mountLiveActivity({ clientId: id, extra: { phone: true } }, () =>
+    Promise.resolve(true)
+  );
+  const register = async (n: number) => {
+    const askId = `11111111-2222-4333-8444-5555555555${n}`;
+    const response = await app.request("/live-activity-token", {
+      method: "PUT",
+      body: JSON.stringify({ ...REGISTER, askId }),
+      headers: { "content-type": "application/json" },
+    });
+    expect(response.status).toBe(200);
+    return async (): Promise<unknown> =>
+      await (
+        await inspect(id, {
+          askId,
+          token: TOKEN,
+          entry: n,
+          event: "end",
+          answerDigest: sha256Hex("Synthetic answer"),
+        })
+      ).json();
+  };
+  const shared = await register(92);
+  const single = await register(93);
+  const authorized = { paired: true, activityKey: KEY, generation: 7 };
+  expect(await shared()).toEqual(authorized);
+  expect(await single()).toEqual(authorized);
+  db.run("update thread_entry set deleted_at=?,answer=null where id=91", [at]);
+  entry(94, "shared", "Different visible answer");
+  expect(await shared()).toEqual({ paired: true, deleted: true });
+  expect(await single()).toEqual(authorized);
+  db.run("update thread_entry set deleted_at=? where id=93", [at]);
+  expect(await single()).toEqual({ paired: true, deleted: true });
+});
+
+test("only the current grant and destination authorize dispatch across retry, rotation, disable, and revocation", async () => {
+  const { secret, host, local, askedAt, inspect, id } = activityChecks();
   let reachable = false;
   const seen: object[] = [];
   let clears = 0;

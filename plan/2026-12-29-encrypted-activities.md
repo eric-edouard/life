@@ -312,6 +312,17 @@ successive tokens against the two copies yielded only dismissals.
 All 18 assertions passed. The protected sender regression additionally
 opens each packet and checks that no question, answer or agent survived.
 
+### Shared replies
+
+For a cached answer with a first line, send its digest on loopback.
+Resolve the reply the thread still shows, including a different entry
+answering a follow-up. Check visibility of both entries and compare the
+first line using the same renderer as the composer. If the source is
+gone or the text differs, withhold the key for that snapshot. Test a
+visible shared answer, deletion of only its source, and substitution of
+a different visible reply through the actual host route. Keep the tap on
+the asking entry. No extra stored field or public wire change.
+
 ### Recovering an older voice snapshot
 
 Keep one ordering receipt per ask in the existing private phone binding,

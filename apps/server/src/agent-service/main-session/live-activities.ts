@@ -27,6 +27,7 @@ import {
 } from "../../memory/reads/hidden-visibility";
 import type { LiveActivityUpdate } from "../../phone-push/voice-server-push";
 import {
+  activityAnswerLineOf,
   LIVE_ACTIVITY_LIMITS,
   notifyLiveActivity,
 } from "../../phone-push/voice-server-push";
@@ -130,22 +131,6 @@ export function trackLiveActivity(db: Store, ask: Ask, entry: number) {
   );
 }
 
-/** The first line of an answer as he reads it: its words without Markdown's marks or a link's address, never code or a table. */
-const firstLineOf = (answer: string): string | undefined => {
-  // A line of its own on both sides: a list's item holds its nested list.
-  const line = (words: string): string => `\n${words}\n`;
-  return Bun.markdown
-    .render(answer, {
-      code: () => "\n",
-      heading: line,
-      listItem: line,
-      paragraph: line,
-      table: () => "\n",
-    })
-    .split("\n")
-    .find((words) => words.trim() !== "");
-};
-
 type EntryRow = NonNullable<ReturnType<typeof liveActivityThreadEntryOf>>;
 
 /** Where entry `e` stands, as the thread shows it: its answer's first line, its end, or its latest step. */
@@ -163,7 +148,7 @@ function phaseOf(
       ? undefined
       : liveActivityThreadEntryOf(db, holder);
   if (answer !== undefined && !(answer === "" && shared)) {
-    const firstLine = LIVE_ACTIVITY_LIMITS.wordsOf(firstLineOf(answer));
+    const firstLine = activityAnswerLineOf(answer);
     return {
       answered: {
         entry: e.id,

@@ -40,6 +40,7 @@ export const ActivityAttempt = Snapshot.extend({
   acceptedGeneration: ActivityGeneration.shape.generation.optional(),
   dismiss: z.literal(true).optional(),
   entry: z.int().positive().optional(),
+  answerDigest: Snapshot.shape.digest.optional(),
 });
 const Receipt = Snapshot.extend({
   tokenDigest: z.string(),

@@ -341,6 +341,7 @@ test("late and restored tokens can receive only a wordless dismissal after the e
     const body = z
       .object({
         entry: z.number(),
+        answerDigest: z.string().optional(),
         dismiss: z.boolean().optional(),
         acceptedGeneration: z.number().optional(),
         sequence: z.number(),
@@ -398,7 +399,14 @@ test("late and restored tokens can receive only a wordless dismissal after the e
     }
   }
   expect(checks).toHaveLength(6);
-  expect(checks[0]).toMatchObject({ entry: 12, sequence: 8 });
+  expect(checks[0]).toMatchObject({
+    entry: 12,
+    sequence: 8,
+    answerDigest: new Bun.CryptoHasher("sha256")
+      .update("PRIVATE answer")
+      .digest("hex"),
+  });
+  expect(checks[1]).not.toHaveProperty("answerDigest");
   expect(checks[3]).toMatchObject({ entry: 12, sequence: 3 });
   expect(calls).toHaveLength(2);
   for (const packet of calls) {

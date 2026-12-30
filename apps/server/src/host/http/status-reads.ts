@@ -4,12 +4,18 @@ import { except } from "hono/combine";
 import { z } from "zod";
 
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
-import { shownEntryOf } from "../../agent-service-reads/thread-reads";
+import {
+  isGoneOf,
+  threadEntriesShownOf,
+} from "../../agent-service-reads/thread-reads";
+import { sha256Hex } from "../../core/hash";
 import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { readCurrentSituation } from "../../memory/pages/situation-reads";
+import { activityAnswerLineOf } from "../../phone-push/voice-server-push";
 import { isoDate } from "../../records/fields";
 import {
   readVoiceSecrets,
@@ -272,11 +278,20 @@ export function createStatusReads(
         return withOAuthState((s) => {
           const pairingId = s.grants?.[clientId]?.id;
           const paired = isPairedToken(clientId, { phone: true, pairingId }, s);
-          const { entry, askId, dismiss } = parsed.data;
+          const { entry, askId, dismiss, answerDigest } = parsed.data;
           if (paired && entry !== undefined && !dismiss) {
             // A late token can arrive after the host has closed its delivery cursor.
             const visible = readAgentServiceStore(
-              (db) => shownEntryOf(db, entry) !== undefined,
+              (db) => {
+                const shown = threadEntriesShownOf(db, [entry])[0];
+                const gone = deletionsNow().refs;
+                if (!shown || isGoneOf(gone, shown.entry)) return false;
+                if (answerDigest === undefined) return true;
+                const { reply } = shown;
+                if (!reply || isGoneOf(gone, reply)) return false;
+                const line = activityAnswerLineOf(reply.answer ?? "");
+                return line !== undefined && sha256Hex(line) === answerDigest;
+              },
               null,
               true
             );
