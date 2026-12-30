@@ -374,7 +374,7 @@ const quietNoteOf = async (
 /**
  * `submit_request_for_owner`: asks him as the agent service, stamped with the agent's id and its session's link first, filed under the assignment holding its subject's matter (`readOwnerRequestHome`, the woken one or another of its
  * agent's) and never on a step another assignment of its agent is anchored on (`siblingOn`); or withdraws one of this
- * assignment's own cards. `submitOwnerRequest` checks the rest, then hands the card's write to the agent service's claim, which
+ * agent's own unedited cards on a full-power turn. `submitOwnerRequest` checks the rest, then hands the card's write to the agent service's claim, which
  * writes it in one transaction with the row saying it is that assignment's (`card`, read by `assignmentOfOwnerRequest`): all
  * or, when any fails, none. The line names its assignment and matter, so a stop between the line and the commit leaves
  * the card its owner.
@@ -385,8 +385,12 @@ export async function submitAgentRequest(
   { keep, withdraw, why, ...ask }: z.infer<typeof OwnerRequestSubmission>,
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
   isRecentMailAcknowledged?: boolean,
-  /** Internal to `request_owner_face_id`: permits the `verifiesOwner` option mark. */
-  options?: { verifiesOwner?: true; requestId?: string }
+  /** Internal options: `verifiesOwner` for `request_owner_face_id`, `power` from the live turn credential. */
+  options?: {
+    power?: "full" | "reads";
+    requestId?: string;
+    verifiesOwner?: true;
+  }
 ) {
   const { db } = agentService;
   const id = s.agent_id;
@@ -396,7 +400,8 @@ export async function submitAgentRequest(
     return found ? assignmentRequestsOf(db, of, [found]).length > 0 : false;
   };
   if (withdraw) {
-    if ((await readAssignmentPower(db, s)) !== "full") {
+    const effectivePower = options?.power ?? (await readAssignmentPower(db, s));
+    if (effectivePower !== "full") {
       throw notDone(
         "this task's power is read-only, so it cannot withdraw cards."
       );

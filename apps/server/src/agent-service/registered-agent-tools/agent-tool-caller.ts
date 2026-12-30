@@ -119,7 +119,8 @@ export function agentToolCallerOf(
   a: AgentRow | null,
   s: AssignmentRow,
   turn: ReturnType<typeof openTurn> | undefined,
-  call: Caller
+  call: Caller,
+  power?: "full" | "reads"
 ): WriteCaller {
   const can = agentToolCapabilitiesOf(a);
   const { word } = can;
@@ -236,6 +237,7 @@ export function agentToolCallerOf(
         if (word !== "his") {
           return askedOrRecentMailWarningOf(
             submitAgentRequest(agentService, s, ask, isRecentMailAcknowledged, {
+              power,
               requestId,
             })
           );
