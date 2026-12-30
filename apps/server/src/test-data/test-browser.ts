@@ -1,0 +1,207 @@
+import "./only-in-tests";
+import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { chromeEnvOf, findSignInBrowser } from "../core/chrome";
+import { WINDOWS } from "../core/platform";
+import { findLifeBrowser } from "../host/platform/browser-binary";
+import type { Listen, Send } from "../host/platform/browser-pipe";
+import { pipeOf } from "../host/platform/browser-pipe";
+import { TestPage } from "./test-browser-page";
+
+export type {
+  TestElementHandle,
+  TestFilePayload,
+} from "./test-browser-locator";
+export { TestLocator } from "./test-browser-locator";
+export type {
+  TestRequest,
+  TestResponse,
+  TestRoute,
+} from "./test-browser-network";
+export { TestPage } from "./test-browser-page";
+
+// Test-only headless Chromium driver over Life's private `--remote-debugging-pipe` (`browser-pipe.ts`).
+// Drives UI unit tests and Windows setup E2E with zero external browser-driver package.
+
+export interface TestBrowserContextOptions {
+  colorScheme?: "dark" | "light" | "no-preference";
+  permissions?: string[];
+  reducedMotion?: "no-preference" | "reduce";
+  viewport?: { height: number; width: number };
+}
+
+export class TestBrowser {
+  private closed = false;
+  private readonly pages = new Map<string, TestPage>();
+
+  constructor(
+    private readonly proc: ChildProcess,
+    private readonly profileDir: string,
+    private readonly send: Send,
+    listen: Listen
+  ) {
+    for (const method of [
+      "Page.loadEventFired",
+      "Page.frameNavigated",
+      "Runtime.exceptionThrown",
+      "Runtime.consoleAPICalled",
+      "Network.requestWillBeSent",
+      "Network.responseReceived",
+      "Network.loadingFinished",
+      "Network.loadingFailed",
+      "Fetch.requestPaused",
+    ]) {
+      listen(method, (params, sid) => {
+        if (sid !== undefined) {
+          this.pages.get(sid)?.handleEvent(method, params);
+        }
+      });
+    }
+  }
+
+  async newPage(options?: TestBrowserContextOptions): Promise<TestPage> {
+    const { browserContextId } = (await this.send(
+      "Target.createBrowserContext",
+      {}
+    )) as { browserContextId: string };
+    const { targetId } = (await this.send("Target.createTarget", {
+      browserContextId,
+      url: "about:blank",
+    })) as { targetId: string };
+    const { sessionId } = (await this.send("Target.attachToTarget", {
+      flatten: true,
+      targetId,
+    })) as { sessionId: string };
+    const page = new TestPage(
+      this.send,
+      sessionId,
+      targetId,
+      browserContextId,
+      () => {
+        this.pages.delete(sessionId);
+      }
+    );
+    this.pages.set(sessionId, page);
+    await Promise.all([
+      this.send("Page.enable", {}, sessionId),
+      this.send("Runtime.enable", {}, sessionId),
+      this.send("DOM.enable", {}, sessionId),
+      this.send("Network.enable", {}, sessionId),
+    ]);
+    if (options?.viewport !== undefined) {
+      await page.setViewportSize(options.viewport);
+    }
+    if (
+      options?.colorScheme !== undefined ||
+      options?.reducedMotion !== undefined
+    ) {
+      await page.emulateMedia({
+        ...(options.colorScheme !== undefined
+          ? { colorScheme: options.colorScheme }
+          : {}),
+        ...(options.reducedMotion !== undefined
+          ? { reducedMotion: options.reducedMotion }
+          : {}),
+      });
+    }
+    if (options?.permissions !== undefined && options.permissions.length > 0) {
+      const mapped = options.permissions.map((p) =>
+        p === "clipboard-read"
+          ? "clipboardReadWrite"
+          : p === "clipboard-write"
+            ? "clipboardSanitizedWrite"
+            : p
+      );
+      await this.send("Browser.grantPermissions", {
+        browserContextId,
+        permissions: mapped,
+      });
+    }
+    return page;
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    try {
+      this.proc.kill();
+    } catch {
+      // Already exited.
+    }
+    try {
+      await rm(this.profileDir, { force: true, recursive: true });
+    } catch {
+      // Temporary profile dir may already be removed.
+    }
+  }
+}
+
+/**
+ * Launches headless Chromium over Life's private CDP pipe (`--remote-debugging-pipe`) for UI tests and E2E scripts.
+ * Prefers Life's Chrome for Testing, then installed desktop Chrome/Edge. Returns `null` when no browser is installed.
+ */
+export async function launchTestBrowser(options?: {
+  args?: readonly string[];
+  executablePath?: string;
+  throwOnMissing?: boolean;
+}): Promise<TestBrowser | null> {
+  const executable =
+    options?.executablePath ??
+    findLifeBrowser() ??
+    findSignInBrowser({ windows: WINDOWS })?.path;
+  if (executable === undefined) {
+    if (options?.throwOnMissing === true) {
+      throw new Error("No Chromium browser installed for test-browser");
+    }
+    return null;
+  }
+  const profileDir = await mkdtemp(join(tmpdir(), "life-test-browser-"));
+  let gone = false;
+  try {
+    const proc = spawn(
+      executable,
+      [
+        "--headless=new",
+        "--remote-debugging-pipe",
+        `--user-data-dir=${profileDir}`,
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-gpu",
+        "--disable-background-networking",
+        "--disable-sync",
+        ...(options?.args ?? []),
+        "about:blank",
+      ],
+      {
+        env: chromeEnvOf({ windows: WINDOWS }),
+        stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+        windowsHide: true,
+      }
+    );
+    proc.once("exit", () => {
+      gone = true;
+    });
+    proc.once("error", () => {
+      gone = true;
+    });
+    const { listen, send } = pipeOf(proc, () => gone);
+    await send("Browser.getVersion");
+    return new TestBrowser(proc, profileDir, send, listen);
+  } catch (error: unknown) {
+    try {
+      await rm(profileDir, { force: true, recursive: true });
+    } catch {
+      // Temporary profile dir may already be removed.
+    }
+    if (options?.throwOnMissing === true) {
+      throw error;
+    }
+    return null;
+  }
+}

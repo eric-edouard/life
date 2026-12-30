@@ -144,7 +144,7 @@ to promotion's rules.
      - Kill the gateway. It must come back, binding again, with backoff (G10).
      - Quit during a fake nightly.
    - **Setup in a browser:**
-     - Drive setup with Playwright (Chromium) through every step, on synthetic data.
+     - Drive setup with browser driver (Chromium) through every step, on synthetic data.
      - Take "Set up Claude later", so provider sign-in stays M8's to prove.
      - Choose cloud speech, so no model is downloaded.
      - Screenshot each step at 1280×800 and 2560×1440.
@@ -211,11 +211,11 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
     unfinalized statement kept the agent service's staged store open).
   - Left out: quitting during a nightly on the installed build. Quit comes only from the tray's click (M1's UI
     Automation) or a console signal another process can't reliably send it; the unit test covers its order.
-- [x] M3 · macOS-staged T3 (cached) feeds one runner build; non-silent install with auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
+- [x] M3 · macOS-staged T3 (cached) feeds one runner build; non-silent install with auto-launch and icon asserts; browser driver setup with screenshots; artifacts (G1, G14).
   - Outcome: `windows-codex.yml` jobs `t3-lookup`, `t3-stage`, `installer`, `installed`. Velopack's Setup.exe, run
     without `--silent`, starts `life.exe` itself with no arguments (its log: "Starting app..."), so G14's auto-launch
     needs no packaging change. The runner-built `life.exe` carries the version, the name "Life" (it said "Bun"
-    before) and every image of `tray.ico`. Playwright drives every step to the closing screen at 1280×800 and
+    before) and every image of `tray.ico`. browser driver drives every step to the closing screen at 1280×800 and
     2560×1440 with no opacity-0, clipping or progress findings.
   - "How far back" gets its choices from a planted Gmail source: Google is the only source Windows offers, and CI
     has no Google client.
@@ -287,7 +287,7 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 - A reused-pid lock test: a lock file naming a live, unrelated pid must not block `withSyncLock` or `hold`, and it
   must fail on today's `isLiveLock`.
 
-- The E2E must fail on known bugs. Revert #3733's animation fix or #3743's tray fix on a scratch branch: Playwright
+- The E2E must fail on known bugs. Revert #3733's animation fix or #3743's tray fix on a scratch branch: browser driver
   and the fault tests must go red.
 - The pairing fixture must fail against a gateway that isn't running, and against an expired code.
 - With the try-once fix reverted, the planted-lock test must see `/app` take over 1 s.

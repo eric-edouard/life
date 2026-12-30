@@ -55,7 +55,7 @@ supports is a loop built from four layers, each catching what the one before mis
   five tools implemented 6% or fewer of the functional UX principles. The authors name the pattern "plausible and
   confident design rationales" unrelated to the code. [arxiv.org/abs/2607.22928](https://arxiv.org/abs/2607.22928)
 - **Anthropic, "Harness design for long-running application development"** (Prithvi Rajasekaran, 24 Mar 2026): a
-  separate evaluator agent driving the running app with Playwright caught what a builder alone shipped: a fill tool
+  separate evaluator agent driving the running app with browser driver caught what a builder alone shipped: a fill tool
   that only placed tiles at drag endpoints, a delete handler that never matched the selection, audio recording that
   toggled a button but captured nothing, resize and split never implemented. Out of the box the QA agent *found* real
   problems and then talked itself into approving; it took several rounds of comparing its logs with the author's own

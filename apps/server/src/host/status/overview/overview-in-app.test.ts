@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Hono } from "hono";
-import type { Browser } from "playwright-core";
-import { chromium } from "playwright-core";
 import { z } from "zod";
 
+import type { TestBrowser as Browser } from "../../../test-data/test-browser";
+import { launchTestBrowser } from "../../../test-data/test-browser";
 import {
   ActivityPage,
   Overview,
@@ -42,9 +42,7 @@ const satellite = OverviewSatellite.parse({
   status: "Connected",
 });
 
-const browser: Browser | null = await chromium
-  .launch({ channel: "chrome", headless: true })
-  .catch(() => null);
+const browser: Browser | null = await launchTestBrowser();
 const testWithBrowser =
   browser !== null || process.env.CI === "true" ? test : test.skip;
 

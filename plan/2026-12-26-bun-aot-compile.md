@@ -8,21 +8,21 @@ Work-Outcome: Cut steady RAM and idle CPU across Life's compiled helper processe
 
 ## Goal
 
-Ship Bun 1.5 ahead-of-time (`--aot`) compilation for Life's compiled helper (`Helpers/life` on macOS, `life.exe` on Windows) without breaking any Bun-CLI consumer (`send-guard-hook`, `voice-server`, `LIFE_BUN` / Playwriter), with full macOS + Windows parity and zero latency regression.
+Ship Bun 1.5 ahead-of-time (`--aot`) compilation for Life's compiled helper (`Helpers/life` on macOS, `life.exe` on Windows) without breaking any Bun-CLI consumer (`send-guard-hook`, `voice-server`, `LIFE_BUN` / Stagehand browser), with full macOS + Windows parity and zero latency regression.
 
 Prior evidence ([docs/research/2026-12-19-bun-compile/report.md](../docs/research/2026-12-19-bun-compile/report.md)): on Life's gateway, Bun 1.5 AOT cut steady RSS by 59% (138 -> 56 MiB), peak RSS by 31% (202 -> 141 MiB), idle CPU by 61%, startup by 4x (4.63 -> 1.09 s), and helper binary size by 33% (157 -> 105 MB). On the live Mac mini, Life's `life` processes (`agent-service`, `watch`, `gateway`, `memory nightly`, `chat-sync`, `archive`, `call-sound`) hold ~3.4 GB footprint.
 
 ## Reshaped after Astra plan review (2026-12-26)
 
 Astra caught four concrete blockers in the initial 3-milestone draft:
-1. `assets/default-skills/web-automation/SKILL.md:109` uses `LIFE_BUN` to install Playwriter on clean hosts; `.github/workflows/windows-codex.yml:314` invokes `send-guard-hook.js` directly; T3 patch 0004 retains script-shaped hook fixtures.
+1. `assets/default-skills/web-automation/SKILL.md:109` uses `LIFE_BUN` to install Stagehand browser on clean hosts; `.github/workflows/windows-codex.yml:314` invokes `send-guard-hook.js` directly; T3 patch 0004 retains script-shaped hook fixtures.
 2. Folding `send-guard-hook` into `life-entry.ts` risked eager CLI boot on every tool call.
 3. Compiling `voice-server` separately duplicated the Bun runtime (~131.5 MB) while adding 4 worker-path, Drizzle migration, Silero VAD ONNX/WASM, and signing risks.
 4. Bun 1.5.0 cannot cross-compile `--aot` (`error: --aot can't cross-compile.` when targeting `bun-windows-x64` from macOS/Linux).
 
 **Design pivot (`ponytail` ultra):** Ship **one** dedicated `bun` runtime (`Helpers/bun` on macOS, `bun.exe` on Windows) alongside AOT `life` (`Helpers/life`, `life.exe`).
-- **Disk tradeoff:** `life` shrinks 157 -> 105 MB (−52 MB); `bun` adds ~132 MB → net ~+80 MB on disk (smaller than a separate compiled `voice-server`, and zero worker/migration/ONNX/guard/Playwriter rewrites).
-- **Capabilities preserved 100%:** `send-guard-hook.js` stays isolated and fast, `voice-server` keeps its exact bundle/workers/migrations/VAD assets, `LIFE_BUN` keeps working for Playwriter on clean macOS and Windows hosts, and `windows-codex.yml` keeps testing the packaged guard script directly.
+- **Disk tradeoff:** `life` shrinks 157 -> 105 MB (−52 MB); `bun` adds ~132 MB → net ~+80 MB on disk (smaller than a separate compiled `voice-server`, and zero worker/migration/ONNX/guard/Stagehand browser rewrites).
+- **Capabilities preserved 100%:** `send-guard-hook.js` stays isolated and fast, `voice-server` keeps its exact bundle/workers/migrations/VAD assets, `LIFE_BUN` keeps working for Stagehand browser on clean macOS and Windows hosts, and `windows-codex.yml` keeps testing the packaged guard script directly.
 - **Native-only AOT:** Apply `--aot` on native builds (`Helpers/life` built on macOS; `life.exe` built on native Windows CI), keeping non-AOT `--compile` for off-Windows cross-builds.
 
 ## Affected callers
@@ -49,7 +49,7 @@ Astra caught four concrete blockers in the initial 3-milestone draft:
 - **Checks (M1):**
   - `send-guard-env` + `t3-tool-hooks-harness` tests proving malformed input, missing guard, missing isolated `bunfig.toml`, refusal, post-call recording, and **hostile working directory** (containing `.env` + `bunfig.toml` with `preload`) cannot inject code or alter env when run via `bun`.
   - `voice.test.ts` + `resource-sample.test.ts` proving `voice.server` attribution for both `Helpers/bun` and `bun.exe`.
-  - `LIFE_BUN --version` / Playwriter install command contract check (`web-automation/SKILL.md:109`).
+  - `LIFE_BUN --version` / Stagehand browser install command contract check (`web-automation/SKILL.md:109`).
   - Hosted CI `group=static` and `group=windows` (`windows-codex.yml` guard test + `check-windows-wake.ts`).
 
 ### M2 — Enable Bun 1.5 `--aot` on native `life` builds (Mac + Windows) + paired proof
