@@ -32,6 +32,11 @@ struct VaultRecovery: Sendable {
         guard self.code == code else { throw VaultFailure.unavailable }
     }
 
+    var identity: String {
+        HMAC<SHA256>.authenticationCode(for: Data("life-vault-id-v1".utf8), using: key)
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
     var code: String {
         key.withUnsafeBytes { Data($0).base64EncodedString() }
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")

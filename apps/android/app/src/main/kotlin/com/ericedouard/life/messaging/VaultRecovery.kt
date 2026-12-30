@@ -5,6 +5,7 @@ import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.Serializable
@@ -20,6 +21,11 @@ internal class VaultRecovery private constructor(private val key: SecretKeySpec)
     )
 
     constructor() : this(SecretKeySpec(ByteArray(32).also { SecureRandom().nextBytes(it) }, "AES"))
+
+    val identity: String get() = Mac.getInstance("HmacSHA256").run {
+        init(SecretKeySpec(key.encoded, "HmacSHA256"))
+        doFinal("life-vault-id-v1".toByteArray()).joinToString("") { "%02x".format(it) }
+    }
 
     val code: String get() = Base64.getUrlEncoder().withoutPadding().encodeToString(key.encoded)
 

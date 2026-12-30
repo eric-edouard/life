@@ -227,6 +227,19 @@ private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false,
 @Test func messageVaultRecovery() throws {
     // Shared synthetic AES-GCM vector. A combining sequence accepted at capture on Android.
     let recovery = try VaultRecovery(code: "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc")
+    #expect(recovery.identity == "8692bdb85f550590305eaba93c76e24a761f98d62924d98e16b5dd354d654fdd")
+    // Sealed by the Android implementation using the same synthetic recovery key.
+    let android = try recovery.restore(
+        .init(
+            id: "6955a66d43c8416e822c97309f589a18",
+            sealed: #require(
+                Data(
+                    base64Encoded:
+                        "mzTSmnsrDbTe4mrdwpKiU7j/gUEX0FuN2hjbhy5RYstnGPdO4ZOr62gcNC9JF7iQJZt1A2xpBexyLfX28YYIdjn4BzKwjB9ldvyKWeKFxoWC/6w0WnrdlxbwqBj8hdyDHoAc+OhtO8ok0YqoZP5SqUehsiX8vxNUlKXd0E4iQ6wZIUFVsFcbc6FL51SKeE6RrX6QnSQyei8xWsJ7jUI85PakAOUcFRV/cSSNX4MVtpiB7mSR1ZZ6JpVn2k72g24oCeWwAEEyLUHUlxj9cZppJMcp"
+                ))))
+    #expect(android.message.kind == .wifi)
+    #expect(android.message.value == "synthetic802")
+    #expect(android.verified == Date(timeIntervalSince1970: 98.765))
     let bytes = try #require(
         Data(
             base64Encoded:

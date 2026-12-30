@@ -23,6 +23,7 @@ class MessageVaultTest {
     @Test fun recovery() {
         // Same authenticated record as the Apple test, including its exact combining sequence.
         val recovery = VaultRecovery.from("BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc")
+        check(recovery.identity == "8692bdb85f550590305eaba93c76e24a761f98d62924d98e16b5dd354d654fdd")
         val bytes = java.util.Base64.getDecoder().decode("CQkJCQkJCQkJCQkJXKft8JzK4wzTBfFLj43NvrjMEJpTgJasVdoj1aFbMFj/x4SrgyYIKl3QzXcwDpC9Gzr/+G7gyz0RTS21N2JYtF1NuyKrTYXNvMLzVs+I94ZqhrlyiSvmyxzTI+N9vS8Dz/C2X0h/pytUpOVhDo4pc4k0OU2r6InRWu7UmzyFLbSJcpyfNa0=")
         // Produced by VaultRecovery.seal on Apple using the synthetic recovery code above.
         val apple = VaultRecovery.Record("a096d76a3874428b89cedd6d5e01b653", java.util.Base64.getDecoder().decode("K6uIyKOQwoHZLyPNIPWvrGSbw932Ct9fQFhC07/WIV8WwlTy+TnBNBRhQduSj00TYPozrq3NoE0rxoKjzkmd4WZbUpUFOc0c/X6gNk2TpZmt+aJTE8r1nj0Lu7nCxjSGUKasx55EE0NdtgbyHyISFhZHFki43fIM2ltJooarNLPb5jQtdYUGImcFQiLdOCuG0MXeQJxq4Qj9xEr+EbFBuXtbI8veYtR3Kz4XoHIS02KbmmpTQ3jTfF4KKeZk19JK8IQ0Wu6rsgXbj+3D4+/oCjST/6A="))
