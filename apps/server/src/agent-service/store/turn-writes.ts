@@ -2,13 +2,20 @@ import type { Database } from "bun:sqlite";
 
 import type { SelectedEvent } from "../../agent-service-reads/agent-service-read";
 import {
+  assignmentOf,
   eventRefOf,
   handedCountOf,
 } from "../../agent-service-reads/agent-service-read";
+import { MATTER_WOKE_EVENT } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import type { TurnOutcome } from "../../records/registered-agent";
 import type { PlanStep, Usage } from "../contracts/contract";
-import { runWrite, withAgentServiceStore } from "./agent-service-writes";
+import { defaultWaitOf } from "../contracts/wake-rule";
+import {
+  runWrite,
+  withAgentServiceStore,
+  writeWait,
+} from "./agent-service-writes";
 
 // Store write transitions for `turn`, `turn_input`, `spending_stop_request`, and turn-linked `session` context.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
@@ -180,6 +187,7 @@ export function closeTurn(
   t: {
     assignmentId: string;
     at: string;
+    consumeMatterDeadlines?: boolean;
     maxHanded: number;
     outcome: TurnOutcome;
     refusedBeforeIso: string | null;
@@ -215,6 +223,13 @@ export function closeTurn(
     recordTurnUsage(db, t.turnId, t.session, t.usage);
   }
   if (t.outcome !== "cut") {
+    if (t.consumeMatterDeadlines) {
+      runWrite(
+        db,
+        `update event set consumed_at = ?1 where assignment_id = ?2 and consumed_at is null and dropped_at is null and name = ?5 and case when json_valid(payload) and json_type(payload) = 'object' then json_type(payload, '$.why') = 'text' and json_extract(payload, '$.why') = 'until' else 0 end and ${eventRefOf("event")} in (select ref from turn_input where turn_id = ?3 and source = 'event' and applied_at is not null and (?4 is null or applied_at < ?4))`,
+        [t.at, t.assignmentId, t.turnId, t.refusedBeforeIso, MATTER_WOKE_EVENT]
+      );
+    }
     const settles =
       t.outcome === "waited" || t.outcome === "finished"
         ? "consumed_at = ?1 where true"
@@ -233,6 +248,46 @@ export function closeTurn(
     );
   }
   return true;
+}
+
+/**
+ * Consumes a still-matching expired SQL wait on the skipped-nudge path (open assignment only):
+ * renews a non-Matter assignment via `writeWait` + `defaultWaitOf` (keeping filters and the required non-null deadline),
+ * or clears only `wait_until` on a Matter assignment. Leaves future or changed waits untouched.
+ */
+export function settleSkippedNudgeWait(
+  db: Database,
+  assignmentId: string,
+  expectedWaitUntil: string | null,
+  nowMs = clock().getTime()
+): boolean {
+  if (expectedWaitUntil === null) {
+    return false;
+  }
+  const current = assignmentOf(db, assignmentId);
+  if (
+    current === null ||
+    current.closed_at !== null ||
+    current.wait_until !== expectedWaitUntil
+  ) {
+    return false;
+  }
+  const waitMs = Date.parse(current.wait_until);
+  if (!(waitMs <= nowMs)) {
+    return false;
+  }
+  if (current.matter_id === null) {
+    return (
+      writeWait(db, current.id, defaultWaitOf(current, nowMs), true).changes > 0
+    );
+  }
+  return (
+    runWrite(
+      db,
+      "update assignment set wait_until = null where id = ? and closed_at is null and matter_id is not null and wait_until = ?",
+      [current.id, current.wait_until]
+    ).changes > 0
+  );
 }
 
 /** Stamps `reminded_at` on open unreminded turn `turnId`. True if updated. */
