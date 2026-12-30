@@ -762,6 +762,7 @@ private struct ModalLevel: ViewModifier {
         case .loginImport(let parsed, let onComplete):
             LoginImportReviewSheet(
                 parsed: parsed,
+                savedLogins: life.savedLogins,
                 close: { door.closeModal(from: level) },
                 onComplete: { outcome in
                     door.closeModal(from: level)
