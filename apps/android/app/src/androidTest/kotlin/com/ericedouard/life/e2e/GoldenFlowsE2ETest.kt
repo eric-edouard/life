@@ -469,31 +469,29 @@ class GoldenFlowsE2ETest {
             val stripTopY = stripBottomY - device.displayWidth / 5
             val targetMidY = (stripTopY + stripBottomY) / 2
 
-            // Scroll up until the call card's "No answer" button stands in the bottom pill strip.
+            // Each drag is as long as what is left to go, so it settles in the strip instead of swinging over it.
             val cx = device.displayWidth / 2
             val h = device.displayHeight
-            var placed = false
-            repeat(20) {
-                val answer = boundsNow("No answer")
-                if (answer != null) {
-                    val midY = answer.centerY()
-                    if (midY in stripTopY..stripBottomY) {
-                        placed = true
-                        return@repeat
+            fun placeAnswerInStrip() {
+                repeat(20) {
+                    val midY = boundsNow("No answer")?.centerY()
+                    when {
+                        midY == null -> device.swipe(cx, (h * 0.30f).toInt(), cx, (h * 0.72f).toInt(), 25)
+                        midY in stripTopY..stripBottomY -> return
+                        midY < stripTopY -> {
+                            val delta = ((targetMidY - midY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                            device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.35f).toInt() + delta, 25)
+                        }
+                        else -> {
+                            val delta = ((midY - targetMidY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
+                            device.swipe(cx, (h * 0.60f).toInt(), cx, (h * 0.60f).toInt() - delta, 25)
+                        }
                     }
-                    if (midY < stripTopY) {
-                        val delta = ((targetMidY - midY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
-                        device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.35f).toInt() + delta, 25)
-                    } else {
-                        val delta = ((midY - targetMidY) * 0.65f).toInt().coerceIn(50, (h * 0.25f).toInt())
-                        device.swipe(cx, (h * 0.60f).toInt(), cx, (h * 0.60f).toInt() - delta, 25)
-                    }
-                } else {
-                    device.swipe(cx, (h * 0.30f).toInt(), cx, (h * 0.72f).toInt(), 25)
+                    device.waitForIdle()
                 }
-                device.waitForIdle()
+                throw AssertionError("No answer button must stand in the bottom pill strip (${screenSummary()})")
             }
-            assertTrue("No answer button must stand in the bottom pill strip", placed)
+            placeAnswerInStrip()
 
             // Compact call card: title + number shown, full long context stays off the chat card.
             see("Call North Pier Bikes")
@@ -525,19 +523,7 @@ class GoldenFlowsE2ETest {
             see("Call North Pier Bikes")
 
             // Scroll "No answer" back into the bottom strip, verify pills fade again, and tap by screen coordinates.
-            repeat(6) {
-                val answer = boundsNow("No answer")
-                if (answer != null) {
-                    val midY = answer.centerY()
-                    if (midY in stripTopY..stripBottomY) return@repeat
-                    if (midY < stripTopY) {
-                        device.swipe(cx, (h * 0.35f).toInt(), cx, (h * 0.55f).toInt(), 30)
-                    } else {
-                        device.swipe(cx, (h * 0.58f).toInt(), cx, (h * 0.42f).toInt(), 30)
-                    }
-                }
-                device.waitForIdle()
-            }
+            placeAnswerInStrip()
             waitUntilGone(By.desc("Scroll to bottom"))
 
             find(By.text("No answer"), "No answer button")
