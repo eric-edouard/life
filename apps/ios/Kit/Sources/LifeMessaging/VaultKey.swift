@@ -57,7 +57,7 @@ struct EnclaveVaultKey: VaultKey {
         guard SecItemCopyMatching(request as CFDictionary, &item) == errSecSuccess, let item,
             CFGetTypeID(item) == SecKeyGetTypeID()
         else { throw VaultFailure.unavailable }
-        return item as! SecKey
+        return unsafeDowncast(item, to: SecKey.self)
     }
 
     func seal(_ data: Data) throws -> Data {

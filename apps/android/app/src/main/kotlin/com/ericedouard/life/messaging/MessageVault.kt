@@ -139,13 +139,20 @@ internal class MessageVault(
             currentCoroutineContext().ensureActive()
             check(ticket == period && stored(label.id).sealed == record.sealed)
             val match = page.messages.single { it.id == original.id }
-            check(VaultMessage.read(match, page, label.kind.isCopy)?.matches(original) == true)
+            val checked = checkNotNull(VaultMessage.read(match, page, preserve || label.kind.isCopy))
             if (preserve) {
-                val copy = checkNotNull(VaultMessage.read(match, page, explicit = true))
-                check(original.value == null && copy.kind.isCopy)
-                save(copy, ticket)
+                check(checked.chat == original.chat && checked.at == original.at)
+                check(when (original.kind) {
+                    VaultMessage.Kind.PhraseReference, VaultMessage.Kind.PhraseCopy -> checked.kind == VaultMessage.Kind.PhraseCopy
+                    VaultMessage.Kind.KeyReference, VaultMessage.Kind.KeyCopy -> checked.kind == VaultMessage.Kind.KeyCopy
+                    else -> false
+                })
+                save(checked, ticket)
+                checked
+            } else {
+                check(checked.matches(original))
+                original
             }
-            original
         }
     }
 

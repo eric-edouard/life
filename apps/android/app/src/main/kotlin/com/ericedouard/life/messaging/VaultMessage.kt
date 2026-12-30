@@ -33,7 +33,7 @@ internal class VaultMessage(
             if (page.chat.marks.hiddenInLife || page.chat.personNotify?.hiddenInLife == true ||
                 message.chat !in page.chat.chats || !message.chat.startsWith("chat:") ||
                 !message.id.startsWith("msg:" + message.chat.removePrefix("chat:").substringBefore('|') + "|") ||
-                message.kind != "text" || message.hidden || message.deleted != null ||
+                message.cut != false || message.kind != "text" || message.hidden || message.deleted != null ||
                 message.unavailable != null || message.files.isNotEmpty()
             ) return null
             val (kind, value) = assignment(message.text, explicit) ?: return null

@@ -18,11 +18,26 @@ private struct SyntheticKey: VaultKey {
     }
 }
 
-private func vaultPage(_ text: String, hidden: Bool = false) throws -> ChatPage {
+private func vaultPage(_ text: String, hidden: Bool = false, cut: Bool? = false, refusal: String = "") throws
+    -> ChatPage
+{
     let json = try edited("read_messaging_chat_page") { page in
         var item = try #require((page["messages"] as? [[String: Any]])?.first { $0["kind"] as? String == "text" })
         item["text"] = text
         item["hidden"] = hidden
+        item["cut"] = cut
+        var chat = try #require(page["chat"] as? [String: Any])
+        switch refusal {
+        case "chat":
+            var marks = try #require(chat["marks"] as? [String: Any])
+            marks["hiddenInLife"] = true
+            chat["marks"] = marks
+        case "person": chat["personNotify"] = ["person": "person:test", "hiddenInLife": true]
+        case "deleted": item["deleted"] = ["at": item["at"]]
+        case "unavailable": item["unavailable"] = ["kind": "message", "reason": "expired"]
+        default: break
+        }
+        page["chat"] = chat
         page["messages"] = [item]
     }
     return try JSONDecoder.wire.decode(ChatPage.self, from: Data(json.utf8))
@@ -71,6 +86,18 @@ private func vaultPage(_ text: String, hidden: Bool = false) throws -> ChatPage 
     await #expect(throws: VaultFailure.self) { try await restarted.open(row, reason: "deny") { _ in page } }
     let changed = try vaultPage("Password: changed42")
     let hidden = try vaultPage("Password: syntheticviolet", hidden: true)
+    for refusal in ["chat", "person", "deleted", "unavailable"] {
+        let refused = try vaultPage("Password: syntheticviolet", refusal: refusal)
+        let item = try #require(refused.messages.first)
+        #expect(VaultMessage.read(item, in: refused) == nil)
+        await #expect(throws: VaultFailure.self) { try await restarted.open(row, reason: "show") { _ in refused } }
+    }
+    for cut in [true, nil] {
+        let partial = try vaultPage("Password: syntheticviolet  ", cut: cut)
+        try await restarted.capture(partial, ticket: current)
+        #expect(try Data(contentsOf: file) == bytes)
+        await #expect(throws: VaultFailure.self) { try await restarted.open(row, reason: "show") { _ in partial } }
+    }
     for refused in [changed, hidden] {
         await #expect(throws: VaultFailure.self) { try await restarted.open(row, reason: "show") { _ in refused } }
     }
@@ -80,9 +107,21 @@ private func vaultPage(_ text: String, hidden: Bool = false) throws -> ChatPage 
     try await restarted.capture(phrase, ticket: current)
     let ref = try #require(try await restarted.rows().first)
     let saved = try await restarted.open(ref, reason: "save", preserve: true) { _ in phrase }
-    #expect(saved.value == nil)
+    #expect(saved.kind == .phraseCopy)
     try await restarted.capture(phrase, ticket: current)
     #expect(try await restarted.rows().first?.kind == .phraseCopy)
+    let copy = try #require(try await restarted.rows().first)
+    let replacement = try vaultPage("Recovery phrase: oak beta gamma delta one two three four five six seven eight")
+    try await restarted.capture(replacement, ticket: current)
+    await #expect(throws: VaultFailure.self) { try await restarted.open(copy, reason: "show") { _ in replacement } }
+    let different = try vaultPage("Private key: syntheticprivatekeysyntheticprivatekey")
+    await #expect(throws: VaultFailure.self) {
+        try await restarted.open(copy, reason: "save", preserve: true) { _ in different }
+    }
+    let updated = try await restarted.open(copy, reason: "save", preserve: true) { _ in replacement }
+    #expect(updated.value?.hasPrefix("oak ") == true)
+    let reopened = try await restarted.open(copy, reason: "show") { _ in replacement }
+    #expect(reopened == updated)
     try await restarted.disable()
     try await restarted.enable(reason: "enable")
     await #expect(throws: VaultFailure.self) { try await restarted.capture(page, ticket: current) }
@@ -107,6 +146,7 @@ private func vaultPage(_ text: String, hidden: Bool = false) throws -> ChatPage 
     life.paged = { _ in
         try edited("read_messaging_chat_page") { page in
             var item = try #require((page["messages"] as? [[String: Any]])?.first { $0["kind"] as? String == "text" })
+            item["cut"] = false
             item["text"] = "Gate code: 4512"
             page["messages"] = [item]
         }
@@ -115,18 +155,22 @@ private func vaultPage(_ text: String, hidden: Bool = false) throws -> ChatPage 
     let source = try vaultPage("Gate code: 4512")
     let target = try #require(source.chat.ref)
     let page = store.page(.chat(target))
-    var saves: [Task<Void, any Error>] = []
-    store.list.vaultCapture = { read in saves.append(Task { try await vault.capture(read, ticket: ticket) }) }
+    var saves: [ChatPage] = []
+    store.list.vaultCapture = { saves.append($0) }
     page.seed(source)
     #expect(saves.isEmpty)
     await page.open()
     #expect(saves.count == 1)
-    for save in saves { try await save.value }
+    for save in saves { try await vault.capture(save, ticket: ticket) }
     let row = try #require(try await vault.rows().first)
     let shown = try await vault.open(row, reason: "show") { id in
         try await life.readMessagingChatPage(nil, before: nil, after: nil, around: id, limit: 1, includeHidden: false)
     }
     #expect(shown.value == "4512")
+    #expect(saves.count == 1)
+    page.close()
+    store.showsHiddenInLife = { true }
+    await page.open()
     #expect(saves.count == 1)
     page.close()
 }

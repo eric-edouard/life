@@ -8,6 +8,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -63,6 +64,7 @@ internal class VaultSession(
                     if (ticket != grant) return@launch
                     current()
                     vault.capture(page, grant)
+                    if (ticket == grant) saveFailed = false
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -89,7 +91,7 @@ internal class VaultSession(
 
     suspend fun stop(forget: Boolean) {
         ticket = null
-        withContext(Dispatchers.IO) {
+        withContext(NonCancellable + Dispatchers.IO) {
             if (forget) vault.forget() else vault.disable()
         }
     }

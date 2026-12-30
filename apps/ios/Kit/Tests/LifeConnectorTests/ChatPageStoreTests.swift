@@ -153,7 +153,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let life = FakeLife()
     let slow = Held<String>()
     life.paged = { _ in try await slow.wait() }
-    let page = quietMessaging(life).page(.chat(ben))
+    let store = quietMessaging(life)
+    store.list.vaultCapture = { _ in Issue.record("Closed page captured") }
+    let page = store.page(.chat(ben))
     let opening = Task { await page.open() }
     try await until { slow.waiting == 1 }
     page.close()
@@ -848,12 +850,19 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         if ask.before != nil { return try pageText([1]) }
         return try pageText([4, 5], earlier: "c0", later: "l1")
     }
-    let page = quietMessaging(life).page(.chat(ben))
+    let store = quietMessaging(life)
+    var captured: [MessageRef] = []
+    store.list.vaultCapture = { captured += $0.messages.map(\.id) }
+    let page = store.page(.chat(ben))
     await page.open(around: msg(4))
+    captured.removeAll()
     await page.readLater()
+    #expect(Set(captured) == [msg(10), msg(11)])
+    captured.removeAll()
     #expect(!page.isAtNewest && !page.hasLater)
     await page.readEarlier()
     #expect(!page.isAtNewest && page.messages.first?.id == msg(1))
+    #expect(captured == [msg(1)])
 }
 
 /// A long chat read to its start and left keeps only its newest page, which is not the chat's start.

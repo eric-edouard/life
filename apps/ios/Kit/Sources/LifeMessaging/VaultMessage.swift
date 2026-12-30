@@ -3,7 +3,11 @@ import LifeWire
 
 struct VaultMessage: Codable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable {
-        case password, wifi, token, door, gate, phraseReference, keyReference, phraseCopy, keyCopy
+        case password, wifi, token, door, gate
+        case phraseReference = "phrase_reference"
+        case keyReference = "key_reference"
+        case phraseCopy = "phrase_copy"
+        case keyCopy = "key_copy"
         var isCopy: Bool { self == .phraseCopy || self == .keyCopy }
     }
     let id: MessageRef
@@ -17,7 +21,7 @@ struct VaultMessage: Codable, Equatable, Sendable {
     static func read(_ message: ChatMessage, in page: ChatPage, explicit: Bool = false) -> Self? {
         guard !page.chat.marks.hiddenInLife, page.chat.personNotify?.hiddenInLife != true,
             page.chat.ref == message.chat || page.chat.merged?.contains(where: { $0.ref == message.chat }) == true,
-            message.chat.source == message.id.source, message.kind == .text, !message.hidden,
+            message.chat.source == message.id.source, message.cut == false, message.kind == .text, !message.hidden,
             message.deleted == nil, message.unavailable == nil, message.files.isEmpty,
             let (kind, value) = assignment(message.text, explicit: explicit)
         else { return nil }

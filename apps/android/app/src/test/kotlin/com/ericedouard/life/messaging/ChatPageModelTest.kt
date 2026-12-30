@@ -4,6 +4,7 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.Json
@@ -61,7 +62,7 @@ class ChatPageModelTest {
                 val active = VaultSession(this, checkNotNull(api()).pairingId, api, vault)
                 active.start(enroll = true)
                 chat.vaultCapture = active::capture
-                life.answer = { page(1..1, mapOf(1 to mapOf("text" to JsonPrimitive("Gate code: 4512")))) }
+                life.answer = { page(1..1, mapOf(1 to mapOf("text" to JsonPrimitive("Gate code: 4512"), "cut" to JsonPrimitive(false)))) }
                 chat.seed(checkNotNull(api()).readChatPage(ChatTarget(chat = CHAT)))
                 assertTrue(vault.rows().isEmpty())
                 chat.open()
@@ -83,6 +84,33 @@ class ChatPageModelTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test fun vaultFollowsVisiblePagesOnly() = runBlocking {
+        paged()
+        chat.open(around = id(50))
+        val captured = mutableListOf<String>()
+        chat.vaultCapture = { { reply -> captured.addAll(reply.messages.map { it.id }) } }
+        chat.readEarlier()
+        assertEquals((5..34).map { id(it) }.toSet(), captured.toSet())
+        captured.clear()
+        chat.readLater()
+        assertEquals((66..95).map { id(it) }.toSet(), captured.toSet())
+        captured.clear()
+        val requested = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val resume = java.util.concurrent.CountDownLatch(1)
+        life.answer = {
+            requested.complete(Unit)
+            check(resume.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            page(96..100)
+        }
+        coroutineScope {
+            launch { chat.readLater() }
+            kotlinx.coroutines.withTimeout(5000) { requested.await() }
+            chat.close()
+            resume.countDown()
+        }
+        assertTrue(captured.isEmpty())
     }
 
     @Test fun olderPagesGoOverWhatIsHeldUpToTheStart() = runBlocking {

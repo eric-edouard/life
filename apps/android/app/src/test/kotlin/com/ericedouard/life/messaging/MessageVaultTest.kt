@@ -55,7 +55,7 @@ class MessageVaultTest {
         val key = SyntheticKey()
         var allowed = true
         fun make(id: String) = MessageVault(root, id, key) { allowed }
-        val message = ChatMessage("msg:whatsapp|whatsapp:test/1", "chat:whatsapp|test", Instant.EPOCH, text = "Password: syntheticviolet")
+        val message = ChatMessage("msg:whatsapp|whatsapp:test/1", "chat:whatsapp|test", Instant.EPOCH, text = "Password: syntheticviolet", cut = false)
         val chat = PageChat(ref = message.chat, name = "Test")
         fun page(item: ChatMessage = message, header: PageChat = chat) =
             ChatPageRead(header, listOf(item), null, null, true, ReadThrough())
@@ -88,14 +88,31 @@ class MessageVaultTest {
                 assertTrue(runCatching { restarted.open(row) { refused } }.isFailure)
                 assertNull(VaultMessage.read(refused.messages.single(), refused)?.takeIf { refused !== change })
             }
+            val bytes = file.readBytes()
+            for (cut in listOf(true, null)) {
+                val partial = page(message.copy(text = "Password: syntheticviolet  ", cut = cut))
+                restarted.capture(partial, current)
+                assertTrue(file.readBytes().contentEquals(bytes))
+                assertTrue(runCatching { restarted.open(row) { partial } }.isFailure)
+            }
             restarted.capture(change, current)
             assertEquals(1, restarted.rows().size)
             val phrase = page(message.copy(text = "Recovery phrase: alpha beta gamma delta one two three four five six seven eight"))
             restarted.capture(phrase, current)
             val ref = restarted.rows().single()
-            assertNull(restarted.open(ref, preserve = true) { phrase }.value)
+            assertEquals(VaultMessage.Kind.PhraseCopy, restarted.open(ref, preserve = true) { phrase }.kind)
             restarted.capture(phrase, current)
             assertEquals(VaultMessage.Kind.PhraseCopy, restarted.rows().single().kind)
+            val copy = restarted.rows().single()
+            val replacement = page(message.copy(text = "Recovery phrase: oak beta gamma delta one two three four five six seven eight",
+                edited = ChatMessage.Edited(Instant.EPOCH.plusSeconds(1))))
+            restarted.capture(replacement, current)
+            assertTrue(runCatching { restarted.open(copy) { replacement } }.isFailure)
+            val different = page(message.copy(text = "Private key: syntheticprivatekeysyntheticprivatekey"))
+            assertTrue(runCatching { restarted.open(copy, preserve = true) { different } }.isFailure)
+            val updated = restarted.open(copy, preserve = true) { replacement }
+            assertTrue(updated.value?.startsWith("oak ") == true)
+            assertTrue(restarted.open(copy) { replacement }.matches(updated))
             restarted.disable()
             restarted.enable()
             assertTrue(runCatching { restarted.capture(page(), current) }.isFailure)

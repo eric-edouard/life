@@ -259,6 +259,7 @@ typealias PluginAnnotation = com.ericedouard.life.ui.PluginAnnotation
     val mentions: List<Mention> = emptyList(),
     /** The street addresses in `text`, as written (glossary "message address"). */
     val addresses: List<String> = emptyList(),
+    val cut: Boolean? = null,
     /** He hid it in Life. */
     val hidden: Boolean = false,
     /** The card ref that sent this message, when sent through Life. */

@@ -146,15 +146,21 @@ actor MessageVault {
         try Task.checkCancellation()
         guard ticket == period, try stored(label.id).sealed == record.sealed,
             let match = page.messages.first(where: { $0.id == original.id }),
-            let checked = VaultMessage.read(match, in: page, explicit: label.kind.isCopy), checked == original,
-            checked.value.map({ Data($0.utf8) }) == original.value.map({ Data($0.utf8) })
+            let checked = VaultMessage.read(match, in: page, explicit: preserve || label.kind.isCopy),
+            checked.chat == original.chat, checked.at == original.at
         else { throw VaultFailure.stale }
         if preserve {
-            guard original.value == nil, let copy = VaultMessage.read(match, in: page, explicit: true),
-                copy.kind.isCopy
-            else { throw VaultFailure.stale }
-            try save(copy, ticket: ticket)
+            switch (original.kind, checked.kind) {
+            case (.phraseReference, .phraseCopy), (.phraseCopy, .phraseCopy),
+                (.keyReference, .keyCopy), (.keyCopy, .keyCopy):
+                break
+            default: throw VaultFailure.stale
+            }
+            try save(checked, ticket: ticket)
+            return checked
         }
+        guard checked == original, checked.value.map({ Data($0.utf8) }) == original.value.map({ Data($0.utf8) })
+        else { throw VaultFailure.stale }
         return original
     }
 }

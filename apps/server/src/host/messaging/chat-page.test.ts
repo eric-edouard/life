@@ -359,6 +359,7 @@ test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a rep
     cut,
   ]);
   expect(all.messages[2]?.text).not.toContain("Joe");
+  expect(all.messages.map((m) => m.cut)).toStrictEqual([false, false, true]);
   expect(all.messages[1]?.replyTo).toStrictEqual({ gone: true, id: gone });
   expect(all.messages[0]?.files.map((f) => f.part)).toStrictEqual([
     { file: 1 },
