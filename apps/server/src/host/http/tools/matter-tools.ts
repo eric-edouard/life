@@ -104,7 +104,7 @@ export const MATTER_TOOLS = [
         .describe("running (the default), open or closed"),
     }),
     mainSessionHelp:
-      'To show a list directly without a tool call, use a life:items fenced block with {"matters":{"state":"open"}}. Life supplies the count and links. Required state: open or running. Optional filters inside matters: project, area, person, noProject.',
+      'For a complete linked list with counts, use a life:items fence with {"matters":{"state":"open"}} or state "running". For filters, use view "compact" to check names and get the matching fence.',
     name: "read_matters",
     run: async (
       { ifNot, includeHidden, view, ...q },
@@ -169,7 +169,7 @@ export const MATTER_TOOLS = [
         : answer;
     },
     says: [
-      "For a list use `view: compact` (`state: open` includes quiet matters). For what runs in {{owner}}'s life (an errand for someone, a purchase, a repair, a trip being arranged): the running matters, most pressing first (JSON): status, whether it needs {{owner}}, goal, next step, people, icon, dates, agent. `state` `open` adds dormant and asleep; `closed` lists ended, paged by `before`. Of one person, project (with its `situation`) or area. `read_matter` opens one. Steps on no Matter: `read_day`, section `open`.",
+      "Short visible rows: `view: compact`. For what runs in {{owner}}'s life (an errand for someone, a purchase, a repair, a trip being arranged): the running matters, most pressing first (JSON): status, whether it needs {{owner}}, goal, next step, people, icon, dates, agent. `state` `open` adds dormant and asleep; `closed` lists ended, paged by `before`. Of one person, project (with its `situation`) or area. `read_matter` opens one. Steps on no Matter: `read_day`, section `open`.",
       [
         `For what is open in {{owner}}'s life as running things (an errand for someone, a purchase, a repair, a trip being arranged): the running matters (open, not dormant, not asleep until a date), most pressing first (JSON, \`matters\`). \`state\` \`open\` adds the quiet ones (status dormant) and the asleep ones, after the running ones, parked last; \`state\` \`closed\` lists the ended ones instead, newest ended first, ${CLOSED_PAGE} a page (\`nextBefore\`: pass it as \`before\` for the next). Each: \`id\`, \`name\`, matter`,
         "`status` (waiting_on_someone, moving, stuck; dormant; done, closing), `pendingOwnerRequestCount` (how many open requests about it wait on {{owner}} now; `read_matter` lists every one), `needsYou` (whether it needs {{owner}}: its next step is {{owner}}'s answer or something only {{owner}} does, unless it is stuck, or `pendingOwnerRequestCount` is above 0), `goal` and `nextStep` (`kind` `do`, or a wait: `wait_event`, `wait_owner`, `wait_owner_request`; `waitsOn`; `by` is always `life`),",

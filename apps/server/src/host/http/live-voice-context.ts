@@ -53,7 +53,7 @@ async function withTimeout<T>(
   }
 }
 
-const MARKDOWN_LINK_RE = /\[([^\]]+)\]\([^)\s]+(?:\s+"[^"]*")?\)/g;
+const MARKDOWN_LINK_RE = /\[((?:\\.|[^\\\]])+)\]\([^)\s]+(?:\s+"[^"]*")?\)/g;
 
 /**
  * Strips fenced `life:*` blocks and turns Markdown links into their plain words for spoken voice context/replies.
@@ -76,6 +76,9 @@ export function speechWordsOf(
   const plain = parts
     .join("")
     .replaceAll(MARKDOWN_LINK_RE, "$1")
+    .replaceAll(/^- .*$/gmu, (row) =>
+      row.replaceAll(/\\([\\`*_{}[\]()<>!|~&#])/gu, "$1")
+    )
     .replaceAll(/\n{3,}/g, "\n\n")
     .trim();
 

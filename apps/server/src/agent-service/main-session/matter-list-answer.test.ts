@@ -55,6 +55,9 @@ test("the complete ranked list streams and saves as the same safe links, only fo
       expect((await main(bad)).text).toContain("couldn’t load");
     }
     expect(call).toHaveBeenCalledTimes(2);
+    expect((await main(fence.replace("open", "running"))).text).toContain(
+      "Also running (137)"
+    );
     call.mockResolvedValue([]);
     expect((await main(fence)).text).toBe("No matters match.");
     call.mockRejectedValue(new Error("offline"));

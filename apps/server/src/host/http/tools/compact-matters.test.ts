@@ -53,6 +53,12 @@ test("compact list fits a large book and exposes the selector only to main", asy
   }
 });
 
+test("compact reads report an unknown filter before offering a fence", async () => {
+  await expect(read({ project: "unknown-project" })).rejects.toThrow(
+    /project/i
+  );
+});
+
 test("hidden subjects stay out of list counts and links", async () => {
   const id = "matter_aabbccddeeff";
   seedMatterEvents([

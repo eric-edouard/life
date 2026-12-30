@@ -43,12 +43,20 @@ async function expand(json: string, isOpen?: boolean) {
     const { matters } = Selector.parse(JSON.parse(json));
     const rows = await callMatterList(matters);
     if (!rows.length) return "No matters match.";
+    const running = matters.state === "running";
     const needs = rows.filter((row) => row.needsYou);
     const rest = rows.filter((row) => !row.needsYou);
     return [
       needs.length ? section("Needs you", needs) : "",
       rest.length
-        ? section(needs.length ? "Also open" : "Open matters", rest)
+        ? section(
+            needs.length
+              ? `Also ${matters.state}`
+              : running
+                ? "Running matters"
+                : "Open matters",
+            rest
+          )
         : "",
     ]
       .filter(Boolean)
