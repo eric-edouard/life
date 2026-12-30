@@ -896,7 +896,7 @@ if (import.meta.main) {
   });
   const announce = async (): Promise<number> => {
     const { latest, host } = await readPhoneOffer(config.publicDir, readHost);
-    return push
+    return await push
       .announce(latest, host?.state ?? "compatible")
       .catch((): number => 0);
   };

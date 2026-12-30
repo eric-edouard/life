@@ -6,10 +6,10 @@ import type { PaymentsBackend } from "../payments/contract";
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest } from "../sources/shared/contract";
-import {
-  type IntegrationAppearance,
-  IntegrationAppearanceSchema,
-  type IntegrationTerms,
+import { IntegrationAppearanceSchema } from "../wire/integration";
+import type {
+  IntegrationAppearance,
+  IntegrationTerms,
 } from "../wire/integration";
 
 export const PluginCapability = z.enum([

@@ -276,7 +276,7 @@ export class GeminiLiveSession {
   private readonly speed: number;
   private tickTimer: ReturnType<typeof setInterval> | undefined;
   /** News from his chat that came while the voice spoke: given to it once it stops. */
-  private waitingNews: string[] = [];
+  private readonly waitingNews: string[] = [];
   /** What he said that this turn answers, set when the voice first speaks in it. */
   private turnHeard: string | undefined;
   /** Whether this turn asked Life, so Life's own entry holds it. */

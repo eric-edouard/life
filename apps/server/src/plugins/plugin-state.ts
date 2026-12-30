@@ -26,9 +26,8 @@ import {
   withPluginLock,
   PendingApprovalSchema,
   readPluginState,
-  type PluginState,
-  type PendingPluginApproval,
 } from "./plugin-authority";
+import type { PluginState, PendingPluginApproval } from "./plugin-authority";
 import { removePluginSecrets } from "./plugin-secrets";
 
 export { readPluginState } from "./plugin-authority";

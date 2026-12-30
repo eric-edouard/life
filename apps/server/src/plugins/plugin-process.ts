@@ -1,7 +1,8 @@
 import { cpSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { parentPort, type Worker } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
 
 import { z } from "zod";
 

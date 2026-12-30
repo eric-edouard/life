@@ -78,7 +78,7 @@ export async function previewVisual(
     await using view = new Bun.WebView({ height: 800, width });
     const drawn = async () => {
       await view.navigate(page.url.href);
-      return view.evaluate<{
+      return await view.evaluate<{
         found: string[][];
         height: number;
       }>(`(async () => {

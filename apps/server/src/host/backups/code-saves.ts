@@ -5,11 +5,8 @@ import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
 import { writePrivate } from "../../core/secret";
-import {
-  CodeSaves,
-  MAX_VAULT_BYTES,
-  type CodeChange,
-} from "./code-save-schema";
+import { CodeSaves, MAX_VAULT_BYTES } from "./code-save-schema";
+import type { CodeChange } from "./code-save-schema";
 import { checkHostTakeover, isMoveGateActive } from "./move-lease";
 
 export const codeSavesPath = (state = LIFE_STATE_DIR) =>

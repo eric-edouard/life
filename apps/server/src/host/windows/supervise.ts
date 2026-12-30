@@ -66,7 +66,8 @@ import {
 import { diagnosticsRecordOf } from "./diagnostics";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { recordingsJobOf } from "./recordings";
-import { readSetupCursor, type SetupCursor } from "./setup-cursor";
+import { readSetupCursor } from "./setup-cursor";
+import type { SetupCursor } from "./setup-cursor";
 import { serveSetup } from "./setup-server";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
 import type {

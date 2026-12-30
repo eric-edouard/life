@@ -10,12 +10,8 @@ import type { Db } from "@voice/db";
 import { blockFrom, cutToCapture, joinOggOpus, spanOf } from "../cut/index";
 import type { Interval } from "../shared/index";
 import { captureRange, singleFlight, startsOf } from "../shared/index";
-import {
-  match,
-  type ProfilesByModel,
-  readProfiles,
-  sampleRange,
-} from "../speakers/index";
+import { match, readProfiles, sampleRange } from "../speakers/index";
+import type { ProfilesByModel } from "../speakers/index";
 import type {
   AudioStore,
   HeldBlock,
