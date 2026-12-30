@@ -801,13 +801,36 @@ private fun HandedRows(
     var undoing by remember { mutableStateOf(emptySet<String>()) }
     var failures by remember { mutableStateOf(emptyMap<String, String>()) }
     rows.forEach { (work, standing) ->
-        if (work.matter == null && (work.running || standing == "Starting soon")) {
-            WorkingStepLine(work.title)
+        val isUndoing = work.kind in undoing
+        val showUndo = canUndo && work.running && !isUndoing && work.kind.isNotEmpty()
+        val runUndo: () -> Unit = {
+            undoing = undoing + work.kind
+            failures = failures - work.kind
+            scope.launch {
+                val why = onUndo(work.kind)
+                undoing = undoing - work.kind
+                if (why != null) failures = failures + (work.kind to why)
+            }
+        }
+        if (work.isInlineThinking(now, zone)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WorkingStepLine(work.title, Modifier.weight(1f))
+                    if (showUndo) {
+                        Pill("Undo", primary = false, onClick = runUndo)
+                    } else if (isUndoing) {
+                        BasicText("Undoing…", style = small(brand.muted))
+                    }
+                }
+                failures[work.kind]?.let { why -> Failure(why) }
+            }
             return@forEach
         }
-        val isUndoing = work.kind in undoing
         val left = if (isUndoing) null else work.left(now)
-        val showUndo = canUndo && work.running && !isUndoing && work.kind.isNotEmpty()
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
@@ -829,15 +852,7 @@ private fun HandedRows(
                     }
                 }
                 if (showUndo) {
-                    Pill("Undo", primary = false) {
-                        undoing = undoing + work.kind
-                        failures = failures - work.kind
-                        scope.launch {
-                            val why = onUndo(work.kind)
-                            undoing = undoing - work.kind
-                            if (why != null) failures = failures + (work.kind to why)
-                        }
-                    }
+                    Pill("Undo", primary = false, onClick = runUndo)
                 }
             }
             failures[work.kind]?.let { Failure(it) }

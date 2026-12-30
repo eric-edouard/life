@@ -372,7 +372,7 @@ export async function runT3Turn(
       .then(async (quiescence) => {
         const isClean = () =>
           agent.power === "full" &&
-          agent.pluginChat !== true &&
+          agent.pluginChat === undefined &&
           end.ok &&
           !isStopping &&
           quiescence.inFlightAtDisarm === 0 &&

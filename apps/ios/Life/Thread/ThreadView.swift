@@ -1229,11 +1229,25 @@ private struct EntryView: View {
     @ViewBuilder
     private func handedRow(_ work: ThreadWireEntry.Handed, offset: Int) -> some View {
         if let presentation = work.presentation(at: reachability.now()) {
+            let isUndoing = undoingHanded.contains(work.kind)
+            let canUndo = presentation == .underWay && entry.entry != nil && work.kind != .unknown
             if work.matter == nil, presentation == .underWay || presentation == .assigned {
-                StepsLine(verb: work.title, what: "", stage: .thinking)
-                    .appears(Motion.fade)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                        StepsLine(verb: work.title, what: "", stage: .thinking)
+                        if canUndo {
+                            Button(isUndoing ? UICopy.undoing : GlanceCopy.undo) { stopHanded(work) }
+                                .buttonStyle(.pill(.quiet, size: .compact, isBusy: isUndoing, isCompactWidth: true))
+                                .disabled(isUndoing)
+                                .layoutPriority(1)
+                        }
+                    }
+                    if let failure = handedFailure[work.kind] {
+                        SettingsFailure(text: failure)
+                    }
+                }
+                .appears(Motion.fade)
             } else {
-                let isUndoing = undoingHanded.contains(work.kind)
                 let style: (state: ItemState, line: String?) =
                     switch presentation {
                     case .underWay: (.underWay(progress: line(of: work).0, estimate: line(of: work).1), nil)
@@ -1244,26 +1258,13 @@ private struct EntryView: View {
                     case .stopped(let outcome): (.undone(outcome), nil)
                     case .status(let label): (.needsYou, label)
                     }
-                let canUndo = presentation == .underWay && entry.entry != nil && work.kind != .unknown
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     ThreadItemRow(
                         title: work.title, state: style.state, icon: icon(of: work),
                         face: work.provider.map { .provider($0) }, line: style.line,
                         canFold: false, isInteractive: work.matter != nil,
                         trailingAction: canUndo
-                            ? (
-                                isUndoing ? UICopy.undoing : GlanceCopy.undo, isUndoing,
-                                {
-                                    guard !undoingHanded.contains(work.kind) else { return }
-                                    undoingHanded.insert(work.kind)
-                                    handedFailure.removeValue(forKey: work.kind)
-                                    Task {
-                                        let why = await thread.stopHanded(entry.id, kind: work.kind)
-                                        undoingHanded.remove(work.kind)
-                                        if let why { handedFailure[work.kind] = why }
-                                    }
-                                }
-                            ) : nil,
+                            ? (isUndoing ? UICopy.undoing : GlanceCopy.undo, isUndoing, { stopHanded(work) }) : nil,
                         flashesOnChange: false, toggle: { open(work, from: offset) }, detail: { EmptyView() }
                     ).pageZoomSource(zoomID(zoomScope, "\(offset)"))
                     if let failure = handedFailure[work.kind] {
@@ -1271,6 +1272,17 @@ private struct EntryView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func stopHanded(_ work: ThreadWireEntry.Handed) {
+        guard !undoingHanded.contains(work.kind) else { return }
+        undoingHanded.insert(work.kind)
+        handedFailure.removeValue(forKey: work.kind)
+        Task {
+            let why = await thread.stopHanded(entry.id, kind: work.kind)
+            undoingHanded.remove(work.kind)
+            if let why { handedFailure[work.kind] = why }
         }
     }
 
