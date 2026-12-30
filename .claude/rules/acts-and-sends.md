@@ -251,7 +251,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   verbatim quote of an ask handed from his thread to that assignment (`toldWordsOf`): never `assignment.said`, another
   assignment's, a deleted ask's, tapped words for a deletion (`consent`), nor a pendant-press standing order for `consent` or
   `quote`. Each write (and public web page writes) waits until the worker read his newest words
-  (`ACTS_ON_HIS_WORDS`). A worker never changes itself, the main session, or a send control (`refuseSendControl`, including
+  (`ACTS_ON_HIS_WORDS`). A worker never changes itself, the main session, a send control or his Approvals preference (`refuseSendControl`, including
   cascading deletions via `onPlanned`), and a `start` it asks never lands on itself (`startedBy`). A `reads` turn lists none of
   them. Sends are unchanged.
 - `change_registered_agent`: his word, as an ask of the agent service

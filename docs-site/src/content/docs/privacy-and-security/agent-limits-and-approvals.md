@@ -32,7 +32,7 @@ Work you start keeps full access unless **Isolated** is on. In **Isolated**, Lif
 Before each tool call, Life checks what that agent may do. A background agent cannot:
 
 - send a message or email through Life without your approval
-- change the rules for when Life sends on your request
+- change the rules for when Life sends on your request, or your **Approvals** preference
 - pair or remove a device, or enable a plugin
 
 Ask Life can also send a message and remove a paired app when you ask it to. It cannot pair a device.
@@ -49,6 +49,12 @@ An agent you gave work through Ask Life can change your to-dos, settings, memory
 Life checks that the words are yours. The agent decides whether they ask for that change. A broad request, such as "tidy my to-dos", lets it make many changes.
 
 This check is not a sandbox. An agent with full access can still run a script that reads your files, or use another app to send.
+
+## When an agent asks first
+
+What you ask for is approved: an agent carries out each step your request needs, such as merging a change or refunding an order. It asks you first about steps your request doesn't cover. To be asked more or less often, edit **Approvals** in **Settings**, **Preferences**. See [Standing instructions](../agents-and-ai/standing-instructions.md).
+
+The AI model judges this from your words, so it can misread a request. The approvals below are always enforced for Life's own actions.
 
 ## What needs your approval
 

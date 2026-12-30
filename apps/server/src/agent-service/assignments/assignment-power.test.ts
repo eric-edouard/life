@@ -212,6 +212,8 @@ describe("a turn's power", () => {
     expect(
       [agent.rules, agent.inForce].join("\n").split(lifeVoice([]))
     ).toHaveLength(2);
+    // A turn that can't act is never told that a request is its yes.
+    expect(agent.inForce).not.toContain("Approvals preference");
   });
 
   it("keeps owner-opened read-only roles and reminders at reads through runAgentTurn", async () => {

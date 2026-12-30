@@ -202,10 +202,10 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   his Discard of a draft refuse the same subject until a source changes or he asks for it (`repeatProblemOf`).
 - The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
-- An agent works freely on a branch or worktree of a project's repo; it pushes its branch and opens its pull request without a card where the
-  rules of a repo of his own projects allow it, never forced and with nothing of his private life in it (his yes of 28 Dec 2026);
-  it merges, or pushes anywhere else, only on
-  a card he approved (outward), never writes its notes there, and never starts a session of its own (the owner's
+- An agent works freely on a branch or worktree of a project's repo; it pushes its branch and opens its pull request without a card in a
+  repo of his own projects unless its rules say not to, never forced and with nothing of his private life in it (his words of 28 and 30 Dec 2026);
+  it merges or deploys when his Approvals preference covers it and the repo's rules, checks and reviews allow it (his words of 30 Dec 2026);
+  it never writes its notes there, and never starts a session of its own (the owner's
   decision of 19 Dec 2026 after the limits inventory).
 - The night, the watcher, the connector and recorded content never start an agent.
 - Life gives an agent a brief, the agent tool server and the send guard, nothing else. The rest is its runtime's permissions and his rules.
@@ -254,11 +254,15 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   The main session's Claude threads also start without the tools it has no use for (`claudeDisallowedToolsOnThreads`,
   T3 patch 0006; a worker keeps its own).
   Life judges when a question helps; never add a quota, a timer or a list of triggers.
-- The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. A worker
+- When an agent asks first is his to set: his Approvals preference (scope `Life approvals`, default `prompts/approvals-preference.v1.md`,
+  replaced by his own wording), which it judges by, never a list in code (his words of 30 Dec 2026: "it should be a user
+  preference"). By default his request is the yes for every step it needs. Only his own words are a request: a record, a
+  handoff note or another agent neither makes nor limits one. An outward step neither a request nor that preference covers is asked on a card. The default
+  reaches only a full-power turn of the main session or a worker on his own Life (`readInForce`'s `mayAct`), and a worker never
+  changes the preference (`refuseSendControl`). Messages keep their own gate: a worker
   sends mail or messages itself where his own instructions say to send without asking, never on words it read (his words
-  of 24 Dec 2026: "If the users don't want through a request card, they don't want to"), and pushes its branch and opens its
-  pull request where a project's rules allow it (above). Another
-  exception, the main session's alone (the owner's ruling of 21 Dec 2026): his explicit ask in the turn to send a message is
+  of 24 Dec 2026: "If the users don't want through a request card, they don't want to"), and,
+  for the main session alone (the owner's ruling of 21 Dec 2026): his explicit ask in the turn to send a message is
   that yes, unless code holds it (`sendNow`, `acts-and-sends.md` "Send on his ask"). No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open
   (a step its work completed it marks done itself, `end_matter_steps`, citing raw proof, never a closing card: the

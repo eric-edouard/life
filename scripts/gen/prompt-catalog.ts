@@ -78,6 +78,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
+  "approvals-preference": {
+    frame: "voice",
+    subgroup: "Briefs",
+    when: "Every full-power turn of the main session or a worker on the owner's own Life, until the owner's own Approvals wording replaces it (`approvalsDefault`, `readInForce`).",
+  },
   "answer-first": {
     frame: "brief",
     subgroup: "Briefs",

@@ -136,7 +136,7 @@ More controls live under **Accounts and models**.
 
 | Setting | What it changes |
 | --- | --- |
-| **How Life responds** | Plain-text preferences for tone and formatting |
+| **How Life behaves** | Plain-text preferences for tone, formatting and when agents ask you first |
 | **Learned skills** | Skills Life saved from your feedback |
 | **Developer mode** | Reveals the **Developer** page under **Settings**, **Computer**, **Connection and setup** |
 

@@ -14,6 +14,7 @@ import {
   instructionsFor,
   instructionsNow,
   policyHashOf,
+  lifeVoice,
   readInForce,
   readInstructions,
   standingInstructionsFor,
@@ -386,6 +387,30 @@ test("case words-scope-follows-merged-matter: an instruction scoped in words to 
   } finally {
     rmSync(MATTER_LOG, { force: true });
   }
+});
+
+test("Approvals: the default only where a turn can act, his own wording in its place, the default again once reset", () => {
+  const scope = "Life approvals";
+  const acting = (step: "agent" | "main") => readInForce(step, undefined, true);
+  const isDefault = "is the yes for every step it needs";
+  for (const step of ["agent", "main"] as const) {
+    expect(acting(step).split(isDefault)).toHaveLength(2);
+    expect(readInForce(step)).not.toContain(isDefault);
+  }
+  expect(lifeVoice([])).not.toContain(isDefault);
+  const text = "Ask me before every change.";
+  const own = appendOwnerInstruction({ said, scope, text });
+  expect(acting("agent").split(text)).toHaveLength(2);
+  expect(acting("agent")).not.toContain(isDefault);
+  appendOwnerInstruction({
+    replaces: own.id,
+    said,
+    scope,
+    text,
+    until: "now",
+  });
+  expect(acting("agent")).toContain(isDefault);
+  expect(acting("agent")).not.toContain(text);
 });
 
 test("adopt an existing voice intact, amend each part independently, reset and restore", () => {

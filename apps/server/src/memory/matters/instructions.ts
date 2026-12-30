@@ -79,16 +79,25 @@ const SEND_CONTROLS: ReadonlySet<unknown> = new Set<Effect>([
   "send-on-ask",
 ]);
 
-/** Refuses a worker's write that sets `effect` to, or touches in lines `ids`, a send control: whether Life sends on his ask is set through the main session or his own app. */
-export function refuseSendControl(ids: readonly string[], effect?: string) {
+/** The scope of his Approvals preference: when an agent acts and when it asks first. */
+const APPROVALS_SCOPE = "Life approvals";
+
+/** Refuses a worker's write that sets, or touches in lines `ids`, what holds agents back: a send control, or his Approvals preference (`scope`). Those change through the main session or his own app. */
+export function refuseSendControl(
+  ids: readonly string[],
+  { effect, scope }: { effect?: string | undefined; scope?: string } = {}
+) {
   if (
     SEND_CONTROLS.has(effect) ||
+    scope?.trim() === APPROVALS_SCOPE ||
     readInstructions().some(
-      (i) => ids.includes(i.id) && SEND_CONTROLS.has(i.effect?.kind)
+      (i) =>
+        ids.includes(i.id) &&
+        (SEND_CONTROLS.has(i.effect?.kind) || i.scope === APPROVALS_SCOPE)
     )
   ) {
     throw notDone(
-      "only the main session or the owner's own app changes when Life sends on the owner's ask."
+      "only the main session or the owner's own app changes when Life sends on the owner's ask or when agents ask first."
     );
   }
 }
@@ -748,21 +757,25 @@ export function standingInstructionsFor(
   return { block, lines };
 }
 
-/** These are ordinary instruction revisions. One named scope replaces one paragraph of the shipped voice. */
-const VOICE = [
+/** These are ordinary instruction revisions. One named scope replaces one shipped default: a paragraph of the voice, or the approvals text. */
+const PREFERENCES = [
   { key: "personality", title: "Personality", scope: "Life personality" },
   { key: "format", title: "Reply format", scope: "Life reply format" },
+  { key: "approvals", title: "Approvals", scope: APPROVALS_SCOPE },
 ] as const;
 
-export const isVoiceScope = (scope: string) =>
-  VOICE.some((part) => part.scope === scope);
+export const isPreferenceScope = (scope: string) =>
+  PREFERENCES.some((part) => part.scope === scope);
 
-export function voicePreferencesOf(lines: readonly OwnerInstruction[]) {
-  const defaults = briefText("life-voice.v2").trim().split("\n\n");
-  return VOICE.map((part, index) => {
+export function lifePreferencesOf(lines: readonly OwnerInstruction[]) {
+  const defaults = [
+    ...briefText("life-voice.v2").trim().split("\n\n"),
+    briefText("approvals-preference.v1").trim(),
+  ];
+  return PREFERENCES.map((part, index) => {
     const defaultText = defaults[index];
     if (defaultText === undefined || defaultText === "") {
-      throw new Error("Missing voice default");
+      throw new Error("Missing preference default");
     }
     const line = lines.find((i) => i.scope === part.scope && !i.effect);
     return {
@@ -776,8 +789,8 @@ export function voicePreferencesOf(lines: readonly OwnerInstruction[]) {
 
 /** Edited paragraphs already travel with their original scope and id in the standing block. */
 export function lifeVoice(lines: readonly OwnerInstruction[]) {
-  const remaining = voicePreferencesOf(lines).filter(
-    (part) => part.line === undefined
+  const remaining = lifePreferencesOf(lines).filter(
+    (part) => part.line === undefined && part.scope !== APPROVALS_SCOPE
   );
   if (remaining.length === 0) return "";
   return [
@@ -786,9 +799,22 @@ export function lifeVoice(lines: readonly OwnerInstruction[]) {
   ].join("\n");
 }
 
+/** An approvals text as an agent reads it. */
+export const approvalsBlockOf = (text: string) =>
+  `${readOwnerName()}'s Approvals preference (scope \`${APPROVALS_SCOPE}\`), subject to more specific instructions:\n${text}`;
+
+/** When to act and when to ask first, until his own wording replaces it: that one travels in the standing block. */
+function approvalsDefault(lines: readonly OwnerInstruction[]) {
+  const part = lifePreferencesOf(lines).find(
+    (p) => p.scope === APPROVALS_SCOPE && p.line === undefined
+  );
+  return part ? approvalsBlockOf(part.defaultText) : "";
+}
+
 /**
  * What holds on every request a session makes (an agent's or the main session's), read fresh each time so it never
- * fades in a long session or at a compaction: Life's voice, his standing instructions (`standingInstructionsFor`), then,
+ * fades in a long session or at a compaction: Life's voice, the approvals default where the turn can act on it
+ * (`mayAct`), his standing instructions (`standingInstructionsFor`), then,
  * for an agent, his interruption level (the main session's cards answer his ask: no level holds them).
  */
 export const readInForce = (
@@ -796,11 +822,13 @@ export const readInForce = (
     StandingStep,
     "first_message" | "observer" | "person_now"
   > = "agent",
-  now = clock()
+  now = clock(),
+  mayAct = false
 ) => {
   const { block, lines } = standingInstructionsFor({ step }, now);
   return [
     lifeVoice(lines),
+    mayAct ? approvalsDefault(lines) : "",
     block,
     step === "agent" ? interruptionLevelLine() : "",
   ]

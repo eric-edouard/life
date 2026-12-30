@@ -16,7 +16,7 @@ import {
   instructionHistoryOf,
   instructionsNow,
   isLiveOf,
-  isVoiceScope,
+  isPreferenceScope,
   OwnerInstruction,
   predecessorsOf,
   readInstructions,
@@ -50,7 +50,11 @@ const restoredSourceOf: (
   const d = deletionsNow();
   const saved = all.find((i) => i.id === restore);
   const target = all.find((i) => i.id === replaces);
-  if (target && isVoiceScope(target.scope) && target.scope !== request.scope) {
+  if (
+    target &&
+    isPreferenceScope(target.scope) &&
+    target.scope !== request.scope
+  ) {
     throw notDone("Restore the earlier wording in Preferences.");
   }
   if (
@@ -124,7 +128,7 @@ const revisionSourceOf: (
         throw notDone(STALE);
       }
       if (
-        isVoiceScope(old.scope) ||
+        isPreferenceScope(old.scope) ||
         effect !== undefined ||
         old.effect !== undefined ||
         old.until !== previous.until
@@ -211,7 +215,7 @@ export type InstructionMatterOps = Parameters<
 /**
  * Keeps his instruction `r` (`appendOwnerInstruction`), then, while it holds, applies it: words with no code effect go
  * to the model that judges which open matters they tell Life to drop (`applyRuleToOpenMatters`), and those close. No
- * model runs for a code effect or a voice preference (`isVoiceScope`); a line already ended (End: `until` now) changes
+ * model runs for a code effect or an editable preference (`isPreferenceScope`); a line already ended (End: `until` now) changes
  * nothing more. Returns the line and the matters it closed.
  */
 export async function applyInstruction(
@@ -252,14 +256,17 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
     const at = now.toISOString();
     const source = revisionSourceOf(request, now);
     const effect = revisedControlOf(request, source);
-    if (isVoiceScope(scope) || (source && isVoiceScope(source.scope))) {
+    if (
+      isPreferenceScope(scope) ||
+      (source && isPreferenceScope(source.scope))
+    ) {
       const current = instructionsNow(now).find((i) => i.scope === scope);
       // An existing standing instruction can become the initial preference intact.
       const adopting =
         !current &&
-        isVoiceScope(scope) &&
+        isPreferenceScope(scope) &&
         source !== undefined &&
-        !isVoiceScope(source.scope) &&
+        !isPreferenceScope(source.scope) &&
         source.until === undefined &&
         restore === undefined &&
         until === undefined &&
@@ -274,7 +281,7 @@ export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
         !text.trim()
       ) {
         throw notDone(
-          "Edit the complete voice preference separately from controls and exceptions."
+          "Edit the complete preference separately from controls and exceptions."
         );
       }
       // A restore already proved its target, which may be an ended revision.

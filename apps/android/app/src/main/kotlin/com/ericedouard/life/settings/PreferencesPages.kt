@@ -24,7 +24,7 @@ import com.ericedouard.life.unlock.UnlockPage
 
 private const val MAX_SKILL_TEXT_LENGTH = 2_000
 
-/** Preferences home: editable response preferences (`personality`, `format`), learned skills, instructions, and Developer mode. */
+/** Preferences home: editable preferences (`personality`, `format`, `approvals`), learned skills, instructions, and Developer mode. */
 @Composable
 internal fun PreferencesRows(app: App) {
     val store = app.store.settings
@@ -33,7 +33,7 @@ internal fun PreferencesRows(app: App) {
     var isShown by remember { mutableStateOf(store.isDeveloperShown) }
     val view = instructions.view
     if (view != null && view.preferences.isNotEmpty()) {
-        SettingsHeading("Life’s voice")
+        SettingsHeading("How Life behaves")
         view.preferences.forEach { pref ->
             SettingsRow(
                 pref.title,
@@ -55,7 +55,7 @@ internal fun PreferencesRows(app: App) {
             }
         }
     }
-    SettingsHeading("How Life responds")
+    SettingsHeading("Instructions")
     SettingsRow("Your instructions", "Personality, replies and defaults") {
         app.pages.open(OwnWordsPage(null))
     }
@@ -69,7 +69,7 @@ internal fun PreferencesRows(app: App) {
     }
 }
 
-/** Editable detail page for a structured response preference (`personality`, `format`, `#5416`). */
+/** Editable detail page for a structured preference (`personality`, `format`, `approvals`, `#5416`). */
 @Composable
 internal fun PreferenceDetailContent(app: App, key: String) {
     val model = app.store.instructions
@@ -95,7 +95,7 @@ internal fun PreferenceDetailContent(app: App, key: String) {
                 else "Last known, from before the connection was lost."
             )
         }
-        SettingField(field, "How should Life write?", isOneLine = false, dictationHost = app.dictationHost, dictationTarget = "pref:${pref.key}")
+        SettingField(field, "What should Life do?", isOneLine = false, dictationHost = app.dictationHost, dictationTarget = "pref:${pref.key}")
         Pill(if (isThisBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
             if (!canSave) return@Pill
             val request = pref.saveRequest(trimmed) ?: return@Pill

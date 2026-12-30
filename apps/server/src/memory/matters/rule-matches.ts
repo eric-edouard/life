@@ -14,7 +14,7 @@ import { clip } from "../units/units";
 import type { OwnerInstruction } from "./instructions";
 import {
   instructionsNow,
-  isVoiceScope,
+  isPreferenceScope,
   predecessorsOf,
   readInstructions,
   withInstructionLock,
@@ -157,7 +157,7 @@ export async function applyRuleToOpenMatters(
   },
   isPersisted = false
 ) {
-  if (line.effect !== undefined || isVoiceScope(line.scope)) {
+  if (line.effect !== undefined || isPreferenceScope(line.scope)) {
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;
