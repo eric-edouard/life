@@ -56,6 +56,12 @@ func loginImportSummary(_ outcome: ImportBatchResult, device: String) -> (title:
     return (title, detail)
 }
 
+/// Reads and parses a user-selected CSV file off the main actor without `Task.detached`.
+private nonisolated func loadAndParseImportCsv(at url: URL) async throws -> ImportParseResult {
+    let data = try readBoundedImportFile(at: url)
+    return LoginImport.parseGooglePasswordCsv(data)
+}
+
 /// Opens the system CSV picker through `OutsideThreadDoor`, reads and parses off the main actor, and presents
 /// `OutsideThread.loginImport` for review.
 @MainActor
@@ -69,10 +75,7 @@ func openLoginImportPicker(
             guard case .success(let urls) = result, let url = urls.first else { return }
             Task {
                 do {
-                    let parsed = try await Task.detached(priority: .userInitiated) {
-                        let data = try readBoundedImportFile(at: url)
-                        return LoginImport.parseGooglePasswordCsv(data)
-                    }.value
+                    let parsed = try await loadAndParseImportCsv(at: url)
                     if parsed.candidates.isEmpty {
                         onError(
                             parsed.truncated
@@ -231,7 +234,7 @@ struct LoginImportReviewSheet: View {
                     HStack(spacing: Metrics.Spacing.m) {
                         ProductTile(product: KnownProduct(host: candidate.origin.host), name: candidate.origin.text)
                             .privacySensitive()
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                             Text(candidate.origin.text)
                                 .font(.body)
                                 .foregroundStyle(Palette.fg)
